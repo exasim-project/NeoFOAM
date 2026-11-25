@@ -46,7 +46,8 @@ __all__ = [
 class FieldWriteHook(FieldHook):
     """Persist NeoN fields via the NeoN writers (a :class:`FieldHook`).
 
-    Receives only the fields flagged ``write=True`` (``p`` / ``U``), dispatched
+    Receives only the fields flagged ``write=True`` (``p`` / ``U``, with buoyancy
+    ``T`` / ``p_rgh`` / ``alphat``), dispatched
     by name to the scalar/vector writer; the turbulence model rides along so
     its own fields land on disk too. The ``RunTimeSync`` backend has already
     synced ``Foam::Time``, so everything lands in the right time directory.
@@ -57,7 +58,7 @@ class FieldWriteHook(FieldHook):
     # them as arbitrary types and they would break the JSON schema.
     runtime: object = None  # the NeoN RunTime adapter (nfb.RunTime)
     turbulence: object = None  # the turbulence handle (NeoNHandle)
-    scalar_names: tuple[str, ...] = ("p",)
+    scalar_names: tuple[str, ...] = ("p", "p_rgh", "alphat", "T")
     vector_names: tuple[str, ...] = ("U",)
 
     def write_fields(self, fields: Mapping[str, object]) -> None:
