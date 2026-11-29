@@ -269,8 +269,13 @@ def compare_solver_fields(
     fields_to_compare: List[Tuple[str, str]],
     rtol: float = 1e-10,
     atol: float = 1e-15,
+    atol_peak_scale: Optional[float] = None,
 ) -> Tuple[bool, List[str], dict[str, Tuple[float, float]]]:
-    """Compare each named field between two cases at their final time directory."""
+    """Compare each named field between two cases at their final time directory.
+
+    ``atol_peak_scale`` replaces ``atol`` per field by ``atol_peak_scale * peak|native|``,
+    so near-zero cells are judged against the field's own magnitude.
+    """
     time_dirs_custom = get_time_directories(test_case_custom)
     time_dirs_native = get_time_directories(test_case_native)
 
@@ -300,12 +305,15 @@ def compare_solver_fields(
 
     for field_name, field_type in fields_to_compare:
         print(f"\nComparing {field_name} ({field_type})...")
+        field_atol = atol
+        if atol_peak_scale is not None:
+            field_atol = atol_peak_scale * float(np.max(np.abs(native_fields[field_name])))
         match, max_abs_diff, max_rel_diff = compare_fields_numerically(
             custom_fields[field_name],
             native_fields[field_name],
             field_name,
             rtol=rtol,
-            atol=atol,
+            atol=field_atol,
         )
         if not match:
             all_match = False
