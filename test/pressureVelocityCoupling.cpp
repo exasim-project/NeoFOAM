@@ -608,6 +608,42 @@ TEST_CASE("PressureVelocityCoupling")
         REQUIRE_THAT(nfPhi0.boundaryData(), EqualsBoundary(ofPhi0, ApproxScalar(1e-15)));
     }
 
+    SECTION("flux of a corrected laplacian needs the kept face flux correction")
+    {
+        // The fixture's laplacian is uncorrected, which stores no correction at all; only a
+        // corrected one allocates the storage and leaves it empty unless the system opted in.
+        schemesDict.subDict("laplacianSchemes")
+            .insert(
+                "laplacian(rAUf,p)",
+                NeoN::TokenList(
+                    {std::string("Gauss"), std::string("linear"), std::string("corrected")}
+                )
+            );
+        auto forAUf =
+            NeoFOAM::randDimField<Foam::surfaceScalarField>(mesh, {0, 0, 1, 0, 0}, "rAUf");
+        auto nfrAUf = NeoFOAM::constructFrom(rt.exec, rt.nfMesh, forAUf);
+        const bool keep = GENERATE(false, true);
+
+        nf::PDE<NeoN::scalar> pEqn(
+            dsl::imp::laplacian(nfrAUf, nfP) - dsl::exp::div(nfPhi),
+            nfP,
+            rt
+        );
+        pEqn.linearSystem().keepFaceFluxCorrection(keep);
+        auto& solverDict = rt.fvSolutionDict.subDict("solvers");
+        solverDict.subDict("p") = nf::mapFvSolution(solverDict.subDict("p"));
+        pEqn.assemble();
+
+        if (keep)
+        {
+            REQUIRE_NOTHROW(nf::flux(pEqn));
+        }
+        else
+        {
+            REQUIRE_THROWS_AS(nf::flux(pEqn), std::runtime_error);
+        }
+    }
+
     SECTION("assemble pEqn")
     {
         REQUIRE_THAT(nfPhi, EqualsInternal(ofPhi, ApproxScalar(epsilon)));

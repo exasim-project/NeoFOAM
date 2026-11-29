@@ -296,6 +296,10 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
                         rt
                     );
 
+                    // updateFaceVelocity reconstructs phi from this system; keep the
+                    // faceFluxCorrection.
+                    pEqn.linearSystem().keepFaceFluxCorrection(true);
+
                     pEqn.setFinalIter(finalIter);
 
                     if (ofP.needReference() && pRefCell >= 0)
