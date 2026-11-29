@@ -13,7 +13,7 @@
 //   * pin_epsilon_wall_cells / pin_omega_wall_cells — the near-wall matrix-cell
 //                                  pin (the cell half of manipulateMatrix),
 //   * refresh_epsilon_wall_cells — epsilonWallFunction::updateCoeffs (cells and faces),
-//   * refresh_omega_wall_cells   — the cell-write half of updateCoeffs (D2).
+//   * refresh_omega_wall_cells   — omegaWallFunction::updateCoeffs (cells and faces, D2).
 // Top-level (neofoam) only; the NeoN submodule is untouched.
 
 #include <nanobind/nanobind.h>
@@ -644,6 +644,25 @@ void registerWallFunctions(nb::module_& m)
                 },
                 "refresh_omega_wall_cells::write"
             );
+            // updateCoeffs also sets the wall faces to omega0 of their cell
+            // (omegaWallFunctionFvPatchScalarField.C:169), which grad(omega) in CDkOmega and
+            // the omega laplacian read.
+            auto [value, refValue] =
+                views(omega.boundaryData().value(), omega.boundaryData().refValue());
+            for (localIdx patchID = 0; patchID < static_cast<localIdx>(omegaBCs.size()); ++patchID)
+            {
+                if (omegaBCs[static_cast<NeoN::sizeType>(patchID)].name() != "omegaWallFunction")
+                    continue;
+                NeoN::parallelFor(
+                    exec,
+                    omega.boundaryData().range(patchID),
+                    NEON_LAMBDA(const localIdx i) {
+                        value[i] = valuesV[faceOwnersV[i]];
+                        refValue[i] = valuesV[faceOwnersV[i]];
+                    },
+                    "refresh_omega_wall_cells::faces"
+                );
+            }
         },
         "omega"_a,
         "k"_a,
@@ -653,8 +672,8 @@ void registerWallFunctions(nb::module_& m)
         "beta1"_a = 0.075,
         "cmu"_a = 0.09,
         "kappa"_a = 0.41,
-        "Refresh near-wall omega CELL values to the omegaWallFunction omega0 (current k)"
-        " — the cell-write half of updateCoeffs (removes the D2 lag)"
+        "Refresh near-wall omega cells and omegaWallFunction faces to omega0 of the current k"
+        " (omegaWallFunction::updateCoeffs; removes the D2 lag)"
     );
 }
 
