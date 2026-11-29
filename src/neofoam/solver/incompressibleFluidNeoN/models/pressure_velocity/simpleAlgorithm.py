@@ -356,6 +356,8 @@ def continuity(
             p,
             rt,
         )
+        # nfb.flux adds back the stored non-orthogonal correction
+        pEqn.keep_face_flux_correction()
         if needs_ref:
             pEqn.set_reference(p_ref_cell, p_ref_value)
 

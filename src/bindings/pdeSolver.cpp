@@ -83,6 +83,14 @@ void registerPDESolver(nb::module_& m)
             "Select the <field>Final solver subdict / relaxation on the final outer pass"
         )
         .def(
+            "keep_face_flux_correction",
+            [](nf::PDE<NeoN::scalar>& self, bool keep)
+            { self.linearSystem().keepFaceFluxCorrection(keep); },
+            "keep"_a = true,
+            "Store the non-orthogonal face flux correction at assembly; required before "
+            "flux(pEqn) reconstructs the face flux from a corrected laplacian"
+        )
+        .def(
             "relax",
             &nf::PDE<NeoN::scalar>::relax,
             "on"_a = true,

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2025 NeoFOAM authors
 
+#include <stdexcept>
+#include <string>
+
 #include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/error.hpp"
 #include "NeoN/core/input.hpp"
@@ -375,6 +378,17 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
     // orthogonal / uncorrected scheme ⇒ no correction.
     const auto& ffcPtr = ls.faceFluxCorrection();
     const bool hasCorrection = (ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces);
+    // A corrected laplacian always allocates the correction storage, but fills it only when
+    // the system opted in; a flux rebuilt without it silently breaks continuity.
+    if (ffcPtr != nullptr && !hasCorrection)
+    {
+        throw std::runtime_error(
+            "flux: the equation of '" + p.name
+            + "' has a non-orthogonal corrected laplacian but stored no face flux correction; "
+              "call keepFaceFluxCorrection(true) (Python: keep_face_flux_correction()) before "
+              "assembling it"
+        );
+    }
     NeoN::Vector<scalar> noCorrection(exec, 0);
     const auto ffc = hasCorrection ? ffcPtr->view() : noCorrection.view();
 
