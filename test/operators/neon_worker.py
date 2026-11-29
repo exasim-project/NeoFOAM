@@ -262,6 +262,9 @@ def serve(case_dir: Path, executor: str) -> None:
             "p_rgh", lambda: nfb.read_scalar_volume_field(rt, "p_rgh")
         ),
         ("snGrad", ("T",)): lambda s, d: sn_grad(s),
+        ("snGrad.schemes", ("T",)): lambda s, d: _surface(
+            nfb.exp.sn_grad(fields["T"], with_sn_grad_scheme(s))
+        ),
         ("magSf", ()): lambda s, d: _surface(nfb.mag_sf(rt)),
         ("gh", ()): lambda s, d: np.concatenate(
             [

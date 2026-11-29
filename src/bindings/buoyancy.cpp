@@ -131,6 +131,14 @@ void registerBuoyancy(nb::module_& m)
         "(snGrad(<name>), else default): corrected/limitedCorrected include the "
         "non-orthogonal correction"
     );
+    m.def(
+        "sn_grad",
+        [](const fvcc::VolumeField<NeoN::scalar>& field, const NeoN::Dictionary& schemes)
+        { return nf::snGrad(field, schemes); },
+        "field"_a,
+        "schemes"_a,
+        "Face-normal gradient fvc::snGrad(field) with snGradSchemes snGrad(<name>), else default"
+    );
 }
 
 } // namespace NeoFOAM::bindings
