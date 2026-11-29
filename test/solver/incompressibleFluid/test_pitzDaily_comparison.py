@@ -4,18 +4,18 @@
 """Field-by-field comparison: incompressibleFluid[NeoN] (PIMPLE) vs native pimpleFoam.
 
 Each framework solver and pimpleFoam run on the bundled ``tutorials/pitzDaily`` case
-for a short time interval. The volScalar/volVectorField outputs are loaded from disk
-and compared numerically; the solvers should match to round-off. Every linear solve of
-every run, pimpleFoam's included, is converged (``relTol 0``, ``tolerance 1e-12``), so
-solvers with different linear solvers end at the same iterate.
+for a short time interval. The volScalar/volVectorField outputs, written at
+``writePrecision 17``, are loaded from disk and compared numerically; the solvers should
+match to round-off. Every linear solve of every run, pimpleFoam's included, is converged
+(``relTol 0``, ``tolerance 1e-12``), so solvers with different linear solvers end at the
+same iterate: the tutorial's ``relTol 0.01``/``0.1`` would let NeoN's multigrid CG and
+Jacobi Richardson stop at other iterates than GAMG and smoothSolver.
 
 incompressibleFluidNeoN solves ``p`` with :data:`NEON_PRESSURE_AMG` (the GAMG mapping
-stalls) and cannot reach that bound on this case. With every solve converged to 1e-13 it
-differs by ~1e-2 in ``k``/``epsilon`` after one step, coming from the ``corrected``
-laplacian of the turbulence equations (U and p match to 1e-12, and ``uncorrected``
-matches in every field). Past that, round-off parity needs the same converged iterate
-on both sides, which the tutorial's ``relTol 0.01``/``0.1`` does not give: NeoN's
-multigrid CG and Jacobi Richardson stop at other iterates than GAMG and smoothSolver.
+stalls). ``rtol 1e-8`` with an absolute floor of ``1e-8`` times the field's peak (for
+near-zero cells) sits well above the converged solves' round-off (peak-relative <=1e-9)
+and far below the 1e-2 a missing non-orthogonal flux correction or a stale epsilon wall
+value gives.
 """
 
 import subprocess
@@ -44,14 +44,7 @@ FIELDS_TO_COMPARE = [
     "solver",
     [
         "incompressibleFluid",
-        pytest.param(
-            "incompressibleFluidNeoN",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="NeoN's corrected laplacian in k/epsilon differs from pimpleFoam by "
-                "~1e-2 after one step; loose relTol also stops at other iterates (docstring)",
-            ),
-        ),
+        "incompressibleFluidNeoN",
     ],
 )
 def test_pitzDaily_solver_comparison(tmp_path: Path, solver: str) -> None:
@@ -72,6 +65,7 @@ def test_pitzDaily_solver_comparison(tmp_path: Path, solver: str) -> None:
                 "endTime": end_time,
                 "writeControl": "adjustable",
                 "writeInterval": write_interval,
+                "writePrecision": 17,
             },
         )
     ).build_at(tmp_path / "pitzDaily_custom_solver")
@@ -85,6 +79,7 @@ def test_pitzDaily_solver_comparison(tmp_path: Path, solver: str) -> None:
                 "endTime": end_time,
                 "writeControl": "adjustable",
                 "writeInterval": write_interval,
+                "writePrecision": 17,
             },
         )
     ).build_at(tmp_path / "pitzDaily_native_solver")
@@ -107,8 +102,8 @@ def test_pitzDaily_solver_comparison(tmp_path: Path, solver: str) -> None:
         test_case_custom.path,
         test_case_native.path,
         FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-15,
+        rtol=1e-8,
+        atol_peak_scale=1e-8,
     )
 
     if not all_match:
