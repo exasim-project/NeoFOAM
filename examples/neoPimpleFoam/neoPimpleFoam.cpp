@@ -212,8 +212,14 @@ int main(int argc, char* argv[])
                     {
                         // Pressure corrector
                         nf::PDE<NeoN::scalar> pEqn(
-                            NeoN::dsl::imp::laplacian(rAU, p) - NeoN::dsl::exp::div(phiHbyA)
+                            NeoN::dsl::imp::laplacian(rAU, p) - NeoN::dsl::exp::div(phiHbyA),
+                            p,
+                            rt
                         );
+
+                        // updateFaceVelocity reconstructs phi from this system; keep the
+                        // faceFluxCorrection.
+                        pEqn.linearSystem().keepFaceFluxCorrection(true);
 
                         pEqn.setFinalIter(finalIter);
 
