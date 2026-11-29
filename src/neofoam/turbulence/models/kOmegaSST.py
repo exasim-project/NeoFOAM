@@ -15,7 +15,7 @@ vanishes at convergence, and during SIMPLE/PIMPLE iterations the continuity
 defect is O(1) exactly where production peaks.
 The blending functions ``F1``/``F2`` and all coefficients are chained NeoN
 ``ScalarVolumeField`` operators — ``pow``/``tanh``/``sqrt``, elementwise
-``field_max``/``field_min`` — so nothing round-trips to the host. The one genuinely
+``max``/``min`` — so nothing round-trips to the host. The one genuinely
 implicit new primitive is :func:`neon._neon.imp.susp` (OpenFOAM ``fvm::SuSp``), which
 carries the **cross-diffusion** term ``SuSp((F1-1)·CDkOmega/omega, omega)`` and the
 dilatation terms.
@@ -86,26 +86,26 @@ def _blend(f1: Any, psi1: float, psi2: float) -> Any:
 
 def _f2(c: KOmegaSSTCoeffs, k: Any, omega: Any, y: Any, nu: float) -> Any:
     """SST ``F2 = tanh(arg2^2)`` (= ``F23`` with the default ``F3 = false``)."""
-    arg2 = nn.field_min(
-        nn.field_max(
+    arg2 = nn.min(
+        nn.max(
             (2.0 / c.betaStar) * nn.sqrt(k) / (omega * y),
-            500.0 * nu / ((y * y) * omega),
+            500.0 * nu / (nn.sqr(y) * omega),
         ),
         100.0,
     )
-    return nn.tanh(arg2 * arg2)
+    return nn.tanh(nn.sqr(arg2))
 
 
 def _f1(c: KOmegaSSTCoeffs, k: Any, omega: Any, y: Any, nu: float, cd_komega: Any) -> Any:
     """SST ``F1 = tanh(arg1^4)`` with the cross-diffusion-limited inner argument."""
-    cd_plus = nn.field_max(cd_komega, 1.0e-10)
-    arg1 = nn.field_min(
-        nn.field_min(
-            nn.field_max(
+    cd_plus = nn.max(cd_komega, 1.0e-10)
+    arg1 = nn.min(
+        nn.min(
+            nn.max(
                 (1.0 / c.betaStar) * nn.sqrt(k) / (omega * y),
-                500.0 * nu / ((y * y) * omega),
+                500.0 * nu / (nn.sqr(y) * omega),
             ),
-            (4.0 * c.alphaOmega2) * k / (cd_plus * (y * y)),
+            (4.0 * c.alphaOmega2) * k / (cd_plus * nn.sqr(y)),
         ),
         10.0,
     )
@@ -114,7 +114,7 @@ def _f1(c: KOmegaSSTCoeffs, k: Any, omega: Any, y: Any, nu: float, cd_komega: An
 
 def _correct_nut(c: KOmegaSSTCoeffs, k: Any, omega: Any, f23: Any, s2: Any) -> Any:
     """correctNut: ``nut = a1 k / max(a1 omega, b1 F23 sqrt(S2))``."""
-    return c.a1 * k / nn.field_max(c.a1 * omega, (c.b1 * f23) * nn.sqrt(s2))
+    return c.a1 * k / nn.max(c.a1 * omega, (c.b1 * f23) * nn.sqrt(s2))
 
 
 kOmegaSST = register_momentum_transport(Model("kOmegaSST"), family="RAS")
@@ -177,7 +177,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         y = ctx["models.komega_wall_dist"]
         grad_u = ctx["models.komega_grad"].grad_tensor(ctx["fields.U"])
         s2 = nfb.strain_magnitude_sqr(grad_u)
-        nut.assign(_correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2))
+        nut[:] = _correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2)
         # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
         nfb.correct_scalar_bc_ctx(nut, k, ctx["models.nu_vol"], ctx["models.komega_nearWallDist"])
         return nut
@@ -260,9 +260,9 @@ def blend(
     # *post-solve* (pinned) omega — mirroring kOmegaSSTBase::Pk(G), which is
     # evaluated after the omega solve so the wall cap binds against the pinned
     # omega. (kEpsilon has no such cap, so its wall production is never limited.)
-    gbynu0_lim = nn.field_min(
+    gbynu0_lim = nn.min(
         gbynu0,
-        (c.c1 / c.a1) * c.betaStar * omega * nn.field_max(c.a1 * omega, (c.b1 * f23) * nn.sqrt(s2)),
+        (c.c1 / c.a1) * c.betaStar * omega * nn.max(c.a1 * omega, (c.b1 * f23) * nn.sqrt(s2)),
     )
     g = nut * gbynu0
     # omegaWallFunction overrides the near-wall G with the log-law form — identical
@@ -383,7 +383,7 @@ def correct_k(
     # omega. omega is huge at the wall, so the cap normally only binds at high-shear
     # wall cells (e.g. the inlet/wall corner), which is exactly where the raw
     # log-law G overshoots.
-    pk = nn.field_min(komega_G, (coeffs.c1 * coeffs.betaStar) * k * omega)
+    pk = nn.min(komega_G, (coeffs.c1 * coeffs.betaStar) * k * omega)
     eqn = nfb.PDESolverScalar(
         nn.imp.ddt(k)
         + nn.imp.div(phi, k)
@@ -423,7 +423,7 @@ def correct_nut(
     nu = nfb.read_transport_viscosity(neon_runtime)
     y = komega_wall_dist
     s2 = nfb.strain_magnitude_sqr(komega_grad.grad_tensor(U))
-    nut.assign(_correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2))
+    nut[:] = _correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2)
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, komega_nearWallDist)
     return FieldUpdates({"nut": nut, "nuEff": komega_surf.interpolate(nut + nu_vol)})

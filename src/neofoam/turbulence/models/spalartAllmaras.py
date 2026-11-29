@@ -16,7 +16,7 @@ length-scale limiter).
 The closure is authored as **readable field maths that runs entirely on-device**
 (CPU or GPU): the nonlinear Spalart-Allmaras functions (``chi``, ``fv1``, ``fv2``,
 ``Stilda``, ``r``, ``g``, ``fw``) are chained NeoN ``ScalarVolumeField`` operators —
-``**`` (pow), ``field_max``/``field_min`` (elementwise against a field or a scalar),
+``**`` (pow), ``max``/``min`` (elementwise against a field or a scalar),
 and the reflected ``scalar - field`` / ``scalar / field`` — so no host round-trip
 happens. Only the quantities needing mesh differencing / tensor algebra come from
 small bindings — :func:`~neofoam_bindings.read_wall_distance` (``y``),
@@ -136,7 +136,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         nut = nfb.read_scalar_volume_field(rt, "nut")
         nu = nfb.read_transport_viscosity(rt)
         nuTilda = ctx["fields.nuTilda"]
-        nut.assign(nuTilda * _fv1(coeffs, nuTilda / nu))
+        nut[:] = nuTilda * _fv1(coeffs, nuTilda / nu)
         # nutUSpaldingWallFunction sets nut's wall faces from (U, nu, nearWallDist).
         nfb.correct_scalar_bc_ctx_u(
             nut, ctx["fields.U"], ctx["models.nu_vol"], ctx["models.sa_nearWallDist"]
@@ -210,8 +210,8 @@ def correct_nutilda(
     fv1 = _fv1(c, chi)
     fv2 = 1.0 - chi / (1.0 + chi * fv1)
     kd2 = (c.kappa * y) ** 2.0
-    Stilda = nn.field_max(omega + fv2 * nuTilda / kd2, c.Cs * omega)
-    r = nn.field_min(nuTilda / (nn.field_max(Stilda, SMALL) * kd2), 10.0)
+    Stilda = nn.max(omega + fv2 * nuTilda / kd2, c.Cs * omega)
+    r = nn.min(nuTilda / (nn.max(Stilda, SMALL) * kd2), 10.0)
     g = r + c.Cw2 * (r**6.0 - r)
     fw = g * ((1.0 + c.Cw3**6) / (g**6.0 + c.Cw3**6)) ** (1.0 / 6.0)
 
@@ -253,7 +253,7 @@ def correct_nut(
 ) -> FieldUpdates:
     """correctNut: ``nut = nuTilda fv1(chi)``, then refresh the effective viscosity ``nuEff``."""
     nu = nfb.read_transport_viscosity(neon_runtime)
-    nut.assign(nuTilda * _fv1(coeffs, nuTilda / nu))
+    nut[:] = nuTilda * _fv1(coeffs, nuTilda / nu)
     # nutUSpaldingWallFunction sets nut's wall faces from (U, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx_u(nut, U, nu_vol, sa_nearWallDist)
     return FieldUpdates({"nut": nut, "nuEff": sa_surf.interpolate(nut + nu_vol)})

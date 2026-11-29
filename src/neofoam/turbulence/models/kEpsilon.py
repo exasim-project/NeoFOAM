@@ -130,7 +130,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         nut = nfb.read_scalar_volume_field(ctx["models.neon_runtime"], "nut")
         k = ctx["fields.k"]
         epsilon = ctx["fields.epsilon"]
-        nut.assign(coeffs.Cmu * (k * k) / epsilon)
+        nut[:] = coeffs.Cmu * nn.sqr(k) / epsilon
         # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
         nfb.correct_scalar_bc_ctx(nut, k, ctx["models.nu_vol"], ctx["models.kEpsilon_nearWallDist"])
         return nut
@@ -332,7 +332,7 @@ def correct_nut(
     nut: Annotated[Any, "fields"],
 ) -> FieldUpdates:
     """correctNut: ``nut = Cmu k^2 / epsilon``, then refresh the effective viscosity ``nuEff``."""
-    nut.assign(coeffs.Cmu * (k * k) / epsilon)
+    nut[:] = coeffs.Cmu * nn.sqr(k) / epsilon
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, kEpsilon_nearWallDist)
     return FieldUpdates({"nut": nut, "nuEff": kEpsilon_surf.interpolate(nut + nu_vol)})
