@@ -644,6 +644,8 @@ def _p_rgh_equation(
 ) -> Any:
     """The p_rgh equation of pEqn.H, pinned in the reference cell when p needs a reference."""
     pEqn = nfb.PDESolverScalar(nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime)
+    # update_face_velocity adds back the stored non-orthogonal correction
+    pEqn.keep_face_flux_correction()
     if reference.needs_ref:
         # as pEqn.H: the reference value is p_rgh's own current value there
         pEqn.set_reference(reference.cell, _cell_value(p_rgh, reference.cell))
