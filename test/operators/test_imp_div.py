@@ -42,11 +42,13 @@ DIV_SCHEME_IDS = [
     "boundedUpwind",
     pytest.param(None, id="fromFvSchemes"),
 ]
+# limitedLinear is a scalar scheme
+SCALAR_DIV_SCHEME_IDS = [*DIV_SCHEME_IDS, "limitedLinear", "boundedLimitedLinear"]
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
-@pytest.mark.parametrize("scheme", DIV_SCHEME_IDS)
+@pytest.mark.parametrize("scheme", SCALAR_DIV_SCHEME_IDS)
 def test_imp_div_phi_T(mesh: str, scheme: str | None, executor: str) -> None:
     sim = simulation(mesh, executor)
     x, y, z = sim.mesh.cell_centres.T
