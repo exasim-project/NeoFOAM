@@ -520,7 +520,7 @@ def momentum_boussinesq(
     ghf: Any,
     pimple_state: Annotated[Any, "models"],
     turbulence: Annotated[Any, "models"],
-    grad_op: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
     mag_sf: Annotated[Any, "models"],
     neon_runtime: Annotated[Any, "models"],
@@ -532,7 +532,7 @@ def momentum_boussinesq(
     """
     final_iter = bool(pimple_state.control.final_iter())
     prev_p_rgh = nfb.field_relaxation_snapshot(p_rgh)
-    grad_u = grad_op.grad_tensor(U)
+    grad_u = nfb.exp.grad(U, schemes)
 
     UEqn = nfb.PDESolverVec3(
         nn.imp.ddt(U)
@@ -549,9 +549,9 @@ def momentum_boussinesq(
 
     if pimple_state.piso.momentum_predictor():
         face_force = (
-            (-1.0 * ghf) * nfb.sn_grad(neon_runtime, rhok) - nfb.sn_grad(neon_runtime, p_rgh)
+            (-1.0 * ghf) * nfb.exp.sn_grad(rhok, schemes) - nfb.exp.sn_grad(p_rgh, schemes)
         ) * mag_sf
-        stats_u = UEqn.solve_with_source(nn.exp.source(nn.reconstruct(face_force)))
+        stats_u = UEqn.solve_with_source(nn.exp.source(nn.exp.reconstruct(face_force)))
         pimple_state.residuals["U"] = _reduce_u(stats_u)
     else:
         UEqn.assemble_and_relax()
@@ -578,7 +578,7 @@ def continuity_boussinesq(
     UEqn: Any,
     prev_p_rgh: Any,
     pimple_state: Annotated[Any, "models"],
-    surf_interp: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     mag_sf: Annotated[Any, "models"],
     pressure_reference: Annotated[PressureReference, "models"],
     neon_runtime: Annotated[Any, "models"],
@@ -596,17 +596,16 @@ def continuity_boussinesq(
     final_iter = bool(state.control.final_iter())
     final_outer = final_iter or not state.final_on_last_pimple_iter_only
     reference = pressure_reference
-    ddt_scheme = UEqn.ddt_scheme()
     p_res: Optional[tuple[float, float]] = None
 
     while state.piso.correct():
         rAU, hByA = nfb.compute_rau_and_hbya(UEqn)
         nfb.constrain_hbya(U, p_rgh, hByA)
-        rAUf = surf_interp.interpolate(rAU)
+        rAUf = nn.exp.interpolate(rAU, schemes)
         rAUf.name = "rAUf"
 
-        phig = (-1.0 * rAUf) * ghf * nfb.sn_grad(rt, rhok) * mag_sf
-        phiHbyA = nfb.flux(hByA) + rAUf * nfb.ddt_flux_corr(U, phi, rt.dt, ddt_scheme) + phig
+        phig = (-1.0 * rAUf) * ghf * nfb.exp.sn_grad(rhok, schemes) * mag_sf
+        phiHbyA = nfb.exp.flux(hByA) + rAUf * nfb.exp.ddt_corr(U, phi, rt.dt, schemes) + phig
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
 
         while state.piso.correct_non_orthogonal():
