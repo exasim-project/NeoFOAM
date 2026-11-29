@@ -111,7 +111,7 @@ class ThermalDiffusivity:
 
     def __call__(self) -> Any:
         """Update ``alphat`` and return the face field ``alphaEff``."""
-        self._alphat.assign(self._turbulence.nut() / self._config.Prt)
+        self._alphat[:] = self._turbulence.nut() / self._config.Prt
         if self._walls and self._turbulence.has_field("k"):
             self._set_wall_alphat(_host(self._turbulence.field("k").internal_vector()))
         alpha_eff = self._interpolation.interpolate(self._alphat + self._nu / self._config.Pr)
@@ -255,10 +255,10 @@ def build(config: BoussinesqConfig) -> list[Any]:
 
     def initialise_p(ctx: dict[str, Any]) -> None:
         p = ctx["fields.p"]
-        p.assign(ctx["fields.p_rgh"] + ctx["fields.rhok"] * ctx["fields.gh"])
+        p[:] = ctx["fields.p_rgh"] + ctx["fields.rhok"] * ctx["fields.gh"]
         reference = ctx["models.pressure_reference"]
         if reference.needs_ref:
-            p.assign(p + (reference.value - _host(p.internal_vector())[reference.cell]))
+            p += reference.value - _host(p.internal_vector())[reference.cell]
 
     return [
         field("T", read("T"), depends_on=["_neon_runtime"], write=True),
@@ -296,7 +296,7 @@ def build(config: BoussinesqConfig) -> list[Any]:
 
 def _update_rhok_field(rhok: Any, T: Any, config: BoussinesqConfig) -> None:
     """``rhok = 1 - beta*(T - TRef)``, in the native solver's operation order."""
-    rhok.assign(1.0 - (T - config.TRef) * config.beta)
+    rhok[:] = 1.0 - (T - config.TRef) * config.beta
 
 
 @boussinesqNeoN.operation(operation_number="2.5", depends_on=["momentum"])
