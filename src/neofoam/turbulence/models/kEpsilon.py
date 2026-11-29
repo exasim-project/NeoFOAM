@@ -55,6 +55,10 @@ from neofoam.io import BaseConfig
 from ..config import TurbulencePropertiesConfig, load_with_coefficients
 from ..momentumTransport import Model, register_momentum_transport
 
+# The diffusivity a laplacian takes is interpolated with the laplacian's own scheme
+# (Gauss linear), as OpenFOAM does, not with interpolationSchemes.
+_LINEAR = nn.TokenList(["linear"])
+
 __all__ = ["kEpsilon", "KEpsilonCoeffs"]
 
 
@@ -108,10 +112,6 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         nfb.bound(epsilon, epsilonMin)
         return epsilon
 
-    def create_surf(ctx: dict[str, Any]) -> Any:
-        rt = ctx["models.neon_runtime"]
-        return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-
     def create_grad(ctx: dict[str, Any]) -> Any:
         # fvc::grad(U): the case's ``gradSchemes`` entry must limit the production
         # gradient too. GradScheme falls back to Gauss linear when absent.
@@ -136,12 +136,11 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         return nut
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
-        return ctx["models.kEpsilon_surf"].interpolate(ctx["fields.nut"] + ctx["models.nu_vol"])
+        return nn.exp.interpolate(ctx["fields.nut"] + ctx["models.nu_vol"], _LINEAR)
 
     return [
         init_field("k", read_k, depends_on=["models.neon_runtime"]),
         init_field("epsilon", read_epsilon, depends_on=["models.neon_runtime"]),
-        init_model("kEpsilon_surf", create_surf, depends_on=["models.neon_runtime"]),
         init_model("kEpsilon_grad", create_grad, depends_on=["models.neon_runtime"]),
         init_model(
             "kEpsilon_nearWallDist",
@@ -162,7 +161,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         init_field(
             "nuEff",
             create_nu_eff,
-            depends_on=["fields.nut", "models.kEpsilon_surf", "models.nu_vol"],
+            depends_on=["fields.nut", "models.nu_vol"],
         ),
     ]
 
@@ -227,7 +226,6 @@ def correct_epsilon(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    kEpsilon_surf: Annotated[Any, "models"],
     kEpsilon_nearWallDist: Annotated[Any, "models"],
     final_iter: Annotated[bool, "models"],
     coeffs: KEpsilonCoeffs,
@@ -246,7 +244,7 @@ def correct_epsilon(
     # references (not ownership) to their operand fields, so a temporary consumed
     # inline would be GC'd before solve() and read freed memory.
     diffusivity = nut / coeffs.sigmaEps + nu_vol
-    d_eps = kEpsilon_surf.interpolate(diffusivity)
+    d_eps = nn.exp.interpolate(diffusivity, _LINEAR)
     # C1 GbyNu Cmu k, not C1 G eps/k: same while nut == Cmu k^2/eps (v2406), but
     # with no division by a bounded k.
     production = coeffs.C1 * GbyNu * coeffs.Cmu * k
@@ -255,9 +253,9 @@ def correct_epsilon(
         nn.imp.ddt(epsilon)
         + nn.imp.div(phi, epsilon)
         - nn.imp.laplacian(d_eps, epsilon)
-        - nn.exp.source(production)
+        - production
         + nn.imp.susp(eps_dilatation, epsilon)
-        + nn.imp.source(sink_coeff, epsilon),
+        + nn.imp.sp(sink_coeff, epsilon),
         epsilon,
         neon_runtime,
     )
@@ -279,7 +277,6 @@ def correct_k(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    kEpsilon_surf: Annotated[Any, "models"],
     kEpsilon_nearWallDist: Annotated[Any, "models"],
     final_iter: Annotated[bool, "models"],
     coeffs: KEpsilonCoeffs,
@@ -299,14 +296,14 @@ def correct_k(
     # Bind operands to locals (operator-operand lifetime — see correct_epsilon).
     eps_over_k = epsilon / k
     diffusivity = nut / coeffs.sigmak + nu_vol
-    d_k = kEpsilon_surf.interpolate(diffusivity)
+    d_k = nn.exp.interpolate(diffusivity, _LINEAR)
     k_eqn = nfb.PDESolverScalar(
         nn.imp.ddt(k)
         + nn.imp.div(phi, k)
         - nn.imp.laplacian(d_k, k)
-        - nn.exp.source(Gk)
+        - Gk
         + nn.imp.susp(k_dilatation, k)
-        + nn.imp.source(eps_over_k, k),
+        + nn.imp.sp(eps_over_k, k),
         k,
         neon_runtime,
     )
@@ -324,7 +321,6 @@ def correct_k(
 def correct_nut(
     self: Any,
     nu_vol: Annotated[Any, "models"],
-    kEpsilon_surf: Annotated[Any, "models"],
     kEpsilon_nearWallDist: Annotated[Any, "models"],
     coeffs: KEpsilonCoeffs,
     k: Annotated[Any, "fields"],
@@ -335,7 +331,7 @@ def correct_nut(
     nut[:] = coeffs.Cmu * nn.sqr(k) / epsilon
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, kEpsilon_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": kEpsilon_surf.interpolate(nut + nu_vol)})
+    return FieldUpdates({"nut": nut, "nuEff": nn.exp.interpolate(nut + nu_vol, _LINEAR)})
 
 
 @kEpsilon.operation(name="kEpsilonCorrect", fallback=True)

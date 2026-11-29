@@ -55,6 +55,10 @@ from neofoam.io import BaseConfig
 from ..config import TurbulencePropertiesConfig, load_with_coefficients
 from ..momentumTransport import Model, register_momentum_transport
 
+# The diffusivity a laplacian takes is interpolated with the laplacian's own scheme
+# (Gauss linear), as OpenFOAM does, not with interpolationSchemes.
+_LINEAR = nn.TokenList(["linear"])
+
 __all__ = ["kOmegaSST", "KOmegaSSTCoeffs"]
 
 
@@ -148,10 +152,6 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         nfb.bound(omega, omegaMin)
         return omega
 
-    def create_surf(ctx: dict[str, Any]) -> Any:
-        rt = ctx["models.neon_runtime"]
-        return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-
     def create_grad(ctx: dict[str, Any]) -> Any:
         # fvc::grad(U): the case's ``gradSchemes`` entry must limit S2 / GbyNu0 too.
         # GradScheme falls back to Gauss linear when absent.
@@ -184,12 +184,11 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
         # Effective (surface) viscosity for the momentum laplacian: nuEff = nut + nu.
-        return ctx["models.komega_surf"].interpolate(ctx["fields.nut"] + ctx["models.nu_vol"])
+        return nn.exp.interpolate(ctx["fields.nut"] + ctx["models.nu_vol"], _LINEAR)
 
     return [
         init_field("k", read_k, depends_on=["models.neon_runtime"]),
         init_field("omega", read_omega, depends_on=["models.neon_runtime"]),
-        init_model("komega_surf", create_surf, depends_on=["models.neon_runtime"]),
         init_model("komega_grad", create_grad, depends_on=["models.neon_runtime"]),
         init_model("komega_wall_dist", read_wall_dist, depends_on=["models.neon_runtime"]),
         init_model(
@@ -214,7 +213,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         init_field(
             "nuEff",
             create_nu_eff,
-            depends_on=["fields.nut", "models.komega_surf", "models.nu_vol"],
+            depends_on=["fields.nut", "models.nu_vol"],
         ),
     ]
 
@@ -312,7 +311,6 @@ def correct_omega(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    komega_surf: Annotated[Any, "models"],
     komega_nearWallDist: Annotated[Any, "models"],
     final_iter: Annotated[bool, "models"],
     coeffs: KOmegaSSTCoeffs,
@@ -329,16 +327,16 @@ def correct_omega(
     """omega transport: ddt + div - laplacian == gamma*GbyNu0 - SuSp - Sp - SuSp(cross)."""
     nn.rotate_old_times(omega)
     nu = nfb.read_transport_viscosity(neon_runtime)
-    d_omega = komega_surf.interpolate(
-        _blend(komega_F1, coeffs.alphaOmega1, coeffs.alphaOmega2) * nut + nu
+    d_omega = nn.exp.interpolate(
+        _blend(komega_F1, coeffs.alphaOmega1, coeffs.alphaOmega2) * nut + nu, _LINEAR
     )
     eqn = nfb.PDESolverScalar(
         nn.imp.ddt(omega)
         + nn.imp.div(phi, omega)
         - nn.imp.laplacian(d_omega, omega)
-        - nn.exp.source(komega_omega_prod)
+        - komega_omega_prod
         + nn.imp.susp(komega_omega_dilatation, omega)
-        + nn.imp.source(komega_omega_sp, omega)
+        + nn.imp.sp(komega_omega_sp, omega)
         + nn.imp.susp(komega_omega_susp, omega),
         omega,
         neon_runtime,
@@ -361,7 +359,6 @@ def correct_k(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    komega_surf: Annotated[Any, "models"],
     komega_nearWallDist: Annotated[Any, "models"],
     final_iter: Annotated[bool, "models"],
     coeffs: KOmegaSSTCoeffs,
@@ -376,7 +373,7 @@ def correct_k(
     """k transport: ddt + div - laplacian == Pk - SuSp - Sp(betaStar*omega, k) (new omega)."""
     nn.rotate_old_times(k)
     nu = nfb.read_transport_viscosity(neon_runtime)
-    d_k = komega_surf.interpolate(_blend(komega_F1, coeffs.alphaK1, coeffs.alphaK2) * nut + nu)
+    d_k = nn.exp.interpolate(_blend(komega_F1, coeffs.alphaK1, coeffs.alphaK2) * nut + nu, _LINEAR)
     eps_by_k = coeffs.betaStar * omega  # epsilonByk, uses the updated omega
     # Pk = min(G, c1*betaStar*k*omega) — kOmegaSSTBase::Pk(G), evaluated here (after
     # the omega solve) so the near-wall log-law G is capped against the *pinned*
@@ -388,9 +385,9 @@ def correct_k(
         nn.imp.ddt(k)
         + nn.imp.div(phi, k)
         - nn.imp.laplacian(d_k, k)
-        - nn.exp.source(pk)
+        - pk
         + nn.imp.susp(komega_k_dilatation, k)
-        + nn.imp.source(eps_by_k, k),
+        + nn.imp.sp(eps_by_k, k),
         k,
         neon_runtime,
     )
@@ -409,7 +406,6 @@ def correct_nut(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    komega_surf: Annotated[Any, "models"],
     komega_grad: Annotated[Any, "models"],
     komega_wall_dist: Annotated[Any, "models"],
     komega_nearWallDist: Annotated[Any, "models"],
@@ -426,7 +422,7 @@ def correct_nut(
     nut[:] = _correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2)
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, komega_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": komega_surf.interpolate(nut + nu_vol)})
+    return FieldUpdates({"nut": nut, "nuEff": nn.exp.interpolate(nut + nu_vol, _LINEAR)})
 
 
 @kOmegaSST.operation(name="kOmegaSSTCorrect", fallback=True)
