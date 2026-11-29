@@ -399,11 +399,14 @@ def continuity(
     """The PISO corrector: pressure solve, flux + velocity update.
 
     Verbatim port of the legacy ``while piso.correct():`` block; ``UEqn`` and
-    ``prev_p`` were parked in ``ctx.fields`` by ``momentum`` this outer pass.
+    ``prev_p`` were parked in ``ctx.fields`` by ``momentum`` this outer pass. The
+    ``pFinal`` settings apply on the final pass of the final PISO corrector, as
+    pimpleFoam's ``p.select(pimple.finalInnerIter())``.
     """
     state = pimple_state
     rt = neon_runtime
     final_iter = bool(state.control.final_iter())
+    final_outer = final_iter or not state.final_on_last_pimple_iter_only
     p_ref_cell = pressure_reference.cell
     p_ref_value = pressure_reference.value
     needs_ref = pressure_reference.needs_ref
@@ -429,7 +432,7 @@ def continuity(
             )
             # nfb.flux adds back the stored non-orthogonal correction
             pEqn.keep_face_flux_correction()
-            pEqn.set_final_iter(final_iter)
+            pEqn.set_final_iter(final_outer and state.piso.final_inner_iter())
 
             if needs_ref:
                 pEqn.set_reference(p_ref_cell, p_ref_value)
