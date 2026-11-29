@@ -125,8 +125,8 @@ class ThermalDiffusivity:
                 _CMU**0.25 * self._wall_distance[faces] * np.sqrt(k[self._owners[faces]]) / self._nu
             )
             # the patch is calculated, so the imposed values stay until the next update
-            self._alphat.set_patch_fixed_values(
-                patch_id, _jayatilleke_alphat(y_plus, self._nu, self._config.Pr, prt)
+            self._alphat.boundary_field[patch_id] = _jayatilleke_alphat(
+                y_plus, self._nu, self._config.Pr, prt
             )
 
 
@@ -201,14 +201,8 @@ def _uniform(value: Any) -> float:
 
 def _impose_prgh_pressure(p_rgh: Any, rhok: Any, gh: Any, patches: list[tuple[int, float]]) -> None:
     """Set each prghPressure patch of ``p_rgh`` to ``p - rhok*gh`` with the current ``rhok``."""
-    offset = p_rgh.mesh().boundary_mesh().offset()
-    rhok_b = _host(rhok.boundary_data_value())
-    gh_b = _host(gh.boundary_data_value())
-    for patch_id, p in patches:
-        faces = slice(offset[patch_id], offset[patch_id + 1])
-        p_rgh.set_patch_fixed_values(
-            patch_id, np.ascontiguousarray(p - rhok_b[faces] * gh_b[faces])
-        )
+    for patch, p in patches:
+        p_rgh.boundary_field[patch] = p - rhok.boundary_field[patch] * gh.boundary_field[patch]
 
 
 # no Model.field declarations: on an optional model they would be synthesised as pybFoam reads
@@ -241,11 +235,8 @@ def build(config: BoussinesqConfig) -> list[Any]:
         # then it holds the value of the file; NeoN needs it imposed to treat it as fixed.
         p_rgh = ctx["fields.p_rgh"]
         patches = _prgh_pressure_patches(ctx["_neon_runtime"])
-        offset = p_rgh.mesh().boundary_mesh().offset()
-        values = _host(p_rgh.boundary_data_value())
-        for patch_id, _ in patches:
-            faces = values[offset[patch_id] : offset[patch_id + 1]]
-            p_rgh.set_patch_fixed_values(patch_id, np.ascontiguousarray(faces))
+        for patch, _ in patches:
+            p_rgh.boundary_field[patch] = p_rgh.boundary_field[patch]
         return patches
 
     def create_diffusivity(ctx: dict[str, Any]) -> ThermalDiffusivity:
