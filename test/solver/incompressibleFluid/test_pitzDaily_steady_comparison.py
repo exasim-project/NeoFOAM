@@ -4,7 +4,8 @@
 """Steady-state (simpleFoam) parity for incompressibleFluid on pitzDaily.
 
 This is the steady counterpart to ``test_pitzDaily_comparison.py`` (which covers
-the transient ``pimpleFoam`` path). It runs ``incompressibleFluid`` and native
+the transient ``pimpleFoam`` path). It runs ``incompressibleFluid`` (and, parametrized,
+``incompressibleFluidNeoN``) and native
 ``simpleFoam`` on ``tutorials/pitzDaily_steady`` (``ddtSchemes steadyState``, a
 ``SIMPLE`` dict with ``residualControl`` + ``relaxationFactors``) and diffs the
 final-time fields.
@@ -25,17 +26,29 @@ with FMA there, the prebuilt simpleFoam is not. With the tutorial's ``relTol 0.1
 that round-off grows ~2x per iteration, so after fifty iterations it is as large
 as a real 1e-6 change to the algorithm. At five it is at most 1.5e-11, while a
 1e-6 relative change to the U relaxation factor or ``nu`` gives 6.9e-7 or more.
+
+incompressibleFluidNeoN solves ``p`` with :data:`NEON_PRESSURE_AMG` (the GAMG mapping
+stalls at its iteration cap) and is still far from that bound: with every solve
+converged to 1e-13 it differs by ~6e-2 (relative L2) in ``k`` after two iterations, the
+``corrected`` laplacian of the turbulence equations being one known source (see
+``test_pitzDaily_comparison.py``); with the tutorial's ``relTol 0.1`` the different
+linear solvers also stop at other iterates.
 """
 
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from .comparison_helpers import (
+    NEON_PRESSURE_AMG,
+    converge_linear_solves,
     get_time_directories,
     read_internal_fields,
     relative_l2_error,
     setup_case,
+    use_linear_solver,
 )
 
 FIELDS_TO_COMPARE = [
@@ -58,13 +71,27 @@ _REL_L2_TOL = 1e-9
 _FRAMEWORK_DRIVER = """
 import os
 os.environ["FOAM_SIGFPE"] = ""
-from neofoam.solver.incompressibleFluid import run
-run(["incompressibleFluid"])
+from neofoam.solver.{solver} import run
+run(["{solver}"])
 """
 
 
-def test_framework_matches_native_simpleFoam(tmp_path: Path) -> None:
-    """incompressibleFluid (SIMPLE) matches native simpleFoam after five iterations."""
+@pytest.mark.parametrize(
+    "solver",
+    [
+        "incompressibleFluid",
+        pytest.param(
+            "incompressibleFluidNeoN",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="NeoN's corrected laplacian in k/epsilon differs from simpleFoam; "
+                "loose relTol also stops at other iterates (module docstring)",
+            ),
+        ),
+    ],
+)
+def test_framework_matches_native_simpleFoam(tmp_path: Path, solver: str) -> None:
+    """A framework solver (SIMPLE) matches native simpleFoam after five iterations."""
     repo_root = Path(__file__).parent.parent.parent.parent
     source_case = repo_root / "tutorials" / "pitzDaily_steady"
 
@@ -73,16 +100,18 @@ def test_framework_matches_native_simpleFoam(tmp_path: Path) -> None:
 
     for case in (case_framework, case_native):
         setup_case(source_case, case, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
+        converge_linear_solves(case)
+    use_linear_solver(solver, case_framework, NEON_PRESSURE_AMG)
 
     framework = subprocess.run(
-        [sys.executable, "-c", _FRAMEWORK_DRIVER],
+        [sys.executable, "-c", _FRAMEWORK_DRIVER.format(solver=solver)],
         cwd=case_framework,
         capture_output=True,
         text=True,
         timeout=600,
     )
     assert framework.returncode == 0, (
-        "incompressibleFluid aborted on the steady SIMPLE case:\n"
+        f"{solver} aborted on the steady SIMPLE case:\n"
         f"{framework.stdout[-1500:]}\n{framework.stderr[-1500:]}"
     )
 
@@ -109,6 +138,6 @@ def test_framework_matches_native_simpleFoam(tmp_path: Path) -> None:
         print(f"[pitzDaily_steady] {name}: relative L2 = {error:.3e}")
     failures = [f"{n}={e:.3e}" for n, e in errors.items() if not e <= _REL_L2_TOL]
     assert not failures, (
-        f"pitzDaily_steady: incompressibleFluid vs simpleFoam relative L2 above "
+        f"pitzDaily_steady: {solver} vs simpleFoam relative L2 above "
         f"{_REL_L2_TOL:.0e} for " + ", ".join(failures)
     )
