@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Log-level comparison: incompressibleFluid + boussinesq vs native solver.
+"""Log-level comparison: incompressibleFluid[NeoN] + boussinesq vs native solver.
 
-Runs both the NeoFOAM solver and OpenFOAM's
+Runs each NeoFOAM solver and OpenFOAM's
 ``buoyantBoussinesqPimpleFoam`` on the bundled ``tutorials/hotRoom`` and
 checks that the same equations are solved in the same order — same
 "Solving for <field>" lines, same total count. A field-by-field
@@ -18,10 +18,11 @@ import re
 import subprocess
 from pathlib import Path
 
-from neofoam.solver.incompressibleFluid import run
+import pytest
+
 from neofoam.tooling.casebuild import block_mesh, from_template, patch
 
-from .._run_case import cwd
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
 
 # Disable OpenFOAM floating-point exception trapping for in-process runs;
 # the solver constructs intermediate fields whose deltas legitimately
@@ -38,8 +39,9 @@ def _extract_residual_fields(log: str) -> list[str]:
     return pattern.findall(log)
 
 
-def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
-    """Compare incompressibleFluid+boussinesq vs buoyantBoussinesqPimpleFoam."""
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_hotRoom_solver_comparison(tmp_path: Path, solver: str) -> None:
+    """Compare a framework solver + boussinesq vs buoyantBoussinesqPimpleFoam."""
     repo_root = Path(__file__).parent.parent.parent.parent
     source_case = repo_root / "tutorials" / "hotRoom"
 
@@ -93,8 +95,7 @@ def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
     assert result.returncode == 0, f"setFields failed: {result.stderr}"
 
     custom_log = custom_case.path / "solver.log"
-    with cwd(custom_case.path):
-        run(["incompressibleFluid"], log_file=custom_log)
+    run_solver(solver, custom_case.path, log_file=custom_log, ginkgo_config=NEON_PRESSURE_AMG)
 
     custom_output = custom_log.read_text() if custom_log.exists() else ""
 

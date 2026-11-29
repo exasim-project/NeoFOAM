@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Integration: OpenTelemetry tracing on the hotRoom incompressibleFluid case.
+"""Integration: OpenTelemetry tracing on the hotRoom incompressibleFluid[NeoN] case.
 
 Runs the bundled ``tutorials/hotRoom`` for two time steps with the
 ``telemetry`` controlDict dict enabled and asserts the per-rank span file
 and timing summary describe the whole run: init steps, the time loop, the
-PIMPLE inner loop, and per-processor (rank) tagging.
+PIMPLE inner loop, and per-processor (rank) tagging. The serial single-run tests
+cover both solvers; the in-process rerun and the MPI run stay incompressibleFluid
+only (NeoN runs once per process, out of process).
 """
 
 import json
@@ -24,7 +26,7 @@ import sys
 
 from neofoam.solver.incompressibleFluid import run  # noqa: E402
 
-from .comparison_helpers import setup_case  # noqa: E402
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver, setup_case  # noqa: E402
 
 # Match the hotRoom comparison test: intermediate deltas legitimately
 # underflow on the first iteration of an in-process run.
@@ -72,9 +74,10 @@ def _parent_chain(record: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> l
     return names
 
 
-def test_hotRoom_telemetry_end_to_end(tmp_path: Path) -> None:
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_hotRoom_telemetry_end_to_end(tmp_path: Path, solver: str) -> None:
     case = _prepare_case(tmp_path / "hotRoom_telemetry")
-    _run_case(case)
+    run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
 
     records = _span_records(case)
     names = {r["name"] for r in records}
@@ -115,12 +118,13 @@ def test_hotRoom_telemetry_end_to_end(tmp_path: Path) -> None:
     assert resource_attrs["mpi.rank"] == 0
     assert resource_attrs["mpi.size"] == 1
     assert resource_attrs["mpi.par_run"] is False
-    assert resource_attrs["service.name"] == "incompressibleFluid"
+    assert resource_attrs["service.name"] == solver
 
 
-def test_hotRoom_telemetry_summary_counts_match_spans(tmp_path: Path) -> None:
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_hotRoom_telemetry_summary_counts_match_spans(tmp_path: Path, solver: str) -> None:
     case = _prepare_case(tmp_path / "hotRoom_summary")
-    _run_case(case)
+    run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
 
     summary_path = case / "telemetry" / "rank0.summary.json"
     assert summary_path.is_file()
@@ -136,10 +140,11 @@ def test_hotRoom_telemetry_summary_counts_match_spans(tmp_path: Path) -> None:
     assert summary["spans"]["solver.run"]["count"] == 1
 
 
-def test_hotRoom_without_telemetry_dict_writes_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_hotRoom_without_telemetry_dict_writes_nothing(tmp_path: Path, solver: str) -> None:
     case = tmp_path / "hotRoom_no_telemetry"
     setup_case(_HOTROOM, case, 4.0, write_interval=2.0, run_setfields=True)
-    _run_case(case)
+    run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
 
     assert not (case / "telemetry").exists()
 
