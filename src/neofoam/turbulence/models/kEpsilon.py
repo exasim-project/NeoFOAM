@@ -60,6 +60,13 @@ from ..momentumTransport import Model, register_momentum_transport
 _LINEAR = nn.TokenList(["linear"])
 
 
+def _face_diffusivity(diffusivity: Any, name: str) -> Any:
+    """Linear face value of ``diffusivity`` under its OpenFOAM name, the laplacianSchemes key."""
+    face = nn.exp.interpolate(diffusivity, _LINEAR)
+    face.name = name
+    return face
+
+
 def _read_schemes(ctx: dict[str, Any]) -> Any:
     """The mapped fvSchemes the explicit operators (``nfb.exp`` / ``nn.exp``) read."""
     return ctx["models.neon_runtime"].fv_schemes_dict
@@ -137,7 +144,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         return nut
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
-        return nn.exp.interpolate(ctx["fields.nut"] + ctx["models.nu_vol"], _LINEAR)
+        return _face_diffusivity(ctx["fields.nut"] + ctx["models.nu_vol"], "nuEff")
 
     return [
         init_field("k", read_k, depends_on=["models.neon_runtime"]),
@@ -249,7 +256,7 @@ def correct_epsilon(
     # references (not ownership) to their operand fields, so a temporary consumed
     # inline would be GC'd before solve() and read freed memory.
     diffusivity = nut / coeffs.sigmaEps + nu_vol
-    d_eps = nn.exp.interpolate(diffusivity, _LINEAR)
+    d_eps = _face_diffusivity(diffusivity, "DepsilonEff")
     # C1 GbyNu Cmu k, not C1 G eps/k: same while nut == Cmu k^2/eps (v2406), but
     # with no division by a bounded k.
     production = coeffs.C1 * GbyNu * coeffs.Cmu * k
@@ -301,7 +308,7 @@ def correct_k(
     # Bind operands to locals (operator-operand lifetime — see correct_epsilon).
     eps_over_k = epsilon / k
     diffusivity = nut / coeffs.sigmak + nu_vol
-    d_k = nn.exp.interpolate(diffusivity, _LINEAR)
+    d_k = _face_diffusivity(diffusivity, "DkEff")
     k_eqn = nfb.PDESolverScalar(
         nn.imp.ddt(k)
         + nn.imp.div(phi, k)
@@ -336,7 +343,7 @@ def correct_nut(
     nut[:] = coeffs.Cmu * nn.sqr(k) / epsilon
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, kEpsilon_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": nn.exp.interpolate(nut + nu_vol, _LINEAR)})
+    return FieldUpdates({"nut": nut, "nuEff": _face_diffusivity(nut + nu_vol, "nuEff")})
 
 
 @kEpsilon.operation(name="kEpsilonCorrect", fallback=True)

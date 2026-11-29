@@ -52,6 +52,13 @@ from ..momentumTransport import Model, register_momentum_transport
 _LINEAR = nn.TokenList(["linear"])
 
 
+def _face_diffusivity(diffusivity: Any, name: str) -> Any:
+    """Linear face value of ``diffusivity`` under its OpenFOAM name, the laplacianSchemes key."""
+    face = nn.exp.interpolate(diffusivity, _LINEAR)
+    face.name = name
+    return face
+
+
 def _read_schemes(ctx: dict[str, Any]) -> Any:
     """The mapped fvSchemes the explicit operators (``nfb.exp`` / ``nn.exp``) read."""
     return ctx["models.neon_runtime"].fv_schemes_dict
@@ -145,7 +152,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
         # Effective (surface) viscosity for the momentum laplacian: nuEff = nut + nu.
-        return nn.exp.interpolate(ctx["fields.nut"] + ctx["models.nu_vol"], _LINEAR)
+        return _face_diffusivity(ctx["fields.nut"] + ctx["models.nu_vol"], "nuEff")
 
     return [
         init_field("nuTilda", read_nutilda, depends_on=["models.neon_runtime"]),
@@ -218,7 +225,7 @@ def correct_nutilda(
     #             - Sp(Cw1*fw*nuTilda/y^2, nuTilda)  (implicit sink; coeff frozen)
     explicit = (c.Cb2 / c.sigmaNut) * mag_sqr_grad + c.Cb1 * Stilda * nuTilda
     sink_coeff = _cw1(c) * fw * nuTilda / (y**2.0)
-    d_eff = nn.exp.interpolate((nuTilda + nu_vol) / c.sigmaNut, _LINEAR)
+    d_eff = _face_diffusivity((nuTilda + nu_vol) / c.sigmaNut, "DnuTildaEff")
 
     eqn = nfb.PDESolverScalar(
         nn.imp.ddt(nuTilda)
@@ -254,7 +261,7 @@ def correct_nut(
     nut[:] = nuTilda * _fv1(coeffs, nuTilda / nu)
     # nutUSpaldingWallFunction sets nut's wall faces from (U, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx_u(nut, U, nu_vol, sa_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": nn.exp.interpolate(nut + nu_vol, _LINEAR)})
+    return FieldUpdates({"nut": nut, "nuEff": _face_diffusivity(nut + nu_vol, "nuEff")})
 
 
 @spalartAllmaras.operation(name="spalartAllmarasCorrect", fallback=True)

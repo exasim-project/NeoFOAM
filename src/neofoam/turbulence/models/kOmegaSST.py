@@ -60,6 +60,13 @@ from ..momentumTransport import Model, register_momentum_transport
 _LINEAR = nn.TokenList(["linear"])
 
 
+def _face_diffusivity(diffusivity: Any, name: str) -> Any:
+    """Linear face value of ``diffusivity`` under its OpenFOAM name, the laplacianSchemes key."""
+    face = nn.exp.interpolate(diffusivity, _LINEAR)
+    face.name = name
+    return face
+
+
 def _read_schemes(ctx: dict[str, Any]) -> Any:
     """The mapped fvSchemes the explicit operators (``nfb.exp`` / ``nn.exp``) read."""
     return ctx["models.neon_runtime"].fv_schemes_dict
@@ -185,7 +192,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
         # Effective (surface) viscosity for the momentum laplacian: nuEff = nut + nu.
-        return nn.exp.interpolate(ctx["fields.nut"] + ctx["models.nu_vol"], _LINEAR)
+        return _face_diffusivity(ctx["fields.nut"] + ctx["models.nu_vol"], "nuEff")
 
     return [
         init_field("k", read_k, depends_on=["models.neon_runtime"]),
@@ -329,8 +336,8 @@ def correct_omega(
     """omega transport: ddt + div - laplacian == gamma*GbyNu0 - SuSp - Sp - SuSp(cross)."""
     nn.rotate_old_times(omega)
     nu = nfb.read_transport_viscosity(neon_runtime)
-    d_omega = nn.exp.interpolate(
-        _blend(komega_F1, coeffs.alphaOmega1, coeffs.alphaOmega2) * nut + nu, _LINEAR
+    d_omega = _face_diffusivity(
+        _blend(komega_F1, coeffs.alphaOmega1, coeffs.alphaOmega2) * nut + nu, "DomegaEff"
     )
     eqn = nfb.PDESolverScalar(
         nn.imp.ddt(omega)
@@ -375,7 +382,7 @@ def correct_k(
     """k transport: ddt + div - laplacian == Pk - SuSp - Sp(betaStar*omega, k) (new omega)."""
     nn.rotate_old_times(k)
     nu = nfb.read_transport_viscosity(neon_runtime)
-    d_k = nn.exp.interpolate(_blend(komega_F1, coeffs.alphaK1, coeffs.alphaK2) * nut + nu, _LINEAR)
+    d_k = _face_diffusivity(_blend(komega_F1, coeffs.alphaK1, coeffs.alphaK2) * nut + nu, "DkEff")
     eps_by_k = coeffs.betaStar * omega  # epsilonByk, uses the updated omega
     # Pk = min(G, c1*betaStar*k*omega) — kOmegaSSTBase::Pk(G), evaluated here (after
     # the omega solve) so the near-wall log-law G is capped against the *pinned*
@@ -424,7 +431,7 @@ def correct_nut(
     nut[:] = _correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2)
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, komega_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": nn.exp.interpolate(nut + nu_vol, _LINEAR)})
+    return FieldUpdates({"nut": nut, "nuEff": _face_diffusivity(nut + nu_vol, "nuEff")})
 
 
 @kOmegaSST.operation(name="kOmegaSSTCorrect", fallback=True)
