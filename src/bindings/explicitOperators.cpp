@@ -296,6 +296,7 @@ void registerExplicitNamespace(nb::module_& m)
     // OpenFOAM's fvc:: names for the top-level functions, which stay for existing callers;
     // the aliases carry every overload (the RunTime and the fvSchemes forms).
     exp.attr("flux") = m.attr("flux");
+    exp.attr("sn_grad") = m.attr("sn_grad");
     exp.attr("update_velocity") = m.attr("update_velocity");
 }
 

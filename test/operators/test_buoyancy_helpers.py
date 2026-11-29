@@ -64,14 +64,19 @@ def _seed(sim: Simulation) -> tuple[Field, Field, Field, Field]:
     return T, U, rAU, p_rgh
 
 
+SN_GRAD_FORMS = ["runtime", "schemes"]
+
+
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
 @pytest.mark.parametrize("scheme", SCHEMES)
-def test_sn_grad_matches_openfoam(mesh: str, scheme: str, executor: str) -> None:
+@pytest.mark.parametrize("form", SN_GRAD_FORMS)
+def test_sn_grad_matches_openfoam(mesh: str, scheme: str, executor: str, form: str) -> None:
     T, _, _, _ = _seed(simulation(mesh, executor))
+    sn_grad = nb.buoyancy.sn_grad if form == "runtime" else nb.buoyancy.sn_grad_from_schemes
 
     expected = pyb.fvc.sn_grad(T, scheme)
-    result = nb.buoyancy.sn_grad(T, scheme)
+    result = sn_grad(T, scheme)
 
     np.testing.assert_allclose(
         result,
