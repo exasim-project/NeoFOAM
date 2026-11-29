@@ -59,6 +59,14 @@ from neofoam import neofoam_bindings as nfb
 Op = Callable[[str, "np.ndarray | None"], "np.ndarray | None"]
 
 
+def _is_number(token: str) -> bool:
+    try:
+        float(token)
+    except ValueError:
+        return False
+    return True
+
+
 def _to_numpy(vec: Any) -> np.ndarray:
     return np.asarray(vec.copy_to_host())
 
@@ -77,12 +85,21 @@ def serve(case_dir: Path, executor: str) -> None:
     rt = nfb.create_adapter_run_time(run_time, executor)
     fv_schemes = nfb.map_fv_schemes(rt.fv_schemes_dict)
 
+    def read_diffusivity(name: str) -> Any:
+        """``name`` interpolated linearly to the faces, as fvc.laplacian does with it."""
+        diffusivity = nn.exp.interpolate(
+            nfb.read_scalar_volume_field(rt, name), nn.TokenList(["linear"])
+        )
+        diffusivity.name = name
+        return diffusivity
+
     fields: dict[str, Any] = {
         "T": nfb.read_scalar_volume_field(rt, "T"),
         "U": nfb.read_vector_volume_field(rt, "U"),
         "rAU": nfb.read_scalar_volume_field(rt, "rAU"),
         "rAtU": nfb.read_scalar_volume_field(rt, "rAtU"),
         "Gamma": nfb.create_uniform_surface_field(rt, "Gamma", 1.0),
+        "DT": read_diffusivity("DT"),
         "phi": nfb.create_phi(rt, "U"),
     }
     n_cells = fields["T"].size()
@@ -95,6 +112,11 @@ def serve(case_dir: Path, executor: str) -> None:
         expanded = div_scheme(scheme, field)
         if expanded is None:
             return fv_schemes
+        if any(_is_number(token) for token in expanded.split()):
+            # a limiter coefficient only reaches NeoN as a number when parsed from the
+            # dictionary, so such schemes are staged under div<field>_<scheme>
+            div_schemes = nn.Dictionary(fv_schemes.subDict("divSchemes"))
+            return div_schemes.get_token_list(f"div{field}_{scheme}")
         return nn.TokenList(expanded.split())
 
     def explicit_scalar(op: Any, schemes: Any) -> np.ndarray:
@@ -225,6 +247,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ("field.reload", ("U",)): lambda s, d: reload_field(
             "U", lambda: nfb.read_vector_volume_field(rt, "U")
         ),
+        ("field.reload", ("DT",)): lambda s, d: reload_field("DT", lambda: read_diffusivity("DT")),
         ("field.reload", ("rAU",)): lambda s, d: reload_field(
             "rAU", lambda: nfb.read_scalar_volume_field(rt, "rAU")
         ),
@@ -262,6 +285,9 @@ def serve(case_dir: Path, executor: str) -> None:
         ),
         ("exp.laplacian", ("Gamma", "U")): lambda s, d: explicit_vector(
             nn.exp.laplacian(fields["Gamma"], fields["U"]), fv_schemes
+        ),
+        ("exp.laplacian", ("DT", "T")): lambda s, d: explicit_scalar(
+            nn.exp.laplacian(fields["DT"], fields["T"]), nn.TokenList(s.split())
         ),
         ("imp.div", ("phi", "T")): lambda s, d: implicit_scalar(
             nn.imp.div(fields["phi"], fields["T"]), fields["T"], div_tokens(s, "T")

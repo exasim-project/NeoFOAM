@@ -38,7 +38,7 @@ def test_div_phi(mesh: str, executor: str) -> None:
 
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
-@pytest.mark.parametrize("scheme", ["linear", "upwind", "linearUpwind"])
+@pytest.mark.parametrize("scheme", ["linear", "upwind", "linearUpwind", "limitedLinear"])
 def test_div_phi_T(mesh: str, scheme: str, executor: str) -> None:
     sim = simulation(mesh, executor)
     x, y, z = sim.mesh.cell_centres.T

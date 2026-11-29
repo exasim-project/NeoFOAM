@@ -83,3 +83,18 @@ def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str, form: str) -
 
     rtol = 1e-12 if executor == "Serial" else 1e-8
     np.testing.assert_allclose(nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max())
+
+
+@pytest.mark.parametrize("mesh", MESH_NAMES)
+def test_grad_uniform_T_is_bitwise_openfoam(mesh: str) -> None:
+    """The gradient of a uniform field is round-off; limitedLinear's limiter reads its sign.
+
+    Where neighbouring values are equal, limitedLinear picks central or upwind from the sign of
+    that round-off alone, so only a bitwise-equal gradient gives OpenFOAM's matrix. Serial only:
+    a GPU sums in another order.
+    """
+    sim = simulation(mesh, "Serial")
+    T = sim.field("T")
+    T[:] = np.full(len(sim.mesh.cell_centres), 0.375)
+
+    np.testing.assert_array_equal(nb.exp.grad(T), pyb.fvc.grad(T))
