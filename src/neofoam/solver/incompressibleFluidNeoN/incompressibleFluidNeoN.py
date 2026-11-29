@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Annotated, Optional, Union
 
+from neofoam import telemetry
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.model import ModelRuntime
@@ -31,6 +32,8 @@ from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
+from neofoam.solver.incompressibleFluid.configs import TelemetryDictConfig
+from neofoam.solver.incompressibleFluid.incompressibleFluid import maybe_configure_telemetry
 from neofoam.solver.neon_runtime import NeoNControlConfig, ensure_neon_initialized
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
@@ -68,6 +71,7 @@ incompressibleFluidNeoN.config(PreprocessConfig)  # mesh pipeline enable file (c
 # them the sweep's mesh dimension is unavailable.
 incompressibleFluidNeoN.config(BlockMeshDictConfig)
 incompressibleFluidNeoN.config(SnappyHexMeshDictConfig)
+incompressibleFluidNeoN.config(TelemetryDictConfig)  # opt-in tracing (controlDict subdict)
 # In-situ tables (system/postProcess.yaml). The ``internal`` source reads a NeoN
 # field through a host copy of its internal vector; the sampling sources need a
 # pybFoam field and raise on this backend (see doc/reference/postprocessing.rst).
@@ -180,14 +184,21 @@ def run(
         os.close(log_fd)
 
     try:
-        solver = incompressibleFluidNeoN.instantiate(argv=argv or [])
-        ctx = solver.initialize()
+        # Opt-in via the controlDict `telemetry` dict — activated before
+        # initialize() so the init/build steps are traced too.
+        maybe_configure_telemetry(service_name="incompressibleFluidNeoN")
+        with telemetry.span("solver.run"):
+            solver = incompressibleFluidNeoN.instantiate(argv=argv or [])
+            ctx = solver.initialize()
 
-        solver.resolve_operations(ctx).run(ctx)
+            print("Starting time loop")
 
-        print("End")
+            solver.resolve_operations(ctx).run(ctx)
+
+            print("End")
         return ctx
     finally:
+        telemetry.shutdown()
         if redirect and saved_fd is not None:
             sys.stdout.flush()
             os.dup2(saved_fd, 1)
