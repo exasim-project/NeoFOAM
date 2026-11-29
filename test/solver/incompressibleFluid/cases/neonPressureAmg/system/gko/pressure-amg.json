@@ -1,0 +1,53 @@
+{
+  "type": "solver::Cg",
+  "preconditioner": {
+    "type": "solver::Multigrid",
+    "max_levels": 10,
+    "min_coarse_rows": 2,
+    "cycle": "v",
+    "mg_level": [
+      {
+        "type": "multigrid::Pgm",
+        "deterministic": true
+      }
+    ],
+    "pre_smoother": {
+      "type": "solver::Ir",
+      "relaxation_factor": 0.9,
+      "solver": {
+        "type": "preconditioner::Jacobi",
+        "max_block_size": 1
+      },
+      "criteria": [
+        {
+          "type": "Iteration",
+          "max_iters": 2
+        }
+      ]
+    },
+    "coarsest_solver": {
+      "type": "solver::Ir",
+      "relaxation_factor": 0.9,
+      "solver": {
+        "type": "preconditioner::Jacobi",
+        "max_block_size": 1
+      },
+      "criteria": [
+        {
+          "type": "Iteration",
+          "max_iters": 8
+        }
+      ]
+    },
+    "default_initial_guess": "zero",
+    "criteria": [
+      {
+        "type": "Iteration",
+        "max_iters": 1
+      }
+    ]
+  },
+  "criteria": [
+    "neon::l1ScaledResidual"
+  ]
+}

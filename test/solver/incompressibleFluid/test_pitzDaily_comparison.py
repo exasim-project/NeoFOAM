@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Field-by-field comparison: incompressibleFluid (PIMPLE) vs native pimpleFoam.
+"""Field-by-field comparison: incompressibleFluid[NeoN] (PIMPLE) vs native pimpleFoam.
 
-Both solvers run on the bundled ``tutorials/pitzDaily`` case for a short
-time interval. The volScalar/volVectorField outputs are loaded from disk
-and compared numerically; the solvers should match to round-off.
+Each framework solver and pimpleFoam run on the bundled ``tutorials/pitzDaily`` case
+for a short time interval. The volScalar/volVectorField outputs are loaded from disk
+and compared numerically; the solvers should match to round-off. Every linear solve of
+every run, pimpleFoam's included, is converged (``relTol 0``, ``tolerance 1e-12``), so
+solvers with different linear solvers end at the same iterate.
+
+incompressibleFluidNeoN solves ``p`` with :data:`NEON_PRESSURE_AMG` (the GAMG mapping
+stalls) and cannot reach that bound on this case. With every solve converged to 1e-13 it
+differs by ~1e-2 in ``k``/``epsilon`` after one step, coming from the ``corrected``
+laplacian of the turbulence equations (U and p match to 1e-12, and ``uncorrected``
+matches in every field). Past that, round-off parity needs the same converged iterate
+on both sides, which the tutorial's ``relTol 0.01``/``0.1`` does not give: NeoN's
+multigrid CG and Jacobi Richardson stop at other iterates than GAMG and smoothSolver.
 """
 
 import subprocess
@@ -13,12 +23,13 @@ from pathlib import Path
 
 import pytest
 
-from neofoam.solver.incompressibleFluid import run
 from neofoam.tooling.casebuild import block_mesh, from_template, patch
 
-from .._run_case import cwd
 from .comparison_helpers import (
+    NEON_PRESSURE_AMG,
     compare_solver_fields,
+    converge_linear_solves,
+    run_solver,
 )
 
 FIELDS_TO_COMPARE = [
@@ -29,8 +40,22 @@ FIELDS_TO_COMPARE = [
 ]
 
 
-def test_pitzDaily_solver_comparison(tmp_path: Path) -> None:
-    """Compare incompressibleFluid against native pimpleFoam on pitzDaily."""
+@pytest.mark.parametrize(
+    "solver",
+    [
+        "incompressibleFluid",
+        pytest.param(
+            "incompressibleFluidNeoN",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="NeoN's corrected laplacian in k/epsilon differs from pimpleFoam by "
+                "~1e-2 after one step; loose relTol also stops at other iterates (docstring)",
+            ),
+        ),
+    ],
+)
+def test_pitzDaily_solver_comparison(tmp_path: Path, solver: str) -> None:
+    """Compare a framework solver against native pimpleFoam on pitzDaily."""
     repo_root = Path(__file__).parent.parent.parent.parent
     source_case = repo_root / "tutorials" / "pitzDaily"
 
@@ -64,9 +89,9 @@ def test_pitzDaily_solver_comparison(tmp_path: Path) -> None:
         )
     ).build_at(tmp_path / "pitzDaily_native_solver")
 
-    # Run custom solver
-    with cwd(test_case_custom.path):
-        run(["incompressibleFluid"])
+    for case in (test_case_custom, test_case_native):
+        converge_linear_solves(case.path)
+    run_solver(solver, test_case_custom.path, ginkgo_config=NEON_PRESSURE_AMG)
 
     # Run native solver
     result = subprocess.run(
