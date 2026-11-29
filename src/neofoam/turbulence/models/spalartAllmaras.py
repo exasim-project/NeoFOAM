@@ -225,8 +225,8 @@ def correct_nutilda(
         nn.imp.ddt(nuTilda)
         + nn.imp.div(phi, nuTilda)
         - nn.imp.laplacian(d_eff, nuTilda)
-        - nn.exp.source(explicit)
-        + nn.imp.source(sink_coeff, nuTilda),
+        - explicit
+        + nn.imp.sp(sink_coeff, nuTilda),
         nuTilda,
         rt,
     )

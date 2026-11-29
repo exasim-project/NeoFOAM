@@ -70,6 +70,9 @@ from neofoam.solver.pisoControl import PisoControl
 from ..incompressibleFluidNeoNModel import Model
 from .extension import momentum_extension, pressure_extension
 
+# simpleFoam's laplacian(rAtU, p) interpolates rAtU with the laplacian's own linear scheme.
+_LINEAR = nn.TokenList(["linear"])
+
 simpleNeoN = Model("SimpleNeoN")
 
 # Per-spec fvSchemes / fvSolution slices — schema-only (see pimpleAlgorithm:
@@ -196,15 +199,6 @@ def build(self: Any) -> list[Any]:
         cell, value, needs_ref = nfb.set_ref_cell(rt, "p", "SIMPLE")
         return PressureReference(cell=cell, value=value, needs_ref=needs_ref)
 
-    def create_surf_interp(context: dict[str, Any]) -> Any:
-        rt = context["_neon_runtime"]
-        return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-
-    def create_grad_op(context: dict[str, Any]) -> Any:
-        # gradSchemes/grad(U) as the case writes it, so a limited grad(U) is
-        # limited here too (Gauss linear when the case does not name it).
-        return nfb.GradScheme(context["_neon_runtime"], "U")
-
     return [
         field("p", create_p, depends_on=["_neon_runtime"], write=True),
         field("U", create_u, depends_on=["_neon_runtime"], write=True),
@@ -215,8 +209,6 @@ def build(self: Any) -> list[Any]:
             create_pressure_reference,
             depends_on=["_neon_runtime", "fields.p"],
         ),
-        model("surf_interp", create_surf_interp, depends_on=["_neon_runtime"]),
-        model("grad_op", create_grad_op, depends_on=["_neon_runtime"]),
     ]
 
 
@@ -255,7 +247,7 @@ def momentum(
     p: Any,
     simple_state: Annotated[Any, "models"],
     turbulence: Annotated[Any, "models"],
-    grad_op: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
     neon_runtime: Annotated[Any, "models"],
     ext: Annotated[BoundExtension, momentum_extension],
@@ -276,7 +268,7 @@ def momentum(
     ext.constrain(U)
 
     # grad(U) for the explicit dev2 viscous stress; kept alive via FieldUpdates.
-    grad_u = grad_op.grad_tensor(U)
+    grad_u = nfb.exp.grad(U, schemes)
 
     UEqn = nfb.PDESolverVec3(
         nn.imp.div(phi, U)
@@ -315,7 +307,7 @@ def continuity(
     UEqn: Any,
     prev_p: Any,
     simple_state: Annotated[Any, "models"],
-    surf_interp: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     pressure_reference: Annotated[PressureReference, "models"],
     neon_runtime: Annotated[Any, "models"],
     ext: Annotated[BoundExtension, pressure_extension],
@@ -341,16 +333,16 @@ def continuity(
     # coupling into the diagonal. For plain SIMPLE rAtU *is* rAU.
     rAtU = nfb.compute_ratu(UEqn, rAU) if state.consistent else rAU
 
-    rAUf = surf_interp.interpolate(rAtU)
+    rAUf = nn.exp.interpolate(rAtU, _LINEAR)
     rAUf.name = "rAUf"
 
-    phiHbyA = nfb.flux(hByA)
+    phiHbyA = nfb.exp.flux(hByA)
 
     # pEqn.H transforms the predicted flux here, before the SIMPLEC correction.
     phiHbyA = ext.predicted_flux(phiHbyA)
 
     if state.consistent:
-        nfb.add_consistent_flux_correction(phiHbyA, rAU, rAtU, p, rt.fv_schemes_dict)
+        nfb.add_consistent_flux_correction(phiHbyA, rAU, rAtU, p, schemes)
         nfb.subtract_consistent_hbya(hByA, rAU, rAtU, p)
 
     have_p_res = False
@@ -389,7 +381,7 @@ def continuity(
     )
     p.correct_boundary_conditions()
 
-    nfb.update_velocity(hByA, rAtU, p, U, rt)
+    nfb.exp.update_velocity(hByA, rAtU, p, U, schemes)
     U.correct_boundary_conditions()
     ext.constrain_corrected_velocity(U)
 

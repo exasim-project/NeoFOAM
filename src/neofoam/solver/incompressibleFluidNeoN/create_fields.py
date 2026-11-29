@@ -161,6 +161,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         def alias_neon_runtime(ctx: dict[str, Any]) -> Any:
             return ctx["_neon_runtime"]
 
+        def create_schemes(ctx: dict[str, Any]) -> Any:
+            return ctx["_neon_runtime"].fv_schemes_dict
+
         def alias_mesh(ctx: dict[str, Any]) -> Any:
             # The adapter's MeshAdapter *is* a Foam::fvMesh (see runtime.cpp), so
             # routing it onto ``Context.mesh`` gives the mesh-reading seams — the
@@ -208,6 +211,8 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         builder.add(lazy("_neon_runtime", create_neon_runtime, depends_on=["_foam_time"]))
         builder.add(init_model("neon_runtime", alias_neon_runtime, depends_on=["_neon_runtime"]))
         builder.add(lazy("mesh", alias_mesh, depends_on=["_neon_runtime"]))
+        # The mapped fvSchemes the explicit operators (nn.exp / nfb.exp) read their schemes from.
+        builder.add(init_model("schemes", create_schemes, depends_on=["_neon_runtime"]))
 
         # solutionLoop + fieldWriter are the framework *core* Models; the NeoN
         # touch-points (NeoNTimeSync backend, write hook, logger, reporter) are

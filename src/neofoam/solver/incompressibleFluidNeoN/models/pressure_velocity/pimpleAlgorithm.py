@@ -219,15 +219,6 @@ def build(self: Any) -> list[Any]:
         cell, value, needs_ref = nfb.set_ref_cell(rt, "p", algorithm)
         return PressureReference(cell=cell, value=value, needs_ref=needs_ref)
 
-    def create_surf_interp(context: dict[str, Any]) -> Any:
-        rt = context["_neon_runtime"]
-        return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-
-    def create_grad_op(context: dict[str, Any]) -> Any:
-        # gradSchemes/grad(U) as the case writes it, so a limited grad(U) is
-        # limited here too (Gauss linear when the case does not name it).
-        return nfb.GradScheme(context["_neon_runtime"], "U")
-
     return [
         field("p", create_p, depends_on=["_neon_runtime"], write=True),
         field("U", create_u, depends_on=["_neon_runtime"], write=True),
@@ -238,8 +229,6 @@ def build(self: Any) -> list[Any]:
             create_pressure_reference,
             depends_on=["_neon_runtime", "fields.p"],
         ),
-        model("surf_interp", create_surf_interp, depends_on=["_neon_runtime"]),
-        model("grad_op", create_grad_op, depends_on=["_neon_runtime"]),
     ]
 
 
@@ -293,7 +282,7 @@ def momentum(
     p: Any,
     pimple_state: Annotated[Any, "models"],
     turbulence: Annotated[Any, "models"],
-    grad_op: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
     neon_runtime: Annotated[Any, "models"],
     ext: Annotated[BoundExtension, momentum_extension],
@@ -315,7 +304,7 @@ def momentum(
     # grad(U) for the explicit dev2 viscous stress. Keep ``grad_u`` alive for
     # the whole outer pass (the operator holds a reference) — it rides to
     # ctx.fields via the FieldUpdates below.
-    grad_u = grad_op.grad_tensor(U)
+    grad_u = nfb.exp.grad(U, schemes)
 
     UEqn = nfb.PDESolverVec3(
         nn.imp.ddt(U)
@@ -361,7 +350,7 @@ def continuity(
     UEqn: Any,
     prev_p: Any,
     pimple_state: Annotated[Any, "models"],
-    surf_interp: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     pressure_reference: Annotated[PressureReference, "models"],
     neon_runtime: Annotated[Any, "models"],
     ext: Annotated[BoundExtension, pressure_extension],
@@ -377,7 +366,6 @@ def continuity(
     p_ref_cell = pressure_reference.cell
     p_ref_value = pressure_reference.value
     needs_ref = pressure_reference.needs_ref
-    ddt_scheme = UEqn.ddt_scheme()
 
     p_res: tuple[float, float] = (0.0, 0.0)
     have_p_res = False
@@ -386,10 +374,10 @@ def continuity(
         rAU, hByA = nfb.compute_rau_and_hbya(UEqn)
         nfb.constrain_hbya(U, p, hByA)
 
-        rAUf = surf_interp.interpolate(rAU)
+        rAUf = nn.exp.interpolate(rAU, schemes)
         rAUf.name = "rAUf"
 
-        phiHbyA = nfb.flux(hByA) + rAUf * nfb.ddt_flux_corr(U, phi, rt.dt, ddt_scheme)
+        phiHbyA = nfb.exp.flux(hByA) + rAUf * nfb.exp.ddt_corr(U, phi, rt.dt, schemes)
         phiHbyA = ext.predicted_flux(phiHbyA)
 
         while state.piso.correct_non_orthogonal():
@@ -427,7 +415,7 @@ def continuity(
             f"global = {global_err}, cumulative = {state.cumulative_cont_err}"
         )
 
-        nfb.update_velocity(hByA, rAU, p, U, rt)
+        nfb.exp.update_velocity(hByA, rAU, p, U, schemes)
         U.correct_boundary_conditions()
         ext.constrain_corrected_velocity(U)
 

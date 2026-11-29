@@ -129,6 +129,25 @@ void registerPressureVelocityCoupling(nb::module_& m)
         "runtime"_a,
         "Update cell velocity: U = HbyA - rAU * grad(p), using the configured gradScheme"
     );
+    m.def(
+        "update_velocity",
+        [](const fvcc::VolumeField<NeoN::Vec3>& hByA,
+           const fvcc::VolumeField<NeoN::scalar>& rAU,
+           const fvcc::VolumeField<NeoN::scalar>& p,
+           fvcc::VolumeField<NeoN::Vec3>& U,
+           const NeoN::Dictionary& schemes)
+        {
+            const auto gradP =
+                nf::makeGradOperator(p.exec(), p.mesh(), schemes, "grad(" + p.name + ")");
+            nf::updateVelocity(hByA, rAU, p, U, *gradP);
+        },
+        "hByA"_a,
+        "rAU"_a,
+        "p"_a,
+        "U"_a,
+        "schemes"_a,
+        "Update cell velocity: U = HbyA - rAU * grad(p), with the gradSchemes grad(<p>) scheme"
+    );
 
     m.def(
         "ddt_flux_corr",
