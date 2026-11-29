@@ -159,8 +159,8 @@ class PybFvc:
     def div(self, *fields: "Field", scheme: str = "linear") -> np.ndarray:
         return _of_worker(fields[0]).evaluate("fvc.div", _names(fields), scheme)
 
-    def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
-        return _of_worker(field).evaluate("fvc.laplacian", (gamma.name, field.name))
+    def laplacian(self, gamma: "Field", field: "Field", scheme: str | None = None) -> np.ndarray:
+        return _of_worker(field).evaluate("fvc.laplacian", (gamma.name, field.name), scheme)
 
     def simplec_flux_correction(
         self, rau: "Field", ratu: "Field", p: "Field", scheme: str
@@ -226,8 +226,8 @@ class NeonExp:
     def div(self, *fields: "Field", scheme: str = "linear") -> np.ndarray:
         return _neon_worker(fields[0]).evaluate("exp.div", _names(fields), scheme)
 
-    def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
-        return _neon_worker(field).evaluate("exp.laplacian", (gamma.name, field.name))
+    def laplacian(self, gamma: "Field", field: "Field", scheme: str | None = None) -> np.ndarray:
+        return _neon_worker(field).evaluate("exp.laplacian", (gamma.name, field.name), scheme)
 
     def viscous_stress(self, field: "Field") -> np.ndarray:
         """``nfb.viscous_stress``: div(nu*dev2(T(grad(field)))) with nu = 1, nut = 0."""
