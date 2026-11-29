@@ -46,13 +46,16 @@ from .models.solution_loop import SolutionLoopPredicate
 from .solver_spec import incompressibleFluid as incompressibleFluid
 
 
-def maybe_configure_telemetry(case_dir: Union[Path, str] = ".") -> bool:
+def maybe_configure_telemetry(
+    case_dir: Union[Path, str] = ".", service_name: str = "incompressibleFluid"
+) -> bool:
     """Activate the telemetry shim when the case opts in; returns whether it did.
 
     Telemetry is solver lifecycle, not a model: the case opts in through the
     solver-owned ``telemetry`` sub-dict of ``system/controlDict`` (the dict
     present and ``enabled`` absent-or-true activates it). Called by
     :func:`run` *before* initialization so init/build steps are traced too.
+    ``service_name`` tags the spans with the calling solver.
 
     Raises :class:`neofoam.telemetry.TelemetryNotInstalledError` when the case
     enables telemetry but the optional ``neofoam[telemetry]`` extra is missing.
@@ -72,7 +75,7 @@ def maybe_configure_telemetry(case_dir: Union[Path, str] = ".") -> bool:
             enabled=config.enabled,
             directory=config.directory,
             summary=config.summary,
-            service_name="incompressibleFluid",
+            service_name=service_name,
         ),
         case_dir=case_dir,
     )
