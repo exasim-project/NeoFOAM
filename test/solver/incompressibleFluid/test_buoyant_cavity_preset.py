@@ -11,7 +11,8 @@ viscosity that is identically zero), so ``solve_energy`` computes
 ``alphat = nut/Prt = 0`` and ``alpha_eff = nu/Pr`` — the correct molecular thermal
 diffusivity. This test builds the smallest complete laminar-Boussinesq case
 (:func:`buoyant_cavity`) on the committed cavity mesh and runs a single step; the
-original blocker crashed on step 1 during the time loop.
+original blocker crashed on step 1 during the time loop. incompressibleFluidNeoN runs
+the same case files through its own Boussinesq model.
 
 Gated on pybFoam (the NeoN solver); meshing via blockMesh (native OpenFOAM utility).
 """
@@ -25,11 +26,10 @@ import pytest
 
 pytest.importorskip("pybFoam")
 
-from neofoam.solver.incompressibleFluid import run  # noqa: E402
 from neofoam.tooling.casebuild import block_mesh, configs, from_template  # noqa: E402
 
-from .._run_case import cwd  # noqa: E402
 from .case_presets import buoyant_cavity  # noqa: E402
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver  # noqa: E402
 
 # Boussinesq builds intermediate fields whose first-iteration deltas legitimately
 # underflow; disable OpenFOAM FP-exception trapping for the in-process run (matches
@@ -37,7 +37,8 @@ from .case_presets import buoyant_cavity  # noqa: E402
 os.environ["FOAM_SIGFPE"] = ""
 
 
-def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_laminar_boussinesq_advances_one_step(tmp_path: Path, solver: str) -> None:
     repo_root = Path(__file__).parent.parent.parent.parent
     cavity_template = repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "cavity3x3"
 
@@ -60,8 +61,7 @@ def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
     # The contract: native laminar + boussinesq advances one step. Before the fix
     # this raised AttributeError in solve_energy during the time loop.
     log = case.path / "solver.log"
-    with cwd(case.path):
-        run(["incompressibleFluid"], log_file=log)
+    run_solver(solver, case.path, log_file=log, ginkgo_config=NEON_PRESSURE_AMG)
 
     output = log.read_text() if log.exists() else ""
 
