@@ -28,11 +28,10 @@ as a real 1e-6 change to the algorithm. At five it is at most 1.5e-11, while a
 1e-6 relative change to the U relaxation factor or ``nu`` gives 6.9e-7 or more.
 
 incompressibleFluidNeoN solves ``p`` with :data:`NEON_PRESSURE_AMG` (the GAMG mapping
-stalls at its iteration cap) and is still far from that bound: with every solve
-converged to 1e-13 it differs by ~6e-2 (relative L2) in ``k`` after two iterations, the
-``corrected`` laplacian of the turbulence equations being one known source (see
-``test_pitzDaily_comparison.py``); with the tutorial's ``relTol 0.1`` the different
-linear solvers also stop at other iterates.
+stalls at its iteration cap), so every linear solve of both runs is converged (``relTol 0``)
+to end at the same iterate. It then meets the same bound, at 4e-11 or less. That needs
+NeoN's gradient to be bitwise OpenFOAM's: the case starts from uniform ``k``/``epsilon``,
+where ``limitedLinear`` picks central or upwind from the sign of the gradient's round-off.
 """
 
 import subprocess
@@ -80,14 +79,7 @@ run(["{solver}"])
     "solver",
     [
         "incompressibleFluid",
-        pytest.param(
-            "incompressibleFluidNeoN",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="NeoN's corrected laplacian in k/epsilon differs from simpleFoam; "
-                "loose relTol also stops at other iterates (module docstring)",
-            ),
-        ),
+        "incompressibleFluidNeoN",
     ],
 )
 def test_framework_matches_native_simpleFoam(tmp_path: Path, solver: str) -> None:
