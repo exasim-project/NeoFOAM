@@ -662,10 +662,10 @@ def _hydrostatic_pressure(
     p: Any, p_rgh: Any, rhok: Any, gh: Any, reference: PressureReference
 ) -> None:
     """``p = p_rgh + rhok*gh``, shifted to ``pRefValue`` (and ``p_rgh`` with it) when referenced."""
-    p.assign(p_rgh + rhok * gh)
+    p[:] = p_rgh + rhok * gh
     if reference.needs_ref:
-        p.assign(p + (reference.value - _cell_value(p, reference.cell)))
-        p_rgh.assign(p - rhok * gh)
+        p += reference.value - _cell_value(p, reference.cell)
+        p_rgh[:] = p - rhok * gh
 
 
 def _cell_value(field: Any, cell: int) -> float:
