@@ -2,4 +2,6 @@
 #
 # SPDX-FileCopyrightText: 2023 NeoFOAM authors
 
-__all__: list[str] = []
+from .annotations import Model
+
+__all__ = ["Model"]
