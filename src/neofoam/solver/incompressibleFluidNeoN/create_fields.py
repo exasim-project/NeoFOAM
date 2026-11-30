@@ -26,11 +26,12 @@ Differences from the pybFoam ``incompressibleFluid`` init graph:
 """
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional, cast
 
+import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
-from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.framework.initialization import (
     ConfigContext,
     InitializerBuilder,
@@ -48,6 +49,7 @@ from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.postprocess import postProcess
 from neofoam.solver.neon_runtime import requested_executor
 from neofoam.turbulence.config import TurbulencePropertiesConfig
+from neofoam.turbulence.native import NeoNHandle
 from neofoam.turbulence.selection import select_turbulence_model
 
 from .configs import ControlDictConfig
@@ -77,7 +79,7 @@ _MAPPED_SOLVER_DICTS = (
 )
 
 
-def _optional_models_by_name(optional_models: list[Any]) -> dict[str, Any]:
+def _optional_models_by_name(optional_models: list[ModelRuntime]) -> dict[str, ModelRuntime]:
     """Map each active optional model to its model name (see incompressibleFluid)."""
     return {m.name: m for m in optional_models}
 
@@ -106,7 +108,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # stepped last in the time loop.
         post_process_model = postProcess.instantiate(resolved_case_dir, "main")
 
-        core_models: list[Any] = [
+        core_models: list[ModelRuntime | ControlDictConfig] = [
             pressure_model,
             solution_loop_model,
             field_writer_model,
@@ -125,10 +127,12 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             opt.run_resolve(config)
 
     @spec_builder.build
-    def build_lazy(core_models: list[Any], optional_models: list[Any]) -> list[InitStep]:
-        pressure_model = core_models[0]
+    def build_lazy(
+        core_models: list[ModelRuntime | ControlDictConfig], optional_models: list[ModelRuntime]
+    ) -> list[InitStep]:
+        pressure_model = cast(ModelRuntime, core_models[0])
 
-        def _by_spec(spec_name: str) -> Any:
+        def _by_spec(spec_name: str) -> ModelRuntime:
             return next(
                 m for m in core_models if isinstance(m, ModelRuntime) and m.spec.name == spec_name
             )
@@ -137,17 +141,17 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         field_writer_model = _by_spec("fieldWriter")
         argv = runner.argv
 
-        def create_arg_list(_ctx: dict[str, Any]) -> Any:
+        def create_arg_list(_ctx: dict[str, object]) -> pyf.argList:
             return pyf.argList(argv)
 
-        def create_foam_time(ctx: dict[str, Any]) -> Any:
+        def create_foam_time(ctx: dict[str, object]) -> pyf.Time:
             # Foam::Time keeps a raw reference to the argList — it must stay
             # alive for the whole run (the RunTimeSync backend pins both;
             # letting the argList be GC'd corrupts later dictionary reads,
             # e.g. the fvSchemes conversion inside create_adapter_run_time).
-            return pyf.Time(ctx["_arg_list"])
+            return pyf.Time(cast(pyf.argList, ctx["_arg_list"]))
 
-        def create_neon_runtime(ctx: dict[str, Any]) -> Any:
+        def create_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
             rt = nfb.create_adapter_run_time(ctx["_foam_time"], requested_executor())
             # Map OpenFOAM dictionaries to NeoN/Ginkgo equivalents once, up
             # front (mirrors the legacy port's setup block).
@@ -158,26 +162,26 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             build_neon_solver_settings(solvers, _MAPPED_SOLVER_DICTS)
             return rt
 
-        def alias_neon_runtime(ctx: dict[str, Any]) -> Any:
-            return ctx["_neon_runtime"]
+        def alias_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
+            return cast(nfb.RunTime, ctx["_neon_runtime"])
 
-        def create_schemes(ctx: dict[str, Any]) -> Any:
-            return ctx["_neon_runtime"].fv_schemes_dict
+        def create_schemes(ctx: dict[str, object]) -> nn.Dictionary:
+            return cast(nfb.RunTime, ctx["_neon_runtime"]).fv_schemes_dict
 
-        def alias_mesh(ctx: dict[str, Any]) -> Any:
+        def alias_mesh(ctx: dict[str, object]) -> nfb.MeshAdapter:
             # The adapter's MeshAdapter *is* a Foam::fvMesh (see runtime.cpp), so
             # routing it onto ``Context.mesh`` gives the mesh-reading seams — the
             # postProcess sources' cell geometry above all — the same object the
             # pybFoam solvers put there, without a second fvMesh on the registry.
-            return ctx["_neon_runtime"].mesh
+            return cast(nfb.RunTime, ctx["_neon_runtime"]).mesh
 
-        def create_nu_vol(ctx: dict[str, Any]) -> Any:
+        def create_nu_vol(ctx: dict[str, object]) -> nn.ScalarVolumeField:
             # Volume nu for the explicit dev2 viscous-stress term (nuEff/nut
             # come from the turbulence model below).
             rt = ctx["_neon_runtime"]
             return nfb.create_uniform_volume_field(rt, "nu", nfb.read_transport_viscosity(rt))
 
-        def create_turbulence(ctx: dict[str, Any]) -> Any:
+        def create_turbulence(ctx: dict[str, object]) -> NeoNHandle:
             # Runtime-selected turbulence model (per constant/turbulenceProperties):
             # the native NeoN ModelSpec closure (laminar / kEpsilon /
             # SpalartAllmaras / kOmegaSST) registered under the configured name in
@@ -251,7 +255,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # Register the owner runtime under its spec name so it stays discoverable
         # as ``ctx.models["solutionLoop"]``; its gather hooks need no wiring step,
         # they bind to the live Context per call rather than capturing case state.
-        def register_loop_runtime(_work: dict[str, Any]) -> Any:
+        def register_loop_runtime(_work: dict[str, object]) -> ModelRuntime:
             return solution_loop_model
 
         builder.add(

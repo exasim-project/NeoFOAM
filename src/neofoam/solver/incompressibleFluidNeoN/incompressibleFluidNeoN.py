@@ -15,7 +15,7 @@ backend (see ``models.solution_loop``).
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, Any, Optional
+from typing import Annotated, Optional, Union
 
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
@@ -26,6 +26,7 @@ from neofoam.framework.operations import (
     Operations,
     StepBuilder,
 )
+from neofoam.framework.solver import SolverRuntime, SolverState
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
@@ -45,7 +46,7 @@ from .models.solution_loop import SolutionLoopPredicate
 from .solver_spec import incompressibleFluidNeoN as incompressibleFluidNeoN
 
 
-def _core_model(state: Any, spec_name: str) -> Any:
+def _core_model(state: SolverState, spec_name: str) -> ModelRuntime:
     """Find an instantiated core model by its spec name."""
     return next(
         m for m in state.core_models if isinstance(m, ModelRuntime) and m.spec.name == spec_name
@@ -88,14 +89,16 @@ incompressibleFluidNeoN.models(incompressibleFluidNeoNModel)  # optional: zero o
 
 
 @incompressibleFluidNeoN.initializer
-def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)]) -> Context:
+def initialize(
+    self: SolverRuntime, init: Annotated[StagedInitRunner, Depends(create_init)]
+) -> Context:
     """Initialize using the create_init factory with dependency injection."""
     return init.run()
 
 
 @incompressibleFluidNeoN.execution_graph_step
 def execution_graph(
-    self: Any,
+    self: SolverRuntime,
     ctx: Context,
     domain_name: Optional[str] = None,
 ) -> tuple[StepBuilder, Operations]:
@@ -153,7 +156,7 @@ def execution_graph(
 
 def run(
     argv: Optional[list[str]] = None,
-    log_file: Optional[Any] = None,
+    log_file: Optional[Union[str, os.PathLike[str]]] = None,
 ) -> Context:
     """Run one full simulation and return the final Context.
 
