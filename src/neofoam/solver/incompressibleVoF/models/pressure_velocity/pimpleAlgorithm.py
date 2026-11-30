@@ -60,6 +60,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 
 from ..alpha_advection.shared import MixtureProtocol
 from ..incompressibleVoFModel import Model
@@ -322,8 +323,8 @@ def build(self: object) -> list[object]:  # noqa: C901
         """Set reference cell/value for p_rgh and level p/p_rgh against it."""
         p = context["fields.p"]
         p_rgh = context["fields.p_rgh"]
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        algo_dict = fv_solution.subDict("PIMPLE")
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        algo_dict = fv_solution["PIMPLE"].native
         # Two-field setRefCell(p, p_rgh, dict) overload. The pybFoam binding drops
         # native's "reference needed" return value, so ``need_reference`` recovers it
         # from the negative cell index — which holds only for ``forceReference=False``.
