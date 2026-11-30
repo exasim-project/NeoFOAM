@@ -16,13 +16,15 @@ from pybFoam import (
 )
 from pybFoam.turbulence import incompressibleTurbulenceModel, singlePhaseTransportModel
 
+from neofoam.io import Dictionary
+
 
 class CFLNumber:
     def __init__(self, maxDeltaT: float) -> None:
         self.criteria: list[Any] = []
         self.GREAT = 1e30
         self.SMALL = 1e-15
-        controlDict = pyf.dictionary.read("system/controlDict")
+        controlDict = Dictionary(pyf.dictionary.read("system/controlDict"))
         self.adjustable = controlDict.get[bool]("adjustTimeStep")
         self.maxCFL = controlDict.get[float]("maxCo")
         self.maxDeltaT = maxDeltaT
@@ -127,15 +129,11 @@ class PimpleFoam:
         # nuEff = nu and diverges from the native solver.
         turbulence.validate()
 
-        fvSolution = pyf.dictionary.read("system/fvSolution")
-        self.pRefCell, self.pRefValue = pyf.setRefCell(p, fvSolution.subDict("PIMPLE"))
+        fvSolution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        self.pRefCell, self.pRefValue = pyf.setRefCell(p, fvSolution["PIMPLE"].native)
         mesh.setFluxRequired(pyf.Word("p"))
-        controlDict = pyf.dictionary.read("system/controlDict")
-        maxDeltaT = 1e5
-        try:
-            maxDeltaT = controlDict.get[float]("maxDeltaT")
-        except KeyError:
-            pass
+        controlDict = Dictionary(pyf.dictionary.read("system/controlDict"))
+        maxDeltaT = controlDict.get[float]("maxDeltaT", 1e5)
         cfl_number = CFLNumber(maxDeltaT)
 
         pimple = pyf.pimpleControl(mesh)

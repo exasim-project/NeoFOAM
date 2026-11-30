@@ -27,6 +27,7 @@ import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.io import Dictionary
 
 # Compatibility re-export: the process-wide Kokkos init guard lives in
 # neofoam.solver.neon_runtime under its public name.
@@ -35,20 +36,6 @@ from neofoam.solver.neon_runtime import (  # noqa: F401
 )
 from neofoam.solver.neon_runtime import requested_executor
 from neofoam.solver.pisoControl import PisoControl
-
-
-def _read_int(d: Any, key: str, default: int) -> int:
-    return int(d.get_int(key)) if d.contains(key) else default
-
-
-def _read_switch(d: Any, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch, tolerating word or bool storage."""
-    if not d.contains(key):
-        return default
-    try:
-        return bool(d.get_bool(key))
-    except Exception:
-        return d.get_string(key).strip().lower() in ("yes", "true", "on", "1")
 
 
 class NeoPimpleFoam:
@@ -68,12 +55,12 @@ class NeoPimpleFoam:
 
         # Inner-corrector counts live in the "PIMPLE" subdict for a stock pimpleFoam
         # case (there is no "PISO" block); mirror neoPimpleFoam.cpp / pimpleParity.cpp.
-        pimple_dict = rt.fv_solution_dict.subDict("PIMPLE")
+        pimple_dict = Dictionary(rt.fv_solution_dict)["PIMPLE"]
         piso = PisoControl(
-            n_correctors=_read_int(pimple_dict, "nCorrectors", 1),
-            n_non_orthogonal_correctors=_read_int(pimple_dict, "nNonOrthogonalCorrectors", 0),
+            n_correctors=pimple_dict.get[int]("nCorrectors", 1),
+            n_non_orthogonal_correctors=pimple_dict.get[int]("nNonOrthogonalCorrectors", 0),
             # OpenFOAM's solutionControl defaults momentumPredictor to true.
-            momentum_predictor=_read_switch(pimple_dict, "momentumPredictor", True),
+            momentum_predictor=pimple_dict.get[bool]("momentumPredictor", True),
         )
 
         # Map OpenFOAM dictionaries to NeoN/Ginkgo equivalents. Map the base solver

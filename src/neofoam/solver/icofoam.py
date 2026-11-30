@@ -12,6 +12,8 @@ from pybFoam import (
     volVectorField,
 )
 
+from neofoam.io import Dictionary
+
 
 def create_fields(
     mesh: pyf.fvMesh,
@@ -37,9 +39,9 @@ class IcoFoam:
 
         p, U, phi, nu = create_fields(mesh)
 
-        fvSolution = pyf.dictionary.read("system/fvSolution")
+        fvSolution = Dictionary(pyf.dictionary.read("system/fvSolution"))
 
-        pRefCell, pRefValue = pyf.setRefCell(p, fvSolution.subDict("PISO"))
+        pRefCell, pRefValue = pyf.setRefCell(p, fvSolution["PISO"].native)
 
         mesh.setFluxRequired(pyf.Word("p"))
 
