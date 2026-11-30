@@ -107,6 +107,30 @@ def test_run_build_passes_the_runtime_to_a_build_func_declaring_self() -> None:
     assert captured["config"] == {"x": 7}
 
 
+class _GainConfig(BaseConfig):
+    gain: float = 3.0
+
+
+class _OffsetConfig(BaseConfig):
+    offset: float = 1.0
+
+
+def test_run_build_injects_a_config_by_type() -> None:
+    # A spec with several configs gets a namespace; ``@build`` asks for one by type.
+    spec = ModelSpec("M")
+    captured: dict[str, Any] = {}
+
+    @spec.build
+    def build(self: Any, offset: _OffsetConfig) -> list[Any]:
+        captured["offset"] = offset
+        return []
+
+    loaded = SimpleNamespace(gain=_GainConfig(), offset=_OffsetConfig(offset=4.0))
+    rt = ModelRuntime(spec=spec, name="M_id", config=loaded)
+    rt.run_build()
+    assert captured["offset"] is loaded.offset
+
+
 def test_run_build_returns_build_func_result() -> None:
     spec = ModelSpec("M")
 
