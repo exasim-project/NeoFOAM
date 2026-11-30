@@ -163,7 +163,9 @@ def _report_continuity_errors(phi: surfaceScalarField, cumulativeContErr: list[f
 
 
 @pimple.build
-def build(self: Any) -> list[Any]:
+def build(
+    self: Any, controls: PimpleAlgorithmConfig, mesh_controls: DynamicMeshControls
+) -> list[Any]:
     """Lazy initializers for PIMPLE state (non-field bits only).
 
     ``U`` and ``p`` are auto-synthesized from the ``pimple.field(...)``
@@ -178,6 +180,7 @@ def build(self: Any) -> list[Any]:
     pressure-reference dependency list adds ``p_rgh`` and the
     reference cell logic adapts to use the modified-pressure field.
     ``self`` is the run's runtime; its ``config`` holds those settings.
+    ``controls`` / ``mesh_controls`` are the algorithm block it loaded.
     """
     settings = self.config
 
@@ -232,8 +235,12 @@ def build(self: Any) -> list[Any]:
         # disk file in the standard sense) so it stays on the legacy
         # ``field()`` helper until a surface-field schema lands.
         field("phi", create_phi, depends_on=["fields.U"], write=True),
-        model("pimple_control", create_pimple_control, depends_on=["mesh"]),
-        model("dynamic_mesh_controls", create_dynamic_mesh_controls, depends_on=["mesh"]),
+        model("pimple_control", lambda _ctx: create_pimple_control(controls), depends_on=["mesh"]),
+        model(
+            "dynamic_mesh_controls",
+            lambda ctx: create_dynamic_mesh_controls(mesh_controls, ctx["mesh"]),
+            depends_on=["mesh"],
+        ),
         model("Uf", create_Uf, depends_on=["mesh", "fields.U"]),
         model("cumulativeContErr", create_cumulative_cont_err),
     ]

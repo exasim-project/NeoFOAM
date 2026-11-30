@@ -124,7 +124,7 @@ class ViscousStress(Protocol):
 
 
 @simple.build
-def build(self: Any) -> list[Any]:
+def build(self: Any, controls: SimpleAlgorithmConfig) -> list[Any]:
     """Lazy initializers for SIMPLE state (non-field bits only).
 
     ``U`` / ``p`` are auto-synthesized from the ``simple.field(...)``
@@ -157,7 +157,7 @@ def build(self: Any) -> list[Any]:
 
     return [
         field("phi", create_phi, depends_on=["fields.U"], write=True),
-        model("simple_control", create_simple_control, depends_on=["mesh"]),
+        model("simple_control", lambda _ctx: create_simple_control(controls), depends_on=["mesh"]),
         model("cumulativeContErr", create_cumulative_cont_err),
         model(
             "pressure_reference",

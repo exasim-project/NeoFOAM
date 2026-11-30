@@ -354,15 +354,14 @@ def build(configs: BoussinesqConfig) -> list[object]:
 @BoussinesqFvSolution.add("T", backend="openfoam")
 @BoussinesqFvSolution.relax("T", kind="equations")
 def solve_energy(
-    self: Any,
+    cfg: BoussinesqConfig,
     T: volScalarField,
     phi: surfaceScalarField,
     turbulence: Annotated[ThermalTurbulenceModel, "models"],
     alphat: volScalarField,
 ) -> FieldUpdates:
-    configs: BoussinesqConfig = self.config
-    pr = pyf.dimensionedScalar("Pr", pyf.dimless, configs.Pr)
-    prt = pyf.dimensionedScalar("Prt", pyf.dimless, configs.Prt)
+    pr = pyf.dimensionedScalar("Pr", pyf.dimless, cfg.Pr)
+    prt = pyf.dimensionedScalar("Prt", pyf.dimless, cfg.Prt)
 
     if turbulence.has_nut():
         alphat.assign(turbulence.nut() / prt)
@@ -382,10 +381,9 @@ def solve_energy(
 
 
 @boussinesq.operation(operation_number="2.7", depends_on=["solve_energy"])
-def update_rhok(self: Any, T: volScalarField, rhok: volScalarField) -> FieldUpdates:
-    configs: BoussinesqConfig = self.config
-    beta = pyf.dimensionedScalar("beta", pyf.dimless / pyf.dimTemperature, configs.beta)
-    t_ref = pyf.dimensionedScalar("TRef", pyf.dimTemperature, configs.TRef)
+def update_rhok(cfg: BoussinesqConfig, T: volScalarField, rhok: volScalarField) -> FieldUpdates:
+    beta = pyf.dimensionedScalar("beta", pyf.dimless / pyf.dimTemperature, cfg.beta)
+    t_ref = pyf.dimensionedScalar("TRef", pyf.dimTemperature, cfg.TRef)
     one = pyf.dimensionedScalar("one", pyf.dimless, 1.0)
 
     rhok.assign(one - beta * (T - t_ref))
