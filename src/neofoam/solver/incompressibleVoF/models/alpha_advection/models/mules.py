@@ -60,9 +60,15 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 
 from ..advectionModel import Model, advectionModel
-from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
+from ..shared import (
+    AlphaControlsConfig,
+    MixtureProtocol,
+    alpha_sub_cycle,
+    shared_field_build_steps,
+)
 
 __all__ = ["mules"]
 
@@ -135,29 +141,27 @@ def read_alpha_controls(alpha_name: str) -> tuple[int, int, bool, bool]:
     Re-read on every alpha solve — faithful to alphaEqn.H, which pulls the
     controls from ``mesh.solverDict`` each time step (runTimeModifiable).
     Absent dicts/keys fall back to the interFoam defaults with a logged notice;
-    a malformed value is a fatal OpenFOAM IO error (not catchable from Python).
-    ``found``/``subDict`` regex-match the OpenFOAM solver keys (damBreak:
-    ``"alpha.water.*"``).
+    a malformed value raises ``ValidationError``. The lookup regex-matches the
+    OpenFOAM solver keys (damBreak: ``"alpha.water.*"``).
     """
     defaults = (1, 1, False, False)
     try:
-        fv_solution = pyf.dictionary.read("system/fvSolution")
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
     except RuntimeError as err:
         Info(f"read_alpha_controls: cannot read system/fvSolution ({err}); using defaults.")
         return defaults
-    if not fv_solution.found("solvers"):
+    if "solvers" not in fv_solution:
         Info("read_alpha_controls: no 'solvers' dict in fvSolution; using defaults.")
         return defaults
-    solvers = fv_solution.subDict("solvers")
-    if not solvers.found(alpha_name):
+    if alpha_name not in fv_solution["solvers"]:
         Info(f"read_alpha_controls: no '{alpha_name}' solver dict; using defaults.")
         return defaults
-    alpha_dict = solvers.subDict(alpha_name)
+    controls = AlphaControlsConfig.from_dict(fv_solution["solvers", alpha_name])
     return (
-        alpha_dict.getOrDefault[int]("nAlphaCorr", 1),
-        alpha_dict.getOrDefault[int]("nAlphaSubCycles", 1),
-        alpha_dict.getOrDefault[bool]("MULESCorr", False),
-        alpha_dict.getOrDefault[bool]("alphaApplyPrevCorr", False),
+        controls.nAlphaCorr,
+        controls.nAlphaSubCycles,
+        controls.MULESCorr,
+        controls.alphaApplyPrevCorr,
     )
 
 
