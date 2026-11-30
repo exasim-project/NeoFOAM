@@ -23,6 +23,8 @@ from typing import Any
 import pybFoam as pyf
 from pybFoam import Info
 
+from neofoam.io import Dictionary
+
 from .advectionModel import ModelSpec, advectionModel
 
 __all__ = ["model_name", "select_advection_scheme", "select_from_case"]
@@ -62,17 +64,13 @@ def select_advection_scheme(name: str) -> ModelSpec:
     return spec
 
 
-def _isoadvector_controls_present(fv_solution: Any) -> bool:
+def _isoadvector_controls_present(fv_solution: Dictionary) -> bool:
     """True when ``solvers`` has an "alpha.*" sub-dict with isoAdvector controls."""
-    if not fv_solution.found("solvers"):
-        return False
-    solvers = fv_solution.subDict("solvers")
-    for key in solvers.toc():
-        name = str(key)
-        if not name.startswith("alpha.") or not solvers.isDict(name):
+    solvers = fv_solution.get("solvers", Dictionary({}))
+    for name, entry in solvers.items():
+        if not name.startswith("alpha.") or not isinstance(entry, Dictionary):
             continue
-        alpha_dict = solvers.subDict(name)
-        if any(alpha_dict.found(k) for k in _ISO_ADVECTOR_DISCRIMINATOR_KEYS):
+        if any(k in entry for k in _ISO_ADVECTOR_DISCRIMINATOR_KEYS):
             return True
     return False
 
@@ -87,7 +85,7 @@ def select_from_case(case_dir: str = ".") -> ModelSpec:
     """
     name = _DEFAULT_SCHEME
     try:
-        fv_solution = pyf.dictionary.read("system/fvSolution")
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
     except RuntimeError as err:
         # pybFoam raises RuntimeError when the file cannot be opened; a
         # malformed value inside the dict is a fatal OpenFOAM IO error instead.
@@ -96,8 +94,8 @@ def select_from_case(case_dir: str = ".") -> ModelSpec:
             f"using advectionScheme '{_DEFAULT_SCHEME}'."
         )
     else:
-        if fv_solution.found("advectionScheme"):
-            name = str(fv_solution.getOrDefault[str]("advectionScheme", _DEFAULT_SCHEME))
+        if "advectionScheme" in fv_solution:
+            name = fv_solution.get[str]("advectionScheme")
         elif _isoadvector_controls_present(fv_solution):
             name = _ISO_ADVECTOR_SCHEME
     return select_advection_scheme(name)

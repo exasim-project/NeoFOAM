@@ -21,6 +21,7 @@ import pybFoam.multiphase as multiphase
 from pybFoam import fvc, surfaceScalarField, volScalarField
 
 from neofoam.framework.initialization import field, model
+from neofoam.io import BaseConfig
 
 
 class MixtureProtocol(Protocol):
@@ -39,6 +40,21 @@ class MixtureProtocol(Protocol):
     def nHatf(self) -> surfaceScalarField: ...
     def surfaceTensionForce(self) -> surfaceScalarField: ...
     def correct(self) -> None: ...
+
+
+class AlphaControlsConfig(BaseConfig):
+    """The alpha-equation controls of a ``solvers`` "alpha.*" block, with interFoam's defaults.
+
+    Read per alpha field (``BaseConfig.from_dict(fv_solution["solvers", alpha_name])``)
+    rather than from a fixed sub-dict, because the block is named after the phase and
+    usually matched by a regex key (``"alpha.water.*"``). Not declared on a model:
+    the per-spec ``fvSolution`` slice already round-trips the block.
+    """
+
+    nAlphaCorr: int = 1
+    nAlphaSubCycles: int = 1
+    MULESCorr: bool = False
+    alphaApplyPrevCorr: bool = False
 
 
 @contextmanager
