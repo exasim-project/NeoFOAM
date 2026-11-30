@@ -55,6 +55,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.algorithm_configs import SimpleAlgorithmConfig
 from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
@@ -67,6 +68,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
@@ -126,22 +128,6 @@ simple.field(
 )
 
 
-def _read_int(d: nn.Dictionary, key: str, default: int) -> int:
-    return int(d.get_int(key)) if d.contains(key) else default
-
-
-def _read_switch(d: nn.Dictionary, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch from a converted NeoN dictionary.
-
-    The OpenFOAM→NeoN dict conversion stores switch words (``yes``/``no``)
-    as strings; a wrong-typed ``get_*`` is fatal in NeoN (no catchable
-    exception), so this must read the string directly.
-    """
-    if not d.contains(key):
-        return default
-    return d.get_string(key).strip().lower() in ("yes", "true", "on", "1")
-
-
 def _reduce_u(stats: nn.SolverStats) -> tuple[float, float]:
     """Max-component reduction: Ux/Uy/Uz entries -> one {init, final} pair."""
     mi = 0.0
@@ -172,13 +158,13 @@ class SimpleState:
 
 def _build_simple_state(fv_solution: nn.Dictionary) -> SimpleState:
     """Read the SIMPLE loop state from the case's ``SIMPLE`` control block."""
-    simple_dict = fv_solution.subDict("SIMPLE")
+    controls = SimpleAlgorithmConfig.from_dict(Dictionary(fv_solution)["SIMPLE"])
     piso = PisoControl(
         n_correctors=1,
-        n_non_orthogonal_correctors=_read_int(simple_dict, "nNonOrthogonalCorrectors", 0),
-        momentum_predictor=_read_switch(simple_dict, "momentumPredictor", True),
+        n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
+        momentum_predictor=controls.momentumPredictor,
     )
-    return SimpleState(piso, _read_switch(simple_dict, "consistent", False))
+    return SimpleState(piso, controls.consistent)
 
 
 @simple.build
