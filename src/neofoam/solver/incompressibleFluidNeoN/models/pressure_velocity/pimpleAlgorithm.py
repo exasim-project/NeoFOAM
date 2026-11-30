@@ -26,7 +26,7 @@ lives on :class:`PimpleState` (``ctx.models["pimple_state"]``);
 ``continuity`` through ``FieldUpdates`` (never write-flagged).
 """
 
-from typing import Annotated, Any, Callable, Optional, cast
+from typing import Annotated, Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
 import numpy as np
@@ -197,13 +197,15 @@ class PimpleState:
         self.cumulative_cont_err: float = 0.0
 
 
-def _uses_boussinesq(owner: Any) -> bool:
+def _uses_boussinesq(owner: ModelRuntime | ModelSpec) -> bool:
     """Whether the run of ``owner`` has the boussinesq model (its resolve set the flag)."""
     # owner is the run's runtime, or the spec itself (build_steps), which has no run
     return isinstance(owner, ModelRuntime) and bool(owner.config.use_boussinesq)
 
 
-def _pressure_reference(runtime: Any, algorithm: str, boussinesq: bool) -> PressureReference:
+def _pressure_reference(
+    runtime: nfb.RunTime, algorithm: str, boussinesq: bool
+) -> PressureReference:
     """The reference cell and value of ``p`` from the ``algorithm`` block of fvSolution."""
     # A Boussinesq case solves p_rgh but keeps the pRefCell/pRefValue entries of p.
     if boussinesq:
@@ -494,12 +496,12 @@ def turbulence_correct(
 
 @pimple.operation(operation_number="2.0")
 def rotate_and_report_boussinesq(
-    U: Any,
-    phi: Any,
-    T: Any,
-    turbulence: Annotated[Any, "models"],
-    pimple_state: Annotated[Any, "models"],
-    neon_runtime: Annotated[Any, "models"],
+    U: nn.VectorVolumeField,
+    phi: nn.ScalarSurfaceField,
+    T: nn.ScalarVolumeField,
+    turbulence: Model[NeoNHandle],
+    pimple_state: Model[PimpleState],
+    neon_runtime: Model[nfb.RunTime],
 ) -> None:
     """:func:`rotate_and_report`, also making ``T`` the old time of the energy equation."""
     nn.rotate_old_times(T)
@@ -516,17 +518,17 @@ def rotate_and_report_boussinesq(
 )
 @PimpleFvSolution.add("U")
 def momentum_boussinesq(
-    U: Any,
-    phi: Any,
-    p_rgh: Any,
-    rhok: Any,
-    ghf: Any,
-    pimple_state: Annotated[Any, "models"],
-    turbulence: Annotated[Any, "models"],
-    schemes: Annotated[Any, "models"],
-    nu_vol: Annotated[Any, "models"],
-    mag_sf: Annotated[Any, "models"],
-    neon_runtime: Annotated[Any, "models"],
+    U: nn.VectorVolumeField,
+    phi: nn.ScalarSurfaceField,
+    p_rgh: nn.ScalarVolumeField,
+    rhok: nn.ScalarVolumeField,
+    ghf: nn.ScalarSurfaceField,
+    pimple_state: Model[PimpleState],
+    turbulence: Model[NeoNHandle],
+    schemes: Model[nn.Dictionary],
+    nu_vol: Model[nn.ScalarVolumeField],
+    mag_sf: Model[nn.ScalarSurfaceField],
+    neon_runtime: Model[nfb.RunTime],
 ) -> FieldUpdates:
     """UEqn.H of buoyantBoussinesqPimpleFoam: the predictor with the buoyancy face force.
 
@@ -571,20 +573,20 @@ def momentum_boussinesq(
 )
 @BoussinesqFvSolution.add("p_rgh")
 def continuity_boussinesq(
-    U: Any,
-    p: Any,
-    p_rgh: Any,
-    phi: Any,
-    rhok: Any,
-    gh: Any,
-    ghf: Any,
-    UEqn: Any,
-    prev_p_rgh: Any,
-    pimple_state: Annotated[Any, "models"],
-    schemes: Annotated[Any, "models"],
-    mag_sf: Annotated[Any, "models"],
+    U: nn.VectorVolumeField,
+    p: nn.ScalarVolumeField,
+    p_rgh: nn.ScalarVolumeField,
+    phi: nn.ScalarSurfaceField,
+    rhok: nn.ScalarVolumeField,
+    gh: nn.ScalarVolumeField,
+    ghf: nn.ScalarSurfaceField,
+    UEqn: nfb.PDESolverVec3,
+    prev_p_rgh: nn.ScalarVector,
+    pimple_state: Model[PimpleState],
+    schemes: Model[nn.Dictionary],
+    mag_sf: Model[nn.ScalarSurfaceField],
     pressure_reference: Annotated[PressureReference, "models"],
-    neon_runtime: Annotated[Any, "models"],
+    neon_runtime: Model[nfb.RunTime],
 ) -> FieldUpdates:
     """pEqn.H of buoyantBoussinesqPimpleFoam: the p_rgh corrector with the buoyancy flux.
 
@@ -640,8 +642,12 @@ def continuity_boussinesq(
 
 
 def _p_rgh_equation(
-    p_rgh: Any, rAUf: Any, phiHbyA: Any, reference: PressureReference, runtime: Any
-) -> Any:
+    p_rgh: nn.ScalarVolumeField,
+    rAUf: nn.ScalarSurfaceField,
+    phiHbyA: nn.ScalarSurfaceField,
+    reference: PressureReference,
+    runtime: nfb.RunTime,
+) -> nfb.PDESolverScalar:
     """The p_rgh equation of pEqn.H, pinned in the reference cell when p needs a reference."""
     pEqn = nfb.PDESolverScalar(nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime)
     # nfb.flux adds back the stored non-orthogonal correction
@@ -652,7 +658,9 @@ def _p_rgh_equation(
     return pEqn
 
 
-def _report_continuity_errors(phi: Any, state: PimpleState, runtime: Any) -> None:
+def _report_continuity_errors(
+    phi: nn.ScalarSurfaceField, state: PimpleState, runtime: nfb.RunTime
+) -> None:
     """continuityErrs.H."""
     sum_local, global_err = nfb.compute_continuity_error(phi, runtime)
     state.cumulative_cont_err += global_err
@@ -663,7 +671,11 @@ def _report_continuity_errors(phi: Any, state: PimpleState, runtime: Any) -> Non
 
 
 def _hydrostatic_pressure(
-    p: Any, p_rgh: Any, rhok: Any, gh: Any, reference: PressureReference
+    p: nn.ScalarVolumeField,
+    p_rgh: nn.ScalarVolumeField,
+    rhok: nn.ScalarVolumeField,
+    gh: nn.ScalarVolumeField,
+    reference: PressureReference,
 ) -> None:
     """``p = p_rgh + rhok*gh``, shifted to ``pRefValue`` (and ``p_rgh`` with it) when referenced."""
     p[:] = p_rgh + rhok * gh
@@ -672,7 +684,7 @@ def _hydrostatic_pressure(
         p_rgh[:] = p - rhok * gh
 
 
-def _cell_value(field: Any, cell: int) -> float:
+def _cell_value(field: nn.ScalarVolumeField, cell: int) -> float:
     """One cell's value, as OpenFOAM's getRefCellValue (a host copy of the field)."""
     return float(np.asarray(field.internal_vector().copy_to_host())[cell])
 

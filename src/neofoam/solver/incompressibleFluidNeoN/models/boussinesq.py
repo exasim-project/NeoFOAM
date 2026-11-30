@@ -11,24 +11,28 @@ import os
 import re
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Callable, Protocol, cast
 
 import neon._neon as nn  # NeoN Python bindings
 import numpy as np
 import pybFoam as pyf
 from foamlib import FoamFieldFile
 
-from neofoam import neofoam_bindings as nfb
+import neofoam.neofoam_bindings as nfb
+from neofoam.algorithms import PressureReference
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.framework.annotations import Model
 from neofoam.framework.context import FieldUpdates
-from neofoam.framework.initialization import ConfigContext, field, lazy, model
+from neofoam.framework.initialization import ConfigContext, InitStep, field, lazy, model
+from neofoam.framework.model import ModelRuntime
 from neofoam.solver.incompressibleFluid.models.boussinesq import (
     BoussinesqConfig,
     GravityConfig,
     detect_model,
 )
+from neofoam.turbulence.native import NeoNHandle
 
-from .incompressibleFluidNeoNModel import Model, incompressibleFluidNeoNModel
+from .incompressibleFluidNeoNModel import ModelSpec, incompressibleFluidNeoNModel
 
 __all__ = ["ThermalDiffusivity", "boussinesq"]
 
@@ -41,7 +45,9 @@ _E = 9.8
 _PIMPLE = "Pimple"
 
 boussinesq = (
-    Model("boussinesq").register_with(incompressibleFluidNeoNModel).labeled("Buoyancy (Boussinesq)")
+    ModelSpec("boussinesq")
+    .register_with(incompressibleFluidNeoNModel)
+    .labeled("Buoyancy (Boussinesq)")
 )
 boussinesq.config(BoussinesqConfig)
 boussinesq.config(GravityConfig)
@@ -49,6 +55,19 @@ BoussinesqFvSchemes = boussinesq.config(fvSchemes)
 BoussinesqFvSolution = boussinesq.config(fvSolution)
 
 boussinesq.detect(detect_model)
+
+
+class _PimpleState(Protocol):
+    """The part of the PIMPLE loop state the energy equation reads."""
+
+    # Not PimpleState itself: pimpleAlgorithm imports this module's config slices.
+    control: nfb.PimpleControl
+
+
+class _HostCopyable(Protocol):
+    """A NeoN vector that copies itself to the host."""
+
+    def copy_to_host(self) -> object: ...
 
 
 @boussinesq.load
@@ -92,10 +111,10 @@ class ThermalDiffusivity:
 
     def __init__(
         self,
-        runtime: Any,
+        runtime: nfb.RunTime,
         config: BoussinesqConfig,
-        turbulence: Any,
-        alphat: Any,
+        turbulence: NeoNHandle,
+        alphat: nn.ScalarVolumeField,
     ) -> None:
         self._config = config
         self._turbulence = turbulence
@@ -109,7 +128,7 @@ class ThermalDiffusivity:
             nfb.build_near_wall_dist(runtime, pyf.nearWallDist(runtime.mesh)).boundary_data_value()
         )
 
-    def __call__(self) -> Any:
+    def __call__(self) -> nn.ScalarSurfaceField:
         """Update ``alphat`` and return the face field ``alphaEff``."""
         self._alphat[:] = self._turbulence.nut() / self._config.Prt
         if self._walls and self._turbulence.has_field("k"):
@@ -153,7 +172,9 @@ def _thermal_y_plus(ratio: float, p: float) -> float:
     return float(y_plus)
 
 
-def _patches_of_type(runtime: Any, field_name: str, patch_type: str) -> list[tuple[int, Any]]:
+def _patches_of_type(
+    runtime: nfb.RunTime, field_name: str, patch_type: str
+) -> list[tuple[int, FoamFieldFile.BoundarySubDict]]:
     """The id and dictionary of every patch of ``0/<field_name>`` with type ``patch_type``."""
     boundary_field = FoamFieldFile(Path("0", field_name)).boundary_field
     boundary = runtime.mesh.boundary()
@@ -165,7 +186,9 @@ def _patches_of_type(runtime: Any, field_name: str, patch_type: str) -> list[tup
     return patches
 
 
-def _patch_entry(boundary_field: Any, patch: str) -> Any:
+def _patch_entry(
+    boundary_field: FoamFieldFile.BoundariesSubDict, patch: str
+) -> FoamFieldFile.BoundarySubDict | None:
     """The boundaryField entry of ``patch``: its name, else the first matching regex key."""
     if patch in boundary_field:
         return boundary_field[patch]
@@ -175,16 +198,20 @@ def _patch_entry(boundary_field: Any, patch: str) -> Any:
     return None
 
 
-def _jayatilleke_walls(runtime: Any) -> list[tuple[int, slice, float]]:
+def _jayatilleke_walls(runtime: nfb.RunTime) -> list[tuple[int, slice, float]]:
     """The id, boundary faces and ``Prt`` of every ``alphatJayatillekeWallFunction`` patch."""
     offset = runtime.nf_mesh.boundary_mesh().offset()
     return [
-        (patch_id, slice(offset[patch_id], offset[patch_id + 1]), float(entry.get("Prt", 0.85)))
+        (
+            patch_id,
+            slice(offset[patch_id], offset[patch_id + 1]),
+            float(cast(float, entry.get("Prt", 0.85))),
+        )
         for patch_id, entry in _patches_of_type(runtime, "alphat", "alphatJayatillekeWallFunction")
     ]
 
 
-def _prgh_pressure_patches(runtime: Any) -> list[tuple[int, float]]:
+def _prgh_pressure_patches(runtime: nfb.RunTime) -> list[tuple[int, float]]:
     """The patch id and ``p`` of every ``prghPressure`` patch of ``p_rgh``."""
     return [
         (patch_id, _uniform(entry["p"]))
@@ -192,14 +219,19 @@ def _prgh_pressure_patches(runtime: Any) -> list[tuple[int, float]]:
     ]
 
 
-def _uniform(value: Any) -> float:
+def _uniform(value: object) -> float:
     """The value of a ``uniform <scalar>`` entry."""
     if isinstance(value, (int, float)):
         return float(value)
     raise ValueError(f"prghPressure: only a uniform scalar p is supported, got {value!r}")
 
 
-def _impose_prgh_pressure(p_rgh: Any, rhok: Any, gh: Any, patches: list[tuple[int, float]]) -> None:
+def _impose_prgh_pressure(
+    p_rgh: nn.ScalarVolumeField,
+    rhok: nn.ScalarVolumeField,
+    gh: nn.ScalarVolumeField,
+    patches: list[tuple[int, float]],
+) -> None:
     """Set each prghPressure patch of ``p_rgh`` to ``p - rhok*gh`` with the current ``rhok``."""
     for patch, p in patches:
         p_rgh.boundary_field[patch] = p - rhok.boundary_field[patch] * gh.boundary_field[patch]
@@ -207,7 +239,7 @@ def _impose_prgh_pressure(p_rgh: Any, rhok: Any, gh: Any, patches: list[tuple[in
 
 # no Model.field declarations: on an optional model they would be synthesised as pybFoam reads
 @boussinesq.build
-def build(config: BoussinesqConfig) -> list[Any]:
+def build(config: BoussinesqConfig) -> list[InitStep]:
     """The Boussinesq fields and the thermal diffusivity the energy equation solves with.
 
     In createFields.H order: ``T`` and ``p_rgh`` (solved), ``alphat`` (``nut/Prt``,
@@ -218,36 +250,40 @@ def build(config: BoussinesqConfig) -> list[Any]:
     files of the start time of the run's case directory (``<region>/`` for a region).
     """
 
-    def read(name: str) -> Any:
-        def create(ctx: dict[str, Any]) -> Any:
+    def read(name: str) -> Callable[[dict[str, object]], nn.ScalarVolumeField]:
+        def create(ctx: dict[str, object]) -> nn.ScalarVolumeField:
             _load_generic_patch_fields()
             return nfb.read_scalar_volume_field(ctx["_neon_runtime"], name)
 
         return create
 
-    def create_rhok(ctx: dict[str, Any]) -> Any:
+    def create_rhok(ctx: dict[str, object]) -> nn.ScalarVolumeField:
         rhok = nfb.create_uniform_volume_field(ctx["_neon_runtime"], "rhok", 1.0)
-        _update_rhok_field(rhok, ctx["fields.T"], config)
+        _update_rhok_field(rhok, cast(nn.ScalarVolumeField, ctx["fields.T"]), config)
         return rhok
 
-    def create_prgh_patches(ctx: dict[str, Any]) -> list[tuple[int, float]]:
+    def create_prgh_patches(ctx: dict[str, object]) -> list[tuple[int, float]]:
         # OpenFOAM evaluates a prghPressure patch first in the pressure equation, so until
         # then it holds the value of the file; NeoN needs it imposed to treat it as fixed.
-        p_rgh = ctx["fields.p_rgh"]
-        patches = _prgh_pressure_patches(ctx["_neon_runtime"])
+        p_rgh = cast(nn.ScalarVolumeField, ctx["fields.p_rgh"])
+        patches = _prgh_pressure_patches(cast(nfb.RunTime, ctx["_neon_runtime"]))
         for patch, _ in patches:
             p_rgh.boundary_field[patch] = p_rgh.boundary_field[patch]
         return patches
 
-    def create_diffusivity(ctx: dict[str, Any]) -> ThermalDiffusivity:
+    def create_diffusivity(ctx: dict[str, object]) -> ThermalDiffusivity:
         return ThermalDiffusivity(
-            ctx["_neon_runtime"], config, ctx["models.turbulence"], ctx["fields.alphat"]
+            cast(nfb.RunTime, ctx["_neon_runtime"]),
+            config,
+            cast(NeoNHandle, ctx["models.turbulence"]),
+            cast(nn.ScalarVolumeField, ctx["fields.alphat"]),
         )
 
-    def initialise_p(ctx: dict[str, Any]) -> None:
-        p = ctx["fields.p"]
-        p[:] = ctx["fields.p_rgh"] + ctx["fields.rhok"] * ctx["fields.gh"]
-        reference = ctx["models.pressure_reference"]
+    def initialise_p(ctx: dict[str, object]) -> None:
+        p = cast(nn.ScalarVolumeField, ctx["fields.p"])
+        rhok = cast(nn.ScalarVolumeField, ctx["fields.rhok"])
+        p[:] = cast(nn.ScalarVolumeField, ctx["fields.p_rgh"]) + rhok * ctx["fields.gh"]
+        reference = cast(PressureReference, ctx["models.pressure_reference"])
         if reference.needs_ref:
             p += reference.value - _host(p.internal_vector())[reference.cell]
 
@@ -285,7 +321,9 @@ def build(config: BoussinesqConfig) -> list[Any]:
     ]
 
 
-def _update_rhok_field(rhok: Any, T: Any, config: BoussinesqConfig) -> None:
+def _update_rhok_field(
+    rhok: nn.ScalarVolumeField, T: nn.ScalarVolumeField, config: BoussinesqConfig
+) -> None:
     """``rhok = 1 - beta*(T - TRef)``, in the native solver's operation order."""
     rhok[:] = 1.0 - (T - config.TRef) * config.beta
 
@@ -294,11 +332,11 @@ def _update_rhok_field(rhok: Any, T: Any, config: BoussinesqConfig) -> None:
 @BoussinesqFvSchemes.add(ddt="default", div="div(phi,T)", laplacian="default")
 @BoussinesqFvSolution.add("T")
 def solve_energy(
-    T: Any,
-    phi: Any,
-    thermal_diffusivity: Annotated[Any, "models"],
-    pimple_state: Annotated[Any, "models"],
-    neon_runtime: Annotated[Any, "models"],
+    T: nn.ScalarVolumeField,
+    phi: nn.ScalarSurfaceField,
+    thermal_diffusivity: Model[ThermalDiffusivity],
+    pimple_state: Model[_PimpleState],
+    neon_runtime: Model[nfb.RunTime],
 ) -> FieldUpdates:
     """TEqn.H: the energy equation with this outer corrector's flux (``TFinal`` on the last).
 
@@ -317,19 +355,19 @@ def solve_energy(
 
 @boussinesq.operation(operation_number="2.7", depends_on=["solve_energy"])
 def update_rhok(
-    self: Any,
-    T: Any,
-    rhok: Any,
-    p_rgh: Any,
-    gh: Any,
-    prgh_pressure_patches: Annotated[Any, "models"],
+    self: ModelRuntime,
+    T: nn.ScalarVolumeField,
+    rhok: nn.ScalarVolumeField,
+    p_rgh: nn.ScalarVolumeField,
+    gh: nn.ScalarVolumeField,
+    prgh_pressure_patches: Model[list[tuple[int, float]]],
 ) -> None:
     """The end of TEqn.H: ``rhok`` from the new ``T``; the prghPressure patches follow it."""
     _update_rhok_field(rhok, T, self.config)
     _impose_prgh_pressure(p_rgh, rhok, gh, prgh_pressure_patches)
 
 
-def _linear_interpolation(runtime: Any) -> Any:
+def _linear_interpolation(runtime: nfb.RunTime) -> nn.SurfaceInterpolationScalar:
     """The linear face interpolation of TEqn.H's ``laplacian(alphaEff, T)``."""
     return nn.SurfaceInterpolationScalar(
         runtime.executor, runtime.nf_mesh, nn.TokenList(["linear"])
@@ -344,6 +382,6 @@ def _load_generic_patch_fields() -> None:
     ctypes.CDLL(str(library), mode=ctypes.RTLD_GLOBAL)
 
 
-def _host(vector: Any) -> np.ndarray:
+def _host(vector: _HostCopyable) -> np.ndarray:
     """A host copy of a NeoN vector as numpy."""
     return np.asarray(vector.copy_to_host())
