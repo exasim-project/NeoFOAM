@@ -64,7 +64,7 @@ from neofoam.framework.types import OperationMetadata
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
-from ..boussinesq import BoussinesqNeoNFvSchemes, BoussinesqNeoNFvSolution
+from ..boussinesq import BoussinesqFvSchemes, BoussinesqFvSolution
 from ..incompressibleFluidNeoNModel import ModelSpec
 from .extension import momentum_extension, pressure_extension
 
@@ -553,13 +553,13 @@ def momentum_boussinesq(
 
 
 @pimple.operation(operation_number="2.2", depends_on=["momentum_boussinesq"])
-@BoussinesqNeoNFvSchemes.add(
+@BoussinesqFvSchemes.add(
     grad="grad(rhok)",
     laplacian="laplacian(rAUf,p_rgh)",
     interpolation=["flux(HbyA)", "interpolate(rAU)", "dotInterpolate(S,U_0)"],
     snGrad=["snGrad(rhok)", "snGrad(p_rgh)"],
 )
-@BoussinesqNeoNFvSolution.add("p_rgh")
+@BoussinesqFvSolution.add("p_rgh")
 def continuity_boussinesq(
     U: Any,
     p: Any,
