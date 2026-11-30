@@ -43,13 +43,13 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory i
 _CASES = Path(__file__).parents[2] / "cases"
 
 
-def test_missing_ncorrectors_defaults_to_two(
+def test_missing_ncorrectors_defaults_to_one(
     monkeypatch: pytest.MonkeyPatch, pimple_case: Callable[[str], Path]
 ) -> None:
-    """Absent nCorrectors falls back to 2 — the smallest valid PISO count."""
+    """Absent nCorrectors falls back to 1 — ``pimpleControl.C``'s ``getOrDefault``."""
     monkeypatch.chdir(pimple_case("defaults"))
     control = create_pimple_control({})
-    assert control.nCorrectors == 2
+    assert control.nCorrectors == 1
     assert control.momentumPredictor() is False
 
 
