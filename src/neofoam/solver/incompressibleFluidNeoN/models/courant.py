@@ -21,7 +21,6 @@ active for the case (``adjustTimeStep`` + ``maxCo`` in ``controlDict``).
 """
 
 import os
-from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
 from pybFoam import dictionary
@@ -69,7 +68,7 @@ def detect_model() -> bool:
 
 
 @courant.contributes(timeStepConstraint)
-def courant_limit(phi: Any, deltaT: float, cfg: CourantConfig) -> float:
+def courant_limit(phi: nn.ScalarSurfaceField, deltaT: float, cfg: CourantConfig) -> float:
     """Largest deltaT the CFL condition permits on the live NeoN ``phi``.
 
     ``SMALL`` is ``setDeltaT.H``'s denominator epsilon, never a cut-off: a
@@ -82,7 +81,7 @@ def courant_limit(phi: Any, deltaT: float, cfg: CourantConfig) -> float:
 
 
 @courant.contributes(initialTimeStepConstraint)
-def courant_initial_limit(phi: Any, deltaT: float, cfg: CourantConfig) -> float:
+def courant_initial_limit(phi: nn.ScalarSurfaceField, deltaT: float, cfg: CourantConfig) -> float:
     """The undamped first-step CFL limit of ``setInitialDeltaT.H`` (NeoN ``phi``).
 
     Gated on ``Co > SMALL`` like that file, so a quiescent flow yields no opinion

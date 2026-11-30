@@ -23,11 +23,15 @@ models) — and (b) mirroring ``dt`` / ``t`` onto the NeoN ``RunTime``, whose
 advanced state onto the adapter on every ``update()``.
 """
 
-from typing import Any
+from typing import Callable, cast
 
+import pybFoam as pyf
+
+import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms.solution_loop.foam_time import FoamTime
 from neofoam.algorithms.solution_loop.loop_state import LoopState
 from neofoam.algorithms.solution_loop.solution_loop import (  # re-exported for the solver
+    SolutionLoop,
     SolutionLoopPredicate,
     build,
     increment_time,
@@ -60,7 +64,9 @@ class RunTimeSync:
     ``MeshAdapter`` inside the NeoN ``RunTime`` must never outlive either.
     """
 
-    def __init__(self, foam_time: Any, neon_runtime: Any, arg_list: Any) -> None:
+    def __init__(
+        self, foam_time: pyf.Time, neon_runtime: nfb.RunTime, arg_list: pyf.argList
+    ) -> None:
         self._arg_list = arg_list
         self._foam_time = foam_time
         self._foam = FoamTime(foam_time)
@@ -82,12 +88,16 @@ def loop_backend_steps() -> list[InitStep]:
       Python-side time announcement.
     """
 
-    def inject_backend(ctx: dict[str, Any]) -> RunTimeSync:
-        backend = RunTimeSync(ctx["_foam_time"], ctx["_neon_runtime"], ctx["_arg_list"])
-        ctx["models.solution_loop"].set_backend(backend)
+    def inject_backend(ctx: dict[str, object]) -> RunTimeSync:
+        backend = RunTimeSync(
+            cast(pyf.Time, ctx["_foam_time"]),
+            cast(nfb.RunTime, ctx["_neon_runtime"]),
+            cast(pyf.argList, ctx["_arg_list"]),
+        )
+        cast(SolutionLoop, ctx["models.solution_loop"]).set_backend(backend)
         return backend
 
-    def make_logger(ctx: dict[str, Any]) -> Any:
+    def make_logger(ctx: dict[str, object]) -> Callable[[str], None]:
         return print
 
     return [

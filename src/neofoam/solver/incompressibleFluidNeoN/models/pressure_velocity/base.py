@@ -12,7 +12,6 @@ subdict only).
 """
 
 from dataclasses import dataclass
-from typing import Any
 
 import pybFoam as pyf
 
@@ -46,7 +45,7 @@ class PressureVelocityAlgorithm:
     """Dispatcher for NeoN pressure-velocity coupling algorithms."""
 
     @classmethod
-    def all_specs(cls) -> list[Any]:
+    def all_specs(cls) -> list[ModelSpec]:
         """Every member spec of the family, case-free (no detection)."""
         return [pimple, simple]
 
