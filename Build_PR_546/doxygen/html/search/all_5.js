@@ -8,7 +8,7 @@ var searchData=
   ['finaliter_5',['finalIter',['../classNeoFOAM_1_1PimpleControl.html#ac660bdfb39e8b40006e90747c3344340',1,'NeoFOAM::PimpleControl']]],
   ['firstiter_6',['firstIter',['../classNeoFOAM_1_1PimpleControl.html#a677d00c48cd57069d5be20311c63b985',1,'NeoFOAM::PimpleControl']]],
   ['flatbcfield_7',['flatBCField',['../namespaceNeoFOAM.html#a01c08e9d79fe780ebcdbc7f82a70b1e1',1,'NeoFOAM']]],
-  ['flux_8',['flux',['../namespaceNeoFOAM.html#a0d9937816ddfe9d997066890d86705a3',1,'NeoFOAM']]],
+  ['flux_8',['flux',['../namespaceNeoFOAM.html#aa79f91bdbe9a82eff267f5169d03c81e',1,'NeoFOAM::flux(const PDE&lt; scalar &gt; &amp;expr)'],['../namespaceNeoFOAM.html#a0d9937816ddfe9d997066890d86705a3',1,'NeoFOAM::flux(const nnfvcc::VolumeField&lt; Vec3 &gt; &amp;volField)']]],
   ['fmtscalar_9',['fmtScalar',['../classNeoFOAM_1_1FunctionObjectIO.html#aca5d31786d492293730ba8d77d9b95fd',1,'NeoFOAM::FunctionObjectIO']]],
   ['fmtvec3_10',['fmtVec3',['../classNeoFOAM_1_1FunctionObjectIO.html#a265e2aa14058ac9b0f31206c9672b8d8',1,'NeoFOAM::FunctionObjectIO']]],
   ['foamfield_11',['foamField',['../classNeoFOAM_1_1CreateFromFoamField.html#a62ab45d4ea5e6815e38d82ecfda3f169',1,'NeoFOAM::CreateFromFoamField']]],

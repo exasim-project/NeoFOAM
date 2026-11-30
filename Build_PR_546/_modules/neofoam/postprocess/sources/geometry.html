@@ -641,7 +641,7 @@
 <span class="sd">also satisfy :class:`~neofoam.postprocess.node.SamplingGeometry` — they can</span>
 <span class="sd">interpolate a *registered field name* onto their elements, so a node never</span>
 <span class="sd">learns which one it is working on. :class:`CellGeometry` and</span>
-<span class="sd">:class:`NeonCellGeometry` need nothing but an fvMesh-shaped object, and differ</span>
+<span class="sd">:class:`NeoNCellGeometry` need nothing but an fvMesh-shaped object, and differ</span>
 <span class="sd">only in where they put the numbers (host, or a NeoN executor); the others build</span>
 <span class="sd">a pybFoam ``sampledSurface`` or ``sampledSet``, which are host-only.</span>
 <span class="sd">"""</span>
@@ -728,9 +728,9 @@
 
 
 
-<div class="viewcode-block" id="NeonCellGeometry">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.NeonCellGeometry">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">NeonCellGeometry</span><span class="p">:</span>
+<div class="viewcode-block" id="NeoNCellGeometry">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.NeoNCellGeometry">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">NeoNCellGeometry</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Cell centres and volumes as NeoN vectors on one executor.</span>
 
 <span class="sd">    The geometry a NeoN volume field is post-processed on: a kernel call needs</span>
@@ -750,15 +750,15 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_positions</span> <span class="o">=</span> <span class="n">neon</span><span class="o">.</span><span class="n">VectorVector</span><span class="p">(</span><span class="n">executor</span><span class="p">,</span> <span class="p">[</span><span class="n">neon</span><span class="o">.</span><span class="n">Vec3</span><span class="p">(</span><span class="o">*</span><span class="n">centre</span><span class="p">)</span> <span class="k">for</span> <span class="n">centre</span> <span class="ow">in</span> <span class="n">centres</span><span class="p">])</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_volumes</span> <span class="o">=</span> <span class="n">neon</span><span class="o">.</span><span class="n">ScalarVector</span><span class="p">(</span><span class="n">executor</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">V</span><span class="p">(),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">))</span>
 
-<div class="viewcode-block" id="NeonCellGeometry.positions">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.NeonCellGeometry.positions">[docs]</a>
+<div class="viewcode-block" id="NeoNCellGeometry.positions">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.NeoNCellGeometry.positions">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">positions</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Cell centres as a NeoN ``VectorVector``."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_positions</span></div>
 
 
-<div class="viewcode-block" id="NeonCellGeometry.volumes">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.NeonCellGeometry.volumes">[docs]</a>
+<div class="viewcode-block" id="NeoNCellGeometry.volumes">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.NeoNCellGeometry.volumes">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">volumes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Cell volumes as a NeoN ``ScalarVector``."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_volumes</span></div>
@@ -771,7 +771,7 @@
 <span class="c1">#: not per write step; a mesh that moved would need this dropped. The mesh is</span>
 <span class="c1">#: kept beside its geometry: the key is the mesh's address, which another object</span>
 <span class="c1">#: could take over once the mesh is collected.</span>
-<span class="n">_NEON_CELL_GEOMETRIES</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">NeonCellGeometry</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">_NEON_CELL_GEOMETRIES</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">NeoNCellGeometry</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 
 
 <span class="c1">#: Whether the cache is already set to empty itself at exit (see below).</span>
@@ -792,7 +792,7 @@
 
 <div class="viewcode-block" id="neon_cell_geometry">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.postprocess.sources.geometry.html#neofoam.postprocess.sources.geometry.neon_cell_geometry">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">neon_cell_geometry</span><span class="p">(</span><span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">executor</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NeonCellGeometry</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">neon_cell_geometry</span><span class="p">(</span><span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">executor</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NeoNCellGeometry</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The cells of *mesh* on *executor*, built on first use and kept afterwards."""</span>
     <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="nb">id</span><span class="p">(</span><span class="n">mesh</span><span class="p">),</span> <span class="nb">repr</span><span class="p">(</span><span class="n">executor</span><span class="p">))</span>
     <span class="n">cached</span> <span class="o">=</span> <span class="n">_NEON_CELL_GEOMETRIES</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
@@ -801,7 +801,7 @@
         <span class="c1"># finalize, registered on initialization, has to come first to run last.</span>
         <span class="n">_ensure_kokkos</span><span class="p">()</span>
         <span class="n">_release_the_cache_before_kokkos_finalizes</span><span class="p">()</span>
-        <span class="n">cached</span> <span class="o">=</span> <span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">NeonCellGeometry</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">executor</span><span class="p">))</span>
+        <span class="n">cached</span> <span class="o">=</span> <span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">NeoNCellGeometry</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">executor</span><span class="p">))</span>
         <span class="n">_NEON_CELL_GEOMETRIES</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">cached</span>
     <span class="k">return</span> <span class="n">cached</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span></div>
 

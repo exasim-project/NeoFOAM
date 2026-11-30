@@ -634,46 +634,14 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <section id="module-neofoam.solver.incompressibleFluidNeoN.models.mrf">
-<span id="neofoam-solver-incompressiblefluidneon-models-mrf"></span><h1>neofoam.solver.incompressibleFluidNeoN.models.mrf<a class="headerlink" href="#module-neofoam.solver.incompressibleFluidNeoN.models.mrf" title="Link to this heading">¶</a></h1>
-<p>MRF (multiple reference frame) rotating zones for incompressibleFluidNeoN.</p>
-<p>Use it when a case drives its flow through a rotating cell zone declared in
-<code class="docutils literal notranslate"><span class="pre">constant/MRFProperties</span></code> (<code class="docutils literal notranslate"><span class="pre">simpleFoam/mixerVessel2D</span></code>, …). The model is
-<em>detected</em>: without that file it is never instantiated and the pressure-velocity
-algorithms, which inject it optionally and branch on <code class="docutils literal notranslate"><span class="pre">None</span></code>, assemble exactly the
-equations they did before this model existed.</p>
-<p>The spec owns one runtime object — the NeoN frame handle
-<code class="xref py py-class docutils literal notranslate"><span class="pre">neofoam_bindings.MRFNeoN</span></code> — whose frame terms the contributions apply
-where native’s <code class="docutils literal notranslate"><span class="pre">UEqn.H</span></code>/<code class="docutils literal notranslate"><span class="pre">pEqn.H</span></code> apply them. <code class="docutils literal notranslate"><span class="pre">&#64;build</span></code> stashes it on the
-model runtime, so the contributions read it off <code class="docutils literal notranslate"><span class="pre">self</span></code>, and its InitStep also
-publishes it on the Context as <code class="docutils literal notranslate"><span class="pre">models.mrf_neon</span></code> for the consumers that look it
-up by name. This spec covers a <em>subset</em> of the cases native MRF supports, so
-<code class="docutils literal notranslate"><span class="pre">&#64;build</span></code> rejects the rest up front (see the guards below) rather than producing
-quietly wrong fields. The pybFoam families carry their own spec in
-<a class="reference internal" href="neofoam.solver.incompressibleFluid.models.mrf.html#neofoam.solver.incompressibleFluid.models.mrf" title="neofoam.solver.incompressibleFluid.models.mrf"><code class="xref py py-mod docutils literal notranslate"><span class="pre">neofoam.solver.incompressibleFluid.models.mrf</span></code></a>.</p>
-<p>Example:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.solver.incompressibleFluidNeoN.models.mrf</span><span class="w"> </span><span class="kn">import</span> <span class="n">mrfNeoN</span>
-<span class="n">mrfNeoN</span><span class="o">.</span><span class="n">register_with</span><span class="p">(</span><span class="n">incompressibleFluidNeoNModel</span><span class="p">)</span>
-</pre></div>
-</div>
-<dl class="py class">
-<dt class="sig sig-object py" id="neofoam.solver.incompressibleFluidNeoN.models.mrf.MRFPropertiesConfig">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.solver.incompressibleFluidNeoN.models.mrf.</span></span><span class="sig-name descname"><span class="pre">MRFPropertiesConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">extra_data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/solver/incompressibleFluidNeoN/models/mrf.html#MRFPropertiesConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.solver.incompressibleFluidNeoN.models.mrf.MRFPropertiesConfig" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="neofoam.io.base.html#neofoam.io.base.BaseConfig" title="neofoam.io.base.BaseConfig"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseConfig</span></code></a></p>
-<p><code class="docutils literal notranslate"><span class="pre">constant/MRFProperties</span></code> — one sub-dict per rotating zone.</p>
-<p>Declared so the file is part of the solver’s config schema. The zone entries
-stay free-form: their values are consumed by <code class="docutils literal notranslate"><span class="pre">IOMRFZoneList</span></code> straight off
-disk, and <code class="docutils literal notranslate"><span class="pre">omega</span></code> alone is a Function1 with several spellings.</p>
-<p>Example:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">MRFPropertiesConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case</span><span class="p">)</span><span class="o">.</span><span class="n">model_extra</span><span class="p">[</span><span class="s2">"MRF1"</span><span class="p">][</span><span class="s2">"cellZone"</span><span class="p">]</span>
-</pre></div>
-</div>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="neofoam.solver.incompressibleFluidNeoN.models.mrf.MRFPropertiesConfig.model_config">
-<span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'extra':</span> <span class="pre">'allow'}</span></span><a class="headerlink" href="#neofoam.solver.incompressibleFluidNeoN.models.mrf.MRFPropertiesConfig.model_config" title="Link to this definition">¶</a></dt>
-<dd><p>Configuration for the model, should be a dictionary conforming to [<cite>ConfigDict</cite>][pydantic.config.ConfigDict].</p>
-</dd></dl>
-
+          <section id="neofoam-solver-incompressiblefluidneon-models-mrf">
+<h1>neofoam.solver.incompressibleFluidNeoN.models.mrf<a class="headerlink" href="#neofoam-solver-incompressiblefluidneon-models-mrf" title="Link to this heading">¶</a></h1>
+<dl class="py data">
+<dt class="sig sig-object py" id="neofoam.solver.incompressibleFluidNeoN.models.mrf">
+<span class="sig-prename descclassname"><span class="pre">neofoam.solver.incompressibleFluidNeoN.models.</span></span><span class="sig-name descname"><span class="pre">mrf</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;neofoam.framework.model.spec.ModelSpec</span> <span class="pre">object&gt;</span></span><a class="headerlink" href="#neofoam.solver.incompressibleFluidNeoN.models.mrf" title="Link to this definition">¶</a></dt>
+<dd><p>Immutable model definition.  Read-only after module import.</p>
+<p>Decorator methods store callables only; execution is delegated to
+ModelRuntime so that multiple runtimes can coexist independently.</p>
 </dd></dl>
 
 </section>
@@ -734,10 +702,7 @@ disk, and <code class="docutils literal notranslate"><span class="pre">omega</sp
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">neofoam.solver.incompressibleFluidNeoN.models.mrf</a><ul>
-<li><a class="reference internal" href="#neofoam.solver.incompressibleFluidNeoN.models.mrf.MRFPropertiesConfig"><code class="docutils literal notranslate"><span class="pre">MRFPropertiesConfig</span></code></a><ul>
-<li><a class="reference internal" href="#neofoam.solver.incompressibleFluidNeoN.models.mrf.MRFPropertiesConfig.model_config"><code class="docutils literal notranslate"><span class="pre">MRFPropertiesConfig.model_config</span></code></a></li>
-</ul>
-</li>
+<li><a class="reference internal" href="#neofoam.solver.incompressibleFluidNeoN.models.mrf"><code class="docutils literal notranslate"><span class="pre">mrf</span></code></a></li>
 </ul>
 </li>
 </ul>

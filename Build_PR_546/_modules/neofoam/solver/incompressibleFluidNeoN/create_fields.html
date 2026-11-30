@@ -680,9 +680,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.turbulence.selection</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_turbulence_model</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.configs</span><span class="w"> </span><span class="kn">import</span> <span class="n">ControlDictConfig</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.models.field_writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">fieldWriter</span><span class="p">,</span> <span class="n">neon_writer_backend_steps</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.models.pressure_velocity.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">PressureVelocityAlgorithmNeoN</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.models.solution_loop</span><span class="w"> </span><span class="kn">import</span> <span class="n">neon_loop_backend_steps</span><span class="p">,</span> <span class="n">solutionLoop</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.models.field_writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">fieldWriter</span><span class="p">,</span> <span class="n">writer_backend_steps</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.models.pressure_velocity.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">PressureVelocityAlgorithm</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.models.solution_loop</span><span class="w"> </span><span class="kn">import</span> <span class="n">loop_backend_steps</span><span class="p">,</span> <span class="n">solutionLoop</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.solver_spec</span><span class="w"> </span><span class="kn">import</span> <span class="n">incompressibleFluidNeoN</span>
 
 <span class="c1"># Solver-solution subdicts mapped from OpenFOAM to NeoN/Ginkgo equivalents. The</span>
@@ -724,7 +724,7 @@
 
     <span class="nd">@spec_builder</span><span class="o">.</span><span class="n">load</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">load_config</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">LoadResult</span><span class="p">:</span>
-        <span class="n">pressure_model</span> <span class="o">=</span> <span class="n">PressureVelocityAlgorithmNeoN</span><span class="o">.</span><span class="n">detect_and_create</span><span class="p">()</span>
+        <span class="n">pressure_model</span> <span class="o">=</span> <span class="n">PressureVelocityAlgorithm</span><span class="o">.</span><span class="n">detect_and_create</span><span class="p">()</span>
         <span class="n">optional_models</span> <span class="o">=</span> <span class="n">incompressibleFluidNeoN</span><span class="o">.</span><span class="n">detect_optional_models</span><span class="p">(</span><span class="n">resolved_case_dir</span><span class="p">)</span>
 
         <span class="c1"># solutionLoop (advances time) and fieldWriter (persists fields) are</span>
@@ -773,7 +773,7 @@
 
         <span class="k">def</span><span class="w"> </span><span class="nf">create_foam_time</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
             <span class="c1"># Foam::Time keeps a raw reference to the argList — it must stay</span>
-            <span class="c1"># alive for the whole run (the NeoNTimeSync backend pins both;</span>
+            <span class="c1"># alive for the whole run (the RunTimeSync backend pins both;</span>
             <span class="c1"># letting the argList be GC'd corrupts later dictionary reads,</span>
             <span class="c1"># e.g. the fvSchemes conversion inside create_adapter_run_time).</span>
             <span class="k">return</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Time</span><span class="p">(</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_arg_list"</span><span class="p">])</span>
@@ -836,7 +836,7 @@
         <span class="c1"># Both runtimes are init-only resources (leading underscore keeps them</span>
         <span class="c1"># off the Context): the pybFoam Foam::Time parents the case registry;</span>
         <span class="c1"># the NeoN RunTime adapter is re-exposed as ``models.neon_runtime`` so</span>
-        <span class="c1"># operations can inject it. The NeoNTimeSync backend holds the</span>
+        <span class="c1"># operations can inject it. The RunTimeSync backend holds the</span>
         <span class="c1"># Foam::Time reference so the adapter's MeshAdapter never dangles.</span>
         <span class="n">builder</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">lazy</span><span class="p">(</span><span class="s2">"_arg_list"</span><span class="p">,</span> <span class="n">create_arg_list</span><span class="p">))</span>
         <span class="n">builder</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">lazy</span><span class="p">(</span><span class="s2">"_foam_time"</span><span class="p">,</span> <span class="n">create_foam_time</span><span class="p">,</span> <span class="n">depends_on</span><span class="o">=</span><span class="p">[</span><span class="s2">"_arg_list"</span><span class="p">]))</span>
@@ -847,7 +847,7 @@
         <span class="n">builder</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">init_model</span><span class="p">(</span><span class="s2">"schemes"</span><span class="p">,</span> <span class="n">create_schemes</span><span class="p">,</span> <span class="n">depends_on</span><span class="o">=</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">]))</span>
 
         <span class="c1"># solutionLoop + fieldWriter are the framework *core* Models; the NeoN</span>
-        <span class="c1"># touch-points (NeoNTimeSync backend, write hook, logger, reporter) are</span>
+        <span class="c1"># touch-points (RunTimeSync backend, write hook, logger, reporter) are</span>
         <span class="c1"># injected by the *_backend_steps through the framework seams.</span>
         <span class="n">builder</span><span class="o">.</span><span class="n">add_core_models</span><span class="p">(</span>
             <span class="p">[</span>
@@ -856,8 +856,8 @@
                 <span class="p">(</span><span class="s2">"post_process_model"</span><span class="p">,</span> <span class="n">_by_spec</span><span class="p">(</span><span class="s2">"postProcess"</span><span class="p">)),</span>
             <span class="p">]</span>
         <span class="p">)</span>
-        <span class="n">builder</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">neon_loop_backend_steps</span><span class="p">())</span>
-        <span class="n">builder</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">neon_writer_backend_steps</span><span class="p">())</span>
+        <span class="n">builder</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">loop_backend_steps</span><span class="p">())</span>
+        <span class="n">builder</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">writer_backend_steps</span><span class="p">())</span>
 
         <span class="c1"># Not add_core_models: its run_build would synthesize the field declarations, a</span>
         <span class="c1"># pybFoam-only path; the spec's @build emits the NeoN U/p/phi reads itself.</span>

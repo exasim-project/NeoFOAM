@@ -643,7 +643,7 @@
 
 <span class="sd">This module adds only what is NeoN-specific (DIP): NeoN fields live in the</span>
 <span class="sd">NeoN ``Database``, not the OpenFOAM objectRegistry, so the pybFoam registry</span>
-<span class="sd">write (``Time.write(True)``) cannot see them. :class:`NeoNWriteHook` writes</span>
+<span class="sd">write (``Time.write(True)``) cannot see them. :class:`FieldWriteHook` writes</span>
 <span class="sd">the flagged fields through ``nfb.write_scalar_field`` / ``write_vector_field``</span>
 <span class="sd">and lets the turbulence model persist its own fields (``nut`` / ``nuTilda``</span>
 <span class="sd">for SA-DDES), exactly like the legacy port's ``outputTime()`` branch.</span>
@@ -664,20 +664,20 @@
     <span class="s2">"fieldWriter"</span><span class="p">,</span>
     <span class="s2">"build"</span><span class="p">,</span>
     <span class="s2">"write_output"</span><span class="p">,</span>
-    <span class="s2">"NeoNWriteHook"</span><span class="p">,</span>
-    <span class="s2">"neon_writer_backend_steps"</span><span class="p">,</span>
+    <span class="s2">"FieldWriteHook"</span><span class="p">,</span>
+    <span class="s2">"writer_backend_steps"</span><span class="p">,</span>
 <span class="p">]</span>
 
 
-<div class="viewcode-block" id="NeoNWriteHook">
-<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html#neofoam.solver.incompressibleFluidNeoN.models.field_writer.NeoNWriteHook">[docs]</a>
+<div class="viewcode-block" id="FieldWriteHook">
+<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html#neofoam.solver.incompressibleFluidNeoN.models.field_writer.FieldWriteHook">[docs]</a>
 <span class="nd">@FieldHook</span><span class="o">.</span><span class="n">register</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">NeoNWriteHook</span><span class="p">(</span><span class="n">FieldHook</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">FieldWriteHook</span><span class="p">(</span><span class="n">FieldHook</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Persist NeoN fields via the NeoN writers (a :class:`FieldHook`).</span>
 
 <span class="sd">    Receives only the fields flagged ``write=True`` (``p`` / ``U``), dispatched</span>
 <span class="sd">    by name to the scalar/vector writer; the turbulence model rides along so</span>
-<span class="sd">    its own fields land on disk too. The ``NeoNTimeSync`` backend has already</span>
+<span class="sd">    its own fields land on disk too. The ``RunTimeSync`` backend has already</span>
 <span class="sd">    synced ``Foam::Time``, so everything lands in the right time directory.</span>
 <span class="sd">    """</span>
 
@@ -698,12 +698,12 @@
 
 
 
-<div class="viewcode-block" id="neon_writer_backend_steps">
-<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html#neofoam.solver.incompressibleFluidNeoN.models.field_writer.neon_writer_backend_steps">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">neon_writer_backend_steps</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
+<div class="viewcode-block" id="writer_backend_steps">
+<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html#neofoam.solver.incompressibleFluidNeoN.models.field_writer.writer_backend_steps">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">writer_backend_steps</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Init steps wiring the NeoN backend into the framework ``fieldWriter``.</span>
 
-<span class="sd">    * injects the :class:`NeoNWriteHook` into the framework-built</span>
+<span class="sd">    * injects the :class:`FieldWriteHook` into the framework-built</span>
 <span class="sd">      ``FieldWriter`` (which defaults to a no-op ``NullFieldHook``);</span>
 <span class="sd">    * registers ``step_reporter`` — the per-step timing report the framework</span>
 <span class="sd">      ``write_output`` calls (``pybFoam.Time.printExecutionTime``, matching the</span>
@@ -711,7 +711,7 @@
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">inject_hook</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">FieldHook</span><span class="p">:</span>
-        <span class="n">hook</span> <span class="o">=</span> <span class="n">NeoNWriteHook</span><span class="p">(</span><span class="n">runtime</span><span class="o">=</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">],</span> <span class="n">turbulence</span><span class="o">=</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"models.turbulence"</span><span class="p">])</span>
+        <span class="n">hook</span> <span class="o">=</span> <span class="n">FieldWriteHook</span><span class="p">(</span><span class="n">runtime</span><span class="o">=</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">],</span> <span class="n">turbulence</span><span class="o">=</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"models.turbulence"</span><span class="p">])</span>
         <span class="n">ctx</span><span class="p">[</span><span class="s2">"models.writer"</span><span class="p">]</span><span class="o">.</span><span class="n">hook</span> <span class="o">=</span> <span class="n">hook</span>
         <span class="k">return</span> <span class="n">hook</span>
 

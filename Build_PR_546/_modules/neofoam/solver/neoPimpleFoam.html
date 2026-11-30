@@ -825,7 +825,7 @@
                             <span class="n">p</span><span class="p">,</span>
                             <span class="n">rt</span><span class="p">,</span>
                         <span class="p">)</span>
-                        <span class="c1"># update_face_velocity adds back the stored non-orthogonal correction</span>
+                        <span class="c1"># nfb.flux adds back the stored non-orthogonal correction</span>
                         <span class="n">pEqn</span><span class="o">.</span><span class="n">keep_face_flux_correction</span><span class="p">()</span>
                         <span class="n">pEqn</span><span class="o">.</span><span class="n">set_final_iter</span><span class="p">(</span><span class="n">final_iter</span><span class="p">)</span>
 
@@ -840,7 +840,7 @@
                         <span class="n">p</span><span class="o">.</span><span class="n">correct_boundary_conditions</span><span class="p">()</span>
 
                         <span class="k">if</span> <span class="n">piso</span><span class="o">.</span><span class="n">final_non_orthogonal_iter</span><span class="p">():</span>
-                            <span class="n">nfb</span><span class="o">.</span><span class="n">update_face_velocity</span><span class="p">(</span><span class="n">phiHbyA</span><span class="p">,</span> <span class="n">pEqn</span><span class="p">,</span> <span class="n">phi</span><span class="p">)</span>
+                            <span class="n">phi</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">phiHbyA</span> <span class="o">-</span> <span class="n">nfb</span><span class="o">.</span><span class="n">flux</span><span class="p">(</span><span class="n">pEqn</span><span class="p">)</span>
 
                     <span class="n">nfb</span><span class="o">.</span><span class="n">apply_field_relaxation</span><span class="p">(</span>
                         <span class="n">p</span><span class="p">,</span>
@@ -856,7 +856,7 @@
                         <span class="sa">f</span><span class="s2">"global = </span><span class="si">{</span><span class="n">global_err</span><span class="si">}</span><span class="s2">, cumulative = </span><span class="si">{</span><span class="n">cumulative_cont_err</span><span class="si">}</span><span class="s2">"</span>
                     <span class="p">)</span>
 
-                    <span class="n">nfb</span><span class="o">.</span><span class="n">update_velocity</span><span class="p">(</span><span class="n">hByA</span><span class="p">,</span> <span class="n">rAU</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">U</span><span class="p">,</span> <span class="n">rt</span><span class="p">)</span>
+                    <span class="n">U</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">hByA</span> <span class="o">-</span> <span class="n">rAU</span> <span class="o">*</span> <span class="n">nfb</span><span class="o">.</span><span class="n">exp</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">rt</span><span class="o">.</span><span class="n">fv_schemes_dict</span><span class="p">)</span>
                     <span class="n">U</span><span class="o">.</span><span class="n">correct_boundary_conditions</span><span class="p">()</span>
 
                 <span class="k">if</span> <span class="n">have_p_res</span><span class="p">:</span>

@@ -641,7 +641,7 @@
 <span class="sd">framework and is re-exported here so the solver entrypoint and</span>
 <span class="sd">``create_fields`` keep importing the same names.</span>
 
-<span class="sd">This module adds only the NeoN-specific touch-point: :class:`NeoNTimeSync`, a</span>
+<span class="sd">This module adds only the NeoN-specific touch-point: :class:`RunTimeSync`, a</span>
 <span class="sd">composite ``LoopBackend`` replacing the legacy ``nfb.sync_run_times``. That C++</span>
 <span class="sd">helper did two things per step: (a) the CFL ``setDeltaT`` adjust — now owned by</span>
 <span class="sd">the ``timeStepConstraint`` fold (the ``courant`` / ``maxDeltaT`` contribution</span>
@@ -676,14 +676,14 @@
     <span class="s2">"increment_time"</span><span class="p">,</span>
     <span class="s2">"make_loop_state"</span><span class="p">,</span>
     <span class="s2">"make_solution_loop"</span><span class="p">,</span>
-    <span class="s2">"NeoNTimeSync"</span><span class="p">,</span>
-    <span class="s2">"neon_loop_backend_steps"</span><span class="p">,</span>
+    <span class="s2">"RunTimeSync"</span><span class="p">,</span>
+    <span class="s2">"loop_backend_steps"</span><span class="p">,</span>
 <span class="p">]</span>
 
 
-<div class="viewcode-block" id="NeoNTimeSync">
-<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html#neofoam.solver.incompressibleFluidNeoN.models.solution_loop.NeoNTimeSync">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">NeoNTimeSync</span><span class="p">:</span>
+<div class="viewcode-block" id="RunTimeSync">
+<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html#neofoam.solver.incompressibleFluidNeoN.models.solution_loop.RunTimeSync">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">RunTimeSync</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""LoopBackend: mirror the LoopState onto ``Foam::Time`` AND the NeoN RunTime.</span>
 
 <span class="sd">    Holds the pybFoam ``argList`` + ``Time`` references for the whole run —</span>
@@ -705,20 +705,20 @@
 
 
 
-<div class="viewcode-block" id="neon_loop_backend_steps">
-<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html#neofoam.solver.incompressibleFluidNeoN.models.solution_loop.neon_loop_backend_steps">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">neon_loop_backend_steps</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
+<div class="viewcode-block" id="loop_backend_steps">
+<a class="viewcode-back" href="../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html#neofoam.solver.incompressibleFluidNeoN.models.solution_loop.loop_backend_steps">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">loop_backend_steps</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Init steps wiring the NeoN backend into the framework ``solutionLoop``.</span>
 
-<span class="sd">    * injects the :class:`NeoNTimeSync` backend into the framework-built engine</span>
+<span class="sd">    * injects the :class:`RunTimeSync` backend into the framework-built engine</span>
 <span class="sd">      (which defaults to a no-op ``NullLoopBackend``); ``set_backend``</span>
 <span class="sd">      immediately mirrors the initial state, seeding ``rt.dt`` / ``rt.t``;</span>
 <span class="sd">    * registers ``loop_logger`` — plain ``print``, matching the legacy port's</span>
 <span class="sd">      Python-side time announcement.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">inject_backend</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">NeoNTimeSync</span><span class="p">:</span>
-        <span class="n">backend</span> <span class="o">=</span> <span class="n">NeoNTimeSync</span><span class="p">(</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">],</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">],</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_arg_list"</span><span class="p">])</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inject_backend</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RunTimeSync</span><span class="p">:</span>
+        <span class="n">backend</span> <span class="o">=</span> <span class="n">RunTimeSync</span><span class="p">(</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">],</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">],</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_arg_list"</span><span class="p">])</span>
         <span class="n">ctx</span><span class="p">[</span><span class="s2">"models.solution_loop"</span><span class="p">]</span><span class="o">.</span><span class="n">set_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">backend</span>
 
