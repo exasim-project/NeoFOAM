@@ -619,7 +619,7 @@ def continuity_boussinesq(
             p_rgh.correct_boundary_conditions()
 
             if state.piso.final_non_orthogonal_iter():
-                nfb.update_face_velocity(phiHbyA, pEqn, phi)
+                phi[:] = phiHbyA - nfb.flux(pEqn)
                 nfb.apply_field_relaxation(
                     p_rgh,
                     prev_p_rgh,
@@ -644,7 +644,7 @@ def _p_rgh_equation(
 ) -> Any:
     """The p_rgh equation of pEqn.H, pinned in the reference cell when p needs a reference."""
     pEqn = nfb.PDESolverScalar(nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime)
-    # update_face_velocity adds back the stored non-orthogonal correction
+    # nfb.flux adds back the stored non-orthogonal correction
     pEqn.keep_face_flux_correction()
     if reference.needs_ref:
         # as pEqn.H: the reference value is p_rgh's own current value there
