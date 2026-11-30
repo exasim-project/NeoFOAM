@@ -59,6 +59,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 from neofoam.solver.pisoControl import PisoControl
 
 from ..incompressibleFluidNeoNModel import Model
@@ -120,19 +121,12 @@ pimpleNeoN.field(
 
 
 def _read_int(d: Any, key: str, default: int) -> int:
-    return int(d.get_int(key)) if d.contains(key) else default
+    return Dictionary(d).get[int](key, default)
 
 
 def _read_switch(d: Any, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch from a converted NeoN dictionary.
-
-    The OpenFOAM→NeoN dict conversion stores switch words (``yes``/``no``)
-    as strings; a wrong-typed ``get_*`` is fatal in NeoN (no catchable
-    exception), so this must read the string directly.
-    """
-    if not d.contains(key):
-        return default
-    return d.get_string(key).strip().lower() in ("yes", "true", "on", "1")
+    """Read an OpenFOAM on/off switch (stored as a word by the NeoN conversion)."""
+    return Dictionary(d).get[bool](key, default)
 
 
 def _control_block_name(fv_solution: Any) -> str:
@@ -144,7 +138,7 @@ def _control_block_name(fv_solution: Any) -> str:
     this selection.
     """
     for name in ("PIMPLE", "PISO"):
-        if fv_solution.contains(name):
+        if name in Dictionary(fv_solution):
             return name
     raise ValueError(
         "incompressibleFluidNeoN: system/fvSolution has neither a PIMPLE "

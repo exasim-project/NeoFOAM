@@ -12,13 +12,32 @@ from __future__ import annotations
 
 import inspect
 from functools import wraps
-from typing import TYPE_CHECKING, Any, Callable
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, Callable, get_type_hints
 
 from neofoam.framework.context import FieldUpdates
 from neofoam.io import BaseConfig
 
 if TYPE_CHECKING:
     from neofoam.framework.context import Context
+
+
+def _resolve_annotation(func: Callable[..., Any], param_name: str, annotation: Any) -> Any:
+    """Evaluate a string annotation against *func*'s module; other annotations pass through."""
+    if not isinstance(annotation, str):
+        return annotation
+    # ``get_type_hints`` evaluates one annotation at a time here, so an
+    # unresolvable return type or sibling parameter does not mask this one.
+    holder = SimpleNamespace(__annotations__={param_name: annotation})
+    module_globals = getattr(inspect.unwrap(func), "__globals__", {})
+    try:
+        return get_type_hints(holder, globalns=module_globals, include_extras=True)[param_name]
+    except NameError as exc:
+        raise TypeError(
+            f"Cannot resolve the annotation {annotation!r} of parameter '{param_name}' "
+            f"of '{getattr(func, '__qualname__', func)}': {exc}. Config injection reads "
+            "parameter types at run time; import the type outside `if TYPE_CHECKING:`."
+        ) from exc
 
 
 def _discover_configs_from_signature(func: Callable[..., Any]) -> list[dict[str, Any]]:
@@ -29,7 +48,7 @@ def _discover_configs_from_signature(func: Callable[..., Any]) -> list[dict[str,
     for param_name, param in sig.parameters.items():
         if param_name in ("self", "ctx"):
             continue
-        annotation = param.annotation
+        annotation = _resolve_annotation(func, param_name, param.annotation)
         if annotation is inspect.Parameter.empty:
             continue
         if getattr(annotation, "__origin__", None) is not None:

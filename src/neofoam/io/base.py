@@ -3,12 +3,15 @@
 
 """BaseConfig — Pydantic model with automatic IO strategy registration."""
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import ClassVar, Optional, Type, TypeVar, Union
+from typing import Any, ClassVar, Optional, Type, TypeVar, Union, cast
 
 from pydantic import BaseModel, ValidationError
 
 from neofoam.io.dictfile import DictFile
+from neofoam.io.dictionary import Dictionary
+from neofoam.io.strategies.openfoam_strategy import _read_fields, _to_python
 from neofoam.io.validation_types import (
     IOMetadata,
     ValidationErrors,
@@ -95,6 +98,25 @@ class BaseConfig(BaseModel):
         """
         path = cls._resolve_path(case_dir, file)
         return DictFile(path).fill(cls, validate=validate)
+
+    @classmethod
+    def from_dict(
+        cls: Type[T], data: Union[Dictionary, Mapping[str, Any]], *, validate: bool = True
+    ) -> T:
+        """Build this config from an in-memory dictionary instead of its file.
+
+        Use it where the block's location is only known at run time (a solver dict
+        picked by field name) or the dictionary is already in memory (a NeoN runtime
+        dict); :meth:`load` reads the declared file and sub-dict. Leaves are coerced
+        as :meth:`load` does, so ``yes``/``no`` and dimensioned scalars read the same::
+
+            controls = SimpleAlgorithmConfig.from_dict(Dictionary(fv_solution)["SIMPLE"])
+        """
+        raw = _to_python(data) if isinstance(data, Dictionary) else dict(data)
+        fields = _read_fields(cls, raw)
+        if validate:
+            return cls.model_validate(fields)
+        return cast(T, cls.model_construct(**fields))
 
     @property
     def configs(self) -> list["BaseConfig"]:

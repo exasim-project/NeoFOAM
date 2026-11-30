@@ -60,6 +60,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 
 from ..alpha_advection.shared import MixtureProtocol
 from ..incompressibleVoFModel import Model
@@ -78,13 +79,12 @@ from .pressure_reference import get_ref_cell_value, need_reference, update_absol
 
 pimple = Model("Pimple")
 
-# Per-spec fvSchemes / fvSolution slices — schema-only, surfaced through
+# Per-spec fvSchemes / fvSolution slices, surfaced through
 # ``configurations(solver)`` so the case wizard / agent fills the case scaffold.
 # Operations extend these via ``@PimpleFvSchemes.add(...)`` /
 # ``@PimpleFvSolution.add(...)`` below. Declaring them does not change the solve:
-# ``create_fields`` runs only the ``@pimple.build`` function, never the
-# field/config declarations, so the fields are still read by ``@build`` at run
-# time exactly as before.
+# ``create_fields`` runs only the ``@pimple.build`` function, never the field
+# declarations, so the fields are still read by ``@build`` at run time.
 PimpleFvSchemes = pimple.config(fvSchemes)
 PimpleFvSolution = pimple.config(fvSolution)
 
@@ -94,8 +94,7 @@ PimpleFvSolution = pimple.config(fvSolution)
 PimpleFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
 
 # Declared so ``configurations(solver)`` and the MCP export the key set.
-# Loading is unaffected: its runtime is built without ``instantiate`` and never
-# auto-loads its configs — ``control_factory`` drives instantiation.
+# The runtime loads them with the spec's other configs (``PressureVelocityAlgorithm``).
 pimple.config(VofPimpleAlgorithmConfig)
 pimple.config(DynamicMeshControls)
 
@@ -253,7 +252,9 @@ def project_flux(
 
 
 @pimple.build
-def build(self: object) -> list[object]:  # noqa: C901
+def build(  # noqa: C901
+    self: object, controls: VofPimpleAlgorithmConfig, mesh_controls: DynamicMeshControls
+) -> list[object]:
     """Register all field and model initialisation steps for VoF PIMPLE algorithm."""
 
     # ------------------------------------------------------------------ #
@@ -322,8 +323,8 @@ def build(self: object) -> list[object]:  # noqa: C901
         """Set reference cell/value for p_rgh and level p/p_rgh against it."""
         p = context["fields.p"]
         p_rgh = context["fields.p_rgh"]
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        algo_dict = fv_solution.subDict("PIMPLE")
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        algo_dict = fv_solution["PIMPLE"].native
         # Two-field setRefCell(p, p_rgh, dict) overload. The pybFoam binding drops
         # native's "reference needed" return value, so ``need_reference`` recovers it
         # from the negative cell index — which holds only for ``forceReference=False``.
@@ -373,10 +374,10 @@ def build(self: object) -> list[object]:  # noqa: C901
             create_p,
             depends_on=["fields.p_rgh", "fields.rho", "fields.gh"],
         ),
-        model("pimple_control", create_pimple_control, depends_on=["mesh"]),
+        model("pimple_control", lambda _ctx: create_pimple_control(controls), depends_on=["mesh"]),
         model(
             "dynamic_mesh_controls",
-            create_dynamic_mesh_controls,
+            lambda ctx: create_dynamic_mesh_controls(mesh_controls, ctx["mesh"]),
             depends_on=["mesh"],
         ),
         model("Uf", create_Uf, depends_on=["mesh", "fields.U"]),

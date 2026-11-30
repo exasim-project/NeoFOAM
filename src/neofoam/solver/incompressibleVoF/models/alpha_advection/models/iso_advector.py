@@ -24,7 +24,6 @@ relative to the mesh motion → ``advect`` → make ``U`` absolute again →
 the sub-steps, and closes the step with ``rho = alpha1*rho1 + alpha2*rho2``.
 """
 
-from pathlib import Path
 from typing import Annotated, Any
 
 import pybFoam as pyf
@@ -45,10 +44,15 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
 
 from ..advectionModel import Model, advectionModel
-from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
+from ..shared import (
+    AlphaControlsConfig,
+    MixtureProtocol,
+    alpha_sub_cycle,
+    shared_field_build_steps,
+)
 
 __all__ = ["PorosityPropertiesConfig", "iso_advector"]
 
@@ -61,25 +65,15 @@ class PorosityPropertiesConfig(BaseConfig):
 
     When it is on, ``isoAdvection``'s constructor looks a ``porosity`` field up
     in the object registry, so the field read has to be ordered ahead of the
-    advector. Most cases ship no such file, hence the guarded load in
-    :func:`_porosity_enabled`.
+    advector. Most cases ship no such file; the runtime then loads the default.
     """
 
     porosityEnabled: bool = False
 
 
-# Declared so the switch is part of this model's exported schema set; loading is
-# unaffected — its runtime is built without ``instantiate`` and never auto-loads its
-# configs, the guarded read below drives instantiation.
+# Declared so the switch is part of this model's exported schema set; the runtime
+# loads it, with the defaults when the case ships no such file.
 iso_advector.config(PorosityPropertiesConfig)
-
-
-def _porosity_enabled() -> bool:
-    """Whether ``constant/porosityProperties`` switches porosity on; the file is
-    optional, so its absence short-circuits instead of raising."""
-    if not Path("constant/porosityProperties").is_file():
-        return False
-    return PorosityPropertiesConfig.load(validate=False).porosityEnabled
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +82,7 @@ def _porosity_enabled() -> bool:
 
 
 @iso_advector.build
-def build(self: object) -> list[object]:
+def build(self: object, porosity: PorosityPropertiesConfig) -> list[object]:
     """Register the shared VoF fields plus the persistent isoAdvection advector.
 
     The advector holds references to alpha1/phi/U and is reused each step, so it
@@ -104,7 +98,7 @@ def build(self: object) -> list[object]:
 
     steps = shared_field_build_steps()
     advector_depends_on = ["fields.alpha1", "fields.phi", "fields.U"]
-    if _porosity_enabled():
+    if porosity.porosityEnabled:
         # createPorosity.H: isoAdvection's constructor looks "porosity" up in the
         # object registry and aborts when the switch is on but the field is absent,
         # so the read has to be ordered ahead of the advector.
@@ -125,8 +119,8 @@ def read_n_alpha_sub_cycles(alpha_name: str) -> int:
     Re-read on every alpha solve, as ``alphaControls.H`` does, so a
     ``runTimeModifiable`` case can change it mid-run.
     """
-    solvers = pyf.dictionary.read("system/fvSolution").subDict("solvers")
-    return int(solvers.subDict(alpha_name).getOrDefault[int]("nAlphaSubCycles", 1))
+    fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+    return AlphaControlsConfig.from_dict(fv_solution["solvers", alpha_name]).nAlphaSubCycles
 
 
 def advect_alpha(

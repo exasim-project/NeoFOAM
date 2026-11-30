@@ -341,7 +341,9 @@ class ModelSpec:
         1. If ``@load`` registered → call it (with ``case_dir`` + ``instance_id``).
         2. Else if one or more ``@config(Cls)`` registered → auto-load every
            class via its ``@IOStrategy`` binding. Aggregates to a
-           ``SimpleNamespace`` when ≥ 2 are registered.
+           ``SimpleNamespace`` when ≥ 2 are registered. A class whose file or
+           sub-dict the case lacks reads its schema defaults, as an empty
+           block would.
         3. Else → error.
         """
         if self._load_func is not None:
@@ -350,10 +352,7 @@ class ModelSpec:
             return ModelRuntime(spec=self, name=rt_name, config=config)
 
         if self._config_classes:
-            loaded = [
-                cls.load(case_dir=case_dir, validate=False)  # type: ignore[attr-defined]
-                for cls in self._config_classes
-            ]
+            loaded = [_load_or_defaults(cls, case_dir) for cls in self._config_classes]
             config = self._aggregate_configs(loaded)
             if config is None:
                 config = loaded[0] if loaded else None
@@ -383,18 +382,8 @@ class ModelSpec:
         ops: list[Operation] = []
         docs: dict[int, Optional[str]] = {}
         for func, metadata in self._operations:
-            discovered = _discover_configs_from_signature(func)
-            if discovered:
-                wrapped = _create_runtime_config_wrapper(
-                    func, discovered, runtime, runtime.dependency_resolver
-                )
-            else:
-                wrapped = wrap_with_dependency_resolution(
-                    func, runtime, runtime.dependency_resolver
-                )
-
             op = Operation(
-                func=SequentialOp(wrapped),
+                func=SequentialOp(_wrap_operation(func, runtime)),
                 metadata=OperationMetadata(
                     op_name=metadata["name"],
                     operation_number=(
@@ -445,9 +434,11 @@ class ModelSpec:
         """Wrap ``func`` with the dependency resolution of ``runtime``.
 
         For ``@operation_collection`` bodies, which bypass the spec's default
-        operation wrapping and must wrap each exposed operation themselves.
+        operation wrapping and must wrap each exposed operation themselves. A
+        ``BaseConfig``-typed parameter receives the matching config of
+        ``runtime.config``, as in an ``@operation``.
         """
-        return wrap_with_dependency_resolution(func, runtime, runtime.dependency_resolver)
+        return _wrap_operation(func, runtime)
 
     # ------------------------------------------------------------------
     # Plugin registration
@@ -503,6 +494,27 @@ class ModelSpec:
 def Model(name: str) -> ModelSpec:
     """Factory: create a named ModelSpec."""
     return ModelSpec(name)
+
+
+def _load_or_defaults(cls: type, case_dir: Path) -> Any:
+    """A declared config read from the case; its schema defaults without its file or block."""
+    try:
+        return cls.load(case_dir=case_dir, validate=False)  # type: ignore[attr-defined]
+    except FileNotFoundError:
+        return cls.model_construct()  # type: ignore[attr-defined]
+    except KeyError as exc:
+        if not str(exc).startswith('"Subdict '):
+            raise
+        return cls.model_construct()  # type: ignore[attr-defined]
+
+
+def _wrap_operation(func: Callable[..., Any], runtime: Any) -> Callable[..., Any]:
+    """Wrap an operation of *runtime*: configs by type, everything else by its resolver."""
+    resolver = runtime.dependency_resolver
+    discovered = _discover_configs_from_signature(func)
+    if discovered:
+        return _create_runtime_config_wrapper(func, discovered, runtime, resolver)
+    return wrap_with_dependency_resolution(func, runtime, resolver)
 
 
 def _func_doc(op: Operation) -> Optional[str]:

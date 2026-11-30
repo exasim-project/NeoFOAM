@@ -61,9 +61,9 @@ import numpy as np
 import pytest
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
+from neofoam.solver.incompressibleVoF.models.alpha_advection.advectionModel import advectionModel
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector import (
     PorosityPropertiesConfig,
-    _porosity_enabled,
     read_n_alpha_sub_cycles,
 )
 from neofoam.tooling.casebuild import Step
@@ -110,13 +110,13 @@ def test_build_reads_porosity_when_the_case_enables_it(
 def test_porosity_is_off_and_unread_when_the_case_has_no_porosity_properties(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The dictionary is optional, so the read is guarded: an absent file is the
-    # same answer as ``porosityEnabled no``, not a FileNotFoundError — and BUILD
-    # then emits no read step at all.
+    # The dictionary is optional, so the runtime loads the default: an absent file
+    # is the same answer as ``porosityEnabled no``, not a FileNotFoundError — and
+    # BUILD then emits no read step at all.
     case = _ADVECTION_CASES / "damBreak_isoAdvector"
     assert not (case / "constant" / "porosityProperties").exists()
     monkeypatch.chdir(case)
-    assert _porosity_enabled() is False
+    assert advectionModel.detect_and_create().config.porosityEnabled is False
     assert "fields.porosity" not in _build_steps(case, monkeypatch)
 
 

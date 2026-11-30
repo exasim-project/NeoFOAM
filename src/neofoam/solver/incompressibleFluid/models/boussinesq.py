@@ -46,7 +46,7 @@ from neofoam.fields import (
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import ConfigContext, field, lazy
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
 
 from .incompressibleFluidModel import Model, incompressibleFluidModel
 
@@ -259,8 +259,8 @@ def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
 def detect_model() -> bool:
     """Boussinesq is active when transportProperties has both beta and TRef."""
     try:
-        props = pyf.dictionary.read("constant/transportProperties")
-        return bool(props.found("beta") and props.found("TRef"))
+        props = Dictionary(pyf.dictionary.read("constant/transportProperties"))
+        return "beta" in props and "TRef" in props
     except Exception:
         return False
 
@@ -353,15 +353,14 @@ def build(configs: BoussinesqConfig) -> list[object]:
 @BoussinesqFvSchemes.add(ddt="default", div="div(phi,T)", grad="grad(T)", laplacian="default")
 @BoussinesqFvSolution.add("T")
 def solve_energy(
-    self: Any,
+    cfg: BoussinesqConfig,
     T: volScalarField,
     phi: surfaceScalarField,
     turbulence: Annotated[ThermalTurbulenceModel, "models"],
     alphat: volScalarField,
 ) -> FieldUpdates:
-    configs: BoussinesqConfig = self.config
-    pr = pyf.dimensionedScalar("Pr", pyf.dimless, configs.Pr)
-    prt = pyf.dimensionedScalar("Prt", pyf.dimless, configs.Prt)
+    pr = pyf.dimensionedScalar("Pr", pyf.dimless, cfg.Pr)
+    prt = pyf.dimensionedScalar("Prt", pyf.dimless, cfg.Prt)
 
     if turbulence.has_nut():
         alphat.assign(turbulence.nut() / prt)
@@ -381,10 +380,9 @@ def solve_energy(
 
 
 @boussinesq.operation(operation_number="2.7", depends_on=["solve_energy"])
-def update_rhok(self: Any, T: volScalarField, rhok: volScalarField) -> FieldUpdates:
-    configs: BoussinesqConfig = self.config
-    beta = pyf.dimensionedScalar("beta", pyf.dimless / pyf.dimTemperature, configs.beta)
-    t_ref = pyf.dimensionedScalar("TRef", pyf.dimTemperature, configs.TRef)
+def update_rhok(cfg: BoussinesqConfig, T: volScalarField, rhok: volScalarField) -> FieldUpdates:
+    beta = pyf.dimensionedScalar("beta", pyf.dimless / pyf.dimTemperature, cfg.beta)
+    t_ref = pyf.dimensionedScalar("TRef", pyf.dimTemperature, cfg.TRef)
     one = pyf.dimensionedScalar("one", pyf.dimless, 1.0)
 
     rhok.assign(one - beta * (T - t_ref))

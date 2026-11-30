@@ -37,6 +37,8 @@ from typing import (
 
 from pydantic import BaseModel
 
+from neofoam.io.dictionary import Dictionary, _read_scalar
+
 _BOOL_TRUE = frozenset({"yes", "true", "on", "1"})
 _BOOL_FALSE = frozenset({"no", "false", "off", "0"})
 
@@ -49,11 +51,6 @@ def _read_bool(raw: str) -> bool:
     if low in _BOOL_FALSE:
         return False
     raise ValueError(f"Cannot parse '{raw}' as bool")
-
-
-def _read_scalar(raw: str) -> float:
-    """Parse a plain (``1e-05``) or dimensioned (``[ 0 2 -1 0 0 0 0 ] 1e-05``) entry."""
-    return float(raw.rsplit("]", 1)[-1].split()[-1])
 
 
 READ_DISPATCH: dict[type, Callable[[str], Any]] = {
@@ -89,15 +86,12 @@ def foam_header(path: Path) -> dict[str, str]:
     }
 
 
-def _to_python(foam_dict: Any) -> dict[str, Any]:
-    """Convert a pybFoam dictionary into a plain ``dict`` of strings/sub-dicts."""
+def _to_python(foam_dict: Dictionary) -> dict[str, Any]:
+    """Convert a dictionary into a plain ``dict`` of strings/sub-dicts."""
     out: dict[str, Any] = {}
-    for entry in foam_dict.toc():
-        key = str(entry)
-        if foam_dict.isDict(key):
-            out[key] = _to_python(foam_dict.subDict(key))
-        else:
-            out[key] = str(foam_dict.get[str](key))
+    for key in foam_dict:
+        value = foam_dict[key]
+        out[key] = _to_python(value) if isinstance(value, Dictionary) else foam_dict.get[str](key)
     return out
 
 

@@ -63,6 +63,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 
 from ..boussinesq import BoussinesqFvSchemes, BoussinesqFvSolution
 from ..incompressibleFluidModel import Model
@@ -86,11 +87,10 @@ PimpleFvSolution = pimple.config(fvSolution)
 # these stay optional and only serialise when the case author sets them.
 PimpleFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
 
-# Only the ``PIMPLE`` spelling is declared: a declared config is also written,
-# and ``control_factory`` ignores a ``PISO`` block once a ``PIMPLE`` one exists.
-# Loading is unaffected: its runtime is built without ``instantiate`` and never
-# auto-loads its configs — ``control_factory`` still reads a pisoFoam case's
-# ``PISO`` block through the undeclared Piso classes.
+# Only the ``PIMPLE`` spelling is declared: a declared config is also written.
+# The runtime loads them with the spec's other configs; for a pisoFoam case
+# ``PressureVelocityAlgorithm`` reads the ``PISO`` block through the undeclared
+# Piso classes into the same slots.
 pimple.config(PimpleAlgorithmConfig)
 pimple.config(DynamicMeshControls)
 
@@ -163,7 +163,9 @@ def _report_continuity_errors(phi: surfaceScalarField, cumulativeContErr: list[f
 
 
 @pimple.build
-def build(self: Any) -> list[Any]:
+def build(
+    self: Any, controls: PimpleAlgorithmConfig, mesh_controls: DynamicMeshControls
+) -> list[Any]:
     """Lazy initializers for PIMPLE state (non-field bits only).
 
     ``U`` and ``p`` are auto-synthesized from the ``pimple.field(...)``
@@ -178,6 +180,7 @@ def build(self: Any) -> list[Any]:
     pressure-reference dependency list adds ``p_rgh`` and the
     reference cell logic adapts to use the modified-pressure field.
     ``self`` is the run's runtime; its ``config`` holds those settings.
+    ``controls`` / ``mesh_controls`` are the algorithm block it loaded.
     """
     settings = self.config
 
@@ -201,20 +204,18 @@ def build(self: Any) -> list[Any]:
         mesh = context["mesh"]
         p_rgh = context.get("fields.p_rgh") if settings.use_boussinesq else None
 
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        algo_dict = fv_solution.subDict(settings.algorithm_type)
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        algo_dict = fv_solution[settings.algorithm_type]
         pressure_field = p_rgh if p_rgh is not None else p
         field_name = "p_rgh" if p_rgh is not None else "p"
 
-        if not (
-            algo_dict.found(f"{field_name}RefCell") or algo_dict.found(f"{field_name}RefPoint")
-        ):
-            if p_rgh is not None and (algo_dict.found("pRefCell") or algo_dict.found("pRefPoint")):
-                pRefCell, pRefValue = pyf.setRefCell(p, algo_dict, True)
+        if not (f"{field_name}RefCell" in algo_dict or f"{field_name}RefPoint" in algo_dict):
+            if p_rgh is not None and ("pRefCell" in algo_dict or "pRefPoint" in algo_dict):
+                pRefCell, pRefValue = pyf.setRefCell(p, algo_dict.native, True)
             else:
-                pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict)
+                pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict.native)
         else:
-            pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict)
+            pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict.native)
 
         mesh.setFluxRequired(pyf.Word("p"))
         if p_rgh is not None:
@@ -234,8 +235,12 @@ def build(self: Any) -> list[Any]:
         # disk file in the standard sense) so it stays on the legacy
         # ``field()`` helper until a surface-field schema lands.
         field("phi", create_phi, depends_on=["fields.U"], write=True),
-        model("pimple_control", create_pimple_control, depends_on=["mesh"]),
-        model("dynamic_mesh_controls", create_dynamic_mesh_controls, depends_on=["mesh"]),
+        model("pimple_control", lambda _ctx: create_pimple_control(controls), depends_on=["mesh"]),
+        model(
+            "dynamic_mesh_controls",
+            lambda ctx: create_dynamic_mesh_controls(mesh_controls, ctx["mesh"]),
+            depends_on=["mesh"],
+        ),
         model("Uf", create_Uf, depends_on=["mesh", "fields.U"]),
         model("cumulativeContErr", create_cumulative_cont_err),
     ]
