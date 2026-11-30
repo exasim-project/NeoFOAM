@@ -15,6 +15,7 @@ Mirrors :mod:`neofoam.viscosity.viscosityModel`. Each member is a
 the solver entrypoint stays agnostic to which scheme is active.
 """
 
+from pathlib import Path
 from typing import Optional
 
 from pydantic import BaseModel
@@ -66,4 +67,4 @@ class advectionModel(BaseModel):
         from .selection import select_from_case  # noqa: PLC0415  # circular: .selection
 
         spec = select_from_case()
-        return ModelRuntime(spec=spec, name=spec.name, config=None)
+        return spec.instantiate(Path("."))

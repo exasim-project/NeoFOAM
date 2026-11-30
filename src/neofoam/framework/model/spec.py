@@ -341,7 +341,9 @@ class ModelSpec:
         1. If ``@load`` registered → call it (with ``case_dir`` + ``instance_id``).
         2. Else if one or more ``@config(Cls)`` registered → auto-load every
            class via its ``@IOStrategy`` binding. Aggregates to a
-           ``SimpleNamespace`` when ≥ 2 are registered.
+           ``SimpleNamespace`` when ≥ 2 are registered. A class whose file or
+           sub-dict the case lacks reads its schema defaults, as an empty
+           block would.
         3. Else → error.
         """
         if self._load_func is not None:
@@ -350,10 +352,7 @@ class ModelSpec:
             return ModelRuntime(spec=self, name=rt_name, config=config)
 
         if self._config_classes:
-            loaded = [
-                cls.load(case_dir=case_dir, validate=False)  # type: ignore[attr-defined]
-                for cls in self._config_classes
-            ]
+            loaded = [_load_or_defaults(cls, case_dir) for cls in self._config_classes]
             config = self._aggregate_configs(loaded)
             if config is None:
                 config = loaded[0] if loaded else None
@@ -495,6 +494,18 @@ class ModelSpec:
 def Model(name: str) -> ModelSpec:
     """Factory: create a named ModelSpec."""
     return ModelSpec(name)
+
+
+def _load_or_defaults(cls: type, case_dir: Path) -> Any:
+    """A declared config read from the case; its schema defaults without its file or block."""
+    try:
+        return cls.load(case_dir=case_dir, validate=False)  # type: ignore[attr-defined]
+    except FileNotFoundError:
+        return cls.model_construct()  # type: ignore[attr-defined]
+    except KeyError as exc:
+        if not str(exc).startswith('"Subdict '):
+            raise
+        return cls.model_construct()  # type: ignore[attr-defined]
 
 
 def _wrap_operation(func: Callable[..., Any], runtime: Any) -> Callable[..., Any]:
