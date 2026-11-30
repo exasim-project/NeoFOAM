@@ -16,4 +16,17 @@ FoamFile
 
 // The workers only evaluate operators — nothing is solved.
 
+// Never used to solve: nfb.PDESolverScalar reads its solver entry on
+// construction, and the laplacian-flux test assembles one for T.
+solvers
+{
+    T
+    {
+        solver          PCG;
+        preconditioner  DIC;
+        tolerance       1e-12;
+        relTol          0;
+    }
+}
+
 // ************************************************************************* //
