@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""A pressure-velocity selection is a runtime of its own; the spec stays unchanged."""
+"""A pressure-velocity selection is a runtime of its own; the spec stays unchanged.
+
+The runtime also carries the configs its spec declares, read from the case in
+the cwd. A pisoFoam case ships a ``PISO`` block where pimpleFoam ships
+``PIMPLE``; the runtime reads whichever the case has, so the cases under
+``cases/`` pin both spellings.
+"""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig, PisoAlgorithmConfig
 from neofoam.solver.incompressibleFluid.models.pressure_velocity.base import (
     PressureVelocityAlgorithm,
 )
@@ -27,3 +36,29 @@ def test_create_keeps_the_algorithm_type_off_the_spec(
     assert runtime.spec is spec
     assert runtime.config.algorithm_type == expected
     assert not hasattr(spec, "algorithm_type")
+
+
+_CASES = Path(__file__).parent / "cases"
+
+
+@pytest.mark.parametrize(
+    ("case_name", "config_type", "n_outer_correctors", "n_correctors"),
+    [
+        ("piso_cavity", PisoAlgorithmConfig, 1, 2),
+        ("pimple_full", PimpleAlgorithmConfig, 2, 3),
+    ],
+)
+def test_the_runtime_reads_the_algorithm_block_the_case_ships(
+    monkeypatch: pytest.MonkeyPatch,
+    case_name: str,
+    config_type: type,
+    n_outer_correctors: int,
+    n_correctors: int,
+) -> None:
+    monkeypatch.chdir(_CASES / case_name)
+
+    controls = PressureVelocityAlgorithm.detect_and_create().config.pimple_algorithm_config
+
+    assert type(controls) is config_type
+    assert controls.nOuterCorrectors == n_outer_correctors
+    assert controls.nCorrectors == n_correctors

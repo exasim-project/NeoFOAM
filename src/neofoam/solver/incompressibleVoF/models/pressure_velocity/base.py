@@ -10,6 +10,7 @@ fresh runtime of the PIMPLE spec. Ported to the SolverSpec/ModelSpec API in
 """
 
 import warnings
+from pathlib import Path
 from typing import Any
 
 import pybFoam as pyf
@@ -43,4 +44,4 @@ class PressureVelocityAlgorithm:
                 stacklevel=2,
             )
 
-        return ModelRuntime(spec=pimple, name=pimple.name, config=None)
+        return pimple.instantiate(Path("."))

@@ -73,9 +73,8 @@ class PorosityPropertiesConfig(BaseConfig):
     porosityEnabled: bool = False
 
 
-# Declared so the switch is part of this model's exported schema set; loading is
-# unaffected — its runtime is built without ``instantiate`` and never auto-loads its
-# configs, the guarded read below drives instantiation.
+# Declared so the switch is part of this model's exported schema set; the runtime
+# loads it, with the defaults when the case ships no such file.
 iso_advector.config(PorosityPropertiesConfig)
 
 
