@@ -32,7 +32,7 @@ import pybFoam as pyf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from neofoam.framework.solver.configurations import _snake_case, configurations
-from neofoam.io import BaseConfig, write_configs
+from neofoam.io import BaseConfig, Dictionary, write_configs
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
 
 #: A key's address in a dict file, from the file's root.
@@ -230,17 +230,17 @@ def _holds_any(path: Path, keys: set[_KeyPath]) -> bool:
     """True when the OpenFOAM dict at ``path`` spells one of ``keys`` out."""
     if not keys:
         return False
-    root = pyf.dictionary.read(str(path))
+    root = Dictionary(pyf.dictionary.read(str(path)))
     return any(_holds(root, key) for key in keys)
 
 
-def _holds(node: Any, key: _KeyPath) -> bool:
+def _holds(node: Dictionary, key: _KeyPath) -> bool:
     """True when the dict spells ``key`` out; ``found`` lets ``"p.*"`` answer ``p_rgh``."""
     for part in key[:-1]:
-        if part not in map(str, node.toc()) or not node.isDict(part):
+        if part not in list(node) or not isinstance(node[part], Dictionary):
             return False
-        node = node.subDict(part)
-    return key[-1] in map(str, node.toc())
+        node = node[part]
+    return key[-1] in list(node)
 
 
 def save_case(
