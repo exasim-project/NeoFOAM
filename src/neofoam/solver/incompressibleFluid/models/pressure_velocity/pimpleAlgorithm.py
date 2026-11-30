@@ -63,6 +63,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 
 from ..boussinesq import BoussinesqFvSchemes, BoussinesqFvSolution
 from ..incompressibleFluidModel import Model
@@ -201,20 +202,18 @@ def build(self: Any) -> list[Any]:
         mesh = context["mesh"]
         p_rgh = context.get("fields.p_rgh") if settings.use_boussinesq else None
 
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        algo_dict = fv_solution.subDict(settings.algorithm_type)
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        algo_dict = fv_solution[settings.algorithm_type]
         pressure_field = p_rgh if p_rgh is not None else p
         field_name = "p_rgh" if p_rgh is not None else "p"
 
-        if not (
-            algo_dict.found(f"{field_name}RefCell") or algo_dict.found(f"{field_name}RefPoint")
-        ):
-            if p_rgh is not None and (algo_dict.found("pRefCell") or algo_dict.found("pRefPoint")):
-                pRefCell, pRefValue = pyf.setRefCell(p, algo_dict, True)
+        if not (f"{field_name}RefCell" in algo_dict or f"{field_name}RefPoint" in algo_dict):
+            if p_rgh is not None and ("pRefCell" in algo_dict or "pRefPoint" in algo_dict):
+                pRefCell, pRefValue = pyf.setRefCell(p, algo_dict.native, True)
             else:
-                pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict)
+                pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict.native)
         else:
-            pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict)
+            pRefCell, pRefValue = pyf.setRefCell(pressure_field, algo_dict.native)
 
         mesh.setFluxRequired(pyf.Word("p"))
         if p_rgh is not None:

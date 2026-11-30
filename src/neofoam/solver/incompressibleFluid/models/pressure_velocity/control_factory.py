@@ -22,6 +22,7 @@ from neofoam.foam.algorithm_configs import (
     PisoDynamicMeshControls,
     SimpleAlgorithmConfig,
 )
+from neofoam.io import Dictionary
 
 #: ``IOMetadata.subdict`` is one fixed string per class, so the ``PISO``
 #: spelling of the block needs its own (controls, mesh switches) pair.
@@ -35,10 +36,10 @@ def _algorithm_classes() -> tuple[type[PimpleAlgorithmConfig], type[DynamicMeshC
     pisoFoam tutorials ship a ``PISO`` block where pimpleFoam ships ``PIMPLE``;
     PISO is a single-outer-loop PIMPLE, so it is read from the same place.
     """
-    fv_solution = pyf.dictionary.read("system/fvSolution")
-    if fv_solution.isDict("PIMPLE"):
+    fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+    if isinstance(fv_solution.get("PIMPLE"), Dictionary):
         return _PIMPLE_CLASSES
-    if fv_solution.isDict("PISO"):
+    if isinstance(fv_solution.get("PISO"), Dictionary):
         return _PISO_CLASSES
     raise ValueError(
         "incompressibleFluid: system/fvSolution has neither a PIMPLE nor a "
