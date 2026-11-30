@@ -40,6 +40,8 @@ import pybFoam as pyf
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
+from neofoam.io.dictionary import Dictionary, _is_pattern, _read_scalar
+
 _BOOL_TRUE = frozenset({"yes", "true", "on", "1"})
 _BOOL_FALSE = frozenset({"no", "false", "off", "0"})
 
@@ -52,11 +54,6 @@ def _read_bool(raw: str) -> bool:
     if low in _BOOL_FALSE:
         return False
     raise ValueError(f"Cannot parse '{raw}' as bool")
-
-
-def _read_scalar(raw: str) -> float:
-    """Parse a plain (``1e-05``) or dimensioned (``[ 0 2 -1 0 0 0 0 ] 1e-05``) entry."""
-    return float(raw.rsplit("]", 1)[-1].split()[-1])
 
 
 READ_DISPATCH: dict[type, Callable[[str], Any]] = {
@@ -110,8 +107,8 @@ def _field_aliases(section: type[BaseModel]) -> list[str]:
     return [_alias(name, info) for name, info in section.model_fields.items()]
 
 
-def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
-    """Convert a pybFoam dictionary into a plain ``dict`` of strings/sub-dicts.
+def _to_python(foam_dict: Dictionary, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
+    """Convert a dictionary into a plain ``dict`` of strings/sub-dicts.
 
     Only literal entries are taken: a regex entry such as ``"(U|k)"`` is no key of
     the result. A key a field of ``section`` is read from that no literal entry
@@ -120,22 +117,23 @@ def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dic
     the same way.
     """
     out: dict[str, Any] = {}
-    for key in foam_dict.keys():
-        if isinstance(key, str):
+    for key in foam_dict._backend.keys():
+        if not _is_pattern(key):
             out[key] = _entry(foam_dict, key, section)
     if section is None:
         return out
     for key in _field_aliases(section):
-        if key not in out and foam_dict.found(key):
+        if key not in out and key in foam_dict:
             out[key] = _entry(foam_dict, key, section)
     return out
 
 
-def _entry(foam_dict: Any, key: str, section: Optional[type[BaseModel]]) -> Any:
+def _entry(foam_dict: Dictionary, key: str, section: Optional[type[BaseModel]]) -> Any:
     """One entry as a string, or a sub-dict converted with its declared section model."""
-    if not foam_dict.isDict(key):
-        return str(foam_dict.get[str](key))
-    return _to_python(foam_dict.subDict(key), _section_model(section, key))
+    value = foam_dict[key]
+    if not isinstance(value, Dictionary):
+        return foam_dict.get[str](key)
+    return _to_python(value, _section_model(section, key))
 
 
 @dataclass(frozen=True)

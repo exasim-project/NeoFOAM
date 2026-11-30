@@ -11,6 +11,7 @@ from neofoam.io.decorator import (
     IOStrategy,
 )
 from neofoam.io.dictfile import DictFile
+from neofoam.io.dictionary import Dictionary
 from neofoam.io.dictread import (
     Unreadable,
     Value,
@@ -70,6 +71,8 @@ __all__ = [
     "write_configs",
     # Format-agnostic dictionary-file handle (OpenFOAM-style interface)
     "DictFile",
+    # Read-only view over pybFoam / NeoN / plain dictionaries
+    "Dictionary",
     # JSON-schema form helpers
     "default_values",
     "rjsf_uischema",

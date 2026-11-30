@@ -31,6 +31,7 @@ import pybFoam as pyf
 import yaml
 from pydantic import BaseModel
 
+from neofoam.io.dictionary import Dictionary
 from neofoam.io.strategies.openfoam_strategy import (
     WRITE_DISPATCH,
     OpenFOAMStrategy,
@@ -183,7 +184,7 @@ class _OFBackend(_Backend):
         return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
 
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
-        return _read_fields(model_cls, _to_python(self.node, model_cls))
+        return _read_fields(model_cls, _to_python(Dictionary(self.node), model_cls))
 
     def write(self, path: Path) -> None:
         self.root.write(str(path))
