@@ -3,9 +3,10 @@
 
 """Factory helpers that build the Python-native PIMPLE control (VoF solver).
 
-Reads the PIMPLE subdict of ``system/fvSolution`` through its typed config and
-returns a :class:`~neofoam.algorithms.solution_loop.control.PimpleControl` so the
-loop logic stays in Python (mirrors the incompressibleFluid control factory).
+Turns the PIMPLE subdict of ``system/fvSolution``, as the pressure-velocity
+runtime loaded it through its typed config, into a
+:class:`~neofoam.algorithms.solution_loop.control.PimpleControl` so the loop
+logic stays in Python (mirrors the incompressibleFluid control factory).
 
 When the case sets ``frozenFlow yes`` the pressure-velocity solve is switched
 off entirely and the factory returns a :class:`FrozenFlowControl` instead.
@@ -81,26 +82,24 @@ class FrozenFlowControl:
         return False
 
 
-def create_dynamic_mesh_controls(context: dict[str, Any]) -> DynamicMeshControls:
+def create_dynamic_mesh_controls(controls: DynamicMeshControls, mesh: Any) -> DynamicMeshControls:
     """The PIMPLE dict's mesh-motion switches (transcription of ``createDyMControls.H``).
 
-    Native re-reads them every time step (``readDyMControls.H``); read once here
-    because no tutorial rewrites them mid-run. ``correctPhi`` defaults to
+    Native re-reads them every time step (``readDyMControls.H``); read once at
+    load because no tutorial rewrites them mid-run. ``correctPhi`` defaults to
     ``mesh.dynamic()``, resolved here where the mesh is in hand.
     """
-    controls = DynamicMeshControls.load(validate=False)
-    return controls.resolved(mesh_dynamic=bool(context["mesh"].dynamic()))
+    return controls.resolved(mesh_dynamic=bool(mesh.dynamic()))
 
 
 def create_pimple_control(
-    _context: dict[str, Any],
+    config: VofPimpleAlgorithmConfig,
 ) -> Union[PimpleControl, FrozenFlowControl]:
-    """Create the PIMPLE control from the PIMPLE subdict.
+    """Create the PIMPLE control from the PIMPLE subdict the runtime loaded.
 
     ``frozenFlow yes`` (default ``no``) switches the pressure-velocity solve off
     entirely and yields a :class:`FrozenFlowControl` instead.
     """
-    config = VofPimpleAlgorithmConfig.load(validate=False)
     if config.frozenFlow:
         return FrozenFlowControl(nNonOrthogonalCorrectors=config.nNonOrthogonalCorrectors)
     return PimpleControl(

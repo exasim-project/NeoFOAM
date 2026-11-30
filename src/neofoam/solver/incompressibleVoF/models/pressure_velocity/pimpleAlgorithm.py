@@ -252,7 +252,9 @@ def project_flux(
 
 
 @pimple.build
-def build(self: object) -> list[object]:  # noqa: C901
+def build(  # noqa: C901
+    self: object, controls: VofPimpleAlgorithmConfig, mesh_controls: DynamicMeshControls
+) -> list[object]:
     """Register all field and model initialisation steps for VoF PIMPLE algorithm."""
 
     # ------------------------------------------------------------------ #
@@ -372,10 +374,10 @@ def build(self: object) -> list[object]:  # noqa: C901
             create_p,
             depends_on=["fields.p_rgh", "fields.rho", "fields.gh"],
         ),
-        model("pimple_control", create_pimple_control, depends_on=["mesh"]),
+        model("pimple_control", lambda _ctx: create_pimple_control(controls), depends_on=["mesh"]),
         model(
             "dynamic_mesh_controls",
-            create_dynamic_mesh_controls,
+            lambda ctx: create_dynamic_mesh_controls(mesh_controls, ctx["mesh"]),
             depends_on=["mesh"],
         ),
         model("Uf", create_Uf, depends_on=["mesh", "fields.U"]),

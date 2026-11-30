@@ -75,12 +75,6 @@ class _FoamTimeStepView:
         return bool(self._runtime.outputTime())
 
 
-def _build_steps(runtime: ModelRuntime) -> list[InitStep]:
-    """The steps of the runtime's ``@build`` alone, without field synthesis."""
-    build = runtime.spec._build_func
-    return list(build(runtime)) if build is not None else []
-
-
 def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
     """Build a fresh :class:`StagedInitRunner` for incompressibleVoF."""
     load_libraries(EXTRA_LIBRARIES)
@@ -148,7 +142,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         builder.add_model("pressure_velocity", pressure_model)
         builder.add_core_models([("post_process_model", post_process_model)])
         for runtime in (alpha_model, pressure_model):
-            builder.extend(_build_steps(runtime))
+            builder.extend(runtime.run_build_func())
 
         # Two-phase turbulence model (wraps rho, U, phi, rhoPhi, mixture).
         def create_turbulence(ctx: dict[str, Any]) -> Any:
