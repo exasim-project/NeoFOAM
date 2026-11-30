@@ -50,9 +50,9 @@ from neofoam.turbulence.config import TurbulencePropertiesConfig
 from neofoam.turbulence.selection import select_turbulence_model
 
 from .configs import ControlDictConfig
-from .models.field_writer import fieldWriter, neon_writer_backend_steps
-from .models.pressure_velocity.base import PressureVelocityAlgorithmNeoN
-from .models.solution_loop import neon_loop_backend_steps, solutionLoop
+from .models.field_writer import fieldWriter, writer_backend_steps
+from .models.pressure_velocity.base import PressureVelocityAlgorithm
+from .models.solution_loop import loop_backend_steps, solutionLoop
 from .solver_spec import incompressibleFluidNeoN
 
 # Solver-solution subdicts mapped from OpenFOAM to NeoN/Ginkgo equivalents. The
@@ -92,7 +92,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
     @spec_builder.load
     def load_config() -> LoadResult:
-        pressure_model = PressureVelocityAlgorithmNeoN.detect_and_create()
+        pressure_model = PressureVelocityAlgorithm.detect_and_create()
         optional_models = incompressibleFluidNeoN.detect_optional_models(resolved_case_dir)
 
         # solutionLoop (advances time) and fieldWriter (persists fields) are
@@ -141,7 +141,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         def create_foam_time(ctx: dict[str, Any]) -> Any:
             # Foam::Time keeps a raw reference to the argList — it must stay
-            # alive for the whole run (the NeoNTimeSync backend pins both;
+            # alive for the whole run (the RunTimeSync backend pins both;
             # letting the argList be GC'd corrupts later dictionary reads,
             # e.g. the fvSchemes conversion inside create_adapter_run_time).
             return pyf.Time(ctx["_arg_list"])
@@ -204,7 +204,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # Both runtimes are init-only resources (leading underscore keeps them
         # off the Context): the pybFoam Foam::Time parents the case registry;
         # the NeoN RunTime adapter is re-exposed as ``models.neon_runtime`` so
-        # operations can inject it. The NeoNTimeSync backend holds the
+        # operations can inject it. The RunTimeSync backend holds the
         # Foam::Time reference so the adapter's MeshAdapter never dangles.
         builder.add(lazy("_arg_list", create_arg_list))
         builder.add(lazy("_foam_time", create_foam_time, depends_on=["_arg_list"]))
@@ -215,7 +215,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         builder.add(init_model("schemes", create_schemes, depends_on=["_neon_runtime"]))
 
         # solutionLoop + fieldWriter are the framework *core* Models; the NeoN
-        # touch-points (NeoNTimeSync backend, write hook, logger, reporter) are
+        # touch-points (RunTimeSync backend, write hook, logger, reporter) are
         # injected by the *_backend_steps through the framework seams.
         builder.add_core_models(
             [
@@ -224,8 +224,8 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
                 ("post_process_model", _by_spec("postProcess")),
             ]
         )
-        builder.extend(neon_loop_backend_steps())
-        builder.extend(neon_writer_backend_steps())
+        builder.extend(loop_backend_steps())
+        builder.extend(writer_backend_steps())
 
         # Not add_core_models: its run_build would synthesize the field declarations, a
         # pybFoam-only path; the spec's @build emits the NeoN U/p/phi reads itself.

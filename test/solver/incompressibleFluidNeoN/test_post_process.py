@@ -157,7 +157,7 @@ def test_the_time_loop_ends_with_write_output_then_post_process() -> None:
     state = SimpleNamespace(
         core_models=[
             _core_model(
-                "PimpleNeoN",
+                "Pimple",
                 ["rotate_and_report", "inner_loop", "momentum", "continuity", "turbulence_correct"],
             ),
             _core_model("solutionLoop", ["set_time_step", "increment_time"]),

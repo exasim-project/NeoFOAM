@@ -32,7 +32,7 @@ import pytest
 from pydantic import ValidationError
 
 from neofoam.postprocess.node import AggregatedData, AggregatedDataSet, InternalDataSet
-from neofoam.postprocess.sources.geometry import CellGeometry, NeonCellGeometry
+from neofoam.postprocess.sources.geometry import CellGeometry, NeoNCellGeometry
 
 PRESSURE = np.array([1.0, 2.0, 3.0])
 MASK = np.array([1, 0, 1], dtype=np.int32)
@@ -158,7 +158,7 @@ def test_a_neon_field_keeps_its_vector_and_gets_the_cells_on_its_executor() -> N
     dataset = InternalDataSet.from_field("p", _NeonField(vector), FakeMesh())
 
     assert dataset.field is vector, "the field's own vector must be handed on, not a copy"
-    assert isinstance(dataset.geometry, NeonCellGeometry)
+    assert isinstance(dataset.geometry, NeoNCellGeometry)
     np.testing.assert_allclose(
         np.asarray(dataset.geometry.volumes().copy_to_host()), CELL_VOLUMES, rtol=1e-12
     )
