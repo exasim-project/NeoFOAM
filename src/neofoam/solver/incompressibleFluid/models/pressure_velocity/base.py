@@ -9,11 +9,12 @@ PIMPLE rather than producing a missing-algorithm error so existing
 tutorial cases that specify it still run.
 """
 
-from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pybFoam as pyf
 
+from neofoam.foam.algorithm_configs import PisoAlgorithmConfig, PisoDynamicMeshControls
 from neofoam.framework.model import ModelRuntime, ModelSpec
 from neofoam.io import Dictionary
 
@@ -21,26 +22,26 @@ from .pimpleAlgorithm import pimple
 from .simpleAlgorithm import simple
 
 
-@dataclass
-class PressureVelocitySettings:
-    """One run's settings, kept off the spec that regions and runs share.
-
-    Use it as the ``config`` of a pressure-velocity runtime; obtain it through
-    :meth:`PressureVelocityAlgorithm.create` or ``detect_and_create`` instead of
-    building one. Belongs to one run and is not thread-safe: the boussinesq model's
-    resolve sets ``use_boussinesq``, which dispatches the buoyant variants.
-
-    Example::
-
-        settings = PressureVelocityAlgorithm.create(algorithm_type="PIMPLE").config
-    """
-
-    algorithm_type: str
-    use_boussinesq: bool = False
-
-
 def _runtime(spec: ModelSpec, algorithm_type: str) -> ModelRuntime:
-    return ModelRuntime(spec=spec, name=spec.name, config=PressureVelocitySettings(algorithm_type))
+    """A runtime of *spec*: the case's declared configs plus this run's settings."""
+    runtime = spec.instantiate(Path("."))
+    if algorithm_type == "PISO":
+        _read_the_piso_block(runtime.config)
+    # The settings join the config namespace, not the spec that regions and runs
+    # share; the boussinesq resolve sets ``use_boussinesq`` to dispatch the
+    # buoyant variants, so a runtime belongs to one run.
+    runtime.config.algorithm_type = algorithm_type
+    runtime.config.use_boussinesq = False
+    return runtime
+
+
+def _read_the_piso_block(config: Any) -> None:
+    """Replace the PIMPLE controls with the ``PISO`` block a pisoFoam case ships."""
+    # PISO is a single-outer-loop PIMPLE: ``nOuterCorrectors`` is pinned, not read.
+    # Only the PIMPLE classes are declared (a declared config is also written).
+    controls = PisoAlgorithmConfig.load(validate=False)
+    config.pimple_algorithm_config = controls.model_copy(update={"nOuterCorrectors": 1})
+    config.dynamic_mesh_controls = PisoDynamicMeshControls.load(validate=False)
 
 
 class PressureVelocityAlgorithm:

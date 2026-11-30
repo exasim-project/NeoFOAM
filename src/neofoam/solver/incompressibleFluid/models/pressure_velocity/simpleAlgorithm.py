@@ -76,8 +76,7 @@ SimpleFvSolution = simple.config(fvSolution)
 SimpleFvSolution.add_controls("SIMPLE", pRefCell=int, pRefValue=float)
 
 # Declared so ``configurations(solver)`` and the MCP export the key set.
-# Loading is unaffected: its runtime is built without ``instantiate`` and never
-# auto-loads its configs — ``control_factory`` drives instantiation.
+# The runtime loads it with the spec's other configs (``PressureVelocityAlgorithm``).
 simple.config(SimpleAlgorithmConfig)
 
 # 0/<name> field declarations SIMPLE owns (same arm sets as PIMPLE).

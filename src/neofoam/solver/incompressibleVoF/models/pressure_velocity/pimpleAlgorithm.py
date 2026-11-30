@@ -79,13 +79,12 @@ from .pressure_reference import get_ref_cell_value, need_reference, update_absol
 
 pimple = Model("Pimple")
 
-# Per-spec fvSchemes / fvSolution slices — schema-only, surfaced through
+# Per-spec fvSchemes / fvSolution slices, surfaced through
 # ``configurations(solver)`` so the case wizard / agent fills the case scaffold.
 # Operations extend these via ``@PimpleFvSchemes.add(...)`` /
 # ``@PimpleFvSolution.add(...)`` below. Declaring them does not change the solve:
-# ``create_fields`` runs only the ``@pimple.build`` function, never the
-# field/config declarations, so the fields are still read by ``@build`` at run
-# time exactly as before.
+# ``create_fields`` runs only the ``@pimple.build`` function, never the field
+# declarations, so the fields are still read by ``@build`` at run time.
 PimpleFvSchemes = pimple.config(fvSchemes)
 PimpleFvSolution = pimple.config(fvSolution)
 
@@ -95,8 +94,7 @@ PimpleFvSolution = pimple.config(fvSolution)
 PimpleFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
 
 # Declared so ``configurations(solver)`` and the MCP export the key set.
-# Loading is unaffected: its runtime is built without ``instantiate`` and never
-# auto-loads its configs — ``control_factory`` drives instantiation.
+# The runtime loads them with the spec's other configs (``PressureVelocityAlgorithm``).
 pimple.config(VofPimpleAlgorithmConfig)
 pimple.config(DynamicMeshControls)
 

@@ -168,9 +168,10 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         #
         # The PIMPLE ``fvSchemes`` / ``fvSolution`` slices are *declared* on
         # the ``pimple`` spec, so ``LoadResult.config_classes`` lists them as
-        # part of the schema set. Their instances are not loaded here: the
-        # OpenFOAM reader does not yet parse the typed scheme values
-        # (``DivScheme`` …) / ``dict`` solver entries those slices carry.
+        # part of the schema set. ``pressure_model`` loads their instances
+        # leniently (``validate=False``), so the typed scheme values
+        # (``DivScheme`` …) / ``dict`` solver entries stay unparsed until
+        # ``LoadResult.validate()``.
         core_models: list[Any] = [
             pressure_model,
             solution_loop_model,

@@ -87,11 +87,10 @@ PimpleFvSolution = pimple.config(fvSolution)
 # these stay optional and only serialise when the case author sets them.
 PimpleFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
 
-# Only the ``PIMPLE`` spelling is declared: a declared config is also written,
-# and ``control_factory`` ignores a ``PISO`` block once a ``PIMPLE`` one exists.
-# Loading is unaffected: its runtime is built without ``instantiate`` and never
-# auto-loads its configs — ``control_factory`` still reads a pisoFoam case's
-# ``PISO`` block through the undeclared Piso classes.
+# Only the ``PIMPLE`` spelling is declared: a declared config is also written.
+# The runtime loads them with the spec's other configs; for a pisoFoam case
+# ``PressureVelocityAlgorithm`` reads the ``PISO`` block through the undeclared
+# Piso classes into the same slots.
 pimple.config(PimpleAlgorithmConfig)
 pimple.config(DynamicMeshControls)
 
