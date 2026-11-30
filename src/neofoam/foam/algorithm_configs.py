@@ -65,7 +65,7 @@ class PimpleAlgorithmConfig(BaseConfig):
     """
 
     nOuterCorrectors: int = 1
-    nCorrectors: int = 2
+    nCorrectors: int = 1
     nNonOrthogonalCorrectors: int = 0
     momentumPredictor: bool = True
     turbCorr: bool = True
