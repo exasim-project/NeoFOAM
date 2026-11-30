@@ -285,6 +285,7 @@
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../../reference/api/neofoam.framework.html">neofoam.framework</a><input aria-label="Toggle navigation of neofoam.framework" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.framework.annotations.html">neofoam.framework.annotations</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.framework.conditions.html">neofoam.framework.conditions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.framework.config_injection.html">neofoam.framework.config_injection</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.framework.context.html">neofoam.framework.context</a></li>
@@ -652,11 +653,11 @@
 <span class="sd">Example::</span>
 
 <span class="sd">    @myModel.contributes(momentum_extension.terms)</span>
-<span class="sd">    def my_momentum_term(U: Any, my_runtime: Annotated[Any, "models"]) -&gt; Any:</span>
+<span class="sd">    def my_momentum_term(</span>
+<span class="sd">        U: nn.VectorVolumeField, my_runtime: Model[MyRuntime]</span>
+<span class="sd">    ) -&gt; nn.SpatialOperatorVector:</span>
 <span class="sd">        return nn.exp.source(my_runtime.acceleration(U))</span>
 <span class="sd">"""</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">neon._neon</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>  <span class="c1"># NeoN Python bindings</span>
 
@@ -674,7 +675,9 @@
 
 <div class="viewcode-block" id="zero_expression">
 <a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.extension.html#neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.extension.zero_expression">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">zero_expression</span><span class="p">(</span><span class="n">field</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">zero_expression</span><span class="p">(</span>
+    <span class="n">field</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">ScalarVolumeField</span> <span class="o">|</span> <span class="n">nn</span><span class="o">.</span><span class="n">VectorVolumeField</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">nn</span><span class="o">.</span><span class="n">ExpressionScalar</span> <span class="o">|</span> <span class="n">nn</span><span class="o">.</span><span class="n">ExpressionVector</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The additive identity of the NeoN DSL for *field*'s value type.</span>
 
 <span class="sd">    An ``Expression`` built from an executor alone carries no operator, so</span>
@@ -695,7 +698,7 @@
 
 
 <span class="nd">@momentum_extension</span><span class="o">.</span><span class="n">defines</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">terms</span><span class="p">(</span><span class="n">U</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">contributions</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">terms</span><span class="p">(</span><span class="n">U</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">VectorVolumeField</span><span class="p">,</span> <span class="n">contributions</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">nn</span><span class="o">.</span><span class="n">ExpressionVector</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Terms folded into the momentum sum at ``+ ext.terms(U)``.</span>
 
 <span class="sd">    The seed is an empty ``nn.Expression`` — NeoN's additive identity, so the</span>
@@ -708,7 +711,7 @@
 
 
 <span class="nd">@momentum_extension</span><span class="o">.</span><span class="n">defines</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">constrain</span><span class="p">(</span><span class="n">U</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">constrain</span><span class="p">(</span><span class="n">U</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">VectorVolumeField</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The velocity, before the momentum matrix is assembled from it.</span>
 
 <span class="sd">    Native's ``fvConstraints().constrain(U)``: whatever a contribution writes</span>
@@ -718,7 +721,7 @@
 
 
 <span class="nd">@pressure_extension</span><span class="o">.</span><span class="n">defines</span><span class="p">(</span><span class="n">kind</span><span class="o">=</span><span class="n">Kind</span><span class="o">.</span><span class="n">PIPELINE</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">predicted_flux</span><span class="p">(</span><span class="n">phiHbyA</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">predicted_flux</span><span class="p">(</span><span class="n">phiHbyA</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">ScalarSurfaceField</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">nn</span><span class="o">.</span><span class="n">ScalarSurfaceField</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The predicted flux the pressure equation will see, already summed.</span>
 
 <span class="sd">    One point, because native does everything to this flux here:</span>
@@ -731,7 +734,7 @@
 
 
 <span class="nd">@pressure_extension</span><span class="o">.</span><span class="n">defines</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">constrain_corrected_velocity</span><span class="p">(</span><span class="n">U</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">constrain_corrected_velocity</span><span class="p">(</span><span class="n">U</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">VectorVolumeField</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The velocity, after the pressure corrector updated and corrected it.</span>
 
 <span class="sd">    Native needs no such point: a ``fixedValue``/``noSlip`` patch keeps an</span>

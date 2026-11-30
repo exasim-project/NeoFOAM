@@ -285,6 +285,7 @@
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.html">neofoam.framework</a><input aria-label="Toggle navigation of neofoam.framework" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.annotations.html">neofoam.framework.annotations</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.conditions.html">neofoam.framework.conditions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.config_injection.html">neofoam.framework.config_injection</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.context.html">neofoam.framework.context</a></li>
@@ -649,16 +650,19 @@
 <span class="sd">for SA-DDES), exactly like the legacy port's ``outputTime()`` branch.</span>
 <span class="sd">"""</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">cast</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">neofoam_bindings</span> <span class="k">as</span> <span class="n">nfb</span>  <span class="c1"># NeoFOAM Python bindings</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">neofoam.neofoam_bindings</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nfb</span>  <span class="c1"># NeoFOAM Python bindings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.field_writer.field_writer</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># re-exported for the solver</span>
     <span class="n">build</span><span class="p">,</span>
     <span class="n">fieldWriter</span><span class="p">,</span>
     <span class="n">write_output</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.field_writer.writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">FieldHook</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.field_writer.writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">FieldHook</span><span class="p">,</span> <span class="n">FieldWriter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.initialization</span><span class="w"> </span><span class="kn">import</span> <span class="n">InitStep</span><span class="p">,</span> <span class="n">model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.turbulence.native</span><span class="w"> </span><span class="kn">import</span> <span class="n">NeoNHandle</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"fieldWriter"</span><span class="p">,</span>
@@ -682,19 +686,22 @@
 <span class="sd">    """</span>
 
     <span class="n">field_hook_type</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"neon"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"neon"</span>
-    <span class="n">runtime</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># the NeoN RunTime adapter</span>
-    <span class="n">turbulence</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># the turbulence handle (NeoNHandle)</span>
+    <span class="c1"># ``object`` rather than the binding types: pydantic would otherwise validate</span>
+    <span class="c1"># them as arbitrary types and they would break the JSON schema.</span>
+    <span class="n">runtime</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># the NeoN RunTime adapter (nfb.RunTime)</span>
+    <span class="n">turbulence</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># the turbulence handle (NeoNHandle)</span>
     <span class="n">scalar_names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"p"</span><span class="p">,)</span>
     <span class="n">vector_names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"U"</span><span class="p">,)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">write_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">write_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Writing fields"</span><span class="p">)</span>
+        <span class="n">runtime</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">nfb</span><span class="o">.</span><span class="n">RunTime</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">runtime</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fld</span> <span class="ow">in</span> <span class="n">fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">scalar_names</span><span class="p">:</span>
-                <span class="n">nfb</span><span class="o">.</span><span class="n">write_scalar_field</span><span class="p">(</span><span class="n">fld</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">runtime</span><span class="p">)</span>
+                <span class="n">nfb</span><span class="o">.</span><span class="n">write_scalar_field</span><span class="p">(</span><span class="n">fld</span><span class="p">,</span> <span class="n">runtime</span><span class="p">)</span>
             <span class="k">elif</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">vector_names</span><span class="p">:</span>
-                <span class="n">nfb</span><span class="o">.</span><span class="n">write_vector_field</span><span class="p">(</span><span class="n">fld</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">runtime</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">turbulence</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">runtime</span><span class="o">.</span><span class="n">mesh</span><span class="p">)</span></div>
+                <span class="n">nfb</span><span class="o">.</span><span class="n">write_vector_field</span><span class="p">(</span><span class="n">fld</span><span class="p">,</span> <span class="n">runtime</span><span class="p">)</span>
+        <span class="n">cast</span><span class="p">(</span><span class="n">NeoNHandle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">turbulence</span><span class="p">)</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">runtime</span><span class="o">.</span><span class="n">mesh</span><span class="p">)</span></div>
 
 
 
@@ -710,13 +717,13 @@
 <span class="sd">      legacy port's per-step print).</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">inject_hook</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">FieldHook</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inject_hook</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">FieldHook</span><span class="p">:</span>
         <span class="n">hook</span> <span class="o">=</span> <span class="n">FieldWriteHook</span><span class="p">(</span><span class="n">runtime</span><span class="o">=</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">],</span> <span class="n">turbulence</span><span class="o">=</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"models.turbulence"</span><span class="p">])</span>
-        <span class="n">ctx</span><span class="p">[</span><span class="s2">"models.writer"</span><span class="p">]</span><span class="o">.</span><span class="n">hook</span> <span class="o">=</span> <span class="n">hook</span>
+        <span class="n">cast</span><span class="p">(</span><span class="n">FieldWriter</span><span class="p">,</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"models.writer"</span><span class="p">])</span><span class="o">.</span><span class="n">hook</span> <span class="o">=</span> <span class="n">hook</span>
         <span class="k">return</span> <span class="n">hook</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">make_reporter</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-        <span class="n">registry</span> <span class="o">=</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">]</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">make_reporter</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="kc">None</span><span class="p">]:</span>
+        <span class="n">registry</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">Time</span><span class="p">,</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">])</span>
         <span class="k">return</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">registry</span><span class="o">.</span><span class="n">printExecutionTime</span><span class="p">()</span>
 
     <span class="k">return</span> <span class="p">[</span>

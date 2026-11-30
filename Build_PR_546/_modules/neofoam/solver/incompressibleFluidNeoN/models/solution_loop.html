@@ -285,6 +285,7 @@
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.html">neofoam.framework</a><input aria-label="Toggle navigation of neofoam.framework" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.annotations.html">neofoam.framework.annotations</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.conditions.html">neofoam.framework.conditions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.config_injection.html">neofoam.framework.config_injection</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../reference/api/neofoam.framework.context.html">neofoam.framework.context</a></li>
@@ -653,11 +654,15 @@
 <span class="sd">advanced state onto the adapter on every ``update()``.</span>
 <span class="sd">"""</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">cast</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">neofoam.neofoam_bindings</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nfb</span>  <span class="c1"># NeoFOAM Python bindings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.solution_loop.foam_time</span><span class="w"> </span><span class="kn">import</span> <span class="n">FoamTime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.solution_loop.loop_state</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoopState</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.solution_loop.solution_loop</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># re-exported for the solver</span>
+    <span class="n">SolutionLoop</span><span class="p">,</span>
     <span class="n">SolutionLoopPredicate</span><span class="p">,</span>
     <span class="n">build</span><span class="p">,</span>
     <span class="n">increment_time</span><span class="p">,</span>
@@ -692,7 +697,9 @@
 <span class="sd">    ``MeshAdapter`` inside the NeoN ``RunTime`` must never outlive either.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">foam_time</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">neon_runtime</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">arg_list</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">foam_time</span><span class="p">:</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Time</span><span class="p">,</span> <span class="n">neon_runtime</span><span class="p">:</span> <span class="n">nfb</span><span class="o">.</span><span class="n">RunTime</span><span class="p">,</span> <span class="n">arg_list</span><span class="p">:</span> <span class="n">pyf</span><span class="o">.</span><span class="n">argList</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_arg_list</span> <span class="o">=</span> <span class="n">arg_list</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_foam_time</span> <span class="o">=</span> <span class="n">foam_time</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_foam</span> <span class="o">=</span> <span class="n">FoamTime</span><span class="p">(</span><span class="n">foam_time</span><span class="p">)</span>
@@ -717,12 +724,16 @@
 <span class="sd">      Python-side time announcement.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">inject_backend</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RunTimeSync</span><span class="p">:</span>
-        <span class="n">backend</span> <span class="o">=</span> <span class="n">RunTimeSync</span><span class="p">(</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">],</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">],</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_arg_list"</span><span class="p">])</span>
-        <span class="n">ctx</span><span class="p">[</span><span class="s2">"models.solution_loop"</span><span class="p">]</span><span class="o">.</span><span class="n">set_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inject_backend</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RunTimeSync</span><span class="p">:</span>
+        <span class="n">backend</span> <span class="o">=</span> <span class="n">RunTimeSync</span><span class="p">(</span>
+            <span class="n">cast</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">Time</span><span class="p">,</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">]),</span>
+            <span class="n">cast</span><span class="p">(</span><span class="n">nfb</span><span class="o">.</span><span class="n">RunTime</span><span class="p">,</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_neon_runtime"</span><span class="p">]),</span>
+            <span class="n">cast</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">argList</span><span class="p">,</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_arg_list"</span><span class="p">]),</span>
+        <span class="p">)</span>
+        <span class="n">cast</span><span class="p">(</span><span class="n">SolutionLoop</span><span class="p">,</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"models.solution_loop"</span><span class="p">])</span><span class="o">.</span><span class="n">set_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">backend</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">make_logger</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">make_logger</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span>
         <span class="k">return</span> <span class="nb">print</span>
 
     <span class="k">return</span> <span class="p">[</span>
