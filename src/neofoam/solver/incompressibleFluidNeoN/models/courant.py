@@ -24,7 +24,7 @@ import os
 from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
-from pybFoam import dictionary
+import pybFoam as pyf
 from pydantic import Field
 
 from neofoam.algorithms.solution_loop.interfaces import (
@@ -32,7 +32,7 @@ from neofoam.algorithms.solution_loop.interfaces import (
     initialTimeStepConstraint,
     timeStepConstraint,
 )
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
 
 from .incompressibleFluidNeoNModel import Model, incompressibleFluidNeoNModel
 
@@ -63,9 +63,8 @@ def detect_model() -> bool:
     """
     if not os.path.isfile("system/controlDict"):
         return False
-    cd = dictionary.read("system/controlDict")
-    adaptive = cd.found("adjustTimeStep") and cd.get[bool]("adjustTimeStep")
-    return bool(adaptive and cd.found("maxCo"))
+    cd = Dictionary(pyf.dictionary.read("system/controlDict"))
+    return cd.get[bool]("adjustTimeStep", False) and "maxCo" in cd
 
 
 @courant.contributes(timeStepConstraint)

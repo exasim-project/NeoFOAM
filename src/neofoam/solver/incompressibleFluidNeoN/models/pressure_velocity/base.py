@@ -17,6 +17,7 @@ from typing import Any
 import pybFoam as pyf
 
 from neofoam.framework.model import ModelRuntime, ModelSpec
+from neofoam.io import Dictionary
 
 from .pimpleAlgorithm import pimpleNeoN
 from .simpleAlgorithm import simpleNeoN
@@ -55,13 +56,13 @@ class PressureVelocityAlgorithmNeoN:
     @classmethod
     def detect_and_create(cls) -> ModelRuntime:
         """Detect the algorithm from fvSolution: a fresh runtime of its spec."""
-        fv_solution = pyf.dictionary.read("system/fvSolution")
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
 
-        if fv_solution.found("PIMPLE"):
+        if "PIMPLE" in fv_solution:
             algorithm_type = "PIMPLE"
-        elif fv_solution.found("SIMPLE"):
+        elif "SIMPLE" in fv_solution:
             algorithm_type = "SIMPLE"
-        elif fv_solution.found("PISO"):
+        elif "PISO" in fv_solution:
             algorithm_type = "PISO"
         else:
             algorithm_type = "PIMPLE"
