@@ -26,9 +26,21 @@ from pathlib import Path
 import pytest
 
 from neofoam.solver.incompressibleVoF.incompressibleVoF import turbulence_correction
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.base import (
+    PressureVelocityAlgorithm,
+)
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory import (
+    VofPimpleAlgorithmConfig,
     create_pimple_control,
 )
+
+
+def _loaded_controls() -> VofPimpleAlgorithmConfig:
+    """The PIMPLE block the runtime loads from the case in the cwd."""
+    controls: VofPimpleAlgorithmConfig = (
+        PressureVelocityAlgorithm.detect_and_create().config.vof_pimple_algorithm_config
+    )
+    return controls
 
 
 class _CountingTurbulence:
@@ -46,7 +58,7 @@ def _corrections_per_outer_iteration() -> list[int]:
 
     Reads the PIMPLE dict of the *current working directory*, as the solver does.
     """
-    control = create_pimple_control({})
+    control = create_pimple_control(_loaded_controls())
     turbulence = _CountingTurbulence()
     counts = []
     while control.loop():
@@ -80,6 +92,6 @@ def test_a_case_without_a_turbulence_model_is_left_alone(
     # Laminar cases carry no turbulence model at all; the gate must not be the
     # thing that decides whether the step is safe to run.
     monkeypatch.chdir(pimple_case("outer3"))
-    control = create_pimple_control({})
+    control = create_pimple_control(_loaded_controls())
     while control.loop():
         assert turbulence_correction(None, control) == {}
