@@ -30,7 +30,7 @@ from neofoam.solver.incompressibleFluid.models.boussinesq import (
 
 from .incompressibleFluidNeoNModel import Model, incompressibleFluidNeoNModel
 
-__all__ = ["ThermalDiffusivity", "boussinesqNeoN"]
+__all__ = ["ThermalDiffusivity", "boussinesq"]
 
 # The nutWallFunction coefficients the Jayatilleke wall function reads (wallFunctionCoefficients
 # defaults; a case that overrides Cmu/kappa/E on its nut patches is not supported).
@@ -40,18 +40,18 @@ _E = 9.8
 # The PIMPLE spec's name; not imported, since the algorithm imports this module's slices.
 _PIMPLE = "Pimple"
 
-boussinesqNeoN = (
+boussinesq = (
     Model("boussinesq").register_with(incompressibleFluidNeoNModel).labeled("Buoyancy (Boussinesq)")
 )
-boussinesqNeoN.config(BoussinesqConfig)
-boussinesqNeoN.config(GravityConfig)
-BoussinesqNeoNFvSchemes = boussinesqNeoN.config(fvSchemes)
-BoussinesqNeoNFvSolution = boussinesqNeoN.config(fvSolution)
+boussinesq.config(BoussinesqConfig)
+boussinesq.config(GravityConfig)
+BoussinesqFvSchemes = boussinesq.config(fvSchemes)
+BoussinesqFvSolution = boussinesq.config(fvSolution)
 
-boussinesqNeoN.detect(detect_model)
+boussinesq.detect(detect_model)
 
 
-@boussinesqNeoN.load
+@boussinesq.load
 def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
     """``beta``, ``TRef``, ``Pr``, ``Prt`` of ``constant/transportProperties``.
 
@@ -67,7 +67,7 @@ def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
     return BoussinesqConfig.load(case_dir=case_dir)
 
 
-@boussinesqNeoN.resolve
+@boussinesq.resolve
 def resolve(_config: BoussinesqConfig, ctx: ConfigContext) -> None:
     """Switch the PIMPLE algorithm to its ``*_boussinesq`` momentum and ``p_rgh`` arms."""
     if not ctx.contains(_PIMPLE):
@@ -206,7 +206,7 @@ def _impose_prgh_pressure(p_rgh: Any, rhok: Any, gh: Any, patches: list[tuple[in
 
 
 # no Model.field declarations: on an optional model they would be synthesised as pybFoam reads
-@boussinesqNeoN.build
+@boussinesq.build
 def build(config: BoussinesqConfig) -> list[Any]:
     """The Boussinesq fields and the thermal diffusivity the energy equation solves with.
 
@@ -290,9 +290,9 @@ def _update_rhok_field(rhok: Any, T: Any, config: BoussinesqConfig) -> None:
     rhok[:] = 1.0 - (T - config.TRef) * config.beta
 
 
-@boussinesqNeoN.operation(operation_number="2.5", depends_on=["momentum"])
-@BoussinesqNeoNFvSchemes.add(ddt="default", div="div(phi,T)", laplacian="default")
-@BoussinesqNeoNFvSolution.add("T")
+@boussinesq.operation(operation_number="2.5", depends_on=["momentum"])
+@BoussinesqFvSchemes.add(ddt="default", div="div(phi,T)", laplacian="default")
+@BoussinesqFvSolution.add("T")
 def solve_energy(
     T: Any,
     phi: Any,
@@ -315,7 +315,7 @@ def solve_energy(
     return FieldUpdates({"T": T})
 
 
-@boussinesqNeoN.operation(operation_number="2.7", depends_on=["solve_energy"])
+@boussinesq.operation(operation_number="2.7", depends_on=["solve_energy"])
 def update_rhok(
     self: Any,
     T: Any,

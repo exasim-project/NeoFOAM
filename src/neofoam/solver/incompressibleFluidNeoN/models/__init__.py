@@ -9,7 +9,7 @@ registers the optional models with the family (``register_with`` side effect)
 — ``detect_models`` finds nothing otherwise.
 """
 
-from .boussinesq import boussinesqNeoN
+from .boussinesq import boussinesq
 from .courant import courant
 from .incompressibleFluidNeoNModel import incompressibleFluidNeoNModel
 from .max_delta_t import maxDeltaT
@@ -24,7 +24,7 @@ mrf.register_with(incompressibleFluidNeoNModel)
 __all__ = [
     "incompressibleFluidNeoNModel",
     "PressureVelocityAlgorithm",
-    "boussinesqNeoN",
+    "boussinesq",
     "courant",
     "maxDeltaT",
     "mrf",
