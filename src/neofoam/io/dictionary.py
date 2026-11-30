@@ -5,10 +5,8 @@
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
 from typing import (
     Any,
     Callable,
@@ -39,20 +37,29 @@ _SWITCH = {
     "y": True, "n": False, "t": True, "f": False, "none": False, "1": True, "0": False,
 }  # fmt: skip
 
-# NeoN getters, tried in turn: the binding cannot say which type an entry holds.
-_NEON_GETTERS = ("get_string", "get_int", "get_double", "get_bool", "get_token_list", "get_vec3")
-_NEON_TOKEN_GETTERS = ("get_string", "get_int", "get_double", "get_bool")
+# The getter for each type name that NeoN's ``type_name`` reports.
+_NEON_GETTERS = {
+    "string": "get_string", "int": "get_int", "double": "get_double", "bool": "get_bool",
+    "TokenList": "get_token_list", "Vec3": "get_vec3",
+}  # fmt: skip
+_NEON_TOKEN_GETTERS = {
+    "string": "get_string", "int": "get_int", "double": "get_double", "bool": "get_bool",
+}  # fmt: skip
+
+# The Python type of each single-token kind that pybFoam's ``entryType`` reports.
+_PYFOAM_KINDS: dict[str, type] = {"label": int, "scalar": float, "bool": bool, "word": str}
 
 
 class _Backend(Protocol):
     """What ``Dictionary`` needs from a native dictionary."""
 
-    def keys(self) -> list[str]: ...
+    def keys(self) -> list[str]: ...  # as stored: regex keys quoted
     def find(self, key: str) -> Optional[str]: ...
     def is_dict(self, key: str) -> bool: ...
     def sub(self, key: str) -> Any: ...
     def value(self, key: str) -> Any: ...
     def text(self, key: str) -> str: ...
+    def typed(self, key: str, typ: Any) -> Any: ...  # a native typed read, or _MISSING
 
 
 def _read_scalar(raw: str) -> float:
@@ -94,19 +101,6 @@ def _tokens(text: str) -> list[str]:
     if stripped.startswith("(") and stripped.endswith(")"):
         stripped = stripped[1:-1]
     return stripped.split()
-
-
-def _natural(text: str) -> Any:
-    """The typed Python value of one entry's text: int, float, list[str] or str."""
-    words = _tokens(text)
-    if len(words) != 1 or text.strip().startswith("("):
-        return words
-    for parse in (int, float):
-        try:
-            return parse(words[0])
-        except ValueError:
-            continue
-    return words[0]
 
 
 def _parse_bool(text: str) -> bool:
@@ -163,29 +157,23 @@ def _convert(value: Any, typ: type[T], key: Key) -> T:
         raise TypeError(f"Entry {key!r} = {_render(value)!r} is not a {name}") from err
 
 
-@contextmanager
-def _quiet_stderr() -> Iterator[None]:
-    """Mute fd 2: each wrong NeoN getter logs a ``bad_any_cast`` line before it raises."""
-    saved = os.dup(2)
-    with open(os.devnull, "w") as devnull:
-        os.dup2(devnull.fileno(), 2)
-    try:
-        yield
-    finally:
-        os.dup2(saved, 2)
-        os.close(saved)
-
-
 class _PyFoamBackend:
-    """A ``pybFoam.dictionary``: it does OpenFOAM's regex lookup itself."""
+    """A ``pybFoam.dictionary``: it does OpenFOAM's regex lookup itself.
+
+    A quoted key (``'"(U|k)"'``) addresses the regex entry itself, as ``toc`` plus
+    ``isPattern`` spell it here.
+    """
 
     def __init__(self, native: Any) -> None:
         self.native = native
 
     def keys(self) -> list[str]:
-        return [str(k) for k in self.native.toc()]
+        return [f'"{k}"' if self.native.isPattern(k) else k for k in map(str, self.native.toc())]
 
     def find(self, key: str) -> Optional[str]:
+        stored = self.keys()
+        if key not in stored and f'"{key}"' in stored:
+            return f'"{key}"'
         return key if self.native.found(key) else None
 
     def is_dict(self, key: str) -> bool:
@@ -195,15 +183,24 @@ class _PyFoamBackend:
         return self.native.subDict(key)
 
     def value(self, key: str) -> Any:
-        return _natural(self.text(key))
+        kind = self.native.entryType(key)
+        if kind in _PYFOAM_KINDS:
+            return self.native.get[_PYFOAM_KINDS[kind]](key)
+        if kind == "string":
+            return self.text(key)  # stays a str, even "1.0"
+        # "list": several tokens (Gauss linear, (0 0 1), a dimensioned value) as words.
+        return _tokens(self.text(key))
 
     def text(self, key: str) -> str:
-        # get[str] on a sub-dict aborts the process; Dictionary checks is_dict first.
-        return str(self.native.get[str](key))
+        return str(self.native.get[str](key))  # a quoted string comes back unquoted
+
+    def typed(self, key: str, typ: Any) -> Any:
+        # Typed reads convert value() in Python: get[float] cannot read a dimensioned scalar.
+        return _MISSING
 
 
 class _NeonBackend:
-    """A ``neon.Dictionary``: values are typed, but the binding has no type query."""
+    """A ``neon.Dictionary``: values are typed, and ``type_name`` says which type."""
 
     def __init__(self, native: Any) -> None:
         self.native = native
@@ -215,39 +212,38 @@ class _NeonBackend:
         return _match(self.keys(), key)
 
     def is_dict(self, key: str) -> bool:
-        try:
-            self.native.subDict(key)
-        except TypeError:
-            return False
-        return True
+        return bool(self.native.isDict(key))
 
     def sub(self, key: str) -> Any:
         return self.native.subDict(key)
 
     def value(self, key: str) -> Any:
-        with _quiet_stderr():
-            for getter in _NEON_GETTERS:
-                try:
-                    value = getattr(self.native, getter)(key)
-                except RuntimeError:
-                    continue
-                return _neon_tokens(value) if getter == "get_token_list" else value
-        raise TypeError(f"Entry {key!r} holds a type the NeoN bindings cannot read")
+        kind = self.native.type_name(key)
+        if kind not in _NEON_GETTERS:
+            raise TypeError(f"Entry {key!r} holds a {kind}, which the NeoN bindings cannot read")
+        value = getattr(self.native, _NEON_GETTERS[kind])(key)
+        return _neon_tokens(value) if kind == "TokenList" else value
 
     def text(self, key: str) -> str:
         return _render(self.value(key))
 
+    def typed(self, key: str, typ: Any) -> Any:
+        """``get[typ]`` of the binding; ``_MISSING`` where it cannot read the entry as one,
+        e.g. a ``TokenList`` as ``str`` or ``Vec3``, which ``Dictionary`` converts itself."""
+        try:
+            return self.native.get[typ](key)
+        except TypeError:
+            return _MISSING
+
 
 def _neon_tokens(tokens: Any) -> list[Any]:
-    """A ``neon.TokenList`` as a list of typed tokens (called with stderr muted)."""
+    """A ``neon.TokenList`` as a list of typed tokens."""
     out: list[Any] = []
     for i in range(tokens.size()):
-        for getter in _NEON_TOKEN_GETTERS:
-            try:
-                out.append(getattr(tokens, getter)(i))
-            except RuntimeError:
-                continue
-            break
+        kind = tokens.type_name(i)
+        if kind not in _NEON_TOKEN_GETTERS:
+            raise TypeError(f"Token {i} holds a {kind}, which the NeoN bindings cannot read")
+        out.append(getattr(tokens, _NEON_TOKEN_GETTERS[kind])(i))
     return out
 
 
@@ -274,6 +270,9 @@ class _MappingBackend:
 
     def text(self, key: str) -> str:
         return _render(self.native[key])
+
+    def typed(self, key: str, typ: Any) -> Any:
+        return _MISSING
 
 
 def _backend_for(native: Any) -> _Backend:
@@ -368,7 +367,7 @@ class Dictionary(Mapping[str, Any]):
         return True
 
     def __iter__(self) -> Iterator[str]:
-        # Unquoted, as pybFoam's toc() spells regex keys; NeoN stores them quoted.
+        # Regex keys unquoted, as pybFoam's toc() spells them; to_python keeps the quotes.
         return (k[1:-1] if _is_pattern(k) else k for k in self._backend.keys())
 
     def __len__(self) -> int:
@@ -378,8 +377,16 @@ class Dictionary(Mapping[str, Any]):
         return f"Dictionary({self._native!r})"
 
     def to_python(self) -> dict[str, Any]:
-        """A nested plain ``dict`` with typed leaves (int, float, str, list, ...)."""
-        return {k: v.to_python() if isinstance(v, Dictionary) else v for k, v in self.items()}
+        """A nested plain ``dict`` with typed leaves (int, float, str, list, ...).
+
+        Regex keys stay quoted (``'"(U|k|epsilon)"'``), so :meth:`from_python` keeps them
+        regex keys.
+        """
+        out: dict[str, Any] = {}
+        for stored in self._backend.keys():
+            value = self[stored]
+            out[stored] = value.to_python() if isinstance(value, Dictionary) else value
+        return out
 
     @classmethod
     def from_python(cls, data: Mapping[str, Any], backend: Backend = "python") -> Dictionary:
@@ -411,19 +418,12 @@ class Dictionary(Mapping[str, Any]):
             if typ is not Dictionary:
                 raise TypeError(f"Entry {key!r} is a sub-dictionary, not {_type_name(typ)}")
             return Dictionary(parent._backend.sub(stored))  # type: ignore[return-value]
+        native = parent._backend.typed(stored, typ)
+        if native is not _MISSING:
+            return native  # type: ignore[no-any-return]
         if typ is str:
             return parent._backend.text(stored)  # type: ignore[return-value]
-        if _type_name(typ) == "TokenList" and isinstance(parent._backend, _NeonBackend):
-            return parent._native_token_list(stored)  # type: ignore[no-any-return]
         return _convert(parent._backend.value(stored), typ, key)
-
-    def _native_token_list(self, stored: str) -> Any:
-        """A NeoN entry as its own ``TokenList`` (keeps numeric tokens typed)."""
-        try:
-            with _quiet_stderr():
-                return self._native.get_token_list(stored)
-        except RuntimeError:
-            return _token_list(_tokens(self._backend.text(stored)))
 
 
 def _to_neon(data: Mapping[str, Any]) -> Any:
