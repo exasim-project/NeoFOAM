@@ -24,7 +24,6 @@ relative to the mesh motion → ``advect`` → make ``U`` absolute again →
 the sub-steps, and closes the step with ``rho = alpha1*rho1 + alpha2*rho2``.
 """
 
-from pathlib import Path
 from typing import Annotated, Any
 
 import pybFoam as pyf
@@ -66,8 +65,7 @@ class PorosityPropertiesConfig(BaseConfig):
 
     When it is on, ``isoAdvection``'s constructor looks a ``porosity`` field up
     in the object registry, so the field read has to be ordered ahead of the
-    advector. Most cases ship no such file, hence the guarded load in
-    :func:`_porosity_enabled`.
+    advector. Most cases ship no such file; the runtime then loads the default.
     """
 
     porosityEnabled: bool = False
@@ -78,21 +76,13 @@ class PorosityPropertiesConfig(BaseConfig):
 iso_advector.config(PorosityPropertiesConfig)
 
 
-def _porosity_enabled() -> bool:
-    """Whether ``constant/porosityProperties`` switches porosity on; the file is
-    optional, so its absence short-circuits instead of raising."""
-    if not Path("constant/porosityProperties").is_file():
-        return False
-    return PorosityPropertiesConfig.load(validate=False).porosityEnabled
-
-
 # ---------------------------------------------------------------------------
 # Build: the shared VoF fields + the isoAdvection advector (constructed once)
 # ---------------------------------------------------------------------------
 
 
 @iso_advector.build
-def build(self: object) -> list[object]:
+def build(self: object, porosity: PorosityPropertiesConfig) -> list[object]:
     """Register the shared VoF fields plus the persistent isoAdvection advector.
 
     The advector holds references to alpha1/phi/U and is reused each step, so it
@@ -108,7 +98,7 @@ def build(self: object) -> list[object]:
 
     steps = shared_field_build_steps()
     advector_depends_on = ["fields.alpha1", "fields.phi", "fields.U"]
-    if _porosity_enabled():
+    if porosity.porosityEnabled:
         # createPorosity.H: isoAdvection's constructor looks "porosity" up in the
         # object registry and aborts when the switch is on but the field is absent,
         # so the read has to be ordered ahead of the advector.
