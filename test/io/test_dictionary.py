@@ -141,6 +141,26 @@ def test_dictionary_from_python_round_trips_to_python(
     assert Dictionary.from_python(data, backend=backend).to_python() == data  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("backend", ["pybfoam", "neon", "python"])
+def test_dictionary_from_python_keeps_regex_keys(fv_solution: Dictionary, backend: str) -> None:
+    data = fv_solution["solvers"].to_python()
+    assert '"(U|k|epsilon)"' in data
+    copy = Dictionary.from_python(data, backend=backend)  # type: ignore[arg-type]
+    assert copy["k", "solver"] == "smoothSolver"
+    assert "alpha.water" in copy
+    assert copy.to_python() == data
+
+
+def test_dictionary_wrong_type_writes_nothing_to_stderr(
+    fv_solution: Dictionary, capfd: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(TypeError):
+        fv_solution.get[int](("solvers", "p", "solver"))
+    with pytest.raises(TypeError):
+        fv_solution.get[float](("solvers", "p"))
+    assert capfd.readouterr().err == ""
+
+
 def test_dictionary_from_python_wraps_plain_dict() -> None:
     d = Dictionary.from_python({"PISO": {"nCorrectors": 2, "momentumPredictor": "yes"}})
     assert d.get[int](("PISO", "nCorrectors")) == 2
