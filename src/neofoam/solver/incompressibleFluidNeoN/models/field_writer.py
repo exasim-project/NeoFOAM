@@ -19,16 +19,19 @@ and lets the turbulence model persist its own fields (``nut`` / ``nuTilda``
 for SA-DDES), exactly like the legacy port's ``outputTime()`` branch.
 """
 
-from typing import Any, Literal, Mapping
+from typing import Callable, Literal, Mapping, cast
 
-from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+import pybFoam as pyf
+
+import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms.field_writer.field_writer import (  # re-exported for the solver
     build,
     fieldWriter,
     write_output,
 )
-from neofoam.algorithms.field_writer.writer import FieldHook
+from neofoam.algorithms.field_writer.writer import FieldHook, FieldWriter
 from neofoam.framework.initialization import InitStep, model
+from neofoam.turbulence.native import NeoNHandle
 
 __all__ = [
     "fieldWriter",
@@ -50,19 +53,22 @@ class FieldWriteHook(FieldHook):
     """
 
     field_hook_type: Literal["neon"] = "neon"
-    runtime: Any = None  # the NeoN RunTime adapter
-    turbulence: Any = None  # the turbulence handle (NeoNHandle)
+    # ``object`` rather than the binding types: pydantic would otherwise validate
+    # them as arbitrary types and they would break the JSON schema.
+    runtime: object = None  # the NeoN RunTime adapter (nfb.RunTime)
+    turbulence: object = None  # the turbulence handle (NeoNHandle)
     scalar_names: tuple[str, ...] = ("p",)
     vector_names: tuple[str, ...] = ("U",)
 
-    def write_fields(self, fields: Mapping[str, Any]) -> None:
+    def write_fields(self, fields: Mapping[str, object]) -> None:
         print("Writing fields")
+        runtime = cast(nfb.RunTime, self.runtime)
         for name, fld in fields.items():
             if name in self.scalar_names:
-                nfb.write_scalar_field(fld, self.runtime)
+                nfb.write_scalar_field(fld, runtime)
             elif name in self.vector_names:
-                nfb.write_vector_field(fld, self.runtime)
-        self.turbulence.write(self.runtime.mesh)
+                nfb.write_vector_field(fld, runtime)
+        cast(NeoNHandle, self.turbulence).write(runtime.mesh)
 
 
 def writer_backend_steps() -> list[InitStep]:
@@ -75,13 +81,13 @@ def writer_backend_steps() -> list[InitStep]:
       legacy port's per-step print).
     """
 
-    def inject_hook(ctx: dict[str, Any]) -> FieldHook:
+    def inject_hook(ctx: dict[str, object]) -> FieldHook:
         hook = FieldWriteHook(runtime=ctx["_neon_runtime"], turbulence=ctx["models.turbulence"])
-        ctx["models.writer"].hook = hook
+        cast(FieldWriter, ctx["models.writer"]).hook = hook
         return hook
 
-    def make_reporter(ctx: dict[str, Any]) -> Any:
-        registry = ctx["_foam_time"]
+    def make_reporter(ctx: dict[str, object]) -> Callable[[], None]:
+        registry = cast(pyf.Time, ctx["_foam_time"])
         return lambda: registry.printExecutionTime()
 
     return [

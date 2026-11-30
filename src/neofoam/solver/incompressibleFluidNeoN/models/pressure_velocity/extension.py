@@ -22,11 +22,11 @@ equations are the ones the algorithms wrote before this seam existed.
 Example::
 
     @myModel.contributes(momentum_extension.terms)
-    def my_momentum_term(U: Any, my_runtime: Annotated[Any, "models"]) -> Any:
+    def my_momentum_term(
+        U: nn.VectorVolumeField, my_runtime: Model[MyRuntime]
+    ) -> nn.SpatialOperatorVector:
         return nn.exp.source(my_runtime.acceleration(U))
 """
-
-from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
 
@@ -42,7 +42,9 @@ momentum_extension = Extension("momentum")
 pressure_extension = Extension("pressure")
 
 
-def zero_expression(field: Any) -> Any:
+def zero_expression(
+    field: nn.ScalarVolumeField | nn.VectorVolumeField,
+) -> nn.ExpressionScalar | nn.ExpressionVector:
     """The additive identity of the NeoN DSL for *field*'s value type.
 
     An ``Expression`` built from an executor alone carries no operator, so
@@ -62,7 +64,7 @@ def zero_expression(field: Any) -> Any:
 
 
 @momentum_extension.defines
-def terms(U: Any, contributions: list[Any]) -> Any:
+def terms(U: nn.VectorVolumeField, contributions: list[object]) -> nn.ExpressionVector:
     """Terms folded into the momentum sum at ``+ ext.terms(U)``.
 
     The seed is an empty ``nn.Expression`` — NeoN's additive identity, so the
@@ -75,7 +77,7 @@ def terms(U: Any, contributions: list[Any]) -> Any:
 
 
 @momentum_extension.defines
-def constrain(U: Any) -> None:
+def constrain(U: nn.VectorVolumeField) -> None:
     """The velocity, before the momentum matrix is assembled from it.
 
     Native's ``fvConstraints().constrain(U)``: whatever a contribution writes
@@ -85,7 +87,7 @@ def constrain(U: Any) -> None:
 
 
 @pressure_extension.defines(kind=Kind.PIPELINE)
-def predicted_flux(phiHbyA: Any) -> Any:
+def predicted_flux(phiHbyA: nn.ScalarSurfaceField) -> nn.ScalarSurfaceField:
     """The predicted flux the pressure equation will see, already summed.
 
     One point, because native does everything to this flux here:
@@ -98,7 +100,7 @@ def predicted_flux(phiHbyA: Any) -> Any:
 
 
 @pressure_extension.defines
-def constrain_corrected_velocity(U: Any) -> None:
+def constrain_corrected_velocity(U: nn.VectorVolumeField) -> None:
     """The velocity, after the pressure corrector updated and corrected it.
 
     Native needs no such point: a ``fixedValue``/``noSlip`` patch keeps an
