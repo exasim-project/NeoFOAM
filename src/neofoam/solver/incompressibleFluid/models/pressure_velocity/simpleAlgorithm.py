@@ -59,6 +59,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Dictionary
 
 from ..incompressibleFluidModel import Model
 from .control_factory import create_simple_control
@@ -143,9 +144,8 @@ def build(self: Any) -> list[Any]:
         p = context["fields.p"]
         mesh = context["mesh"]
 
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        algo_dict = fv_solution.subDict("SIMPLE")
-        pRefCell, pRefValue = pyf.setRefCell(p, algo_dict)
+        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        pRefCell, pRefValue = pyf.setRefCell(p, fv_solution["SIMPLE"].native)
 
         mesh.setFluxRequired(pyf.Word("p"))
         # ``needs_ref`` is the same boolean pEqn.H queries off the field,
