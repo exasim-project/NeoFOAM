@@ -13,9 +13,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional
 
+from neofoam.framework.dependency_resolver import DependencyResolver
+
 if TYPE_CHECKING:
     from neofoam.framework.context import Context
-    from neofoam.framework.operations import OperationCollection, StepBuilder
+    from neofoam.framework.operations import OperationCollection, Operations, StepBuilder
 
     from .spec import SolverSpec
 
@@ -37,14 +39,18 @@ class SolverRuntime:
     Owns per-instance state (models, configs, argv). All decorator-
     registered callables live on the spec; this object provides the
     public execution API (initialize, execution_graph, operations).
+    ``region`` is ``None`` for a single-region case.
     """
 
     spec: "SolverSpec"
     name: str
     argv: list[Any] = field(default_factory=list)
+    region: Optional[str] = None
     state: SolverState = field(default_factory=SolverState)
     config: Any = None
     _config_instance: Any = field(default=None, repr=False)
+    # per run, so two runtimes of one spec (two regions) share no Depends() cache
+    dependency_resolver: DependencyResolver = field(default_factory=DependencyResolver, repr=False)
 
     # ------------------------------------------------------------------
     # State proxy properties
@@ -82,8 +88,10 @@ class SolverRuntime:
     # ------------------------------------------------------------------
 
     def initialize(self) -> "Context":
-        """Execute the registered initialization step."""
-        return self.spec._run_initialize(self)
+        """Execute the registered initialization step; the context gets the runtime's region."""
+        ctx = self.spec._run_initialize(self)
+        ctx.region = self.region
+        return ctx
 
     def execution_graph(
         self, domain_name: Optional[str] = None, ctx: Optional["Context"] = None
@@ -95,6 +103,27 @@ class SolverRuntime:
         transiently, never stored on the runtime.
         """
         return self.spec._run_execution_graph(self, domain_name, ctx)
+
+    def resolve_operations(self, ctx: "Context") -> "Operations":
+        """The runnable execution graph: ``execution_graph`` resolved with its model operations.
+
+        Use it to run a solver; call ``execution_graph`` directly only to inspect the
+        unresolved steps. Reported to the installed execution observer before it is
+        returned; each call resolves anew.
+
+        Example::
+
+            solver.resolve_operations(ctx).run(ctx)
+        """
+        from neofoam.framework import execution_observer  # noqa: PLC0415
+        from neofoam.framework.graph import DAGResolver  # noqa: PLC0415
+
+        builder, model_ops = self.execution_graph(ctx=ctx)
+        operations = DAGResolver().resolve(builder, model_ops).operations
+        observer = execution_observer.current()
+        if observer is not None:
+            observer.operations(operations, ctx)
+        return operations
 
     @property
     def operations(self) -> "OperationCollection":

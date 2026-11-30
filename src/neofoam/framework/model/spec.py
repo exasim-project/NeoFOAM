@@ -24,12 +24,9 @@ from neofoam.framework.config_injection import (
     _create_runtime_config_wrapper,
     _discover_configs_from_signature,
 )
-from neofoam.framework.dependency_resolver import (
-    DependencyResolver,
-    wrap_with_dependency_resolution,
-)
+from neofoam.framework.dependency_resolver import wrap_with_dependency_resolution
 from neofoam.framework.operations import Operation, Operations, SequentialOp
-from neofoam.framework.types import OperationMetadata, OperationNumber
+from neofoam.framework.types import OperationMetadata, OperationNumber, Schedule
 
 from .extension import Extension, Hook
 from .runtime import ModelRuntime
@@ -71,8 +68,6 @@ class ModelSpec:
         self._operation_collection_func: Optional[Callable[..., Any]] = None
 
         self._own_extension: Optional[Extension] = None
-
-        self._dependency_resolver = DependencyResolver()
 
     @property
     def _config_class(self) -> Optional[type]:
@@ -247,12 +242,14 @@ class ModelSpec:
         before: Optional[list[str]] = None,
         name: Optional[str] = None,
         fallback: bool = False,
+        schedule: Schedule = Schedule(),
     ) -> Callable[..., Any]:
         """Decorator to register a model operation.
 
         ``fallback=True`` marks the op as belonging to the model's *fallback*
         backend (partitioned by :meth:`ModelRuntime.fallback_operations`); by
-        default an op is native.
+        default an op is native. ``schedule`` limits it to the first or final pass of
+        the wrapping loops around it.
         """
 
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
@@ -265,6 +262,8 @@ class ModelSpec:
                         "before": before,
                         "name": name or func.__name__,
                         "fallback": fallback,
+                        "first": schedule.first,
+                        "final": schedule.final,
                     },
                 )
             )
@@ -387,10 +386,12 @@ class ModelSpec:
             discovered = _discover_configs_from_signature(func)
             if discovered:
                 wrapped = _create_runtime_config_wrapper(
-                    func, discovered, runtime, self._dependency_resolver
+                    func, discovered, runtime, runtime.dependency_resolver
                 )
             else:
-                wrapped = wrap_with_dependency_resolution(func, runtime, self._dependency_resolver)
+                wrapped = wrap_with_dependency_resolution(
+                    func, runtime, runtime.dependency_resolver
+                )
 
             op = Operation(
                 func=SequentialOp(wrapped),
@@ -404,6 +405,8 @@ class ModelSpec:
                     depends_on=metadata["depends_on"] or [],
                     before=metadata["before"] or [],
                     fallback=metadata.get("fallback", False),
+                    first=metadata.get("first", False),
+                    final=metadata.get("final", False),
                 ),
             )
             docs[id(op)] = func.__doc__
@@ -438,21 +441,13 @@ class ModelSpec:
         """
         return list(self._build_func(self)) if self._build_func is not None else []
 
-    def build_operations_for(self, runtime: Any) -> list[Operation]:
-        """Build this spec's Operations with ``runtime`` as the ``self`` binding.
-
-        ``runtime`` is a ModelRuntime — or the bare spec itself for specs used
-        as their own runtime.
-        """
-        return self._build_operations_for(runtime)
-
     def wrap_operation(self, func: Callable[..., Any], runtime: Any) -> Callable[..., Any]:
-        """Wrap ``func`` with this spec's dependency resolution.
+        """Wrap ``func`` with the dependency resolution of ``runtime``.
 
         For ``@operation_collection`` bodies, which bypass the spec's default
         operation wrapping and must wrap each exposed operation themselves.
         """
-        return wrap_with_dependency_resolution(func, runtime, self._dependency_resolver)
+        return wrap_with_dependency_resolution(func, runtime, runtime.dependency_resolver)
 
     # ------------------------------------------------------------------
     # Plugin registration

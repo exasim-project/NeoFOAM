@@ -22,11 +22,10 @@ from neofoam.framework.config_injection import (
 )
 from neofoam.framework.context import Context
 from neofoam.framework.dependency_resolver import (
-    DependencyResolver,
     wrap_with_dependency_resolution,
 )
 from neofoam.framework.operations import Operation, OperationCollection, SequentialOp
-from neofoam.framework.types import OperationMetadata, OperationNumber
+from neofoam.framework.types import OperationMetadata, OperationNumber, Schedule
 
 from .runtime import SolverRuntime
 
@@ -53,7 +52,6 @@ class SolverSpec:
         self._operations: list[tuple[Any, dict[str, Any]]] = []
         self._initialize_func: Optional[Callable[..., Context]] = None
         self._execution_graph_func: Optional[Callable[..., tuple[Any, Any]]] = None
-        self._dependency_resolver = DependencyResolver()
 
     @property
     def _config_class(self) -> Optional[type]:
@@ -206,8 +204,13 @@ class SolverSpec:
         depends_on: Optional[list[str]] = None,
         before: Optional[list[str]] = None,
         name: Optional[str] = None,
+        schedule: Schedule = Schedule(),
     ) -> Callable[..., Any]:
-        """Decorator to register a solver operation."""
+        """Decorator to register a solver operation.
+
+        ``schedule`` limits it to the first or final pass of the wrapping loops around
+        it.
+        """
 
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
             self._operations.append(
@@ -218,6 +221,8 @@ class SolverSpec:
                         "depends_on": depends_on,
                         "before": before,
                         "name": name or func.__name__,
+                        "first": schedule.first,
+                        "final": schedule.final,
                     },
                 )
             )
@@ -229,8 +234,12 @@ class SolverSpec:
     # Instantiation
     # ------------------------------------------------------------------
 
-    def instantiate(self, argv: Optional[list[Any]] = None) -> SolverRuntime:
-        """Create a fresh SolverRuntime for one run of this solver.
+    def instantiate(
+        self,
+        argv: Optional[list[Any]] = None,
+        region: Optional[str] = None,
+    ) -> SolverRuntime:
+        """Create a fresh SolverRuntime for one run of this solver, of ``region`` if given.
 
         An empty ``argv`` gets a program name: OpenFOAM's ``argList`` reads
         ``argv[0]`` unconditionally and segfaults on an empty list (e.g.
@@ -240,6 +249,7 @@ class SolverSpec:
             spec=self,
             name=self.name,
             argv=argv or ["neofoam"],
+            region=region,
         )
 
     # ------------------------------------------------------------------
@@ -251,7 +261,7 @@ class SolverSpec:
         if self._initialize_func is None:
             raise RuntimeError(f"No initialize function registered for solver {self.name}")
 
-        kwargs = self._dependency_resolver.resolve_arguments(self._initialize_func, None)
+        kwargs = runtime.dependency_resolver.resolve_arguments(self._initialize_func, None)
 
         sig = inspect.signature(self._initialize_func)
         if "self" in sig.parameters and "self" not in kwargs:
@@ -328,10 +338,12 @@ class SolverSpec:
             discovered = _discover_configs_from_signature(func)
             if discovered:
                 wrapped = _create_runtime_config_wrapper(
-                    func, discovered, runtime, self._dependency_resolver
+                    func, discovered, runtime, runtime.dependency_resolver
                 )
             else:
-                wrapped = wrap_with_dependency_resolution(func, runtime, self._dependency_resolver)
+                wrapped = wrap_with_dependency_resolution(
+                    func, runtime, runtime.dependency_resolver
+                )
 
             op = Operation(
                 func=SequentialOp(wrapped),
@@ -344,6 +356,8 @@ class SolverSpec:
                     ),
                     depends_on=metadata["depends_on"] or [],
                     before=metadata["before"] or [],
+                    first=metadata["first"],
+                    final=metadata["final"],
                 ),
             )
             ops.add(op)

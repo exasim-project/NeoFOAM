@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Annotated, Any, Optional
 
 from neofoam.framework.context import Context
-from neofoam.framework.graph import DAGResolver
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.model import ModelRuntime
 from neofoam.framework.operations import (
@@ -117,10 +116,7 @@ def execution_graph(
     builder = StepBuilder()
 
     # The pressure-velocity algorithm (pimpleNeoN) is the first core model.
-    # The spec is passed as its own runtime — it stores the configured
-    # algorithm_type attribute directly.
-    algorithm_model = self.state.core_models[0]
-    algo_ops = Operations(algorithm_model._build_operations_for(algorithm_model))
+    algo_ops = Operations(self.state.core_models[0].operations)
 
     loop_ops = Operations(_core_model(self.state, "solutionLoop").operations)
     writer_ops = Operations(_core_model(self.state, "fieldWriter").operations)
@@ -184,11 +180,7 @@ def run(
         solver = incompressibleFluidNeoN.instantiate(argv=argv or [])
         ctx = solver.initialize()
 
-        builder, model_ops = solver.execution_graph(ctx=ctx)
-
-        resolver = DAGResolver()
-        resolved = resolver.resolve(builder, model_ops)
-        resolved.operations.run(ctx)
+        solver.resolve_operations(ctx).run(ctx)
 
         print("End")
         return ctx
