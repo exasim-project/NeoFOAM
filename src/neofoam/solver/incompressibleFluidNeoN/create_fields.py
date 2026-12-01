@@ -53,6 +53,7 @@ from .configs import ControlDictConfig
 from .models.field_writer import fieldWriter, neon_writer_backend_steps
 from .models.pressure_velocity.base import PressureVelocityAlgorithmNeoN
 from .models.solution_loop import neon_loop_backend_steps, solutionLoop
+from .solver_settings import build_neon_solver_settings
 from .solver_spec import incompressibleFluidNeoN
 
 # Solver-solution subdicts mapped from OpenFOAM to NeoN/Ginkgo equivalents. The
@@ -152,10 +153,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             # front (mirrors the legacy port's setup block).
             rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
             solvers = rt.fv_solution_dict.subDict("solvers")
-            for name in _MAPPED_SOLVER_DICTS:
-                # Resolves OpenFOAM regex keys ("(U|k|epsilon)"), skips absent
-                # fields and never maps one entry twice.
-                nfb.map_solver_settings(solvers, name)
+            # Resolves OpenFOAM regex keys ("(U|k|epsilon)"), skips absent
+            # fields and never converts one entry twice.
+            build_neon_solver_settings(solvers, _MAPPED_SOLVER_DICTS)
             return rt
 
         def alias_neon_runtime(ctx: dict[str, Any]) -> Any:
