@@ -26,6 +26,7 @@ NB_MODULE(neofoam_bindings, m)
     NeoFOAM::bindings::registerFieldRelaxation(m);
     NeoFOAM::bindings::registerMRF(m);
     NeoFOAM::bindings::registerPostProcess(m);
-    // after the modules whose functions it re-exports (flux, update_velocity)
+    NeoFOAM::bindings::registerBuoyancy(m);
+    // after the modules whose functions it re-exports (flux, sn_grad, update_velocity)
     NeoFOAM::bindings::registerExplicitNamespace(m);
 }
