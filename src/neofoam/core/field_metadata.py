@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 
 def advanced(
@@ -33,3 +33,21 @@ def advanced(
     if default_hint is not None:
         extra["nfDefaultHint"] = default_hint
     return Field(default, json_schema_extra=extra, **field_kwargs)
+
+
+def default_hints(model: type[BaseModel]) -> dict[str, Any]:
+    """The ``default_hint`` of each field of ``model`` declared with one, by field name.
+
+    Use it where the backend's default must be spelled out, so the hint the schema
+    publishes and the value used cannot differ. Stateless and thread-safe.
+
+    Example::
+
+        default_hints(Multigrid)["max_levels"]  # 10
+    """
+    extras = {name: info.json_schema_extra for name, info in model.model_fields.items()}
+    return {
+        name: extra["nfDefaultHint"]
+        for name, extra in extras.items()
+        if isinstance(extra, dict) and "nfDefaultHint" in extra
+    }

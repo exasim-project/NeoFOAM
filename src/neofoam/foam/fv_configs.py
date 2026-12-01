@@ -651,11 +651,13 @@ class neonFvSolution(fvSolution):  # noqa: N801
     """``system/fvSolution`` of a NeoN solver, its Ginkgo and OpenFOAM blocks typed as plugins.
 
     Use it through ``spec.config(neonFvSolution)``; other solvers keep :class:`fvSolution`
-    and its open blocks. An OpenFOAM-named block is typed as its OpenFOAM plugin and
-    saved under OpenFOAM's names; NeoN's fvSolution mapper translates it at run start. A
-    ``solver Ginkgo`` block is :class:`~neofoam.linear_solvers.GinkgoNative`. A block no
-    plugin holds stays the open dictionary it is on disk; an unknown solver name warns. Nothing is
-    checked for the field or its matrix. The plugins are read when a block is validated,
+    and its open blocks. A Ginkgo-named block (``solver Cg; preconditioner Ic;``) is typed
+    as its Ginkgo plugin; an OpenFOAM-named one as its OpenFOAM plugin, saved under
+    OpenFOAM's names, and it becomes its Ginkgo plugin only at run start
+    (``build_neon_solver_settings``). A ``solver Ginkgo`` block is
+    :class:`~neofoam.linear_solvers.GinkgoNative`. A block no plugin holds stays the open
+    dictionary it is on disk; an unknown solver name warns. Nothing is checked for the
+    field or its matrix. The plugins are read when a block is validated,
     so one registered later is accepted.
 
     Example::

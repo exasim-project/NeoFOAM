@@ -132,3 +132,87 @@ def test_gamg_preconditioner_option_is_advanced(option: str, expected: dict[str,
         "nfLevel": "advanced",
         **expected,
     }
+
+
+def _as_ginkgo(file: str, name: str) -> Any:
+    """The Ginkgo plugin NeoN runs one fixture block as."""
+    return _family_union(OpenFoamSolver).validate_python(_blocks(file)[name]).as_ginkgo()
+
+
+@pytest.mark.parametrize(
+    ("file", "name", "pairing"),
+    [
+        ("legacyBlocks", "PCG", ("Cg", "Ic")),
+        ("legacyBlocks", "PCGL1On", ("Cg", "Jacobi")),
+        ("legacyBlocks", "PCGNone", ("Cg", "none")),
+        ("legacyBlocks", "PCGWithGAMG", ("Cg", "Multigrid")),
+        ("legacyBlocks", "PBiCG", ("Bicg", "Ilu")),
+        ("legacyBlocks", "PBiCGStab", ("Bicgstab", "Jacobi")),
+        ("legacyBlocks", "PBiCGStabWithGAMG", ("Bicgstab", "Multigrid")),
+        ("legacyBlocks", "smoothSolver", ("Ir", "Jacobi")),
+        ("legacyBlocks", "smoothSolverDILU", ("Ir", "Ilu")),
+        ("legacyBlocks", "GAMG", ("Cg", "Multigrid")),
+        ("openfoamBlocks", "GamgUnmodelledKey", ("Cg", "Multigrid")),
+    ],
+)
+def test_block_runs_on_neon_as_its_ginkgo_plugin(
+    file: str, name: str, pairing: tuple[str, str]
+) -> None:
+    block = _as_ginkgo(file, name)
+    preconditioner = getattr(block.preconditioner, "type", block.preconditioner)
+    assert (type(block).__name__, preconditioner) == pairing
+
+
+@pytest.mark.parametrize(
+    ("file", "name"),
+    [
+        ("openfoamBlocks", "PcgNestedGamg"),
+        ("openfoamBlocks", "UnknownPreconditioner"),
+        ("unjudgedBlocks", "PCGFdic"),
+        ("unjudgedBlocks", "UnmappedSolver"),
+    ],
+)
+def test_block_without_a_ginkgo_counterpart_is_left_to_the_mapper(file: str, name: str) -> None:
+    assert _as_ginkgo(file, name) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "option", "expected"),
+    [
+        ("GAMG", "nCellsInCoarsestLevel", 10),
+        ("GAMG", "nPreSweeps", 2),
+        ("GAMGAdvancedKeys", "max_levels", None),
+        ("GAMGAdvancedKeys", "cycle", None),
+    ],
+)
+def test_gamg_option_reaches_the_multigrid(name: str, option: str, expected: Any) -> None:
+    """Only the options the mapper reads; it drops the other keys of a GAMG block."""
+    assert getattr(_as_ginkgo("legacyBlocks", name).preconditioner, option) == expected
+
+
+def test_gamg_block_becomes_the_full_ginkgo_multigrid() -> None:
+    jacobi = {"type": "preconditioner::Jacobi", "max_block_size": 1}
+    assert _as_ginkgo("legacyBlocks", "GAMG").to_ginkgo(False) == {
+        "solver": "Ginkgo",
+        "type": "solver::Cg",
+        "preconditioner": {
+            "type": "solver::Multigrid",
+            "min_coarse_rows": 10,
+            "max_levels": 10,
+            "cycle": "v",
+            "default_initial_guess": "zero",
+            "mg_level": {"type": "multigrid::Pgm"},
+            "pre_smoother": {
+                "type": "solver::Cg",
+                "preconditioner": jacobi,
+                "criteria": {"type": "Iteration", "max_iters": 2},
+            },
+            "coarsest_solver": {
+                "type": "solver::Cg",
+                "preconditioner": jacobi,
+                "criteria": {"type": "Iteration", "max_iters": 8},
+            },
+            "criteria": {"type": "Iteration", "max_iters": 1},
+        },
+        "tolerance": 1e-06,
+    }

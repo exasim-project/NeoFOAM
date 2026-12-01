@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from neofoam.core.field_metadata import advanced
 from neofoam.core.plugin_system import Registered
 from neofoam.linear_solvers.base import LinearSolver, Preconditioner
+from neofoam.linear_solvers.ginkgo import GinkgoSolver, Multigrid
 
 # From OpenFOAM v2406's selection tables, symmetric and asymmetric together.
 _SMOOTHERS = [
@@ -34,6 +35,19 @@ _PRECONDITIONERS = [
     "distributedDILU",
     "GAMG",
 ]
+
+# The Ginkgo preconditioner NeoN runs for an OpenFOAM preconditioner word, as the
+# deprecated NeoN mapper translates them. A word not listed has no translation.
+_GINKGO_PRECONDITIONERS = {
+    "none": "none",
+    "diagonal": "Jacobi",
+    "DIC": "Ic",
+    "DILU": "Ilu",
+    "GAMG": "Multigrid",  # with the block's GAMG options, see ``OpenFoamSolver.as_ginkgo``
+}
+# What a block that uses GAMG keeps; the mapper drops every other GAMG entry.
+_GAMG_KEPT = {"tolerance", "relTol", "maxIter", "minIter", "minIterFactor", "checkFrequency"}
+_GAMG_KEPT |= {"l1ScaledResidual", "coupled", "criteria"}
 
 
 class OpenFoamPreconditioner(Preconditioner):
@@ -108,6 +122,10 @@ class OpenFoamSolver(LinearSolver):
     """
 
     backend: ClassVar[str] = "openfoam"
+    # The Ginkgo solver NeoN runs this one as; ``None`` when NeoN has no counterpart.
+    ginkgo: ClassVar[Optional[str]] = None
+    # The preconditioner word the solver always runs with on NeoN, whatever the block says.
+    ginkgo_preconditioner: ClassVar[Optional[str]] = None
 
     # The defaults of OpenFOAM's ``lduMatrix::solver::readControls``.
     tolerance: Optional[float] = Field(None, json_schema_extra={"nfDefaultHint": 1e-06})
@@ -115,10 +133,43 @@ class OpenFoamSolver(LinearSolver):
     maxIter: Optional[int] = Field(None, json_schema_extra={"nfDefaultHint": 1000})
     minIter: Optional[int] = advanced(None, default_hint=0)
 
+    def as_ginkgo(self) -> Optional[GinkgoSolver]:
+        """The block as the Ginkgo plugin NeoN runs it as, translated as the NeoN mapper does.
+
+        ``None`` when NeoN has no counterpart for the solver or the preconditioner (a
+        preconditioner dictionary included): the mapper then gets the block as written.
+        ``smoother`` and ``nSweeps`` have no Ginkgo setting and are dropped; a smoothSolver
+        without a preconditioner gets Ir's default, Jacobi. A GAMG solver or preconditioner
+        becomes the Ginkgo multigrid with ``nCellsInCoarsestLevel`` and ``nPreSweeps``, and
+        the block keeps only its controls.
+
+        Example::
+
+            FoamPCG(preconditioner="DIC").as_ginkgo()  # Cg(preconditioner="Ic")
+        """
+        block = self.model_dump(exclude_none=True, by_alias=True, exclude={"smoother", "nSweeps"})
+        word = self.ginkgo_preconditioner or block.pop("preconditioner", None)
+        known = word is None or (isinstance(word, str) and word in _GINKGO_PRECONDITIONERS)
+        if self.ginkgo is None or not known:
+            return None
+        if word == "GAMG":
+            multigrid = Multigrid(
+                nCellsInCoarsestLevel=block.get("nCellsInCoarsestLevel"),
+                nPreSweeps=block.get("nPreSweeps"),
+            )
+            block = {key: value for key, value in block.items() if key in _GAMG_KEPT}
+            block["preconditioner"] = multigrid
+        elif word is not None:
+            block["preconditioner"] = _GINKGO_PRECONDITIONERS[word]
+        plugins = Registered(LinearSolver, backend="ginkgo").adapter()
+        return plugins.validate_python({**block, "solver": self.ginkgo})  # type: ignore[no-any-return]
+
 
 @LinearSolver.register
 class FoamPCG(OpenFoamSolver):
     """Preconditioned conjugate gradient, for symmetric matrices."""
+
+    ginkgo = "Cg"
 
     solver: Literal["PCG"] = "PCG"
     preconditioner: FoamPreconditionerField = "none"
@@ -152,6 +203,8 @@ class FoamFPCG(OpenFoamSolver):
 class FoamPBiCG(OpenFoamSolver):
     """Preconditioned bi-conjugate gradient, for asymmetric matrices."""
 
+    ginkgo = "Bicg"
+
     solver: Literal["PBiCG"] = "PBiCG"
     preconditioner: FoamPreconditionerField = "none"
 
@@ -159,6 +212,8 @@ class FoamPBiCG(OpenFoamSolver):
 @LinearSolver.register
 class FoamPBiCGStab(OpenFoamSolver):
     """Stabilized preconditioned bi-conjugate gradient, for either matrix type."""
+
+    ginkgo = "Bicgstab"
 
     solver: Literal["PBiCGStab"] = "PBiCGStab"
     preconditioner: FoamPreconditionerField = "none"
@@ -168,6 +223,8 @@ class FoamPBiCGStab(OpenFoamSolver):
 class FoamSmoothSolver(OpenFoamSolver):
     """Iterative solver built on a smoother."""
 
+    ginkgo = "Ir"
+
     solver: Literal["smoothSolver"] = "smoothSolver"
     smoother: Optional[str] = Field(None, examples=_SMOOTHERS)
     nSweeps: Optional[int] = advanced(None, default_hint=1)
@@ -176,6 +233,9 @@ class FoamSmoothSolver(OpenFoamSolver):
 @LinearSolver.register
 class FoamGAMG(_GamgOptions, OpenFoamSolver):
     """Geometric-algebraic multigrid solver."""
+
+    ginkgo = "Cg"
+    ginkgo_preconditioner = "GAMG"
 
     solver: Literal["GAMG"] = "GAMG"
     smoother: Optional[str] = Field(None, examples=_SMOOTHERS)
