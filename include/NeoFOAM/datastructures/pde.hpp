@@ -359,6 +359,8 @@ public:
         auto stats = solver->solve(*ls_, psi_->internalVector());
 
         ls_->rhs() = savedRhs;
+        // update the boundary and processor values
+        psi_->correctBoundaryConditions();
 
         reportSolverStats(stats, fvSolution);
         return stats;
@@ -408,6 +410,7 @@ public:
         {
             stats = solver.solve(*ls_, psi.internalVector());
         }
+        psi.correctBoundaryConditions();
 
         reportSolverStats(stats, fieldSolverDict);
         return stats;
@@ -461,6 +464,7 @@ public:
         }
 
         ls_->rhs() = savedRhs;
+        psi.correctBoundaryConditions();
 
         reportSolverStats(stats, fieldSolverDict);
         return stats;
@@ -541,6 +545,7 @@ public:
             [&] { return std::make_shared<NeoN::la::Solver>(psi_->exec(), fieldSolverDict); }
         );
         auto stats = solver->solve(ls, psi_->internalVector());
+        psi_->correctBoundaryConditions();
 
         reportSolverStats(stats, fieldSolverDict);
 
