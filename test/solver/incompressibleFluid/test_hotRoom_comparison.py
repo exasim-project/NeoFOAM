@@ -39,70 +39,43 @@ def _extract_residual_fields(log: str) -> list[str]:
     return pattern.findall(log)
 
 
-@pytest.mark.parametrize("solver", SOLVERS)
-def test_hotRoom_solver_comparison(tmp_path: Path, solver: str) -> None:
-    """Compare a framework solver + boussinesq vs buoyantBoussinesqPimpleFoam."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "tutorials" / "hotRoom"
+_HOTROOM = Path(__file__).parent.parent.parent.parent / "tutorials" / "hotRoom"
 
-    end_time = 1000.0
-    write_interval = 200.0
 
-    # Build custom case: copy, mesh, patch timing.
-    custom_case = (
-        from_template(source_case)
+def _hotroom(dest: Path) -> Path:
+    """Build the meshed hotRoom at ``dest`` with the comparison's end time; return it."""
+    case = (
+        from_template(_HOTROOM)
         | block_mesh()
         | patch(
             "system/controlDict",
             {
-                "endTime": end_time,
+                "endTime": 1000.0,
                 "writeControl": "adjustable",
-                "writeInterval": write_interval,
+                "writeInterval": 200.0,
             },
         )
-    ).build_at(tmp_path / "hotRoom_custom_solver")
+    ).build_at(dest)
 
     # setFields has no casebuild step yet.
     result = subprocess.run(
-        ["setFields", "-case", str(custom_case.path)],
+        ["setFields", "-case", str(case.path)],
         capture_output=True,
         text=True,
         timeout=60,
     )
     assert result.returncode == 0, f"setFields failed: {result.stderr}"
+    return case.path
 
-    # Build native case: copy, mesh, patch timing.
-    native_case = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
-    ).build_at(tmp_path / "hotRoom_native_solver")
 
-    # setFields has no casebuild step yet.
-    result = subprocess.run(
-        ["setFields", "-case", str(native_case.path)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"setFields failed: {result.stderr}"
-
-    custom_log = custom_case.path / "solver.log"
-    run_solver(solver, custom_case.path, log_file=custom_log, ginkgo_config=NEON_PRESSURE_AMG)
-
-    custom_output = custom_log.read_text() if custom_log.exists() else ""
-
-    native_log = native_case.path / "solver.log"
+@pytest.fixture(scope="module")
+def native_output(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """The log of buoyantBoussinesqPimpleFoam on the hotRoom, run once for every solver."""
+    native_case = _hotroom(tmp_path_factory.mktemp("hotRoom_native_solver"))
+    native_log = native_case / "solver.log"
     with open(native_log, "w") as f:
         result = subprocess.run(
-            ["buoyantBoussinesqPimpleFoam", "-case", str(native_case.path)],
+            ["buoyantBoussinesqPimpleFoam", "-case", str(native_case)],
             stdout=f,
             stderr=subprocess.STDOUT,
             text=True,
@@ -111,7 +84,18 @@ def test_hotRoom_solver_comparison(tmp_path: Path, solver: str) -> None:
     assert result.returncode == 0, (
         f"buoyantBoussinesqPimpleFoam failed with returncode {result.returncode}"
     )
-    native_output = native_log.read_text()
+    return native_log.read_text()
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_hotRoom_solver_comparison(tmp_path: Path, solver: str, native_output: str) -> None:
+    """Compare a framework solver + boussinesq vs buoyantBoussinesqPimpleFoam."""
+    custom_case = _hotroom(tmp_path / "hotRoom_custom_solver")
+
+    custom_log = custom_case / "solver.log"
+    run_solver(solver, custom_case, log_file=custom_log, ginkgo_config=NEON_PRESSURE_AMG)
+
+    custom_output = custom_log.read_text() if custom_log.exists() else ""
 
     custom_fields = _extract_residual_fields(custom_output)
     native_fields = _extract_residual_fields(native_output)
