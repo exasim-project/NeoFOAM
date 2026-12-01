@@ -46,6 +46,10 @@ dev = [
     "mypy",
     "pre-commit",
     "types-PyYAML",
+    # test/io/test_vtkhdf_case.py and test/bindings/test_vtk_mesh.py read the VTKHDF
+    # output back; h5py is the vtkhdf extra too.
+    "h5py>=3",
+    "vtk>=9.7",
     # build deps needed in env when no-build-isolation is enabled
     "scikit-build-core[pyproject]>=0.11.0",
     "nanobind>=3,<4",  # as in [build-system]
@@ -105,8 +109,11 @@ verification = [
     # and the paramspace both read YAML), so it is not repeated here.
     "snakemake>=8",
 ]
+# the VTKHDF output of a run (vtkhdf: in system/controlDict.yaml): its case index.
+# Under mpirun the ranks write through mpi4py.
+vtkhdf = ["h5py>=3"]
 all = [
-    "neofoam[dev,docs,mcp,telemetry,verification]",
+    "neofoam[dev,docs,mcp,telemetry,verification,vtkhdf]",
 ]
 
 [project.scripts]
@@ -189,6 +196,11 @@ module = [
 ]
 ignore_missing_imports = true
 follow_imports = "skip"
+
+# h5py: the VTKHDF case index (neofoam.io.vtkhdf_case) imports it.
+[[tool.mypy.overrides]]
+module = ["h5py", "h5py.*"]
+ignore_missing_imports = true
 
 # opentelemetry is the optional [telemetry] extra — absent in most envs.
 [[tool.mypy.overrides]]

@@ -1,0 +1,30 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    location    "0";
+    object      T;
+}
+
+dimensions      [0 0 0 1 0 0 0];
+
+internalField   nonuniform List<scalar> 3 (310 320 330);
+
+boundaryField
+{
+    left
+    {
+        type            fixedValue;
+        value           uniform 300;
+    }
+    right
+    {
+        type            fixedValue;
+        value           uniform 400;
+    }
+    walls
+    {
+        type            zeroGradient;
+    }
+}
