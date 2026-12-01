@@ -188,26 +188,13 @@ public:
         return NeoN::finiteVolume::cellCentred::DdtScheme::None;
     }
 
+    /** @brief Pin pRefCell to pRefValue. pRefCell is a local cell index; ranks that do not own
+     *         the reference cell pass a negative index. */
     void setReference(NeoN::localIdx pRefCell, NeoN::scalar pRefValue)
     {
-        // Accept the call in serial (MPI not initialised — mpiRank is the
-        // sentinel -1, which would compare unequal to 0 if cast to NeoN::sizeType)
-        // and on rank 0 in parallel. SetReference::operator() further guards
-        // the matrix mutation against non-rank-0 in initialised MPI.
-        // When runTime_ is null (1-arg constructor path), default to accepting
-        // on all ranks — SetReference::operator() guards non-rank-0 internally.
-        bool accept = true;
-        if (runTime_ != nullptr)
-        {
-            const auto& mpiEnv = runTime_->mpiEnvironment;
-            accept = !mpiEnv.isInitialized() || mpiEnv.rank() == 0;
-        }
-        if (accept)
-        {
-            needReference_ = true;
-            pRefCell_ = pRefCell;
-            pRefValue_ = pRefValue;
-        }
+        needReference_ = true;
+        pRefCell_ = pRefCell;
+        pRefValue_ = pRefValue;
     }
 
     /** @brief When true, selects the <field>Final relaxation factor and solver subdict. */
