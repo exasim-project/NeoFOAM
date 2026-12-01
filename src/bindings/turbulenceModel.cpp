@@ -444,7 +444,12 @@ void registerTurbulenceModel(nb::module_& m)
         .def(
             "grad_tensor",
             [](fvcc::GaussGreenGrad& self, const fvcc::VolumeField<NeoN::Vec3>& u)
-            { return self.gradTensor(u); },
+            {
+                // update the processor values with the neighbour cell gradient
+                auto gradU = self.gradTensor(u);
+                gradU.correctBoundaryConditions();
+                return gradU;
+            },
             "u"_a,
             "Compute the velocity gradient tensor field grad(U)"
         );
