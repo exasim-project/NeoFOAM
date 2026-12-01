@@ -15,7 +15,7 @@ and one file joins the cells and patches for ParaView, so post-processing needs 
      patches: true          # all but processor and empty patches; a list; or false
      directory: VTK         # relative to the case
      compression: 1         # deflate level after shuffle, 0 to 9; 0: off
-     precision: f64         # the fields' type: f64, f32 or f16
+     precision: f64         # the fields' type: f64 or f32
 
 ``incompressibleFluidNeoN`` and ``incompressibleFluid`` write it
 (``neofoam.solver.vtkhdf_output.add_vtkhdf_output`` in their ``initialize``).
@@ -56,10 +56,7 @@ write the filtered datasets collectively.
 ``precision`` is the type the fields are stored in; the writer rounds the solver's
 float64 to it before the write (a conversion inside HDF5 would make the MPI write
 independent, which a compressed dataset refuses). ``f32`` halves the fields at 7
-significant digits; ``f16`` (IEEE half precision) quarters them at 3 (steps of 0.25 K
-at 300 K) and overflows above 65504, so it suits a look at the flow, not a restart or
-a balance. VTK 9.7 and ParaView (6.0.1 and 6.2.1 tried) read ``f16`` as float32. The
-points of the mesh stay float64.
+significant digits. The points of the mesh stay float64.
 
 A continued file keeps what it has: its fields stay in the type and compression they
 were written with, whatever the block says now; only a field new to the file takes them.

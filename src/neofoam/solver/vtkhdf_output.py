@@ -36,7 +36,7 @@ class VtkHdfConfig(BaseConfig):
     over all of them for ParaView (6.2 for polyhedra). ``fields`` are the fields the
     time directories get unless listed; ``patches`` is all patches but the processor and
     empty ones, a list of names, or ``false``. ``compression`` is the deflate level
-    (after shuffle; 0: off), ``precision`` the fields' type (``f64``, ``f32``, ``f16``);
+    (after shuffle; 0: off), ``precision`` the fields' type (``f64``, ``f32``);
     the mesh stays float64. A run started after time 0 continues the files: their steps
     after its start time are dropped, so the fields must stay the same, and keep the
     type and compression they have. Writing needs ``h5py``. Example::
