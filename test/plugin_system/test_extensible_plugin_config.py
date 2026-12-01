@@ -4,12 +4,12 @@ and a registry pattern.
 Refactored to use a generic registry and factory for multiple extensible models.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from neofoam.core.plugin_system import PluginSystem
+from neofoam.core.plugin_system import PluginSystem, Registered
 
 
 @PluginSystem.register(discriminator_variable="shape", discriminator="shape_type")
@@ -202,3 +202,72 @@ def test_registering_the_same_class_again_is_tolerated() -> None:
     registry = PluginSystem.get_registered("WidgetInterface")
     assert registry is not None
     assert registry.base_cls is WidgetInterface
+
+
+@PluginSystem.register(discriminator_variable="engine", discriminator="name", key=("backend",))
+class EngineInterface(BaseModel):
+    """A keyed family: a plugin is identified by its backend and its name."""
+
+
+class _EngineNone(BaseModel):
+    backend: ClassVar[str] = "one"
+    name: Literal["none"] = "none"
+
+
+class _OtherEngineNone(BaseModel):
+    backend: ClassVar[str] = "other"
+    name: Literal["none"] = "none"
+
+
+EngineInterface.register(_EngineNone)  # type: ignore[attr-defined]
+EngineInterface.register(_OtherEngineNone)  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("attrs", "expected"),
+    [
+        ({"backend": "one"}, [_EngineNone]),
+        ({"backend": "other"}, [_OtherEngineNone]),
+        ({"backend": "third"}, []),
+    ],
+)
+def test_a_keyed_family_selects_its_plugins_by_class_attribute(
+    attrs: dict[str, str], expected: list[type]
+) -> None:
+    registry = PluginSystem.get_registered("EngineInterface")
+    assert registry is not None
+    assert registry.select(**attrs) == expected
+
+
+def test_a_keyed_family_refuses_a_duplicate_backend_and_name() -> None:
+    class _DuplicateNone(BaseModel):
+        backend: ClassVar[str] = "one"
+        name: Literal["none"] = "none"
+
+    with pytest.raises(ValueError, match="already registered"):
+        EngineInterface.register(_DuplicateNone)  # type: ignore[attr-defined]
+    registry = PluginSystem.get_registered("EngineInterface")
+    assert registry is not None
+    assert registry.plugin_registry == [_EngineNone, _OtherEngineNone]
+
+
+def test_removing_a_keyed_plugin_leaves_the_others() -> None:
+    class _LateEngine(BaseModel):
+        backend: ClassVar[str] = "one"
+        name: Literal["late"] = "late"
+
+    EngineInterface.register(_LateEngine)  # type: ignore[attr-defined]
+    assert PluginSystem.remove_plugin_model("EngineInterface", _LateEngine)
+    registry = PluginSystem.get_registered("EngineInterface")
+    assert registry is not None
+    assert registry.plugin_registry == [_EngineNone, _OtherEngineNone]
+
+
+@pytest.mark.parametrize(("backend", "plugin"), [("one", _EngineNone), ("other", _OtherEngineNone)])
+def test_a_registered_field_validates_against_the_plugins_matching_its_attributes(
+    backend: str, plugin: type
+) -> None:
+    adapter: TypeAdapter[Any] = TypeAdapter(
+        Annotated[Any, Registered(EngineInterface, backend=backend)]
+    )
+    assert type(adapter.validate_python({"name": "none"})) is plugin
