@@ -25,7 +25,8 @@ is per-subclass and per-section.
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any, Callable, ClassVar, Iterable, Optional
+import warnings
+from typing import Annotated, Any, Callable, ClassVar, Iterable, Optional, Union
 
 from pydantic import (
     BaseModel,
@@ -41,6 +42,7 @@ from pydantic.fields import FieldInfo
 from pydantic_core import InitErrorDetails
 from typing_extensions import Self
 
+from neofoam.core.plugin_system import Registered
 from neofoam.foam.schemes import (
     Corrected,
     DdtScheme,
@@ -57,6 +59,7 @@ from neofoam.foam.schemes import (
     Upwind,
 )
 from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.linear_solvers import LinearSolver
 
 # ---------------------------------------------------------------------------
 # Short-name → (section, value type) lookup tables
@@ -441,7 +444,8 @@ class fvSolution(BaseConfig):
     ``solvers`` holds every block of the file under the key the file spells, a
     pattern (``"(U|k|epsilon)"``) included; a declared field must be covered by its
     own key or by a pattern. Other top-level sections (``PIMPLE``, ``SIMPLE``, …)
-    pass through via ``extra="allow"``.
+    pass through via ``extra="allow"``. A slice of a ``backend`` types its blocks as
+    the linear-solver plugins that run on it, else they stay open dictionaries.
     """
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
@@ -454,6 +458,10 @@ class fvSolution(BaseConfig):
     _finalized: ClassVar[bool] = False
     # Declared ``solvers`` entry -> whether a case must cover it.
     _declared_solvers: ClassVar[dict[str, bool]] = {}
+    #: The linear-solver backend of the blocks (``"ginkgo"``, ``"openfoam"``); one per slice.
+    backend: ClassVar[Optional[str]] = None
+    #: Further backends whose plugins type a block the ``backend`` plugins do not hold.
+    also_typed: ClassVar[tuple[str, ...]] = ()
 
     solvers: Optional[dict[str, SolverControls]] = None
     relaxationFactors: Optional[RelaxationFactors] = None
@@ -480,6 +488,30 @@ class fvSolution(BaseConfig):
         ]
         if errors:
             raise ValidationError.from_exception_data(type(self).__name__, errors)
+        return self
+
+    @model_validator(mode="after")
+    def _warn_unknown_solvers(self) -> Self:
+        """Warn about a declared block whose solver no plugin of the backends holds."""
+        if self.backend is None:
+            return self
+        # Such a block is kept as an open dictionary; a typo ("PGC") would else go unnoticed.
+        # A known name whose block the plugin refuses is no typo: the backend judges it.
+        known = {
+            plugin.model_fields["solver"].default
+            for backend in self._backends()
+            for plugin in Registered(LinearSolver, backend=backend).plugins()
+        }
+        for key in sorted(self.declared_keys("solvers") or ()):
+            block = (self.solvers or {})[key]
+            name = block.get("solver") if isinstance(block, dict) else None
+            if name is not None and name not in known:
+                warnings.warn(
+                    f"{type(self).__name__}: solvers.{key} names the solver "
+                    f"{name!r}, which no {'/'.join(self._backends())} plugin "
+                    f"holds; it is kept as written",
+                    stacklevel=2,
+                )
         return self
 
     def solver_key(self, field: str) -> Optional[str]:
@@ -535,6 +567,21 @@ class fvSolution(BaseConfig):
         return out or None
 
     @classmethod
+    def _backends(cls) -> tuple[str, ...]:
+        """The backends whose plugins type a block, in the order they are tried."""
+        return (cls.backend, *cls.also_typed) if cls.backend else ()
+
+    @classmethod
+    def _block_type(cls) -> Any:
+        """A plugin of the slice's backends, else the open block."""
+        if cls.backend is None:
+            return SolverControls
+        plugins = tuple(
+            Annotated[Any, Registered(LinearSolver, backend=backend)] for backend in cls._backends()
+        )
+        return Annotated[Union[(*plugins, SolverControls)], Field(union_mode="left_to_right")]  # noqa: UP007
+
+    @classmethod
     def add(
         cls, *fields: str, final_required: bool = True
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -553,7 +600,7 @@ class fvSolution(BaseConfig):
             declared.setdefault(f"{field_name}Final", final_required)
         cls._declared_solvers = declared
         required: Any = Field(json_schema_extra={"required": [*cls.required_solvers()]})
-        blocks: Any = Annotated[dict[str, SolverControls], required]
+        blocks: Any = Annotated[dict[str, cls._block_type()], required]  # type: ignore[misc]
         cls.model_fields["solvers"] = FieldInfo(annotation=Optional[blocks], default=None)
         _rebuild_sections(cls)
 
@@ -575,3 +622,41 @@ class fvSolution(BaseConfig):
         for key, value_type in key_to_type.items():
             _register_entry(cls, section, key, value_type, optional=True)
         _rebuild_sections(cls)
+
+
+class neonFvSolution(fvSolution):  # noqa: N801
+    """``system/fvSolution`` of a NeoN solver, its Ginkgo and OpenFOAM blocks typed as plugins.
+
+    Use it through ``spec.config(neonFvSolution)``; other solvers keep :class:`fvSolution`
+    and its open blocks. An OpenFOAM-named block is typed as its OpenFOAM plugin and
+    saved under OpenFOAM's names; NeoN's fvSolution mapper translates it at run start. A
+    ``solver Ginkgo`` block is :class:`~neofoam.linear_solvers.GinkgoNative`. A block no
+    plugin holds stays the open dictionary it is on disk; an unknown solver name warns. Nothing is
+    checked for the field or its matrix. The plugins are read when a block is validated,
+    so one registered later is accepted.
+
+    Example::
+
+        Slice = spec.config(neonFvSolution)
+        Slice.add("p")
+    """
+
+    backend: ClassVar[Optional[str]] = "ginkgo"
+    also_typed: ClassVar[tuple[str, ...]] = ("openfoam",)
+
+
+class openfoamFvSolution(fvSolution):  # noqa: N801
+    """``system/fvSolution`` of a pybFoam solver, with OpenFOAM's own solver names typed.
+
+    Use it through ``spec.config(openfoamFvSolution)``. The typed model only describes the
+    file: OpenFOAM reads the file itself at run time. A block the plugins cannot hold (a
+    library solver) stays the open dictionary it is on disk; an unknown solver name
+    warns. The plugins are read when a block is validated.
+
+    Example::
+
+        Slice = spec.config(openfoamFvSolution)
+        Slice.add("p")
+    """
+
+    backend: ClassVar[Optional[str]] = "openfoam"

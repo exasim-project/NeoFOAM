@@ -48,7 +48,7 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
-from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam import fvSchemes, neonFvSolution
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import BoundExtension
@@ -71,11 +71,19 @@ pimpleNeoN = Model("PimpleNeoN")
 # at run time the NeoN runtime maps the on-disk dicts via ``map_fv_schemes`` /
 # ``map_fv_solution`` instead of loading these classes).
 PimpleNeoNFvSchemes = pimpleNeoN.config(fvSchemes)
-PimpleNeoNFvSolution = pimpleNeoN.config(fvSolution)
+PimpleNeoNFvSolution = pimpleNeoN.config(neonFvSolution)
 
-# Optional PIMPLE control keys read by ``set_ref_cell``: a closed domain (no
-# fixed-pressure BC) needs a pressure reference; an open domain doesn't.
-PimpleNeoNFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
+# Optional PIMPLE control keys: the corrector counts the loop reads, and the
+# pressure reference ``set_ref_cell`` reads: a closed domain (no fixed-pressure
+# BC) needs one; an open domain doesn't.
+PimpleNeoNFvSolution.add_controls(
+    "PIMPLE",
+    nOuterCorrectors=int,
+    nCorrectors=int,
+    nNonOrthogonalCorrectors=int,
+    pRefCell=int,
+    pRefValue=float,
+)
 
 # 0/<name> field declarations PIMPLE owns — schema-only here: the framework's
 # read-field synthesis is pybFoam-backed, so the actual NeoN reads are emitted

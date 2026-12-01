@@ -12,7 +12,7 @@ Each operation declares the ``system/fvSchemes`` entries it discretises
 and the ``system/fvSolution`` solvers it needs via
 ``@PimpleFvSchemes.add(...)`` / ``@PimpleFvSolution.add(...)``. The
 per-spec slices are obtained from ``pimple.config(fvSchemes)`` /
-``pimple.config(fvSolution)`` so the declarations are scoped to this
+``pimple.config(openfoamFvSolution)`` so the declarations are scoped to this
 model rather than mutating the shared base classes.
 """
 
@@ -48,7 +48,7 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
-from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam import fvSchemes, openfoamFvSolution
 from neofoam.foam.algorithm_configs import (
     DynamicMeshControls,
     PimpleAlgorithmConfig,
@@ -78,7 +78,7 @@ pimple = Model("Pimple")
 # Per-spec fvSchemes / fvSolution slices. Operations extend these via
 # ``@PimpleFvSchemes.add(...)`` / ``@PimpleFvSolution.add(...)`` below.
 PimpleFvSchemes = pimple.config(fvSchemes)
-PimpleFvSolution = pimple.config(fvSolution)
+PimpleFvSolution = pimple.config(openfoamFvSolution)
 
 # Optional PIMPLE control keys read straight from ``system/fvSolution`` by
 # ``setRefCell`` (see ``create_pressure_reference``). A closed domain (no

@@ -54,7 +54,7 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
-from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam import fvSchemes, neonFvSolution
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import BoundExtension
@@ -75,10 +75,12 @@ simpleNeoN = Model("SimpleNeoN")
 # Per-spec fvSchemes / fvSolution slices — schema-only (see pimpleAlgorithm:
 # at run time the NeoN runtime maps the on-disk dicts instead).
 SimpleNeoNFvSchemes = simpleNeoN.config(fvSchemes)
-SimpleNeoNFvSolution = simpleNeoN.config(fvSolution)
+SimpleNeoNFvSolution = simpleNeoN.config(neonFvSolution)
 
-# Optional SIMPLE control keys read by ``set_ref_cell``.
-SimpleNeoNFvSolution.add_controls("SIMPLE", pRefCell=int, pRefValue=float)
+# Optional SIMPLE control keys: the corrector count, and those ``set_ref_cell`` reads.
+SimpleNeoNFvSolution.add_controls(
+    "SIMPLE", nNonOrthogonalCorrectors=int, pRefCell=int, pRefValue=float
+)
 
 # 0/<name> field declarations (same arm sets as the PIMPLE spec; the actual
 # NeoN reads are emitted by ``@simpleNeoN.build`` below).

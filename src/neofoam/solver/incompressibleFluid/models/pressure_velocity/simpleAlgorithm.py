@@ -47,7 +47,7 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
-from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam import fvSchemes, openfoamFvSolution
 from neofoam.foam.algorithm_configs import SimpleAlgorithmConfig
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import field, model
@@ -68,7 +68,7 @@ simple = Model("Simple")
 
 # Per-spec fvSchemes / fvSolution slices (see pimpleAlgorithm).
 SimpleFvSchemes = simple.config(fvSchemes)
-SimpleFvSolution = simple.config(fvSolution)
+SimpleFvSolution = simple.config(openfoamFvSolution)
 
 # Optional SIMPLE control keys read straight from ``system/fvSolution`` by
 # ``setRefCell`` — a closed domain needs a pressure reference.

@@ -9,6 +9,8 @@ Currently exports:
   bound to ``system/fvSchemes`` and ``system/fvSolution``. Register
   via ``spec.config(fvSchemes)`` to receive a per-spec subclass that
   operations extend via ``@<Subclass>.add(...)``.
+- ``neonFvSolution`` / ``openfoamFvSolution`` — the ``fvSolution`` slices whose solver
+  blocks are the linear-solver plugins of :mod:`neofoam.linear_solvers`.
 - ``schemes`` — typed scheme unions (DdtScheme, DivScheme, …) used as
   the value types when ``.add(...)`` injects fields into a subclass.
 - ``algorithm_configs`` — typed views of ``fvSolution``'s algorithm-control
@@ -23,7 +25,7 @@ from neofoam.foam.algorithm_configs import (
     PisoDynamicMeshControls,
     SimpleAlgorithmConfig,
 )
-from neofoam.foam.fv_configs import fvSchemes, fvSolution
+from neofoam.foam.fv_configs import fvSchemes, fvSolution, neonFvSolution, openfoamFvSolution
 
 __all__ = [
     "DynamicMeshControls",
@@ -33,4 +35,6 @@ __all__ = [
     "SimpleAlgorithmConfig",
     "fvSchemes",
     "fvSolution",
+    "neonFvSolution",
+    "openfoamFvSolution",
 ]

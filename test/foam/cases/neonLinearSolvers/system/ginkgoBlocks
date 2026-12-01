@@ -1,0 +1,12 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      ginkgoBlocks;
+}
+
+ConfigFile { solver Ginkgo; configFile settings.json; }
+ConfigFileControls { solver Ginkgo; configFile settings.json; tolerance 1e-06; maxIter 50; l1ScaledResidual true; checkFrequency 2; }
+NativeCg { solver Ginkgo; type solver::Cg; preconditioner { type preconditioner::Jacobi; max_block_size 1; } tolerance 1e-06; }
+NativeCriteria { solver Ginkgo; type solver::Bicgstab; preconditioner DILU; criteria { initial_residual_norm 0.01; absolute_residual_norm 1e-06; } }
