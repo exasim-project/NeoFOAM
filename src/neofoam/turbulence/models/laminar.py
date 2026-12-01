@@ -38,6 +38,7 @@ from neofoam.framework.initialization import field as init_field
 
 from ..config import TurbulencePropertiesConfig
 from ..momentumTransport import Model, register_momentum_transport
+from ._surface import _interpolate_as
 
 __all__ = ["laminar"]
 
@@ -60,7 +61,7 @@ def build(config: TurbulencePropertiesConfig) -> list[InitStep]:
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
         rt = ctx["models.neon_runtime"]
         surf = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-        return surf.interpolate(ctx["models.nu_vol"])  # nuEff = surf(nu), nut = 0
+        return _interpolate_as(surf, ctx["models.nu_vol"], "nuEff")  # nuEff = surf(nu), nut = 0
 
     return [
         init_field("nut", create_nut, depends_on=["models.neon_runtime"]),
