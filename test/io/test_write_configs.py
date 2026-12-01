@@ -29,7 +29,7 @@ from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.tools.graph import PreprocessConfig
 from neofoam.io import write_configs
 from neofoam.io.base import BaseConfig
-from neofoam.io.case_spec import load_case_from_disk, save_case
+from neofoam.io.case_spec import load_case, save_case
 from neofoam.io.decorator import OF, IOStrategy
 from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.solver.incompressibleFluid.incompressibleFluid import (
@@ -255,7 +255,7 @@ def test_write_configs_leaves_an_untouched_case_byte_identical(tmp_path: Path, f
     case = _copied(_PITZ_DAILY, tmp_path)
     before = (case / file).read_bytes()
 
-    save_case(load_case_from_disk(case), case)
+    save_case(load_case(case), case)
 
     assert (case / file).read_bytes() == before
 
@@ -435,7 +435,7 @@ def test_save_case_keeps_the_regex_final_solver_of_the_source_in_a_new_case(
     tmp_path: Path,
 ) -> None:
     """pitzDaily's ``"(U|nuTilda)Final"`` also holds ``nuTildaFinal``, which no config declares."""
-    save_case(load_case_from_disk(_PITZ_DAILY), tmp_path, source=_PITZ_DAILY)
+    save_case(load_case(_PITZ_DAILY), tmp_path, source=_PITZ_DAILY)
 
     assert [str(key) for key in _solvers(tmp_path).keys()] == [
         "p",

@@ -7,7 +7,7 @@ Two layers are exercised:
 
 1. ``build_case_output_model`` — purely in-process: the aggregate ``CaseSpec``
    carries one ``Optional`` field per config class the solver may consume.
-2. ``load_case_from_disk`` + ``save_case`` — the deterministic roundtrip through
+2. ``load_case`` + ``save_case`` — the deterministic roundtrip through
    the OpenFOAM IO strategy, on checked-in cases (read-only).
 """
 
@@ -17,15 +17,21 @@ import shutil
 from pathlib import Path
 
 import pybFoam as pyf
+import pytest
 
+from neofoam.framework.solver.configurations import configurations
 from neofoam.io.case_spec import (
     build_case_output_model,
     case_spec_to_configs,
-    load_case_from_disk,
+    case_uses,
+    load_case,
+    mentions,
+    own_keys,
     save_case,
 )
 from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.solver.incompressibleFluid.configs import ControlDictConfig
+from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
@@ -34,6 +40,7 @@ NO_FINAL_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "no_final_velocity_
 EPSILON_WITHOUT_K = Path(__file__).parent / "cases" / "epsilon_without_k"
 COUPLED_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "coupled_velocity_solver"
 MOVING_ROW = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "cases" / "movingRow4"
+PATTERN_KEYS_CASE = REPO_ROOT / "tutorials" / "pitzDaily"
 
 
 # ---------------------------------------------------------------------------
@@ -68,13 +75,92 @@ def test_case_spec_to_configs_filters_none_and_preserves_order() -> None:
     assert configs == [cd]
 
 
+@pytest.mark.parametrize(
+    ("config", "owned"),
+    [
+        ("Pimple_fvSolution", {("solvers", "UFinal"), ("solvers", "pFinal")}),
+        ("Simple_fvSolution", set()),
+        ("kEpsilon_fvSolution", {("solvers", "epsilon")}),
+    ],
+)
+def test_own_keys_leave_out_the_keys_a_rival_requires(
+    config: str, owned: set[tuple[str, ...]]
+) -> None:
+    """``k`` is kOmegaSST's too; realizableKE requires kEpsilon's very blocks, so no rival."""
+    classes = list(configurations(incompressibleFluid))
+    cls = next(c for c in classes if c.__name__ == config)
+
+    assert own_keys(cls, classes) == owned
+
+
+@pytest.mark.parametrize(
+    ("keys", "mentioned"),
+    [
+        ({("solvers", "pFinal")}, True),
+        ({("solvers", "UFinal")}, False),
+        ({("PIMPLE", "nCorrectors")}, True),
+        (set(), False),
+    ],
+)
+def test_mentions_reads_the_keys_the_file_spells_out(
+    keys: set[tuple[str, ...]], mentioned: bool
+) -> None:
+    fv_solution = NO_FINAL_VELOCITY_SOLVER / "system" / "fvSolution"
+
+    assert mentions(fv_solution, keys) is mentioned
+
+
+@pytest.mark.parametrize(
+    ("config", "mentioned"),
+    [("kEpsilon_fvSolution", True), ("kOmegaSST_fvSolution", False)],
+)
+def test_mentions_counts_a_field_a_pattern_key_matches(
+    tmp_path: Path, config: str, mentioned: bool
+) -> None:
+    """pitzDaily covers ``epsilon`` only through ``"(U|k|epsilon)"``, and no ``omega``."""
+    shutil.copytree(PATTERN_KEYS_CASE, tmp_path / "case")
+    classes = list(configurations(incompressibleFluid))
+    cls = next(c for c in classes if c.__name__ == config)
+    own = own_keys(cls, classes)
+
+    assert mentions(tmp_path / "case" / "system" / "fvSolution", own) is mentioned
+
+
+@pytest.mark.parametrize(
+    ("config", "used"),
+    [
+        ("kEpsilon_fvSolution", True),
+        ("kOmegaSST_fvSolution", False),
+        ("Simple_fvSolution", True),
+    ],
+)
+def test_case_uses_a_config_its_file_mentions_an_own_key_of(
+    tmp_path: Path, config: str, used: bool
+) -> None:
+    """pitzDaily runs kEpsilon, not kOmegaSST; ``Simple_fvSolution`` owns no key, so it counts."""
+    shutil.copytree(PATTERN_KEYS_CASE, tmp_path / "case")
+    classes = list(configurations(incompressibleFluid))
+    cls = next(c for c in classes if c.__name__ == config)
+
+    assert case_uses(cls, classes, tmp_path / "case") is used
+
+
+def test_case_uses_refuses_a_config_bound_to_no_file() -> None:
+    """``KEpsilonCoeffs`` is part of a turbulenceProperties slice, no file of its own."""
+    classes = list(configurations(incompressibleFluid))
+    cls = next(c for c in classes if c.__name__ == "KEpsilonCoeffs")
+
+    with pytest.raises(ValueError, match="KEpsilonCoeffs is bound to no file"):
+        case_uses(cls, classes, PATTERN_KEYS_CASE)
+
+
 # ---------------------------------------------------------------------------
 # Roundtrip via the OpenFOAM IO strategy
 # ---------------------------------------------------------------------------
 
 
-def test_load_case_from_disk_reads_every_present_config(tmp_path: Path) -> None:
-    """``load_case_from_disk`` materialises the configs whose schemas match.
+def test_load_case_reads_every_present_config(tmp_path: Path) -> None:
+    """``load_case`` materialises the configs whose schemas match.
 
     ``ControlDictConfig`` / ``TransportPropertiesConfig`` /
     ``TurbulencePropertiesConfig`` round-trip cleanly through the
@@ -85,7 +171,7 @@ def test_load_case_from_disk_reads_every_present_config(tmp_path: Path) -> None:
     ``None`` rather than raising, and ``fill_case``'s static-asset
     mirror keeps a runnable file on disk.
     """
-    spec = load_case_from_disk(SOURCE_CASE)
+    spec = load_case(SOURCE_CASE)
     assert spec.control_dict_config is not None
     assert spec.transport_properties_config is not None
     assert spec.turbulence_properties_config is not None
@@ -98,11 +184,11 @@ def test_load_case_from_disk_reads_every_present_config(tmp_path: Path) -> None:
     assert (spec.control_dict_config.endTime or 0.0) > 0.0
 
 
-def test_load_case_from_disk_warns_about_a_partly_present_slice() -> None:
+def test_load_case_warns_about_a_partly_present_slice() -> None:
     """No key or pattern covers ``UFinal``, while ``pFinal`` shows a PIMPLE case."""
     warnings: list[dict[str, str]] = []
 
-    load_case_from_disk(NO_FINAL_VELOCITY_SOLVER, warnings=warnings)
+    load_case(NO_FINAL_VELOCITY_SOLVER, warnings=warnings)
 
     assert warnings == [
         {
@@ -113,11 +199,11 @@ def test_load_case_from_disk_warns_about_a_partly_present_slice() -> None:
     ]
 
 
-def test_load_case_from_disk_warns_about_a_slice_whose_blocks_an_alternative_shares() -> None:
+def test_load_case_warns_about_a_slice_whose_blocks_an_alternative_shares() -> None:
     """kEpsilon and realizableKE require the same blocks: an ``epsilon`` alone shows both."""
     warnings: list[dict[str, str]] = []
 
-    load_case_from_disk(EPSILON_WITHOUT_K, warnings=warnings)
+    load_case(EPSILON_WITHOUT_K, warnings=warnings)
 
     assert warnings == [
         {
@@ -133,39 +219,39 @@ def test_load_case_from_disk_warns_about_a_slice_whose_blocks_an_alternative_sha
     ]
 
 
-def test_load_case_from_disk_reads_a_pattern_key_as_the_fields_solver() -> None:
+def test_load_case_reads_a_pattern_key_as_the_fields_solver() -> None:
     """``"(U|nuTilda)"`` is the ``U`` solver of the PIMPLE slice, as it is for OpenFOAM."""
     warnings: list[dict[str, str]] = []
 
-    spec = load_case_from_disk(SOURCE_CASE, warnings=warnings)
+    spec = load_case(SOURCE_CASE, warnings=warnings)
 
     assert spec.pimple_fv_solution.solvers["U"].solver == "smoothSolver"
     assert warnings == []
 
 
-def test_load_case_from_disk_takes_a_regex_key_for_no_slice() -> None:
+def test_load_case_takes_a_regex_key_for_no_slice() -> None:
     """``"p.*"`` answers ``found("p_rgh")``, yet a case without buoyancy has no such slice."""
     warnings: list[dict[str, str]] = []
 
-    load_case_from_disk(MOVING_ROW, warnings=warnings)
+    load_case(MOVING_ROW, warnings=warnings)
 
     assert "boussinesq_fvSolution" not in [warning["config"] for warning in warnings]
 
 
-def test_load_case_from_disk_takes_default_none_for_no_boussinesq_slice() -> None:
+def test_load_case_takes_default_none_for_no_boussinesq_slice() -> None:
     """``ddtSchemes { default none; }`` is no failed value of the slice's ``default`` key."""
     warnings: list[dict[str, str]] = []
 
-    load_case_from_disk(K_EPSILON, warnings=warnings)
+    load_case(K_EPSILON, warnings=warnings)
 
     assert "boussinesq_fvSchemes" not in [warning["config"] for warning in warnings]
 
 
-def test_load_case_from_disk_reads_a_coupled_block_with_component_controls() -> None:
+def test_load_case_reads_a_coupled_block_with_component_controls() -> None:
     """``tolerance (1e-05 1e-05 1e-05)`` of a coupled ``U`` is no reason to refuse the file."""
     warnings: list[dict[str, str]] = []
 
-    spec = load_case_from_disk(COUPLED_VELOCITY_SOLVER, warnings=warnings)
+    spec = load_case(COUPLED_VELOCITY_SOLVER, warnings=warnings)
 
     assert spec.pimple_fv_solution.solvers["U"]["relTol"] == "( 0.1 0.1 0.1 )"
     assert warnings == []
@@ -177,7 +263,7 @@ def test_save_case_writes_a_coupled_block_back_unchanged(tmp_path: Path) -> None
     fv_solution = str(case / "system" / "fvSolution")
     before = _to_python(pyf.dictionary.read(fv_solution))["solvers"]
 
-    loaded = load_case_from_disk(case).pimple_fv_solution
+    loaded = load_case(case).pimple_fv_solution
 
     written = save_case(build_case_output_model()(pimple_fv_solution=loaded), case)
 
@@ -200,7 +286,7 @@ def test_save_case_writes_files_via_registered_io_strategies(tmp_path: Path) -> 
       ``transportProperties`` + ``Boussinesq``) are merged into a single
       write, so the invariant is per *target file*, not per config.
     """
-    spec = load_case_from_disk(SOURCE_CASE)
+    spec = load_case(SOURCE_CASE)
 
     written = save_case(spec, tmp_path)
     populated = case_spec_to_configs(spec)
@@ -211,7 +297,7 @@ def test_save_case_writes_files_via_registered_io_strategies(tmp_path: Path) -> 
     for path in written:
         assert "FoamFile" in path.read_text(), f"{path} missing FoamFile header"
 
-    spec2 = load_case_from_disk(tmp_path)
+    spec2 = load_case(tmp_path)
     assert (
         spec2.transport_properties_config.transportModel
         == spec.transport_properties_config.transportModel
