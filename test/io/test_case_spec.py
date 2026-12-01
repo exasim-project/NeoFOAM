@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
 K_EPSILON = REPO_ROOT / "test" / "turbulence" / "setup_kEpsilon"
 NO_FINAL_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "no_final_velocity_solver"
+EPSILON_WITHOUT_K = Path(__file__).parent / "cases" / "epsilon_without_k"
 COUPLED_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "coupled_velocity_solver"
 MOVING_ROW = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "cases" / "movingRow4"
 
@@ -109,6 +110,26 @@ def test_load_case_from_disk_warns_about_a_partly_present_slice() -> None:
             "config": "Pimple_fvSolution",
             "reason": "missing solvers.UFinal",
         }
+    ]
+
+
+def test_load_case_from_disk_warns_about_a_slice_whose_blocks_an_alternative_shares() -> None:
+    """kEpsilon and realizableKE require the same blocks: an ``epsilon`` alone shows both."""
+    warnings: list[dict[str, str]] = []
+
+    load_case_from_disk(EPSILON_WITHOUT_K, warnings=warnings)
+
+    assert warnings == [
+        {
+            "file": "system/fvSolution",
+            "config": "kEpsilon_fvSolution",
+            "reason": "missing solvers.k",
+        },
+        {
+            "file": "system/fvSolution",
+            "config": "realizableKE_fvSolution",
+            "reason": "missing solvers.k",
+        },
     ]
 
 

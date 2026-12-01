@@ -25,7 +25,7 @@ from typing import Any, Optional
 import pytest
 from pydantic import ValidationError
 
-from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam import fvSchemes, fvSolution, transportFvSolution
 from neofoam.foam.schemes._variant import OPENFOAM_CONTEXT
 from neofoam.framework.model import Model
 from neofoam.framework.solver import Solver
@@ -419,6 +419,27 @@ def test_fvsolution_form_defaults_blocks_by_field_kind() -> None:
     assert solvers["pFinal"]["relTol"] == 0.0
     assert solvers["UFinal"]["relTol"] == 0.0
     Sub.model_validate(scaffold)
+
+
+def test_transport_form_defaults_hold_the_optional_final_blocks() -> None:
+    # A closure does not know whether its algorithm is steady: a transient run needs kFinal.
+    Sub = Model("TransportDefaults").config(transportFvSolution)
+    Sub.add("k", final_required=False)
+
+    assert list(Sub.form_defaults()["solvers"]) == ["k", "kFinal"]
+
+
+def test_transport_slice_loads_a_case_without_the_final_blocks() -> None:
+    Sub = Model("TransportSteady").config(transportFvSolution)
+    Sub.add("k", final_required=False)
+
+    config = Sub.model_validate({"solvers": {"k": {"solver": "smoothSolver"}}})
+
+    assert list(config.solvers) == ["k"]
+
+
+def test_transport_form_defaults_none_when_nothing_declared() -> None:
+    assert Model("EmptyTransport").config(transportFvSolution).form_defaults() is None
 
 
 def test_fvsolution_form_defaults_includes_runnable_control_block() -> None:

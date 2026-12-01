@@ -23,6 +23,8 @@ from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgor
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgorithm import (
     SimpleNeoNFvSolution,
 )
+from neofoam.turbulence.models.kEpsilon import KEpsilonFvSchemes
+from neofoam.turbulence.models.realizableKE import RealizableKEFvSchemes
 
 
 def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
@@ -63,3 +65,11 @@ def test_boussinesq_schemes_leave_the_pimple_keys_to_pimple() -> None:
     assert (
         _declared_scheme_keys(BoussinesqFvSchemes) & _declared_scheme_keys(PimpleFvSchemes) == set()
     )
+
+
+@pytest.mark.parametrize("key", ["grad(epsilon)", "grad(k)"])
+@pytest.mark.parametrize(
+    "spec_slice", [KEpsilonFvSchemes, RealizableKEFvSchemes], ids=lambda c: c.__name__
+)
+def test_epsilon_closure_declares_the_gradient_openfoam_reads(spec_slice: Any, key: str) -> None:
+    assert ("gradSchemes", key) in _declared_scheme_keys(spec_slice)

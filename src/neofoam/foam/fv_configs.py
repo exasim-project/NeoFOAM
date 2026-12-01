@@ -624,6 +624,29 @@ class fvSolution(BaseConfig):
         _rebuild_sections(cls)
 
 
+class transportFvSolution(fvSolution):  # noqa: N801
+    """``system/fvSolution`` of a closure shared by the backends, with open solver blocks.
+
+    Use it through ``spec.config(transportFvSolution)`` for a turbulence model's
+    transported fields, added with ``final_required=False``: the closure does not know
+    whether the algorithm is steady. Its starter still holds the ``Final`` blocks, which
+    a transient run needs and a steady one ignores. Other slices keep :class:`fvSolution`.
+
+    Example::
+
+        Slice = spec.config(transportFvSolution)
+        Slice.add("k", final_required=False)
+    """
+
+    @classmethod
+    def form_defaults(cls) -> Optional[dict[str, object]]:
+        """The :class:`fvSolution` starter with a block for every declared entry."""
+        defaults = dict(super().form_defaults() or {})
+        if cls._declared_solvers:
+            defaults["solvers"] = {name: _canonical_solver(name) for name in cls._declared_solvers}
+        return defaults or None
+
+
 class neonFvSolution(fvSolution):  # noqa: N801
     """``system/fvSolution`` of a NeoN solver, its Ginkgo and OpenFOAM blocks typed as plugins.
 

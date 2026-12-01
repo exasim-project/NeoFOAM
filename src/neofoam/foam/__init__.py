@@ -11,6 +11,8 @@ Currently exports:
   operations extend via ``@<Subclass>.add(...)``.
 - ``neonFvSolution`` / ``openfoamFvSolution`` — the ``fvSolution`` slices whose solver
   blocks are the linear-solver plugins of :mod:`neofoam.linear_solvers`.
+- ``transportFvSolution`` — the ``fvSolution`` slice of a turbulence model, whose
+  starter holds the ``Final`` blocks a transient run needs.
 - ``schemes`` — typed scheme unions (DdtScheme, DivScheme, …) used as
   the value types when ``.add(...)`` injects fields into a subclass.
 - ``algorithm_configs`` — typed views of ``fvSolution``'s algorithm-control
@@ -25,7 +27,13 @@ from neofoam.foam.algorithm_configs import (
     PisoDynamicMeshControls,
     SimpleAlgorithmConfig,
 )
-from neofoam.foam.fv_configs import fvSchemes, fvSolution, neonFvSolution, openfoamFvSolution
+from neofoam.foam.fv_configs import (
+    fvSchemes,
+    fvSolution,
+    neonFvSolution,
+    openfoamFvSolution,
+    transportFvSolution,
+)
 
 __all__ = [
     "DynamicMeshControls",
@@ -37,4 +45,5 @@ __all__ = [
     "fvSolution",
     "neonFvSolution",
     "openfoamFvSolution",
+    "transportFvSolution",
 ]
