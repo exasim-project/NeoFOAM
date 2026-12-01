@@ -32,6 +32,9 @@ DIV_SCHEMES: dict[str, str] = {
     # Sp(surfaceIntegrate(faceFlux), psi) from the inner scheme; the test flux is not
     # divergence free, so that term is what the parity check sees.
     "boundedUpwind": "bounded Gauss upwind",
+    # the steady-state turbulence convection of tutorials/pitzDaily_steady; scalar only
+    "limitedLinear": "Gauss limitedLinear 1",
+    "boundedLimitedLinear": "bounded Gauss limitedLinear 1",
 }
 
 

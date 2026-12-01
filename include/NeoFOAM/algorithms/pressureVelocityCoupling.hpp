@@ -82,7 +82,8 @@ void subtractConsistentHbyA(
  * pEqn.flux() includes both the orthogonal matrix-coefficient flux and the non-orthogonal
  * face flux correction stashed in the linear system. Without the correction div(phi) != 0
  * on non-orthogonal meshes. Requires an assembled pressure system with
- * keepFaceFluxCorrection(true).
+ * keepFaceFluxCorrection(true); throws std::runtime_error when its laplacian is corrected
+ * and the correction was not kept.
  */
 void updateFaceVelocity(
     const nnfvcc::SurfaceField<scalar>& predictedPhi,

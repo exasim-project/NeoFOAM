@@ -13,16 +13,117 @@ global state — an in-process second read silently returns the *previous*
 case's fields, which made every comparison a false pass.
 """
 
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
+from foamlib import FoamFile
+
+from neofoam.solver.incompressibleFluid import run
+
+from .._run_case import cwd
 
 _FIELD_READER = Path(__file__).parent.parent / "pyfoam_field_reader.py"
+
+#: The two incompressible solvers the comparison suites run on the same case.
+SOLVERS = ("incompressibleFluid", "incompressibleFluidNeoN")
+
+#: Ginkgo config for the NeoN pressure solves: CG preconditioned by one V-cycle of Pgm
+#: algebraic multigrid with Jacobi-Richardson smoothers. The case's own p/p_rgh solvers
+#: do not work on NeoN: DIC maps to Ginkgo's incomplete Cholesky, which takes the square
+#: root of the negative diagonal of the OpenFOAM-signed pressure matrix (SIGFPE, or NaN
+#: fields with FPE trapping off), and the GAMG mapping smooths with CG sweeps, a
+#: preconditioner that changes every application, so the outer CG stalls at its
+#: iteration cap. The case's tolerance and relTol still set when the solve stops.
+NEON_PRESSURE_AMG = (
+    Path(__file__).parent / "cases" / "neonPressureAmg" / "system" / "gko" / "pressure-amg.json"
+)
+_PRESSURE_SOLVES = ("p", "pFinal", "p_rgh", "p_rghFinal")
+
+_NEON_DRIVER = (
+    "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])"
+)
+
+
+#: Absolute residual every linear solve converges to under :func:`converge_linear_solves`.
+CONVERGED_TOLERANCE = 1e-12
+
+
+def converge_linear_solves(case_dir: Path, tolerance: float = CONVERGED_TOLERANCE) -> None:
+    """Make every solver entry of ``case_dir``'s fvSolution, Final ones included, converge.
+
+    Sets ``relTol 0`` and ``tolerance`` on each entry, so the solves end at the same
+    converged iterate whichever linear solver runs them: a round-off comparison of two
+    solvers with different linear solvers then measures the discretisation alone. Apply
+    it to every run of a comparison, the OpenFOAM reference included.
+    """
+    fv_solution = FoamFile(case_dir / "system" / "fvSolution")
+    for name in list(fv_solution["solvers"].keys()):
+        fv_solution["solvers", name, "relTol"] = 0
+        fv_solution["solvers", name, "tolerance"] = tolerance
+
+
+def use_linear_solver(solver: str, case_dir: Path, ginkgo_config: Optional[Path]) -> None:
+    """Point the NeoN run's p/p_rgh solves of ``case_dir`` at ``ginkgo_config``.
+
+    Edits only the case copy's ``system/fvSolution``, and only for incompressibleFluidNeoN
+    with a config given: the reference solvers keep the case's own solver settings.
+    """
+    if solver != "incompressibleFluidNeoN" or ginkgo_config is None:
+        return
+    # Unquoted relative path: NeoFOAM reads only a word token as configFile.
+    config_file = f"system/gko/{ginkgo_config.name}"
+    (case_dir / "system" / "gko").mkdir(exist_ok=True)
+    shutil.copyfile(ginkgo_config, case_dir / config_file)
+    fv_solution = FoamFile(case_dir / "system" / "fvSolution")
+    for name in _PRESSURE_SOLVES:
+        if ("solvers", name) not in fv_solution:
+            continue
+        fv_solution["solvers", name, "solver"] = "Ginkgo"
+        fv_solution["solvers", name, "configFile"] = config_file
+        fv_solution["solvers", name, "l1ScaledResidual"] = True
+
+
+def run_solver(
+    solver: str,
+    case_dir: Path,
+    log_file: Optional[Path] = None,
+    ginkgo_config: Optional[Path] = None,
+) -> None:
+    """Run ``solver`` (one of :data:`SOLVERS`) in ``case_dir``; stdout to ``log_file`` if given.
+
+    ``ginkgo_config`` (e.g. :data:`NEON_PRESSURE_AMG`) replaces the pressure solver of
+    the NeoN run only, see :func:`use_linear_solver`.
+
+    incompressibleFluid runs in this process, as these suites always ran it. The NeoN
+    port runs in a subprocess: Kokkos initialises once per process and NeoN keeps
+    per-process state that a second run in one interpreter does not survive. The
+    subprocess inherits this environment, ``FOAM_SIGFPE`` included, so both solvers
+    run under the same floating-point trapping.
+    """
+    use_linear_solver(solver, case_dir, ginkgo_config)
+    if solver == "incompressibleFluid":
+        with cwd(case_dir):
+            run([solver], log_file=log_file)
+        return
+    assert solver == "incompressibleFluidNeoN", f"unknown solver {solver}"
+    with open(log_file or os.devnull, "w") as log:
+        result = subprocess.run(
+            [sys.executable, "-c", _NEON_DRIVER],
+            cwd=case_dir,
+            stdout=log,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=1800,
+        )
+    assert result.returncode == 0, (
+        f"{solver} failed in {case_dir} (rc={result.returncode}):\n{result.stderr[-3000:]}"
+    )
 
 
 def read_internal_fields(
@@ -165,8 +266,13 @@ def compare_solver_fields(
     fields_to_compare: List[Tuple[str, str]],
     rtol: float = 1e-10,
     atol: float = 1e-15,
+    atol_peak_scale: Optional[float] = None,
 ) -> Tuple[bool, List[str], dict[str, Tuple[float, float]]]:
-    """Compare each named field between two cases at their final time directory."""
+    """Compare each named field between two cases at their final time directory.
+
+    ``atol_peak_scale`` replaces ``atol`` per field by ``atol_peak_scale * peak|native|``,
+    so near-zero cells are judged against the field's own magnitude.
+    """
     time_dirs_custom = get_time_directories(test_case_custom)
     time_dirs_native = get_time_directories(test_case_native)
 
@@ -196,12 +302,15 @@ def compare_solver_fields(
 
     for field_name, field_type in fields_to_compare:
         print(f"\nComparing {field_name} ({field_type})...")
+        field_atol = atol
+        if atol_peak_scale is not None:
+            field_atol = atol_peak_scale * float(np.max(np.abs(native_fields[field_name])))
         match, max_abs_diff, max_rel_diff = compare_fields_numerically(
             custom_fields[field_name],
             native_fields[field_name],
             field_name,
             rtol=rtol,
-            atol=atol,
+            atol=field_atol,
         )
         if not match:
             all_match = False

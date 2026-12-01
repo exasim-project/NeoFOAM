@@ -388,6 +388,8 @@ def continuity(
                 p,
                 rt,
             )
+            # nfb.flux adds back the stored non-orthogonal correction
+            pEqn.keep_face_flux_correction()
             pEqn.set_final_iter(final_iter)
 
             if needs_ref:

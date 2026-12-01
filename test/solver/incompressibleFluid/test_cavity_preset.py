@@ -9,7 +9,9 @@ actually run. We prove it by building a case with the preset configs and a
 committed blockMeshDict, meshing with blockMesh, and running a **single** solver
 iteration — a missing or misconfigured config raises during init or the PIMPLE
 loop. Preset parameters (nu, lid velocity, time control) flow through to the
-written configs.
+written configs. Both incompressible solvers run the same preset case: the configs
+come from ``configurations(incompressibleFluid)``, so incompressibleFluidNeoN must
+accept the same case files.
 
 Gated on pybFoam (the NeoN solver); meshing via blockMesh (native OpenFOAM utility).
 """
@@ -20,14 +22,14 @@ from pathlib import Path
 
 import pytest
 
-from neofoam.solver.incompressibleFluid import run
 from neofoam.tooling.casebuild import block_mesh, configs, from_template
 
-from .._run_case import cwd
 from .case_presets import CAVITY_PATCHES, lid_driven_cavity
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
 
 
-def test_cavity_preset_runs_one_iteration(tmp_path: Path) -> None:
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_cavity_preset_runs_one_iteration(tmp_path: Path, solver: str) -> None:
     repo_root = Path(__file__).parent.parent.parent.parent
     cavity_template = repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "cavity3x3"
 
@@ -54,8 +56,7 @@ def test_cavity_preset_runs_one_iteration(tmp_path: Path) -> None:
 
     # The contract: the solver advances one step without a missing/mis-wired
     # config raising during init or the PIMPLE loop.
-    with cwd(case.path):
-        run(["incompressibleFluid"])
+    run_solver(solver, case.path, ginkgo_config=NEON_PRESSURE_AMG)
 
     written = {
         p.name
