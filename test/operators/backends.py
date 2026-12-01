@@ -182,6 +182,10 @@ class PybFvm:
     def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
         return _of_worker(field).evaluate("fvm.laplacian", (gamma.name, field.name))
 
+    def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
+        """``fvMatrix::flux()`` of the ``fvm.laplacian`` matrix: the face flux it implies."""
+        return _of_worker(field).evaluate("fvm.laplacian.flux", (gamma.name, field.name))
+
 
 class PybBackend:
     """The pybFoam (OpenFOAM) backend."""
@@ -197,10 +201,18 @@ class NeonExp:
     def grad(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("exp.grad", (field.name,))
 
+    def grad_from_schemes(self, field: "Field") -> np.ndarray:
+        """``nfb.exp.grad(field, schemes)``: the case's gradSchemes grad(<field>)."""
+        return _neon_worker(field).evaluate("exp.grad.schemes", (field.name,))
+
     def grad_tensor(self, field: "Field", scheme: str) -> np.ndarray:
         """``nfb.GradScheme(...).grad_tensor(field)`` under the staged
         ``grad(<field>_<scheme>)`` entry, as (n, 9) components."""
         return _neon_worker(field).evaluate("exp.gradTensor", (field.name,), scheme)
+
+    def grad_tensor_from_schemes(self, field: "Field", scheme: str) -> np.ndarray:
+        """``nfb.exp.grad(field, schemes)`` with ``scheme`` as the grad(<field>) entry."""
+        return _neon_worker(field).evaluate("exp.gradTensor.schemes", (field.name,), scheme)
 
     def div(self, *fields: "Field", scheme: str = "linear") -> np.ndarray:
         return _neon_worker(fields[0]).evaluate("exp.div", _names(fields), scheme)
@@ -226,6 +238,10 @@ class NeonImp:
     def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("imp.laplacian", (gamma.name, field.name))
 
+    def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
+        """``nfb.flux(eqn)`` of the assembled ``nn.imp.laplacian`` equation."""
+        return _neon_worker(field).evaluate("imp.laplacian.flux", (gamma.name, field.name))
+
 
 class NeonBackend:
     """The neon (NeoN) backend.
@@ -241,6 +257,10 @@ class NeonBackend:
 
     def interpolate(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("interpolate", (field.name,))
+
+    def interpolate_from_schemes(self, field: "Field") -> np.ndarray:
+        """``nn.exp.interpolate(field, schemes)``: the case's interpolationSchemes."""
+        return _neon_worker(field).evaluate("interpolate.schemes", (field.name,))
 
     def flux(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("flux", (field.name,))

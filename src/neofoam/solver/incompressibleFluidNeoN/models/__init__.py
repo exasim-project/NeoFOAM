@@ -3,7 +3,7 @@
 
 """incompressibleFluidNeoN solver-local model plugins.
 
-Exposes the plugin interface, the PressureVelocityAlgorithmNeoN dispatcher,
+Exposes the plugin interface, the PressureVelocityAlgorithm dispatcher,
 and the courant / maxDeltaT optional models. Importing this package is what
 registers the optional models with the family (``register_with`` side effect)
 — ``detect_models`` finds nothing otherwise.
@@ -12,18 +12,18 @@ registers the optional models with the family (``register_with`` side effect)
 from .courant import courant
 from .incompressibleFluidNeoNModel import incompressibleFluidNeoNModel
 from .max_delta_t import maxDeltaT
-from .mrf import mrfNeoN
-from .pressure_velocity import PressureVelocityAlgorithmNeoN
+from .mrf import mrf
+from .pressure_velocity import PressureVelocityAlgorithm
 
 # Registered here rather than at definition time in .mrf, which keeps that spec
 # module independent of the family interface — as the shared MRF spec of the two
 # pybFoam families is.
-mrfNeoN.register_with(incompressibleFluidNeoNModel)
+mrf.register_with(incompressibleFluidNeoNModel)
 
 __all__ = [
     "incompressibleFluidNeoNModel",
-    "PressureVelocityAlgorithmNeoN",
+    "PressureVelocityAlgorithm",
     "courant",
     "maxDeltaT",
-    "mrfNeoN",
+    "mrf",
 ]

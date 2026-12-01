@@ -41,6 +41,8 @@
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/boundedDiv.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/cellLimitedGrad.hpp"
+#include "NeoN/finiteVolume/cellCentred/operators/ddtFluxCorr.hpp"
+#include "NeoN/finiteVolume/cellCentred/operators/ddtOperator.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenDiv.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenLaplacian.hpp"
@@ -61,6 +63,7 @@
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/limitedCorrected.hpp"
 
 // NeoFOAM headers
+#include "NeoFOAM/compatibility/fvSchemes.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
 
 #include "bindings.hpp"
@@ -116,10 +119,19 @@ class GradScheme
 public:
 
     GradScheme(nf::RunTime& rt, const std::string& fieldName)
+        : GradScheme(rt.exec, rt.nfMesh, rt.fvSchemesDict, fieldName)
+    {}
+
+    GradScheme(
+        const NeoN::Executor& exec,
+        const NeoN::UnstructuredMesh& mesh,
+        const NeoN::Dictionary& schemes,
+        const std::string& fieldName
+    )
         : grad_(fvcc::GradOperatorFactory<NeoN::Vec3>::create(
-            rt.exec,
-            rt.nfMesh,
-            readScheme(rt.fvSchemesDict, fieldName)
+            exec,
+            mesh,
+            readScheme(schemes, fieldName)
         ))
     {}
 
@@ -191,10 +203,97 @@ void evaluateImplicit(
     NeoN::la::computeResidual(ls.matrix(), ls.rhs(), psi.internalVector(), result);
 }
 
+/* @brief The ddt scheme the momentum equation of @p u resolves: ddtSchemes ddt(<name>), else
+ * default, read exactly as the equation's DdtOperator reads it (expandSchemeDefaults fills
+ * ddt(<name>) from a non-"none" default first).
+ */
+fvcc::DdtScheme readDdtScheme(const NeoN::Dictionary& schemes, fvcc::VolumeField<NeoN::Vec3>& u)
+{
+    NeoN::Dictionary ddtSchemes;
+    if (schemes.contains("ddtSchemes"))
+    {
+        const NeoN::Dictionary& caseDdt = schemes.subDict("ddtSchemes");
+        const std::string key = "ddt(" + u.name + ")";
+        if (caseDdt.contains(key))
+        {
+            ddtSchemes.insert(key, caseDdt.get<std::string>(key));
+        }
+        else if (caseDdt.contains("default") && caseDdt.isType<std::string>("default") && caseDdt.get<std::string>("default") != "none")
+        {
+            ddtSchemes.insert(key, caseDdt.get<std::string>("default"));
+        }
+    }
+    NeoN::Dictionary resolved;
+    resolved.insert("ddtSchemes", ddtSchemes);
+    fvcc::DdtOperator<NeoN::Vec3> ddt(NeoN::dsl::Operator::Type::Implicit, u);
+    ddt.read(NeoN::Input {resolved});
+    return ddt.scheme();
+}
+
 } // namespace
 
 namespace NeoFOAM::bindings
 {
+
+/* @brief The explicit (OpenFOAM fvc::) operators whose C++ lives in NeoFOAM, as nfb.exp.
+ *
+ * Exec and mesh come from the fields and the scheme from the passed fvSchemes dictionary, so
+ * these need no RunTime. NeoN's own explicit operators live in nn.exp.
+ */
+void registerExplicitNamespace(nb::module_& m)
+{
+    auto exp = m.def_submodule("exp", "Explicit operators (OpenFOAM fvc::) of NeoFOAM");
+
+    exp.def(
+        "grad",
+        [](const fvcc::VolumeField<NeoN::Vec3>& u, const NeoN::Dictionary& schemes)
+        { return GradScheme(u.exec(), u.mesh(), schemes, u.name).gradTensor(u); },
+        "U"_a,
+        "schemes"_a,
+        "fvc::grad(U): the tensor gradient with gradSchemes grad(<name>), Gauss linear when "
+        "the case does not name it"
+    );
+    exp.def(
+        "grad",
+        [](const fvcc::VolumeField<NeoN::scalar>& field, const NeoN::Dictionary& schemes)
+        {
+            return nf::makeGradOperator(
+                       field.exec(),
+                       field.mesh(),
+                       schemes,
+                       "grad(" + field.name + ")"
+            )
+                ->grad(field, NeoN::dsl::Coeff {});
+        },
+        "field"_a,
+        "schemes"_a,
+        "fvc::grad(field) of a scalar field with gradSchemes grad(<name>), else default, else "
+        "Gauss linear"
+    );
+    exp.def(
+        "ddt_corr",
+        [](fvcc::VolumeField<NeoN::Vec3>& u,
+           const fvcc::SurfaceField<NeoN::scalar>& phi,
+           double dt,
+           const NeoN::Dictionary& schemes) {
+            return fvcc::ddtFluxCorr(
+                u,
+                phi,
+                static_cast<NeoN::scalar>(dt),
+                readDdtScheme(schemes, u)
+            );
+        },
+        "U"_a,
+        "phi"_a,
+        "dt"_a,
+        "schemes"_a,
+        "fvc::ddtCorr(U, phi) with the ddtSchemes ddt(<name>) (else default) scheme"
+    );
+    // OpenFOAM's fvc:: names for the top-level functions, which stay for existing callers;
+    // the aliases carry every overload (the RunTime and the fvSchemes forms).
+    exp.attr("flux") = m.attr("flux");
+    exp.attr("update_velocity") = m.attr("update_velocity");
+}
 
 void registerExplicitOperators(nb::module_& m)
 {

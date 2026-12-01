@@ -16,7 +16,7 @@ length-scale limiter).
 The closure is authored as **readable field maths that runs entirely on-device**
 (CPU or GPU): the nonlinear Spalart-Allmaras functions (``chi``, ``fv1``, ``fv2``,
 ``Stilda``, ``r``, ``g``, ``fw``) are chained NeoN ``ScalarVolumeField`` operators —
-``**`` (pow), ``field_max``/``field_min`` (elementwise against a field or a scalar),
+``**`` (pow), ``max``/``min`` (elementwise against a field or a scalar),
 and the reflected ``scalar - field`` / ``scalar / field`` — so no host round-trip
 happens. Only the quantities needing mesh differencing / tensor algebra come from
 small bindings — :func:`~neofoam_bindings.read_wall_distance` (``y``),
@@ -46,6 +46,16 @@ from neofoam.io import BaseConfig
 
 from ..config import TurbulencePropertiesConfig, load_with_coefficients
 from ..momentumTransport import Model, register_momentum_transport
+
+# The diffusivity a laplacian takes is interpolated with the laplacian's own scheme
+# (Gauss linear), as OpenFOAM does, not with interpolationSchemes.
+_LINEAR = nn.TokenList(["linear"])
+
+
+def _read_schemes(ctx: dict[str, Any]) -> Any:
+    """The mapped fvSchemes the explicit operators (``nfb.exp`` / ``nn.exp``) read."""
+    return ctx["models.neon_runtime"].fv_schemes_dict
+
 
 __all__ = ["spalartAllmaras", "SpalartAllmarasCoeffs"]
 
@@ -98,26 +108,16 @@ def load(case_dir: Path, _instance_id: Optional[str]) -> SimpleNamespace:
 
 @spalartAllmaras.build
 def build(config: SimpleNamespace) -> list[InitStep]:
-    """Read ``nuTilda``, seed ``nut = nuTilda fv1``, and own the helper operators.
+    """Read ``nuTilda``, seed ``nut = nuTilda fv1``, and own the wall distances.
 
     ``nut`` is seeded from the initial ``nuTilda`` (OpenFOAM's construction-time
-    ``correctNut``). The wall-distance field, surface-interpolation and
-    ``gradSchemes``-selected gradient operators are owned as models so the per-step
+    ``correctNut``). The wall-distance fields are owned as models so the per-step
     ``correct`` reuses them.
     """
     coeffs = config.coeffs
 
     def read_nutilda(ctx: dict[str, Any]) -> Any:
         return nfb.read_scalar_volume_field(ctx["models.neon_runtime"], "nuTilda")
-
-    def create_surf(ctx: dict[str, Any]) -> Any:
-        rt = ctx["models.neon_runtime"]
-        return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-
-    def create_grad(ctx: dict[str, Any]) -> Any:
-        # fvc::grad(U): the case's ``gradSchemes`` entry must limit the vorticity
-        # too. GradScheme falls back to Gauss linear when absent.
-        return nfb.GradScheme(ctx["models.neon_runtime"], "U")
 
     def read_wall_dist(ctx: dict[str, Any]) -> Any:
         return nfb.read_wall_distance(ctx["models.neon_runtime"])
@@ -136,7 +136,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         nut = nfb.read_scalar_volume_field(rt, "nut")
         nu = nfb.read_transport_viscosity(rt)
         nuTilda = ctx["fields.nuTilda"]
-        nut.assign(nuTilda * _fv1(coeffs, nuTilda / nu))
+        nut[:] = nuTilda * _fv1(coeffs, nuTilda / nu)
         # nutUSpaldingWallFunction sets nut's wall faces from (U, nu, nearWallDist).
         nfb.correct_scalar_bc_ctx_u(
             nut, ctx["fields.U"], ctx["models.nu_vol"], ctx["models.sa_nearWallDist"]
@@ -145,12 +145,11 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
         # Effective (surface) viscosity for the momentum laplacian: nuEff = nut + nu.
-        return ctx["models.sa_surf"].interpolate(ctx["fields.nut"] + ctx["models.nu_vol"])
+        return nn.exp.interpolate(ctx["fields.nut"] + ctx["models.nu_vol"], _LINEAR)
 
     return [
         init_field("nuTilda", read_nutilda, depends_on=["models.neon_runtime"]),
-        init_model("sa_surf", create_surf, depends_on=["models.neon_runtime"]),
-        init_model("sa_grad", create_grad, depends_on=["models.neon_runtime"]),
+        init_model("schemes", _read_schemes, depends_on=["models.neon_runtime"]),
         init_model("sa_wall_dist", read_wall_dist, depends_on=["models.neon_runtime"]),
         init_model(
             "sa_nearWallDist",
@@ -171,7 +170,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         init_field(
             "nuEff",
             create_nu_eff,
-            depends_on=["fields.nut", "models.sa_surf", "models.nu_vol"],
+            depends_on=["fields.nut", "models.nu_vol"],
         ),
     ]
 
@@ -181,8 +180,7 @@ def correct_nutilda(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    sa_surf: Annotated[Any, "models"],
-    sa_grad: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     sa_wall_dist: Annotated[Any, "models"],
     final_iter: Annotated[bool, "models"],
     coeffs: SpalartAllmarasCoeffs,
@@ -201,7 +199,8 @@ def correct_nutilda(
     y = sa_wall_dist
 
     # Mesh-aware quantities (own kernels); everything else is chained field maths.
-    grad_u = sa_grad.grad_tensor(U)
+    # fvc::grad(U) with the case's gradSchemes entry, which must limit the vorticity too
+    grad_u = nfb.exp.grad(U, schemes)
     omega = nfb.vorticity_magnitude(grad_u)  # sqrt(2) mag(skew(gradU))
     mag_sqr_grad = nfb.mag_sqr_grad(rt, nuTilda)  # magSqr(grad(nuTilda))
 
@@ -210,8 +209,8 @@ def correct_nutilda(
     fv1 = _fv1(c, chi)
     fv2 = 1.0 - chi / (1.0 + chi * fv1)
     kd2 = (c.kappa * y) ** 2.0
-    Stilda = nn.field_max(omega + fv2 * nuTilda / kd2, c.Cs * omega)
-    r = nn.field_min(nuTilda / (nn.field_max(Stilda, SMALL) * kd2), 10.0)
+    Stilda = nn.max(omega + fv2 * nuTilda / kd2, c.Cs * omega)
+    r = nn.min(nuTilda / (nn.max(Stilda, SMALL) * kd2), 10.0)
     g = r + c.Cw2 * (r**6.0 - r)
     fw = g * ((1.0 + c.Cw3**6) / (g**6.0 + c.Cw3**6)) ** (1.0 / 6.0)
 
@@ -219,14 +218,14 @@ def correct_nutilda(
     #             - Sp(Cw1*fw*nuTilda/y^2, nuTilda)  (implicit sink; coeff frozen)
     explicit = (c.Cb2 / c.sigmaNut) * mag_sqr_grad + c.Cb1 * Stilda * nuTilda
     sink_coeff = _cw1(c) * fw * nuTilda / (y**2.0)
-    d_eff = sa_surf.interpolate((nuTilda + nu_vol) / c.sigmaNut)
+    d_eff = nn.exp.interpolate((nuTilda + nu_vol) / c.sigmaNut, _LINEAR)
 
     eqn = nfb.PDESolverScalar(
         nn.imp.ddt(nuTilda)
         + nn.imp.div(phi, nuTilda)
         - nn.imp.laplacian(d_eff, nuTilda)
-        - nn.exp.source(explicit)
-        + nn.imp.source(sink_coeff, nuTilda),
+        - explicit
+        + nn.imp.sp(sink_coeff, nuTilda),
         nuTilda,
         rt,
     )
@@ -244,7 +243,6 @@ def correct_nut(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    sa_surf: Annotated[Any, "models"],
     sa_nearWallDist: Annotated[Any, "models"],
     coeffs: SpalartAllmarasCoeffs,
     U: Annotated[Any, "fields"],
@@ -253,10 +251,10 @@ def correct_nut(
 ) -> FieldUpdates:
     """correctNut: ``nut = nuTilda fv1(chi)``, then refresh the effective viscosity ``nuEff``."""
     nu = nfb.read_transport_viscosity(neon_runtime)
-    nut.assign(nuTilda * _fv1(coeffs, nuTilda / nu))
+    nut[:] = nuTilda * _fv1(coeffs, nuTilda / nu)
     # nutUSpaldingWallFunction sets nut's wall faces from (U, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx_u(nut, U, nu_vol, sa_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": sa_surf.interpolate(nut + nu_vol)})
+    return FieldUpdates({"nut": nut, "nuEff": nn.exp.interpolate(nut + nu_vol, _LINEAR)})
 
 
 @spalartAllmaras.operation(name="spalartAllmarasCorrect", fallback=True)

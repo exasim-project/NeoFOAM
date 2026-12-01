@@ -102,9 +102,9 @@ class NeoIcoFoam:
                     p.correct_boundary_conditions()
 
                     if piso.final_non_orthogonal_iter():
-                        nfb.update_face_velocity(phiHbyA, pEqn, phi)
+                        phi[:] = phiHbyA - nfb.flux(pEqn)
 
-                nfb.update_velocity(hByA, rAU, p, U, rt)
+                U[:] = hByA - rAU * nfb.exp.grad(p, rt.fv_schemes_dict)
                 U.correct_boundary_conditions()
 
             if runTime.outputTime():

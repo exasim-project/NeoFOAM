@@ -12,7 +12,7 @@ that samples no face, which is how ``sampledPatch`` silently reports an
 values a real patch or a real point set hand back are pinned in
 ``test_sources_e2e.py``, which has an OpenFOAM case behind it.
 
-``NeonCellGeometry`` is the same cells on a NeoN executor: it is what lets a
+``NeoNCellGeometry`` is the same cells on a NeoN executor: it is what lets a
 NeoN field be integrated without a host copy, so the numbers it holds and the
 executor it holds them on are both asserted, against a *real* ``neon``
 (a fake vector would prove neither). It is cached per mesh and executor because
@@ -38,7 +38,7 @@ from neofoam.postprocess import sources
 from neofoam.postprocess.node import InternalMesh, SamplingGeometry, SetGeometry, SurfaceMesh
 from neofoam.postprocess.sources.geometry import (
     CellGeometry,
-    NeonCellGeometry,
+    NeoNCellGeometry,
     PatchGeometry,
     PointGeometry,
     SurfaceGeometry,
@@ -117,7 +117,7 @@ def test_the_neon_cell_geometry_holds_the_meshs_numbers_on_the_given_executor() 
     neon = pytest.importorskip("neon")
     executor = neon.SerialExecutor()
 
-    geometry = NeonCellGeometry(FakeMesh(), executor)
+    geometry = NeoNCellGeometry(FakeMesh(), executor)
 
     assert_allclose(np.asarray(geometry.positions().copy_to_host()), CELL_CENTRES, rtol=1e-15)
     assert_allclose(np.asarray(geometry.volumes().copy_to_host()), CELL_VOLUMES, rtol=1e-15)
@@ -128,7 +128,7 @@ def test_the_neon_cell_geometry_holds_the_meshs_numbers_on_the_given_executor() 
 def test_the_neon_cell_geometry_satisfies_the_internal_mesh_protocol() -> None:
     neon = pytest.importorskip("neon")
 
-    assert isinstance(NeonCellGeometry(FakeMesh(), neon.SerialExecutor()), InternalMesh)
+    assert isinstance(NeoNCellGeometry(FakeMesh(), neon.SerialExecutor()), InternalMesh)
 
 
 def test_one_mesh_and_executor_are_mirrored_once() -> None:
