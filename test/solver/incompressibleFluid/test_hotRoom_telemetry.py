@@ -74,12 +74,17 @@ def _parent_chain(record: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> l
     return names
 
 
-@pytest.mark.parametrize("solver", SOLVERS)
-def test_hotRoom_telemetry_end_to_end(tmp_path: Path, solver: str) -> None:
-    case = _prepare_case(tmp_path / "hotRoom_telemetry")
+@pytest.fixture(scope="module")
+def telemetry_run(tmp_path_factory: pytest.TempPathFactory, solver: str) -> Path:
+    """The hotRoom run of ``solver`` with telemetry, shared by the tests that only read it."""
+    case = _prepare_case(tmp_path_factory.mktemp(f"hotRoom_telemetry_{solver}"))
     run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
+    return case
 
-    records = _span_records(case)
+
+@pytest.mark.parametrize("solver", SOLVERS, scope="module")
+def test_hotRoom_telemetry_end_to_end(telemetry_run: Path, solver: str) -> None:
+    records = _span_records(telemetry_run)
     names = {r["name"] for r in records}
     by_id = {r["context"]["span_id"]: r for r in records}
 
@@ -121,17 +126,14 @@ def test_hotRoom_telemetry_end_to_end(tmp_path: Path, solver: str) -> None:
     assert resource_attrs["service.name"] == solver
 
 
-@pytest.mark.parametrize("solver", SOLVERS)
-def test_hotRoom_telemetry_summary_counts_match_spans(tmp_path: Path, solver: str) -> None:
-    case = _prepare_case(tmp_path / "hotRoom_summary")
-    run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
-
-    summary_path = case / "telemetry" / "rank0.summary.json"
+@pytest.mark.parametrize("solver", SOLVERS, scope="module")
+def test_hotRoom_telemetry_summary_counts_match_spans(telemetry_run: Path) -> None:
+    summary_path = telemetry_run / "telemetry" / "rank0.summary.json"
     assert summary_path.is_file()
     summary = json.loads(summary_path.read_text())
     assert summary["mpi"]["rank"] == 0
 
-    records = _span_records(case)
+    records = _span_records(telemetry_run)
     momentum_count = sum(1 for r in records if r["name"] == "momentum")
     stats = summary["spans"]["momentum"]
     assert stats["count"] == momentum_count
