@@ -9,7 +9,9 @@ the linked reference pages for the full API.
 ``io/``
     Binds config classes to files (``BaseConfig`` + ``@IOStrategy``), writes and
     deep-merges case files, and exposes the frontend-agnostic config-introspection
-    surface (``schema.py``).
+    surface (``schema.py``). ``vtkhdf_case.py`` joins a case's VTKHDF files into
+    one (``VTK/case.vtkhdf``); the files themselves are written by NeoN's
+    ``neon.vtkhdf``.
 
 ``fields/``
     Boundary-condition types, ``FieldValue`` scalar/vector values, and the
@@ -40,6 +42,10 @@ the linked reference pages for the full API.
 ``solver/incompressibleFluid/``
     The reference solver: its ``SolverSpec``, field wiring, and the
     PIMPLE/viscosity/turbulence/boussinesq/adaptiveTimeStep models.
+
+``solver/vtkhdf_output.py``
+    The solver's VTKHDF output beside its time directories, the ``vtkhdf`` block of
+    ``system/controlDict.yaml``: see :doc:`vtkhdf-output`.
 
 ``turbulence/``
     The momentum-transport plugin family: the bundled models (``models/``) and

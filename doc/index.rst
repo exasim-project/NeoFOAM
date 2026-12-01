@@ -61,6 +61,7 @@ what you're trying to do:
    reference/cli
    reference/preprocessing
    reference/postprocessing
+   reference/vtkhdf-output
    reference/index
 
 .. toctree::

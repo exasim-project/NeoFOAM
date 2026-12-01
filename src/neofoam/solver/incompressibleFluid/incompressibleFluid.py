@@ -32,6 +32,7 @@ from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
+from neofoam.solver.vtkhdf_output import add_vtkhdf_output
 from neofoam.telemetry import TelemetrySettings
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
@@ -127,7 +128,9 @@ incompressibleFluid.models(incompressibleFluidModel)  # optional: zero or more
 @incompressibleFluid.initializer
 def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)]) -> Context:
     """Initialize using create_init factory with dependency injection."""
-    return init.run()
+    ctx = init.run()
+    add_vtkhdf_output(ctx)
+    return ctx
 
 
 @incompressibleFluid.execution_graph_step
