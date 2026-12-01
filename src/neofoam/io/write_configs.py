@@ -12,24 +12,32 @@ must not leave a stale ``value``). That same clear would make sequential
 per-config writes clobber each other, so :func:`write_configs` first groups
 instances by their target file and deep-merges each group's
 ``model_dump(by_alias=True, exclude_none=True)`` into one payload, then writes
-that payload once. Within a file, keys are last-wins in iteration order, so
-callers control precedence by ordering the instances they pass in. A co-owner
-that declares a ``subdict`` contributes its payload nested under that block.
+that payload once. A co-owner that declares a ``subdict`` contributes its payload
+nested under that block.
+
+Each slice of a loaded file also holds the other slices' keys as undeclared extras.
+An entry a config declares therefore replaces any undeclared copy, whole, whatever
+the order; two configs that declare one entry with different values raise. Only
+entries nobody declares are last-wins in iteration order.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Iterable, Optional, Union
 
 from pydantic import BaseModel
 
+from neofoam.io.base import BaseConfig
 from neofoam.io.dictfile import _write_payload
 from neofoam.io.strategies.openfoam_strategy import OpenFOAMStrategy
 from neofoam.io.strategies.yaml_strategy import YAMLStrategy
 
 __all__ = ["write_configs"]
+
+_EntryPath = tuple[str, ...]
 
 
 def _deep_merge(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
@@ -57,6 +65,64 @@ def _under_subdict(payload: dict[str, Any], subdict: Optional[str]) -> dict[str,
     return payload
 
 
+def _declared_entries(instance: BaseModel, payload: dict[str, Any]) -> dict[_EntryPath, Any]:
+    """The entries of ``payload`` that ``instance`` declares, by path; extras are left out."""
+    entries: dict[_EntryPath, Any] = {}
+    for name, info in type(instance).model_fields.items():
+        key = info.alias or name
+        if key not in payload:
+            continue
+        section = getattr(instance, name)
+        if isinstance(section, BaseModel) and isinstance(payload[key], dict):
+            extras = section.model_extra or {}
+            entries.update({(key, k): v for k, v in payload[key].items() if k not in extras})
+            continue
+        own = instance.declared_keys(key) if isinstance(instance, BaseConfig) else None
+        if own is None:
+            entries[(key,)] = payload[key]
+        else:
+            entries.update({(key, k): payload[key][k] for k in own})
+    return entries
+
+
+def _set_entry(merged: dict[str, Any], path: _EntryPath, value: Any) -> None:
+    """Replace the entry at ``path`` whole, so no key of an older copy survives in it."""
+    node = merged
+    for part in path[:-1]:
+        node = node.setdefault(part, {})
+    node[path[-1]] = value
+
+
+def _merged_payload(file: str, contribs: list[BaseModel]) -> dict[str, Any]:
+    """One payload for ``file``: declared entries win over the undeclared copies of them."""
+    merged: dict[str, Any] = {}
+    declared: dict[_EntryPath, tuple[str, Any]] = {}
+    for inst in contribs:
+        payload = inst.model_dump(
+            mode="python",
+            exclude_none=True,
+            by_alias=True,
+            # OpenFOAM literal mapping for FieldValue types (write_configs
+            # only writes OpenFOAM strategies — see _write_merged_payload).
+            context={"format": "openfoam"},
+        )
+        subdict = type(inst).io_config.subdict  # type: ignore[attr-defined]
+        prefix = tuple(subdict.split(".")) if subdict else ()
+        for path, value in _declared_entries(inst, payload).items():
+            owner, owned = declared.setdefault((*prefix, *path), (type(inst).__name__, value))
+            if owned != value:
+                raise ValueError(
+                    f"Cannot write {file!r}: {owner} and {type(inst).__name__} both declare "
+                    f"{'.'.join((*prefix, *path))} with different values"
+                )
+        # A copy: the merge shares the payload's blocks and later merges mutate them.
+        _deep_merge(merged, _under_subdict(deepcopy(payload), subdict))
+    # Shortest first, so an entry declared inside a block lands in the declared block.
+    for path in sorted(declared, key=len):
+        _set_entry(merged, path, declared[path][1])
+    return merged
+
+
 def write_configs(
     instances: Iterable[BaseModel],
     case_dir: Union[Path, str],
@@ -64,7 +130,8 @@ def write_configs(
     """Group ``instances`` by ``io_config.file`` and write one file per group.
 
     Each instance contributes its ``model_dump(by_alias=True, exclude_none=True)``
-    payload; co-owners of a file are deep-merged (last-wins per key).
+    payload; co-owners of a file are merged, a declared entry replacing the
+    undeclared copies of it.
 
     Args:
         instances: Configs to persist. Instances without ``io_config`` (no IO
@@ -77,6 +144,8 @@ def write_configs(
     Raises:
         TypeError: If two contributors to the same file declare different
             strategy classes (e.g. one YAML + one OpenFOAM into the same path).
+        ValueError: If two contributors declare the same entry with different
+            values.
         NotImplementedError: For strategies without a merged-write path (only
             :class:`OpenFOAMStrategy` is wired up; extend
             :func:`_write_merged_payload` when adding more).
@@ -91,22 +160,7 @@ def write_configs(
     case_dir_path = Path(case_dir)
     report: dict[str, list[str]] = {}
     for file, contribs in groups.items():
-        merged: dict[str, Any] = {}
-        for inst in contribs:
-            _deep_merge(
-                merged,
-                _under_subdict(
-                    inst.model_dump(
-                        mode="python",
-                        exclude_none=True,
-                        by_alias=True,
-                        # OpenFOAM literal mapping for FieldValue types (write_configs
-                        # only writes OpenFOAM strategies — see _write_merged_payload).
-                        context={"format": "openfoam"},
-                    ),
-                    type(inst).io_config.subdict,  # type: ignore[attr-defined]
-                ),
-            )
+        merged = _merged_payload(file, contribs)
 
         writers = {
             type(type(c).io_config.writer)  # type: ignore[attr-defined]

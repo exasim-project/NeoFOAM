@@ -22,6 +22,7 @@ and field-value encodings round-trip.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Protocol, TypeVar, Union, cast
@@ -30,6 +31,7 @@ import pybFoam as pyf
 import yaml
 
 from neofoam.io.strategies.openfoam_strategy import (
+    READ_DISPATCH,
     WRITE_DISPATCH,
     OpenFOAMStrategy,
     _read_fields,
@@ -250,6 +252,86 @@ def _open(path: Path) -> _Backend:
     return _MapBackend(data, data, path, fmt)
 
 
+_QUOTED_WORD = re.compile(r'"([^"\n]*)"')
+# What marks the key of a new block as a pattern. Only a block: a scheme entry such as
+# ``interpolate((1|A(U)))`` holds the same characters and is no pattern.
+_PATTERN = re.compile(r"[|?\[\]^$\\]|\.[*+]")
+
+
+def _pattern_keys(path: Path) -> frozenset[str]:
+    """The quoted words of a file: OpenFOAM reads a quoted keyword as a pattern."""
+    if not path.is_file():
+        return frozenset()
+    return frozenset(_QUOTED_WORD.findall(path.read_text(errors="ignore")))
+
+
+def _holds_value(node: Any, key: str, value: Any) -> bool:
+    """True when the stored entry ``key`` already reads as ``value``."""
+    reader = READ_DISPATCH.get(type(value))
+    if reader is None or node.isDict(key):
+        return False
+    try:
+        return bool(reader(str(node.get[str](key))) == value)
+    except ValueError:
+        return False
+
+
+def _patch_leaf(node: Any, key: str, value: Any, patterns: frozenset[str]) -> None:
+    """Write one changed value; an unchanged one is left as the file spells it."""
+    stored = key in map(str, node.toc())
+    if stored and _holds_value(node, key, value):
+        return
+    writer = WRITE_DISPATCH.get(type(value))
+    if writer is None:
+        raise TypeError(
+            f"Unsupported value type for OpenFOAM dictionary write "
+            f"at key '{key}': {type(value).__name__}"
+        )
+    # pybFoam writes a key without its quotes, and OpenFOAM cannot read the file then.
+    if stored and key in patterns:
+        raise ValueError(
+            f'cannot write a value for the pattern key "{key}": pybFoam can only write '
+            f"a pattern key that holds a block; edit the file by hand"
+        )
+    if stored and node.isDict(key):
+        node.remove(key)
+    writer(node, key, value)
+
+
+def _patch_block(node: Any, key: str) -> Any:
+    """The sub-dictionary ``key`` of ``node``, added when the file does not spell it."""
+    if key in map(str, node.toc()):
+        if node.isDict(key):
+            return node.subDict(key)
+        node.remove(key)
+    # pybFoam has no literal add: it would hand back the block of the matching pattern.
+    elif node.found(key):
+        raise ValueError(
+            f"cannot add the block {key!r}: a pattern key of the file already matches it "
+            f"and pybFoam cannot add a block beside it; edit the pattern's block or the file"
+        )
+    name = f'"{key}"' if _PATTERN.search(key) else key
+    node.subDictOrAdd(name)
+    return node.subDict(name)
+
+
+def _patch(node: Any, data: dict[str, Any], patterns: frozenset[str], *, prune: bool) -> None:
+    """Make ``node`` hold ``data``, writing only the entries that differ.
+
+    An untouched pattern key keeps its quotes this way. ``prune`` drops the stored keys
+    ``data`` no longer carries.
+    """
+    kept = {key: value for key, value in data.items() if value is not None}
+    if prune:
+        for key in [str(key) for key in node.toc() if str(key) not in kept]:
+            node.remove(key)
+    for key, value in kept.items():
+        if isinstance(value, dict):
+            _patch(_patch_block(node, key), value, patterns, prune=True)
+        else:
+            _patch_leaf(node, key, value, patterns)
+
+
 def _write_payload(
     path: Path, data: dict[str, Any], key: tuple[str, ...], fmt: str, *, merge: bool = False
 ) -> None:
@@ -263,10 +345,11 @@ def _write_payload(
     preserving sibling sections.
 
     ``merge=True`` (whole-file OpenFOAM only) patches an existing file in place
-    instead of replacing it: top-level keys the payload carries are rewritten,
-    everything else is preserved. ``fill_case`` mirrors files like ``fvSolution``
-    precisely so entries the config classes don't model (``pFinal``,
-    ``"(U|nuTilda)"`` solver blocks) survive the config write.
+    instead of replacing it: only the entries whose value differs are written, a
+    section drops the keys the payload no longer carries, and top-level keys the
+    payload lacks are preserved. An untouched pattern key (``"(U|nuTilda)"``) thus
+    keeps its quotes, without which OpenFOAM cannot read the file; a new block
+    whose key looks like a pattern is written in quotes.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     if fmt == "openfoam":
@@ -289,7 +372,10 @@ def _write_payload(
                 root.clear()
             if "FoamFile" not in data and not root.isDict("FoamFile"):
                 _OF_STRATEGY._write(root, {"FoamFile": foam_header(path)})
-            _OF_STRATEGY._write(root, data)
+            if merge:
+                _patch(root, data, _pattern_keys(path), prune=False)
+            else:
+                _OF_STRATEGY._write(root, data)
         root.write(str(path))
         return
     if key:

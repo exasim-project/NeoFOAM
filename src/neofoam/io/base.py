@@ -38,6 +38,21 @@ class BaseConfig(BaseModel):
         """
         return None
 
+    def declared_keys(self, section: str) -> Optional[set[str]]:
+        """The keys of a dictionary-typed ``section`` this config declares; ``None`` for all.
+
+        Override it when the config holds entries of a section it does not own, as each
+        slice of a shared file does. :func:`neofoam.io.write_configs` lets a declared entry
+        replace the undeclared copies other configs hold of it. Called per write; keep it
+        free of side effects.
+
+        Example::
+
+            def declared_keys(self, section: str) -> Optional[set[str]]:
+                return {"p", "U"} if section == "solvers" else None
+        """
+        return None
+
     @classmethod
     def _get_io(cls) -> IOMetadata:
         """Return ``io_config`` or raise if not registered."""

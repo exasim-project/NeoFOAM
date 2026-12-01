@@ -511,7 +511,6 @@ def momentum_boussinesq(
 @BoussinesqFvSchemes.add(
     grad="grad(p_rgh)",
     laplacian="laplacian(rAUf,p_rgh)",
-    interpolation="flux(U)",
     snGrad="snGrad(p_rgh)",
 )
 @BoussinesqFvSolution.add("p_rgh")

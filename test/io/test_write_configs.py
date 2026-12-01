@@ -12,16 +12,22 @@ single config drops keys it no longer carries). Writing goes through pybFoam.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
+from typing import Any
 
 import pybFoam as pyf
+import pytest
 from pydantic import BaseModel, ConfigDict
 
+from neofoam.foam import fvSolution
+from neofoam.framework.model import Model
 from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.tools.graph import PreprocessConfig
 from neofoam.io import write_configs
 from neofoam.io.base import BaseConfig
 from neofoam.io.decorator import OF, IOStrategy
+from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.solver.incompressibleFluid.incompressibleFluid import (
     incompressibleFluid,
 )
@@ -218,3 +224,137 @@ def test_write_configs_writes_yaml_strategy_config(tmp_path: Path) -> None:
 
     loaded = PreprocessConfig.load(case_dir=tmp_path)
     assert [t["tool"] for t in loaded.tools] == ["blockMesh", "checkMesh"]
+
+
+_REGEX_KEYS_CASE = Path(__file__).parent / "cases" / "regex_keys"
+
+
+@IOStrategy(OF("system/fvSolution"))
+class _FvSolutionFile(BaseConfig):
+    """The whole ``system/fvSolution`` of the ``regex_keys`` case, every entry as read."""
+
+    model_config = ConfigDict(extra="allow")
+
+
+def _regex_keys_case(tmp_path: Path) -> Path:
+    return Path(shutil.copytree(_REGEX_KEYS_CASE, tmp_path / "case"))
+
+
+def _on_disk(case: Path) -> dict[str, Any]:
+    return _to_python(pyf.dictionary.read(str(case / "system/fvSolution")))
+
+
+def test_write_configs_keeps_the_pattern_keys_of_an_unedited_file(tmp_path: Path) -> None:
+    """OpenFOAM reads a pattern key only in quotes: unquoted, the file aborts the reader."""
+    case = _regex_keys_case(tmp_path)
+    before = _on_disk(case)
+
+    write_configs([_FvSolutionFile.load(case_dir=case)], case_dir=case)
+
+    text = (case / "system/fvSolution").read_text()
+    assert '"(U|k|epsilon)" 0.7;' in text and '"(k|epsilon).*"' in text
+    assert _on_disk(case) == before
+
+
+def test_write_configs_writes_an_edit_inside_a_pattern_block(tmp_path: Path) -> None:
+    case = _regex_keys_case(tmp_path)
+    data = _on_disk(case)
+    data["solvers"]["(k|epsilon).*"] = {"solver": "smoothSolver", "smoother": "GaussSeidel"}
+
+    write_configs([_FvSolutionFile.model_validate(data)], case_dir=case)
+
+    assert '"(k|epsilon).*"' in (case / "system/fvSolution").read_text()
+    assert _on_disk(case)["solvers"]["(k|epsilon).*"] == {
+        "solver": "smoothSolver",
+        "smoother": "GaussSeidel",
+    }
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "value", "reason"),
+    [
+        ("solvers", "k", {"solver": "PBiCG"}, "cannot add the block 'k'"),
+        ("relaxationFactors", "equations", {"(U|k|epsilon)": 0.5}, "cannot write a value"),
+    ],
+)
+def test_write_configs_refuses_an_edit_pybfoam_cannot_write(
+    tmp_path: Path, section: str, key: str, value: dict[str, Any], reason: str
+) -> None:
+    """pybFoam 0.7.0 adds no block beside a pattern that matches it, and no pattern value."""
+    case = _regex_keys_case(tmp_path)
+    before = (case / "system/fvSolution").read_text()
+    data = _on_disk(case)
+    data[section][key] = value
+
+    with pytest.raises(ValueError, match=reason):
+        write_configs([_FvSolutionFile.model_validate(data)], case_dir=case)
+
+    assert (case / "system/fvSolution").read_text() == before
+
+
+def _fv_solution_slice(name: str, *fields: str) -> Any:
+    """A per-spec ``fvSolution`` slice declaring ``fields``, built as operations build it."""
+    slice_cls = Model(name).config(fvSolution)
+    slice_cls.add(*fields, final_required=False)
+    return slice_cls
+
+
+def _with_gamg_on_p(case: Path) -> dict[str, Any]:
+    """The case's ``fvSolution`` with ``solvers.p`` switched to another solver."""
+    data = _on_disk(case)
+    data["solvers"]["p"] = {"solver": "GAMG", "smoother": "GaussSeidel"}
+    return data
+
+
+@pytest.mark.parametrize("edited_first", [True, False])
+def test_write_configs_lets_a_declared_entry_replace_an_undeclared_copy(
+    tmp_path: Path, edited_first: bool
+) -> None:
+    """Every slice of a loaded file holds the whole file, so the unedited copy is stale.
+
+    The entry is replaced whole: merged into the stale block, the new solver would keep
+    the ``preconditioner`` of the old one.
+    """
+    case = _regex_keys_case(tmp_path)
+    edited = _fv_solution_slice(f"DeclaresP{edited_first}", "p").model_validate(
+        _with_gamg_on_p(case)
+    )
+    stale = _fv_solution_slice(f"HoldsP{edited_first}").load(case_dir=case)
+
+    write_configs([edited, stale] if edited_first else [stale, edited], case_dir=case)
+
+    assert _on_disk(case)["solvers"]["p"] == {"solver": "GAMG", "smoother": "GaussSeidel"}
+
+
+def test_write_configs_refuses_two_declarers_with_different_values(tmp_path: Path) -> None:
+    case = _regex_keys_case(tmp_path)
+    edited = _fv_solution_slice("EditsP", "p").model_validate(_with_gamg_on_p(case))
+    unedited = _fv_solution_slice("KeepsP", "p").load(case_dir=case)
+
+    with pytest.raises(
+        ValueError, match=r"EditsP_fvSolution and KeepsP_fvSolution both declare solvers\.p"
+    ):
+        write_configs([edited, unedited], case_dir=case)
+
+
+def test_write_configs_quotes_the_pattern_blocks_of_a_new_file(tmp_path: Path) -> None:
+    """A case saved into an empty directory has no file whose spelling could be kept."""
+    config = _FvSolutionFile.model_validate({"solvers": _on_disk(_REGEX_KEYS_CASE)["solvers"]})
+
+    write_configs([config], case_dir=tmp_path)
+
+    assert '"(k|epsilon).*"' in (tmp_path / "system/fvSolution").read_text()
+    assert _on_disk(tmp_path)["solvers"] == _on_disk(_REGEX_KEYS_CASE)["solvers"]
+
+
+def test_write_configs_writes_a_new_value_whose_key_only_looks_like_a_pattern(
+    tmp_path: Path,
+) -> None:
+    """A scheme entry such as ``interpolate((1|A(U)))`` is a plain key, not a pattern."""
+    case = _regex_keys_case(tmp_path)
+    data = _on_disk(case)
+    data["interpolationSchemes"] = {"interpolate((1|A(U)))": "linear"}
+
+    write_configs([_FvSolutionFile.model_validate(data)], case_dir=case)
+
+    assert _on_disk(case)["interpolationSchemes"] == {"interpolate((1|A(U)))": "linear"}
