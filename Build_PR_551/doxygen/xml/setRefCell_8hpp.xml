@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.9.8" xml:lang="en-US">
+  <compounddef id="setRefCell_8hpp" kind="file" language="C++">
+    <compoundname>setRefCell.hpp</compoundname>
+    <includes local="yes">dictionary.H</includes>
+    <includes local="yes">volFields.H</includes>
+    <incdepgraph>
+      <node id="1">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/setRefCell.hpp</label>
+        <link refid="setRefCell_8hpp"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+        <childnode refid="3" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>dictionary.H</label>
+      </node>
+      <node id="3">
+        <label>volFields.H</label>
+      </node>
+    </incdepgraph>
+    <innernamespace refid="namespaceNeoFOAM">NeoFOAM</innernamespace>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <programlisting>
+<codeline lineno="1"><highlight class="comment">//<sp/>SPDX-License-Identifier:<sp/>GPL-3.0-or-later</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="2"><highlight class="normal"></highlight><highlight class="comment">//</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="3"><highlight class="normal"></highlight><highlight class="comment">//<sp/>SPDX-FileCopyrightText:<sp/>2026<sp/>NeoFOAM<sp/>authors</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="4"><highlight class="normal"></highlight><highlight class="preprocessor">#pragma<sp/>once</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="5"><highlight class="normal"></highlight></codeline>
+<codeline lineno="6"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;dictionary.H&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="7"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;volFields.H&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="8"><highlight class="normal"></highlight></codeline>
+<codeline lineno="9"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespaceNeoFOAM" kindref="compound">NeoFOAM</ref></highlight></codeline>
+<codeline lineno="10"><highlight class="normal">{</highlight></codeline>
+<codeline lineno="11"><highlight class="normal"></highlight></codeline>
+<codeline lineno="12"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Read<sp/>the<sp/>reference<sp/>cell<sp/>and<sp/>value<sp/>of<sp/>a<sp/>field<sp/>from<sp/>dict.</highlight></codeline>
+<codeline lineno="13"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="14"><highlight class="comment"><sp/>*<sp/>&lt;field&gt;RefCell<sp/>is<sp/>the<sp/>cell<sp/>index<sp/>of<sp/>the<sp/>undecomposed<sp/>mesh.<sp/>In<sp/>parallel<sp/>it<sp/>is<sp/>mapped<sp/>to<sp/>the</highlight></codeline>
+<codeline lineno="15"><highlight class="comment"><sp/>*<sp/>processor<sp/>that<sp/>owns<sp/>the<sp/>cell<sp/>through<sp/>cellProcAddressing.<sp/>&lt;field&gt;RefPoint<sp/>is<sp/>handled<sp/>by</highlight></codeline>
+<codeline lineno="16"><highlight class="comment"><sp/>*<sp/>Foam::setRefCell.</highlight></codeline>
+<codeline lineno="17"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="18"><highlight class="comment"><sp/>*<sp/>refCelli<sp/>is<sp/>the<sp/>local<sp/>index<sp/>on<sp/>the<sp/>processor<sp/>that<sp/>owns<sp/>the<sp/>reference<sp/>cell<sp/>and<sp/>-1<sp/>on<sp/>all<sp/>others.</highlight></codeline>
+<codeline lineno="19"><highlight class="comment"><sp/>*<sp/>Has<sp/>to<sp/>be<sp/>called<sp/>on<sp/>all<sp/>ranks.</highlight></codeline>
+<codeline lineno="20"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="21"><highlight class="comment"><sp/>*<sp/>Example:</highlight></codeline>
+<codeline lineno="22"><highlight class="comment"><sp/>*<sp/><sp/><sp/>NeoFOAM::setRefCell(ofP,<sp/>mesh.solutionDict().subDict(&quot;PISO&quot;),<sp/>pRefCell,<sp/>pRefValue);</highlight></codeline>
+<codeline lineno="23"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="24"><highlight class="comment"><sp/>*<sp/>@return<sp/>whether<sp/>the<sp/>field<sp/>needs<sp/>a<sp/>reference</highlight></codeline>
+<codeline lineno="25"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="26" refid="namespaceNeoFOAM_1a102cfe2b03fa4b2c0db0630335fc37bd" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">bool</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a102cfe2b03fa4b2c0db0630335fc37bd" kindref="member">setRefCell</ref>(</highlight></codeline>
+<codeline lineno="27"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>Foam::volScalarField&amp;<sp/>field,</highlight></codeline>
+<codeline lineno="28"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>Foam::dictionary&amp;<sp/>dict,</highlight></codeline>
+<codeline lineno="29"><highlight class="normal"><sp/><sp/><sp/><sp/>Foam::label&amp;<sp/>refCelli,</highlight></codeline>
+<codeline lineno="30"><highlight class="normal"><sp/><sp/><sp/><sp/>Foam::scalar&amp;<sp/>refValue</highlight></codeline>
+<codeline lineno="31"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="32"><highlight class="normal"></highlight></codeline>
+<codeline lineno="33"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
+    </programlisting>
+    <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/setRefCell.hpp"/>
+  </compounddef>
+</doxygen>
