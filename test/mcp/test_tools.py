@@ -13,7 +13,7 @@ from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.tools.graph import PreprocessConfig
 from neofoam.framework.validation import checks as checks_mod
 from neofoam.io import write_configs
-from neofoam.io.case_spec import load_case_from_disk
+from neofoam.io.case_spec import load_case
 from neofoam.mcp import tools
 from neofoam.mcp.dto import (
     CaseSpecDTO,
@@ -366,7 +366,7 @@ def test_load_case_missing_dir_raises_naming_path(solver: Any, tmp_path: Path) -
 
 
 def test_save_case_validates_then_writes(solver: Any, tmp_path: Path) -> None:
-    spec_dump = load_case_from_disk(SOURCE_CASE, solver=solver).model_dump()
+    spec_dump = load_case(SOURCE_CASE, solver=solver).model_dump()
 
     result = tools.save_case(solver, spec_dump, str(tmp_path))
 
@@ -398,7 +398,7 @@ def test_save_case_rejects_an_escaping_target(solver: Any, tmp_path: Path) -> No
 
 def test_save_case_keeps_the_regex_entries_of_its_source_dir(solver: Any, tmp_path: Path) -> None:
     """pitzDaily's ``"(U|nuTilda)Final"`` holds ``nuTildaFinal``, which no config declares."""
-    spec_dump = load_case_from_disk(SOURCE_CASE, solver=solver).model_dump()
+    spec_dump = load_case(SOURCE_CASE, solver=solver).model_dump()
 
     tools.save_case(solver, spec_dump, str(tmp_path), source_dir=str(SOURCE_CASE))
 
