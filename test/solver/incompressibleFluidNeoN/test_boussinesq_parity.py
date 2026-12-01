@@ -13,7 +13,8 @@ back with foamlib.
 The cases are OpenFOAM's hotRoom (laminar with the momentum predictor, k-epsilon with
 ``alphatJayatillekeWallFunction`` walls and no predictor, laminar with two outer
 correctors, laminar with an open ceiling: ``prghPressure`` p_rgh, zeroGradient U and T)
-and BenardCells (2-D, ``corrected`` laplacian/snGrad). They use only schemes
+and BenardCells (2-D, ``corrected`` laplacian/snGrad). The hotRoom inputs are
+``tutorials/hotRoom`` with the edits listed in ``hotroom_cases.py``. They use only schemes
 both backends discretise identically: BenardCells' ``limitedLinear`` is not in NeoN, so its
 ``div(phi,U)`` is ``linearUpwind grad(U)`` and ``div(phi,T)`` ``upwind``. All solvers run with
 ``tolerance 1e-12, relTol 0``, so each step converges to round-off and the runs differ by
@@ -46,6 +47,10 @@ from typing import Callable
 import numpy as np
 import pytest
 from foamlib import FoamFieldFile
+
+from neofoam.tooling.casebuild import Pipeline, from_template
+
+from .hotroom_cases import VARIANTS, hotroom
 
 _CASES = Path(__file__).parent / "cases"
 T_REF = 300.0
@@ -89,6 +94,11 @@ def _run(command: list[str], case: Path, label: str) -> None:
     )
 
 
+def _case(name: str) -> Pipeline:
+    """The input of case ``name``: a hotRoom variant or a committed case."""
+    return hotroom(name) if name in VARIANTS else from_template(_CASES / name)
+
+
 def _mesh(case: Path) -> None:
     """Mesh ``case`` and set its fields where it has a setFieldsDict."""
     _run(["blockMesh"], case, "blockMesh")
@@ -115,7 +125,7 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Path]
     def run(case: str, solver: str) -> Path:
         meshed = tmp_path_factory.getbasetemp() / case / "meshed"
         if not meshed.is_dir():
-            shutil.copytree(_CASES / case, meshed)
+            _case(case).build_at(meshed)
             _mesh(meshed)
         run_dir = meshed.parent / solver
         shutil.copytree(meshed, run_dir)

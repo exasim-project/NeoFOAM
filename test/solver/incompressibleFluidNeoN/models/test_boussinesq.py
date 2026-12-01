@@ -3,28 +3,29 @@
 
 """The NeoN Boussinesq model is detected from ``beta`` and ``TRef`` of the case it runs in."""
 
-import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from neofoam.solver.incompressibleFluidNeoN.models import incompressibleFluidNeoNModel
+from neofoam.tooling.casebuild import Pipeline, from_template
+
+from ..hotroom_cases import hotroom
 
 CASES = Path(__file__).parents[1] / "cases"
 
 
-def _detected(case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+def _detected(case: Pipeline, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The optional models detected in ``case``, run from its directory, by name."""
-    shutil.copytree(CASES / case, tmp_path / case)
-    monkeypatch.chdir(tmp_path / case)
+    monkeypatch.chdir(case.build_at(tmp_path / "case").path)
     return {m.spec.name: m for m in incompressibleFluidNeoNModel.detect_models()}
 
 
 def test_boussinesq_is_detected_from_beta_and_tref(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    boussinesq = _detected("hotRoomLaminar", tmp_path, monkeypatch)["boussinesq"]
+    boussinesq = _detected(hotroom("hotRoomLaminar"), tmp_path, monkeypatch)["boussinesq"]
 
     assert (boussinesq.config.beta, boussinesq.config.TRef) == (3e-3, 300.0)
 
@@ -32,4 +33,6 @@ def test_boussinesq_is_detected_from_beta_and_tref(
 def test_boussinesq_is_not_detected_without_beta_and_tref(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert "boussinesq" not in _detected("turbulentBox", tmp_path, monkeypatch)
+    assert "boussinesq" not in _detected(
+        from_template(CASES / "turbulentBox"), tmp_path, monkeypatch
+    )

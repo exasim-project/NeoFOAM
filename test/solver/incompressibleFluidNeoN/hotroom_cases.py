@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 NeoFOAM authors
+
+"""The hotRoom parity cases: ``tutorials/hotRoom`` plus per-variant build steps."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch
+
+HOTROOM = Path(__file__).parents[3] / "tutorials" / "hotRoom"
+
+# Every linear solve converges to round-off, so the backends differ by round-off growth alone.
+_CONVERGED = {
+    "solver": "PCG",
+    "preconditioner": "diagonal",
+    "tolerance": 1e-12,
+    "relTol": 0,
+    "maxIter": 5000,
+}
+
+_CONVERGED_ASYMMETRIC = {**_CONVERGED, "solver": "PBiCGStab"}
+
+# The Final entries are set too: the tutorial's ``$p_rgh``/``$U`` copies are expanded on read.
+_BASE: tuple[Step, ...] = (
+    patch("system/controlDict", endTime=6, writeInterval=1, writePrecision=17),
+    patch(
+        "system/fvSolution",
+        **{
+            "solvers.p_rgh": _CONVERGED,
+            "solvers.p_rghFinal": _CONVERGED,
+            'solvers."(U|T|k|epsilon|R)"': _CONVERGED_ASYMMETRIC,
+            'solvers."(U|T|k|epsilon|R)Final"': _CONVERGED_ASYMMETRIC,
+        },
+    ),
+)
+_LAMINAR: tuple[Step, ...] = (
+    *_BASE,
+    patch("constant/turbulenceProperties", simulationType="laminar", remove=["RAS"]),
+)
+
+_VARIANTS: dict[str, tuple[Step, ...]] = {
+    "hotRoomLaminar": _LAMINAR,
+    "hotRoomKEpsilon": (*_BASE, patch("system/fvSolution", **{"PIMPLE.momentumPredictor": False})),
+    "hotRoomOuterCorrectors": (
+        *_LAMINAR,
+        patch("system/fvSolution", **{"PIMPLE.nOuterCorrectors": 2}),
+    ),
+    # The heated air leaves through the ceiling instead of turning at it.
+    "hotRoomOpenCeiling": (
+        *_LAMINAR,
+        patch("0/U", **{"boundaryField.ceiling": {"type": "zeroGradient"}}),
+        patch("0/T", **{"boundaryField.ceiling": {"type": "zeroGradient"}}),
+        patch(
+            "0/p_rgh",
+            **{
+                "boundaryField.ceiling": {
+                    "type": "prghPressure",
+                    "rho": "rhok",
+                    "p": "uniform 0",
+                    "value": "uniform 0",
+                }
+            },
+        ),
+        patch(
+            "0/alphat",
+            **{"boundaryField.ceiling": {"type": "calculated", "value": "uniform 0"}},
+        ),
+    ),
+}
+
+#: The names of the hotRoom parity cases.
+VARIANTS = tuple(_VARIANTS)
+
+
+def hotroom(variant: str) -> Pipeline:
+    """``tutorials/hotRoom`` with the steps of the named parity *variant*."""
+    pipeline = from_template(HOTROOM)
+    for step in _VARIANTS[variant]:
+        pipeline = pipeline | step
+    return pipeline
