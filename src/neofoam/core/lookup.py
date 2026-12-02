@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import copy
 import weakref
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, TypeVar
@@ -113,14 +114,15 @@ def remember_as_read(read: Any, model: _Model) -> _Model:
     """``model``, remembered as validated from ``read``, so :func:`as_read` gives ``read``.
 
     Use it on a model validated under the key a :class:`Lookup` found for the name ``read``
-    gives, so a dump writes the name as the user spelled it. The record lives as long as
-    ``model``. Recording is thread-safe.
+    gives, so a dump writes the name as the user spelled it. ``read`` is copied, so a later
+    change to it is not dumped. The record lives as long as ``model``; a copy of ``model``
+    is not remembered. Recording is thread-safe.
 
     Example::
 
         remember_as_read({"solver": "GAMG"}, Cg(preconditioner="Multigrid"))
     """
-    _AS_READ[id(model)] = (read, model.model_copy(deep=True))
+    _AS_READ[id(model)] = (copy.deepcopy(read), model.model_copy(deep=True))
     weakref.finalize(model, _AS_READ.pop, id(model), None)
     return model
 
@@ -129,14 +131,16 @@ def as_read(value: Any) -> Any:
     """The input ``value`` was remembered from, unless it changed since; else ``value`` itself.
 
     Use it in the serializer of a container whose items a validator passed to
-    :func:`remember_as_read`; :func:`dump_as_read` does it for one item. Thread-safe.
+    :func:`remember_as_read`; :func:`dump_as_read` does it for one item. The input is
+    given as a copy, and as read: the model's serializer and the dump's options, such as
+    ``exclude``, do not apply to it. Thread-safe.
 
     Example::
 
         handler({key: as_read(block) for key, block in blocks.items()})
     """
     held = _AS_READ.get(id(value))
-    return held[0] if held is not None and value == held[1] else value
+    return copy.deepcopy(held[0]) if held is not None and value == held[1] else value
 
 
 def dump_as_read(value: Any, handler: SerializerFunctionWrapHandler) -> Any:
