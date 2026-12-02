@@ -628,8 +628,8 @@ def continuity_boussinesq(
                     nfb.lookup_field_relaxation(rt.fv_solution_dict, p_rgh.name, final_iter),
                 )
                 p_rgh.correct_boundary_conditions()
-                # pEqn.flux() = phiHbyA - phi after the face-velocity update
-                nfb.update_velocity_buoyant(hByA, rAU, phig - (phiHbyA - phi), rAUf, U)
+                # as pEqn.H: the momentum corrector takes the flux of the relaxed p_rgh
+                nfb.update_velocity_buoyant(hByA, rAU, phig - nfb.flux(pEqn), rAUf, U)
                 U.correct_boundary_conditions()
 
         _report_continuity_errors(phi, state, rt)
