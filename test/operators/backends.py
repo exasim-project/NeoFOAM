@@ -251,6 +251,11 @@ class NeonImp:
         """``nfb.flux(eqn)`` of the assembled ``nn.imp.div`` equation."""
         return _neon_worker(field).evaluate("imp.div.flux", (phi.name, field.name))
 
+    def div_rau(self, phi: "Field", U: "Field", relax: str) -> np.ndarray:
+        """``rAU`` of the assembled ``nn.imp.div(phi, U)`` equation; ``relax`` is ``relaxed``
+        (``eqn.relax()`` called) or ``unrelaxed``."""
+        return _neon_worker(U).evaluate("imp.div.rAU", (phi.name, U.name), relax)
+
     def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
         """``nfb.flux(eqn)`` of the assembled ``nn.imp.laplacian`` equation."""
         return _neon_worker(field).evaluate("imp.laplacian.flux", (gamma.name, field.name))
