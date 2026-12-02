@@ -8,9 +8,8 @@ no fall-through to ``default``. An unnamed surface interpolation is called
 ``interpolated_<source>`` (``interpolated_tmp`` for ``nut + nu``), so a run whose
 diffusivity names drift from the declared ``laplacian(nuEff,U)`` / ``laplacian(DkEff,k)``
 / ... keys dies with ``Key not found``. A ``default`` entry hides that, and tutorials
-carry one; wizard-written cases list only the declared keys. The case
-(``cases/laplacianDefaultNone``) is ``cases/turbulentBox`` with such a
-``laplacianSchemes``. Its discretisation is unchanged, and
+carry one. The case (``cases/laplacianDefaultNone``) is ``cases/turbulentBox`` with
+such a ``laplacianSchemes``. Its discretisation is unchanged, and
 ``test_turbulence_vs_incompressibleFluid`` already covers the values, so this only
 checks that each model runs to the end.
 
