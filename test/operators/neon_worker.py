@@ -166,6 +166,15 @@ def serve(case_dir: Path, executor: str) -> None:
         eqn.assemble()
         return _to_numpy(nfb.flux(eqn).internal_vector())
 
+    def ddt_corr(schemes_source: str) -> np.ndarray:
+        """``nfb.exp.ddt_corr(U, phi)`` with the case's fvSchemes or with no ddtSchemes at all."""
+        schemes = fv_schemes if schemes_source == "fvSchemes" else nn.Dictionary()
+        # the BDF1 correction reads U and phi at the old time, as a solver step would
+        nn.rotate_old_times(fields["U"])
+        nn.rotate_old_times(fields["phi"])
+        corr = nfb.exp.ddt_corr(fields["U"], fields["phi"], rt.dt, schemes)
+        return _to_numpy(corr.internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -191,6 +200,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ("flux", ("U",)): lambda s, d: _to_numpy(nfb.flux(fields["U"]).internal_vector()),
         ("imp.laplacian.flux", ("Gamma", "T")): lambda s, d: laplacian_flux(),
         ("imp.div.flux", ("phi", "T")): lambda s, d: div_flux(),
+        ("exp.ddtCorr", ("U", "phi")): lambda s, d: ddt_corr(s),
         ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
             nfb.exp.grad(fields["T"], fv_schemes).internal_vector()
         ),

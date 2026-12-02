@@ -209,23 +209,24 @@ void evaluateImplicit(
  */
 fvcc::DdtScheme readDdtScheme(const NeoN::Dictionary& schemes, fvcc::VolumeField<NeoN::Vec3>& u)
 {
-    NeoN::Dictionary ddtSchemes;
-    if (schemes.contains("ddtSchemes"))
+    fvcc::DdtOperator<NeoN::Vec3> ddt(NeoN::dsl::Operator::Type::Implicit, u);
+    if (!schemes.contains("ddtSchemes"))
     {
-        const NeoN::Dictionary& caseDdt = schemes.subDict("ddtSchemes");
-        const std::string key = "ddt(" + u.name + ")";
-        if (caseDdt.contains(key))
-        {
-            ddtSchemes.insert(key, caseDdt.get<std::string>(key));
-        }
-        else if (caseDdt.contains("default") && caseDdt.isType<std::string>("default") && caseDdt.get<std::string>("default") != "none")
-        {
-            ddtSchemes.insert(key, caseDdt.get<std::string>("default"));
-        }
+        return ddt.scheme(); // the equation keeps its BDF1 default too
+    }
+    const NeoN::Dictionary& caseDdt = schemes.subDict("ddtSchemes");
+    const std::string key = "ddt(" + u.name + ")";
+    NeoN::Dictionary ddtSchemes;
+    if (caseDdt.contains(key))
+    {
+        ddtSchemes.insert(key, caseDdt.get<std::string>(key));
+    }
+    else if (caseDdt.contains("default") && caseDdt.isType<std::string>("default") && caseDdt.get<std::string>("default") != "none")
+    {
+        ddtSchemes.insert(key, caseDdt.get<std::string>("default"));
     }
     NeoN::Dictionary resolved;
     resolved.insert("ddtSchemes", ddtSchemes);
-    fvcc::DdtOperator<NeoN::Vec3> ddt(NeoN::dsl::Operator::Type::Implicit, u);
     ddt.read(NeoN::Input {resolved});
     return ddt.scheme();
 }
@@ -248,6 +249,7 @@ void registerExplicitNamespace(nb::module_& m)
         "grad",
         [](const fvcc::VolumeField<NeoN::Vec3>& u, const NeoN::Dictionary& schemes)
         { return GradScheme(u.exec(), u.mesh(), schemes, u.name).gradTensor(u); },
+        nb::keep_alive<0, 1>(),
         "U"_a,
         "schemes"_a,
         "fvc::grad(U): the tensor gradient with gradSchemes grad(<name>), Gauss linear when "
@@ -265,6 +267,7 @@ void registerExplicitNamespace(nb::module_& m)
             )
                 ->grad(field, NeoN::dsl::Coeff {});
         },
+        nb::keep_alive<0, 1>(),
         "field"_a,
         "schemes"_a,
         "fvc::grad(field) of a scalar field with gradSchemes grad(<name>), else default, else "
@@ -283,6 +286,7 @@ void registerExplicitNamespace(nb::module_& m)
                 readDdtScheme(schemes, u)
             );
         },
+        nb::keep_alive<0, 1>(),
         "U"_a,
         "phi"_a,
         "dt"_a,
