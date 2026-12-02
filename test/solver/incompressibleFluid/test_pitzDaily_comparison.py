@@ -15,7 +15,8 @@ incompressibleFluidNeoN solves ``p`` with :data:`NEON_PRESSURE_AMG` (the GAMG ma
 stalls). ``rtol 1e-8`` with an absolute floor of ``1e-8`` times the field's peak (for
 near-zero cells) sits well above the converged solves' round-off (peak-relative <=1e-9)
 and far below the 1e-2 a missing non-orthogonal flux correction or a stale epsilon wall
-value gives.
+value gives. incompressibleFluid matches pimpleFoam bitwise, so that pair keeps the strict
+``rtol 1e-10`` / ``atol 1e-15``: a looser bound would let a real change to it slip through.
 
 The case is meshed once and every solver, pimpleFoam included, runs once per module on
 its own copy; the NeoN-vs-incompressibleFluid comparison reuses those two runs. It keeps
@@ -36,7 +37,6 @@ from neofoam.tooling.casebuild import block_mesh, from_template, patch
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
-    SOLVERS,
     compare_solver_fields,
     converge_linear_solves,
     run_solver,
@@ -91,14 +91,16 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
     return run
 
 
-def _assert_fields_match(case: Path, reference: Path) -> None:
-    """Fail listing every field of ``case`` outside the module's bound around ``reference``."""
+#: incompressibleFluid vs pimpleFoam: the two match bitwise.
+_BITWISE = {"rtol": 1e-10, "atol": 1e-15}
+#: Any comparison with incompressibleFluidNeoN: round-off of the converged solves.
+_NEON = {"rtol": 1e-8, "atol_peak_scale": 1e-8}
+
+
+def _assert_fields_match(case: Path, reference: Path, bound: dict[str, float]) -> None:
+    """Fail listing every field of ``case`` outside ``bound`` around ``reference``."""
     all_match, failed_fields, failed_details = compare_solver_fields(
-        case,
-        reference,
-        FIELDS_TO_COMPARE,
-        rtol=1e-8,
-        atol_peak_scale=1e-8,
+        case, reference, FIELDS_TO_COMPARE, **bound
     )
 
     if not all_match:
@@ -109,12 +111,17 @@ def _assert_fields_match(case: Path, reference: Path) -> None:
         pytest.fail("Field values differ between solvers: " + ", ".join(parts))
 
 
-@pytest.mark.parametrize("solver", SOLVERS)
-def test_pitzDaily_solver_comparison(runs: Callable[[str], Path], solver: str) -> None:
+@pytest.mark.parametrize(
+    ("solver", "bound"),
+    [("incompressibleFluid", _BITWISE), ("incompressibleFluidNeoN", _NEON)],
+)
+def test_pitzDaily_solver_comparison(
+    runs: Callable[[str], Path], solver: str, bound: dict[str, float]
+) -> None:
     """Compare a framework solver against native pimpleFoam on pitzDaily."""
-    _assert_fields_match(runs(solver), runs(_NATIVE))
+    _assert_fields_match(runs(solver), runs(_NATIVE), bound)
 
 
 def test_pitzDaily_neon_matches_incompressibleFluid(runs: Callable[[str], Path]) -> None:
     """incompressibleFluidNeoN matches incompressibleFluid on pitzDaily."""
-    _assert_fields_match(runs("incompressibleFluidNeoN"), runs("incompressibleFluid"))
+    _assert_fields_match(runs("incompressibleFluidNeoN"), runs("incompressibleFluid"), _NEON)
