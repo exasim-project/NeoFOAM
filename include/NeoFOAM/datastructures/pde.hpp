@@ -248,7 +248,7 @@ public:
     /** @brief Register a constraint applied to the assembled system after relaxation.
      *
      * NeoFOAM's analogue of OpenFOAM's `fvOptions.constrain(eqn)` (e.g. the
-     * velocityDampingConstraint, see NeoFOAM/algorithms/velocityDamping.hpp). simpleFoam's
+     * velocityDampingConstraint, see NeoFOAM-solver's NeoFOAM/algorithms/velocityDamping.hpp). simpleFoam's
      * UEqn.H orders these as
      *
      *     UEqn.relax();

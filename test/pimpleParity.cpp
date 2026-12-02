@@ -102,7 +102,7 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
     // ---------------------------------------------------------------------------------------------
     // STEP 3 — Run the neoPimpleFoam loop IN-PROCESS on the same case. Rewind the time to startTime
     // so the loop reads 0/{p,U}, and GUARD the rewind. Then mirror
-    // examples/neoPimpleFoam/neoPimpleFoam.cpp (lines 56-291) + createFields.H verbatim.
+    // NeoFOAM-solver's examples/neoPimpleFoam/neoPimpleFoam.cpp (lines 56-291) + createFields.H verbatim.
     // ---------------------------------------------------------------------------------------------
     runTime.setTime(0.0, 0);
     REQUIRE(

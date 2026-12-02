@@ -2,7 +2,7 @@
 paths:
   - "src/neofoam/**/*.py"
   - "test/**/*.py"
-  - "src/{algorithms,auxiliary,bindings,compatibility,datastructures,functionObjects,fvcc,solutionControl,turbulenceModels}/**/*.{cpp,hpp,H,C}"
+  - "src/{algorithms,auxiliary,bindings,compatibility,datastructures,fvcc,solutionControl,turbulenceModels}/**/*.{cpp,hpp,H,C}"
   - "include/**/*.{cpp,hpp,H,C}"
   - "examples/**/*.{cpp,hpp,H,C}"
   - "benchmarks/**/*.{cpp,hpp}"

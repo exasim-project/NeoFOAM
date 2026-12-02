@@ -8,6 +8,8 @@
 NeoFOAM includes fluid-flow solvers that correspond to established OpenFOAM solvers.
 For example, `neoIcoFoam` is the NeoFOAM equivalent of OpenFOAM `icoFoam` for transient
 incompressible laminar flow simulations of Newtonian fluids.
+The compiled C++ solvers (`neoIcoFoam`, `neoPisoFoam`, `neoPimpleFoam`, `neoSimpleFoam`) and
+their tutorials live in [NeoFOAM-solver](https://github.com/exasim-project/NeoFOAM-solver).
 
 ## Key Features
 
