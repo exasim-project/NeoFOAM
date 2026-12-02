@@ -389,8 +389,10 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
             auto rowNeiStart = rowPtrs[nei];
             auto rowOwnStart = rowPtrs[own];
 
-            auto upper = values[rowNeiStart + neiOffs[facei]];
-            auto lower = values[rowOwnStart + ownOffs[facei]];
+            // OpenFOAM's faceH: upper*psi[nei] - lower*psi[own], with upper = A[own, nei] and
+            // lower = A[nei, own]; they differ for a convection term
+            auto upper = values[rowOwnStart + ownOffs[facei]];
+            auto lower = values[rowNeiStart + neiOffs[facei]];
 
             scalar corrFlux = hasCorrection ? ffc[facei] : scalar(0);
             iFlux[facei] = (upper * internalP[nei] - lower * internalP[own]) + corrFlux;
@@ -427,9 +429,11 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
             NEON_LAMBDA(const NeoN::sizeType procFacei) {
                 auto bfacei = nBoundaryFaces + procFacei;
                 auto own = static_cast<std::size_t>(faceCells[bfacei]);
+                // the owner's own coefficient is recorded in the boundary matrix; it equals the
+                // coupling only for a symmetric (laplacian) term
                 auto coupling = nlValues[rowOrderV[procFacei]];
                 auto pGhost = pBoundV[bfacei];
-                bvalue[bfacei] = coupling * (pGhost - internalP[own]);
+                bvalue[bfacei] = coupling * pGhost - mValue.values[bfacei] * internalP[own];
             }
         );
     }
