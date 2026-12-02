@@ -21,7 +21,7 @@ from linear_solvers._helpers import (
     _saved_p,
     _slice,
 )
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from neofoam.foam import fvSolution
 from neofoam.framework.model import Model
@@ -179,7 +179,6 @@ def test_neon_slice_keeps_a_block_no_plugin_holds_open() -> None:
     "name",
     [
         "ConfigFileWithTolerance",
-        "ConfigFileNoSolver",
         "ConfigFileAbsolute",
         "GinkgoNoType",
         "LowerCaseGinkgo",
@@ -210,6 +209,28 @@ def test_neon_slice_loads_a_block_only_the_backend_can_judge(name: str) -> None:
     data["solvers"]["p"] = _blocks("unjudgedBlocks")[name]
     config = _slice(f"Unjudged{name}").model_validate(data)
     assert config.solvers["p"] is not None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "GamgConfigFile",
+        "PcgConfigFile",
+        "CgConfigFile",
+        "ConfigFileNoSolver",
+        "GinkgoConfigFileAndType",
+        "GinkgoConfigFileAndPreconditioner",
+    ],
+)
+@pytest.mark.parametrize("backends", [_NEON, _OPENFOAM, ("ginkgo", "openfoam")])
+def test_slice_refuses_a_config_file_it_does_not_run(name: str, backends: tuple[str, ...]) -> None:
+    """Kept as an open block, the file would run in place of the solver the block names."""
+    data = _fixture_data()
+    data["solvers"]["p"] = _blocks("misplacedConfigFiles")[name]
+    with pytest.raises(ValidationError, match="configFile"):
+        _slice(f"MisplacedConfigFile{name}{len(backends)}{backends[0]}", backends).model_validate(
+            data
+        )
 
 
 @pytest.mark.parametrize("field", ["p", "U"])

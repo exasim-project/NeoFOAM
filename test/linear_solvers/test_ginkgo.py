@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from linear_solvers._helpers import _blocks, _case_with_p, _saved_p, _slice, _solvers_of
 from neofoam.linear_solvers.ginkgo.preconditioners import Multigrid
@@ -46,6 +47,12 @@ def _to_ginkgo(name: str, distributed: bool = False) -> dict[str, Any]:
 def test_native_block_selects_the_native_plugin(name: str) -> None:
     block = _solvers_of("ginkgo").validate_python(_blocks("ginkgoBlocks")[name])
     assert type(block) is Ginkgo
+
+
+@pytest.mark.parametrize("name", ["GinkgoConfigFileAndType", "GinkgoConfigFileAndPreconditioner"])
+def test_native_block_refuses_a_solver_beside_its_config_file(name: str) -> None:
+    with pytest.raises(ValidationError, match="configFile defines the whole solver"):
+        _solvers_of("ginkgo").validate_python(_blocks("misplacedConfigFiles")[name])
 
 
 @pytest.mark.parametrize(("name", "plugin"), _NAMED_BLOCKS)
