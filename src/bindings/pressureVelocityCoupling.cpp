@@ -106,6 +106,7 @@ void registerPressureVelocityCoupling(nb::module_& m)
     m.def(
         "flux",
         [](const nf::PDE<NeoN::scalar>& eqn) { return nf::flux(eqn); },
+        nb::keep_alive<0, 1>(),
         "eqn"_a,
         "fvMatrix::flux(): the face flux of an assembled scalar equation, including the stored "
         "non-orthogonal correction; the pressure corrector writes phi[:] = phiHbyA - flux(pEqn)"
