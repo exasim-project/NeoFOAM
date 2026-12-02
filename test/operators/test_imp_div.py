@@ -20,6 +20,13 @@ weakens both sides equally. The two tests below supply what it cannot:
 ``..._is_the_bounded_variant`` holds the case entry against a pybFoam-only
 oracle, and ``..._keeps_bounded_div_prefix`` reads the mapped token list back
 out of the dictionary with no mesh, case or executor involved.
+
+``test_imp_div_flux_phi_T`` checks ``nfb.flux(eqn)`` on the assembled
+``div(phi,T)`` matrix against OpenFOAM's ``fvMatrix::flux()``. The case's
+``Gauss linear`` convection gives different lower and upper coefficients on
+every face with flux, so it catches the two being swapped, which the
+symmetric laplacian of ``test_imp_laplacian.py`` cannot. Only internal faces
+are compared, as there.
 """
 
 from __future__ import annotations
@@ -89,6 +96,34 @@ def test_imp_div_phi_U(mesh: str, scheme: str | None, executor: str) -> None:
 
     rtol = 1e-9 if executor == "Serial" else 1e-8
     np.testing.assert_allclose(nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max())
+
+
+@pytest.mark.parametrize("executor", EXECUTORS)
+@pytest.mark.parametrize("mesh", MESH_NAMES)
+def test_imp_div_flux_phi_T(mesh: str, executor: str) -> None:
+    sim = simulation(mesh, executor)
+    x, y, z = sim.mesh.cell_centres.T
+
+    T = sim.field("T")
+    T[:] = 2.0 + np.sin(np.pi * x) * np.cos(np.pi * y) + 0.3 * z
+
+    U = sim.field("U")
+    u = np.asarray(U)
+    u[:, 0] = 1.0 + np.sin(np.pi * y) + 0.5 * np.sin(np.pi * x)
+    u[:, 1] = 0.5 + np.cos(np.pi * x) + 0.5 * np.cos(np.pi * y)
+    u[:, 2] = 0.1 + 0.2 * np.sin(np.pi * z)
+    U[:] = u
+    phi = flux(U)
+
+    pyb_res = pyb.fvm.div_flux(phi, T)
+    nb_res = nb.imp.div_flux(phi, T)
+
+    # neon appends boundary-face values after the internal faces
+    nb_res = nb_res[: pyb_res.shape[0]]
+    rtol = 1e-9 if executor == "Serial" else 1e-8
+    np.testing.assert_allclose(
+        nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max(), err_msg=mesh
+    )
 
 
 def test_fv_schemes_div_phi_U_is_the_bounded_variant() -> None:

@@ -159,6 +159,13 @@ def serve(case_dir: Path, executor: str) -> None:
         eqn.assemble()
         return _to_numpy(nfb.flux(eqn).internal_vector())
 
+    def div_flux() -> np.ndarray:
+        """``nfb.flux`` of the assembled div(phi, T) equation: an asymmetric matrix."""
+        div = nn.ExpressionScalar(rt.executor) + nn.imp.div(fields["phi"], fields["T"])
+        eqn = nfb.PDESolverScalar(div, fields["T"], rt)
+        eqn.assemble()
+        return _to_numpy(nfb.flux(eqn).internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -183,6 +190,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ),
         ("flux", ("U",)): lambda s, d: _to_numpy(nfb.flux(fields["U"]).internal_vector()),
         ("imp.laplacian.flux", ("Gamma", "T")): lambda s, d: laplacian_flux(),
+        ("imp.div.flux", ("phi", "T")): lambda s, d: div_flux(),
         ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
             nfb.exp.grad(fields["T"], fv_schemes).internal_vector()
         ),
