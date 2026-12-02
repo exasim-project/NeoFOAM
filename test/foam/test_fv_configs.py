@@ -509,10 +509,6 @@ def test_undeclared_scheme_entry_with_a_half_picked_scheme_is_rejected() -> None
         )
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
-
-
 _PITZ_DAILY = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "val_pitzDaily"
 
 
@@ -525,3 +521,7 @@ def test_fvsolution_loads_a_field_from_the_pattern_key_matching_it() -> None:
 
     assert sorted(solvers) == ["U", "UFinal", "p", "pFinal"]
     assert (solvers["U"]["solver"], solvers["UFinal"]["relTol"]) == ("smoothSolver", 0.0)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
