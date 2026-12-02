@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from linear_solvers._helpers import _blocks, _case_with_p, _saved_p, _slice, _solvers_of
+from neofoam.linear_solvers.ginkgo.preconditioners import Multigrid
 from neofoam.linear_solvers.ginkgo.solvers import Ginkgo
 
 _NATIVE_BLOCKS = ["ConfigFile", "ConfigFileControls", "NativeCg", "NativeCriteria"]
@@ -108,6 +109,20 @@ def test_option_lands_at_its_ginkgo_key(
 ) -> None:
     config = _to_ginkgo(name, distributed)
     assert reduce(lambda node, key: node[key], path.split("."), config) == expected
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("min_coarse_rows", 20),
+        ("mg_level", {"type": "multigrid::Pgm", "max_iterations": 5}),
+        ("pre_smoother", {"type": "solver::Ir"}),
+        ("post_smoother", {"type": "solver::Ir"}),
+    ],
+)
+def test_multigrid_option_under_its_ginkgo_name_wins(option: str, value: Any) -> None:
+    """An option written under Ginkgo's name replaces the one derived for it."""
+    assert Multigrid(**{option: value}).as_ginkgo_json(False)[option] == value
 
 
 def test_ic_block_becomes_its_full_ginkgo_config() -> None:
