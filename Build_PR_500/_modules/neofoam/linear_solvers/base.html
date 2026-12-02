@@ -373,6 +373,7 @@
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../reference/api/neofoam.linear_solvers.html">neofoam.linear_solvers</a><input aria-label="Toggle navigation of neofoam.linear_solvers" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.linear_solvers.base.html">neofoam.linear_solvers.base</a></li>
 <li class="toctree-l4 has-children"><a class="reference internal" href="../../../reference/api/neofoam.linear_solvers.ginkgo.html">neofoam.linear_solvers.ginkgo</a><input aria-label="Toggle navigation of neofoam.linear_solvers.ginkgo" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.linear_solvers.ginkgo.neon.html">neofoam.linear_solvers.ginkgo.neon</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.linear_solvers.ginkgo.preconditioners.html">neofoam.linear_solvers.ginkgo.preconditioners</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html">neofoam.linear_solvers.ginkgo.solvers</a></li>
 </ul>
@@ -477,7 +478,6 @@
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
-<li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_settings.html">neofoam.solver.incompressibleFluidNeoN.solver_settings</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -717,7 +717,7 @@
 <span class="w">    </span><span class="sd">"""The plugin of ``backend`` a block names, with the defaults that name implies.</span>
 
 <span class="sd">    ``name`` is the plugin's own name, ``&lt;backend&gt;.&lt;name&gt;`` in ``registry``, or an</span>
-<span class="sd">    OpenFOAM name a plugin declares in its ``of_equivalent`` together with the defaults</span>
+<span class="sd">    OpenFOAM name a plugin declares in its ``openfoam_aliases`` together with the defaults</span>
 <span class="sd">    it implies (``GAMG`` is Ginkgo's ``Cg`` with its multigrid). ``None`` when no plugin</span>
 <span class="sd">    holds ``name``. Use it for the solvers and the preconditioners alike. Stateless and</span>
 <span class="sd">    thread-safe.</span>
@@ -732,9 +732,9 @@
     <span class="n">prefix</span> <span class="o">=</span> <span class="n">plugin_key</span><span class="p">(</span><span class="n">backend</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
     <span class="k">return</span> <span class="nb">next</span><span class="p">(</span>
         <span class="p">(</span>
-            <span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="n">plugin</span><span class="o">.</span><span class="n">of_equivalent</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>  <span class="c1"># type: ignore[attr-defined]</span>
+            <span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="n">plugin</span><span class="o">.</span><span class="n">openfoam_aliases</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>  <span class="c1"># type: ignore[attr-defined]</span>
             <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">plugin</span> <span class="ow">in</span> <span class="n">registry</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-            <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"of_equivalent"</span><span class="p">,</span> <span class="p">{})</span>
+            <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"openfoam_aliases"</span><span class="p">,</span> <span class="p">{})</span>
         <span class="p">),</span>
         <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span></div>
@@ -849,12 +849,12 @@
 
 <span class="sd">    Example::</span>
 
-<span class="sd">        Cg(preconditioner="Ic").to_ginkgo(distributed=False)</span>
+<span class="sd">        Cg(preconditioner="Ic").as_ginkgo_json(distributed=False)</span>
 <span class="sd">    """</span>
 
-<div class="viewcode-block" id="RunsOnGinkgo.to_ginkgo">
-<a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.RunsOnGinkgo.to_ginkgo">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_ginkgo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<div class="viewcode-block" id="RunsOnGinkgo.as_ginkgo_json">
+<a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.RunsOnGinkgo.as_ginkgo_json">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_ginkgo_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The Ginkgo config of the plugin."""</span>
         <span class="o">...</span></div>
 </div>

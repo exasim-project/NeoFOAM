@@ -373,6 +373,7 @@
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.html">neofoam.linear_solvers</a><input aria-label="Toggle navigation of neofoam.linear_solvers" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.base.html">neofoam.linear_solvers.base</a></li>
 <li class="toctree-l4 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.html">neofoam.linear_solvers.ginkgo</a><input aria-label="Toggle navigation of neofoam.linear_solvers.ginkgo" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.neon.html">neofoam.linear_solvers.ginkgo.neon</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.preconditioners.html">neofoam.linear_solvers.ginkgo.preconditioners</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html">neofoam.linear_solvers.ginkgo.solvers</a></li>
 </ul>
@@ -477,7 +478,6 @@
 <li class="toctree-l6"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
-<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_settings.html">neofoam.solver.incompressibleFluidNeoN.solver_settings</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -681,7 +681,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">solver_config</span><span class="p">(</span><span class="n">block</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""A Ginkgo solver block under Ginkgo's type names, as the NeoN mapper reads a native one.</span>
 
-<span class="sd">    Use it in the ``to_ginkgo`` of a solver plugin whose ``solver`` is Ginkgo's name and</span>
+<span class="sd">    Use it in the ``as_ginkgo_json`` of a solver plugin whose ``solver`` is Ginkgo's name and</span>
 <span class="sd">    whose ``preconditioner`` is a :data:`GinkgoPreconditionerField`; declared fields and</span>
 <span class="sd">    any other key are passed to Ginkgo as written. The controls stay as written: the</span>
 <span class="sd">    mapper turns them into Ginkgo's criteria. So does a preconditioner name no plugin</span>
@@ -689,7 +689,7 @@
 
 <span class="sd">    Example::</span>
 
-<span class="sd">        def to_ginkgo(self, distributed: bool) -&gt; dict[str, Any]:</span>
+<span class="sd">        def as_ginkgo_json(self, distributed: bool) -&gt; dict[str, Any]:</span>
 <span class="sd">            return solver_config(self, distributed)</span>
 <span class="sd">    """</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">block</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span><span class="n">exclude_none</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -701,7 +701,7 @@
         <span class="k">if</span> <span class="n">named</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">settings</span>
         <span class="n">plugin</span> <span class="o">=</span> <span class="n">named</span><span class="p">()</span>
-    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">settings</span><span class="p">,</span> <span class="s2">"preconditioner"</span><span class="p">:</span> <span class="n">cast</span><span class="p">(</span><span class="n">RunsOnGinkgo</span><span class="p">,</span> <span class="n">plugin</span><span class="p">)</span><span class="o">.</span><span class="n">to_ginkgo</span><span class="p">(</span><span class="n">distributed</span><span class="p">)}</span></div>
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">settings</span><span class="p">,</span> <span class="s2">"preconditioner"</span><span class="p">:</span> <span class="n">cast</span><span class="p">(</span><span class="n">RunsOnGinkgo</span><span class="p">,</span> <span class="n">plugin</span><span class="p">)</span><span class="o">.</span><span class="n">as_ginkgo_json</span><span class="p">(</span><span class="n">distributed</span><span class="p">)}</span></div>
 
 
 
@@ -714,7 +714,7 @@
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
 
     <span class="c1"># NeoN's mapper runs OpenFOAM's GAMG solver as Cg preconditioned by Ginkgo's multigrid.</span>
-    <span class="n">of_equivalent</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="n">openfoam_aliases</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"PCG"</span><span class="p">:</span> <span class="p">{},</span>
         <span class="s2">"GAMG"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"preconditioner"</span><span class="p">:</span> <span class="s2">"Multigrid"</span><span class="p">},</span>
     <span class="p">}</span>
@@ -727,9 +727,9 @@
     <span class="n">minIter</span><span class="p">:</span> <span class="n">MinIter</span>
     <span class="n">preconditioner</span><span class="p">:</span> <span class="n">GinkgoPreconditionerField</span> <span class="o">=</span> <span class="s2">"none"</span>
 
-<div class="viewcode-block" id="Cg.to_ginkgo">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Cg.to_ginkgo">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_ginkgo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<div class="viewcode-block" id="Cg.as_ginkgo_json">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Cg.as_ginkgo_json">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_ginkgo_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The block as ``solver::Cg``, its preconditioner as its Ginkgo config."""</span>
         <span class="k">return</span> <span class="n">solver_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">)</span></div>
 </div>
@@ -744,7 +744,7 @@
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
 
-    <span class="n">of_equivalent</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"PBiCG"</span><span class="p">:</span> <span class="p">{}}</span>
+    <span class="n">openfoam_aliases</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"PBiCG"</span><span class="p">:</span> <span class="p">{}}</span>
 
     <span class="n">solver</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"Bicg"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"Bicg"</span>
     <span class="n">backend</span><span class="p">:</span> <span class="n">GinkgoBackend</span> <span class="o">=</span> <span class="s2">"ginkgo"</span>
@@ -754,9 +754,9 @@
     <span class="n">minIter</span><span class="p">:</span> <span class="n">MinIter</span>
     <span class="n">preconditioner</span><span class="p">:</span> <span class="n">GinkgoPreconditionerField</span> <span class="o">=</span> <span class="s2">"none"</span>
 
-<div class="viewcode-block" id="Bicg.to_ginkgo">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Bicg.to_ginkgo">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_ginkgo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<div class="viewcode-block" id="Bicg.as_ginkgo_json">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Bicg.as_ginkgo_json">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_ginkgo_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The block as ``solver::Bicg``, its preconditioner as its Ginkgo config."""</span>
         <span class="k">return</span> <span class="n">solver_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">)</span></div>
 </div>
@@ -771,7 +771,7 @@
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
 
-    <span class="n">of_equivalent</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"PBiCGStab"</span><span class="p">:</span> <span class="p">{}}</span>
+    <span class="n">openfoam_aliases</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"PBiCGStab"</span><span class="p">:</span> <span class="p">{}}</span>
 
     <span class="n">solver</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"Bicgstab"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"Bicgstab"</span>
     <span class="n">backend</span><span class="p">:</span> <span class="n">GinkgoBackend</span> <span class="o">=</span> <span class="s2">"ginkgo"</span>
@@ -781,9 +781,9 @@
     <span class="n">minIter</span><span class="p">:</span> <span class="n">MinIter</span>
     <span class="n">preconditioner</span><span class="p">:</span> <span class="n">GinkgoPreconditionerField</span> <span class="o">=</span> <span class="s2">"none"</span>
 
-<div class="viewcode-block" id="Bicgstab.to_ginkgo">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Bicgstab.to_ginkgo">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_ginkgo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<div class="viewcode-block" id="Bicgstab.as_ginkgo_json">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Bicgstab.as_ginkgo_json">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_ginkgo_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The block as ``solver::Bicgstab``, its preconditioner as its Ginkgo config."""</span>
         <span class="k">return</span> <span class="n">solver_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">)</span></div>
 </div>
@@ -809,9 +809,9 @@
     <span class="n">flexible</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">advanced</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_hint</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">ortho_method</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">"mgs"</span><span class="p">,</span> <span class="s2">"cgs"</span><span class="p">,</span> <span class="s2">"cgs2"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">advanced</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_hint</span><span class="o">=</span><span class="s2">"mgs"</span><span class="p">)</span>
 
-<div class="viewcode-block" id="Gmres.to_ginkgo">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Gmres.to_ginkgo">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_ginkgo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<div class="viewcode-block" id="Gmres.as_ginkgo_json">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Gmres.as_ginkgo_json">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_ginkgo_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The block as ``solver::Gmres``, its preconditioner as its Ginkgo config."""</span>
         <span class="k">return</span> <span class="n">solver_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">)</span></div>
 </div>
@@ -827,7 +827,7 @@
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
 
     <span class="c1"># Its smoother has no Ginkgo setting: Ir runs its preconditioner, Jacobi unless named.</span>
-    <span class="n">of_equivalent</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"smoothSolver"</span><span class="p">:</span> <span class="p">{}}</span>
+    <span class="n">openfoam_aliases</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"smoothSolver"</span><span class="p">:</span> <span class="p">{}}</span>
 
     <span class="n">solver</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"Ir"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"Ir"</span>
     <span class="n">backend</span><span class="p">:</span> <span class="n">GinkgoBackend</span> <span class="o">=</span> <span class="s2">"ginkgo"</span>
@@ -838,9 +838,9 @@
     <span class="n">preconditioner</span><span class="p">:</span> <span class="n">GinkgoPreconditionerField</span> <span class="o">=</span> <span class="s2">"Jacobi"</span>
     <span class="n">relaxation_factor</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">advanced</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_hint</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
-<div class="viewcode-block" id="Ir.to_ginkgo">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Ir.to_ginkgo">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">to_ginkgo</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<div class="viewcode-block" id="Ir.as_ginkgo_json">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Ir.as_ginkgo_json">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_ginkgo_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The block as ``solver::Ir``, its preconditioner as its Ginkgo config."""</span>
         <span class="k">return</span> <span class="n">solver_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">distributed</span><span class="p">)</span></div>
 </div>
