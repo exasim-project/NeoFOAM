@@ -16,6 +16,32 @@ namespace nf = NeoFOAM;
 using NeoFOAM::EqualsBoundary;
 using NeoFOAM::EqualsInternal;
 
+namespace
+{
+
+// The augmented (boundary-baked) diagonal fvMatrix::relax(alpha) implies. OpenFOAM clamps
+// D + |iC| and removes cmptMin(iC) afterwards; NeoN keeps iC baked into the diagonal, so add it
+// back.
+Foam::scalarField relaxedAugmentedDiag(const Foam::fvVectorMatrix& eqn, const NeoN::scalar alpha)
+{
+    Foam::fvVectorMatrix relaxed(eqn);
+    relaxed.relax(alpha);
+    Foam::scalarField diag(relaxed.diag());
+    forAll(relaxed.psi().boundaryField(), patchi)
+    {
+        if (relaxed.psi().boundaryField()[patchi].coupled()) continue;
+        const Foam::labelUList& cells = relaxed.lduAddr().patchAddr(patchi);
+        const Foam::vectorField& iCoeffs = relaxed.internalCoeffs()[patchi];
+        forAll(cells, facei)
+        {
+            diag[cells[facei]] += Foam::cmptMin(iCoeffs[facei]);
+        }
+    }
+    return diag;
+}
+
+}
+
 extern Foam::Time* timePtr; // A single time object
 
 
@@ -146,15 +172,9 @@ TEST_CASE("PressureVelocityCoupling")
     {
         // OF-parity for the matrix-under-relaxed momentum system.
         //
-        // The relaxed-diagonal reference is NOT ofUEqn.relax(alpha): the NeoN kernel and OpenFOAM
-        // relax() implement DIFFERENT diagonal-dominance clamps (OF folds boundary internalCoeffs
-        // into the clamp before /alpha and removes cmptMin(internalCoeffs) afterwards; the NeoN
-        // kernel clamps the reconstructed INTERNAL diagonal only and re-adds the boundary diagonal
-        // UN-divided). Their intermediate relaxed diagonals legitimately differ while both leave
-        // the converged fixed point unchanged. Bit-exact OF relax() parity is superseded by
-        // ~1e-10 converged-field parity. So this section asserts the kernel matches its OWN
-        // relaxation spec, hand-computed independently from OF quantities, NOT
-        // ofUEqn.relax().diag().
+        // The relaxed diagonal is compared with OpenFOAM's own fvMatrix::relax(): the NeoN
+        // kernel folds the boundary coefficients into the clamp by magnitude, clamps at alpha == 1
+        // too, and keeps the boundary coefficients baked into the diagonal (relaxedAugmentedDiag).
         const NeoN::scalar alpha = 0.7;
 
         // (1) UNRELAXED reconstruction oracle (kept at 1e-15 — the existing rAU-section precedent):
@@ -170,77 +190,48 @@ TEST_CASE("PressureVelocityCoupling")
             EqualsInternal(ofUEqn.diag(), ApproxScalar {1e-15})
         );
 
-        // (3) alpha == 1 is a BITWISE no-op through the hooked kernel (end-to-end).
-        //     Snapshot the assembled matrix.values + rhs to host, run the kernel with alpha=1.0,
-        //     assert byte-for-byte equality (operator==, not Approx).
+        // (3) alpha == 1 applies only the dominance clamp, as fvMatrix::relax(1) does: the
+        //     off-diagonals stay bitwise, the diagonal matches OpenFOAM's relax(1).
         {
+            const auto expectedDiag = relaxedAugmentedDiag(ofUEqn, 1.0);
             auto valuesBefore = nfUEqn.linearSystem().matrix().values().copyToHost();
-            auto rhsBefore = nfUEqn.linearSystem().rhs().copyToHost();
+            auto diagBefore = nfUEqn.linearSystem().matrix().diag().copyToHost();
             NeoN::dsl::applyMatrixRelaxation(nfUEqn.linearSystem(), nfU, 1.0);
             auto valuesAfter = nfUEqn.linearSystem().matrix().values().copyToHost();
-            auto rhsAfter = nfUEqn.linearSystem().rhs().copyToHost();
+            auto diagAfter = nfUEqn.linearSystem().matrix().diag().copyToHost();
             auto vB = valuesBefore.view();
             auto vA = valuesAfter.view();
+            auto dB = diagBefore.view();
+            auto dA = diagAfter.view();
             REQUIRE(vB.size() == vA.size());
+            NeoN::localIdx nChanged = 0;
             for (NeoN::localIdx i = 0; i < vB.size(); ++i)
             {
-                REQUIRE(vA[i] == vB[i]); // bitwise, not Approx
+                if (vA[i] != vB[i]) ++nChanged;
             }
-            auto rB = rhsBefore.view();
-            auto rA = rhsAfter.view();
-            REQUIRE(rB.size() == rA.size());
-            for (NeoN::localIdx i = 0; i < rB.size(); ++i)
+            NeoN::localIdx nClamped = 0;
+            for (NeoN::localIdx c = 0; c < dA.size(); ++c)
             {
-                REQUIRE(rA[i] == rB[i]); // bitwise, not Approx
+                REQUIRE(dA[c] == Catch::Approx(expectedDiag[c]).margin(1e-12));
+                if (dA[c] != dB[c]) ++nClamped;
             }
+            REQUIRE(nChanged == nClamped); // only diagonal entries changed
+            REQUIRE(nClamped > 0);         // the fixture has non-dominant rows
         }
 
-        // (2) RELAXED spec oracle (REPLACES the retired ofUEqn.relax() reference) at 1e-12.
-        //     Independently recompute the expected relaxed INTERNAL diagonal per cell from OF
-        //     quantities and assert removeBoundaryContributions(relaxed).diag() matches it:
-        //         D_int    = ofUEqn.diag()[cell]              (== NeoN reconstructed internal,
-        //         1e-15) sumOff   = ofUEqn.sumMagOffDiag()[cell]     (OF lduMatrix off-diag
-        //         magnitude sum;
-        //                                                      scalar per cell, same for all cmpts)
-        //         expected = copySign(max(|D_int|, sumOff) / alpha, D_int)   (per component)
-        //     This proves owner-from-faceOwners + no double-count + sign-preservation + clamp
-        //     end-to-end on a real mesh without asserting an algebra the kernel
-        //     intentionally rejects. ofUEqn.relax() is NOT called anywhere here.
-        // ofUEqn.diag() is the inherited lduMatrix::diag() -> scalarField (one scalar diagonal per
-        // cell). The NeoN momentum matrix is the segregated scalar matrix, so its diag() is a
-        // Vector<scalar>; the expected reference is therefore a plain Foam::scalarField compared
-        // via ApproxScalar (matching the rAU section). sumMagOffDiag is likewise scalar per cell.
-        Foam::scalarField ofSumOff(ofUEqn.diag().size(), 0.0);
-        ofUEqn.sumMagOffDiag(ofSumOff); // mag(upper)+mag(lower) per cell, OF lduMatrix
-
-        // OF-parity (relaxation fix, 2026-06-16): the kernel scales the WHOLE augmented diagonal
-        // (internal + baked boundary) by 1/alpha under the dominance clamp, matching OpenFOAM
-        // fvMatrix::relax (which adds the boundary internalCoeffs to D, clamps, then divides the
-        // sum by alpha). So assert the post-relax AUGMENTED diagonal (matrix().diag(), boundary-
-        // baked) == copySign(max(|D_aug|, sumOff)/alpha, D_aug), built from the NeoN UNRELAXED
-        // augmented diagonal captured right before the kernel runs.
-        //
-        // (The earlier oracle asserted removeBoundaryContributions(relaxed) == D_int/alpha,
-        // encoding the OLD internal-only formula that re-added the boundary UN-divided — that left
-        // the relaxed boundary-cell diagonal too large by boundaryDiag*(1-alpha)/alpha, corrupting
-        // rAU/HbyA and diverging the PIMPLE loop. That formula is the fixed bug; true OF parity is
-        // covered end-to-end by neofoam_test_pimpleParity.)
+        // (2) Relaxed augmented diagonal at alpha = 0.7 == OpenFOAM relax(0.7) at 1e-12.
         nfUEqn.assemble();
-        auto dAugUnrelaxedH = nfUEqn.linearSystem().matrix().diag().copyToHost();
-        auto dAugU = dAugUnrelaxedH.view();
+        const auto ofRelaxed = relaxedAugmentedDiag(ofUEqn, alpha);
 
         // psi_ (nfU) supplies psi_prev (internalVector) AND the mesh (faceOwners()).
         NeoN::dsl::applyMatrixRelaxation(nfUEqn.linearSystem(), nfU, alpha);
 
         auto dRelaxedH = nfUEqn.linearSystem().matrix().diag().copyToHost();
         auto dRel = dRelaxedH.view();
-        REQUIRE(dRel.size() == static_cast<NeoN::localIdx>(ofSumOff.size()));
+        REQUIRE(dRel.size() == static_cast<NeoN::localIdx>(ofRelaxed.size()));
         for (NeoN::localIdx c = 0; c < dRel.size(); ++c)
         {
-            const NeoN::scalar d = dAugU[c]; // NeoN unrelaxed augmented diagonal
-            const NeoN::scalar dDom = Foam::max(Foam::mag(d), ofSumOff[c]);
-            const NeoN::scalar expected = (d < 0.0) ? -(dDom / alpha) : (dDom / alpha);
-            REQUIRE(dRel[c] == Catch::Approx(expected).margin(1e-12));
+            REQUIRE(dRel[c] == Catch::Approx(ofRelaxed[c]).margin(1e-12));
         }
     }
 
@@ -284,8 +275,7 @@ TEST_CASE("PressureVelocityCoupling")
 
         // (A) alpha == 1 is a BITWISE no-op through the harness path (independent of the NeoN
         //     [noop] unit test; proves the snapshot->relax path here touches nothing at alpha=1
-        //     even when prev != current would not round-trip the algebraic blend). Mirrors the
-        //     relaxedRAU alpha==1 block (~line 153).
+        //     even when prev != current would not round-trip the algebraic blend).
         {
             auto before = nfP.internalVector().copyToHost();
             auto prev = NeoN::dsl::fieldRelaxationSnapshot(nfP); // prev == current here is fine
@@ -454,15 +444,8 @@ TEST_CASE("PressureVelocityCoupling")
             NeoFOAM::lookupEqnRelaxation(rt.fvSolutionDict, "U", /*finalIter=*/false).value_or(1.0);
         REQUIRE(alpha == Catch::Approx(0.7)); // the fixture's relaxationFactors.equations.U
 
-        // (2) Capture the NeoN UNRELAXED augmented diagonal (boundary-baked) + OF off-diagonal
-        //     magnitude sum, for the OF-parity relaxed-diagonal check below. ofUEqn is never
-        //     relaxed here. assemble() populates ls_; solve(rhs) re-assembles deterministically, so
-        //     this captured diagonal is exactly the one the production relaxation scales.
-        Foam::scalarField ofSumOff(ofUEqn.diag().size(), 0.0);
-        ofUEqn.sumMagOffDiag(ofSumOff); // mag(upper)+mag(lower) per cell, OF lduMatrix
+        // (2) assemble() populates ls_; solve(rhs) re-assembles deterministically.
         nfUEqn.assemble();
-        auto dAugUnrelaxedH = nfUEqn.linearSystem().matrix().diag().copyToHost();
-        auto dAugUnrelaxed = dAugUnrelaxedH.view();
 
         // (3) Drive the LITERAL production solve(rhs) path. The read-path fix relaxes the owned
         // ls_,
@@ -473,23 +456,16 @@ TEST_CASE("PressureVelocityCoupling")
         nfUEqn.relax();
         nfUEqn.solve(-1.0 * dsl::exp::grad(nfP));
 
-        // (4) OF-parity relaxed AUGMENTED-diagonal assertion @1e-12 on the POST-SOLVE relaxed ls_.
-        //     The relaxation fix relaxes the WHOLE augmented diagonal by 1/alpha under the
-        //     dominance clamp (matching OpenFOAM fvMatrix::relax, which divides D_int + boundary by
-        //     alpha): matrix().diag() == copySign(max(|D_aug|, sumOff)/alpha, D_aug). (The earlier
-        //     oracle asserted removeBoundaryContributions(relaxed) == D_int/alpha — the old
-        //     internal-only formula that re-added the boundary un-divided; that was the PIMPLE
-        //     divergence bug, now fixed. True OF parity is covered by neofoam_test_pimpleParity.)
+        // (4) The post-solve relaxed augmented diagonal == OpenFOAM relax(alpha) at 1e-12
+        //     (ofUEqn itself is never relaxed; relaxedAugmentedDiag relaxes a copy).
         {
+            const auto ofRelaxed = relaxedAugmentedDiag(ofUEqn, alpha);
             auto dRelaxedH = nfUEqn.linearSystem().matrix().diag().copyToHost();
             auto dRel = dRelaxedH.view();
-            REQUIRE(dRel.size() == static_cast<NeoN::localIdx>(ofSumOff.size()));
+            REQUIRE(dRel.size() == static_cast<NeoN::localIdx>(ofRelaxed.size()));
             for (NeoN::localIdx c = 0; c < dRel.size(); ++c)
             {
-                const NeoN::scalar d = dAugUnrelaxed[c];
-                const NeoN::scalar dDom = Foam::max(Foam::mag(d), ofSumOff[c]);
-                const NeoN::scalar expected = (d < 0.0) ? -(dDom / alpha) : (dDom / alpha);
-                REQUIRE(dRel[c] == Catch::Approx(expected).margin(1e-12));
+                REQUIRE(dRel[c] == Catch::Approx(ofRelaxed[c]).margin(1e-12));
             }
         }
 
