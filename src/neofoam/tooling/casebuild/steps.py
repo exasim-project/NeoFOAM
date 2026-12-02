@@ -45,9 +45,10 @@ def patch(
     ``patch("system/controlDict", remove=["adjustTimeStep"])``). Both accept
     dotted keys addressing sub-dicts, e.g.
     ``patch("system/fvSolution", **{"PIMPLE.nCorrectors": 2})``; a double-quoted
-    regex key is one literal segment, dots included, and its value must be a
-    sub-dict (pybFoam cannot write a regex-keyed scalar). Removing an absent key
-    is a no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --
+    regex key is one literal segment, dots included, and addresses that regex
+    entry itself (``patch(..., **{'relaxationFactors.equations."(U|k)"': 0.7})``);
+    a bare key addresses only the literal entry. Removing an absent key is a
+    no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --
     see :class:`neofoam.io.DictFile`.
     """
     merged: dict[str, object] = {**(overrides or {}), **kwargs}

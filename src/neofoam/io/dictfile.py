@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Optional, Protocol, TypeVar, Union, cast
 
 import pybFoam as pyf
 import yaml
+from pydantic import BaseModel
 
 from neofoam.io.strategies.openfoam_strategy import (
     WRITE_DISPATCH,
@@ -35,6 +36,7 @@ from neofoam.io.strategies.openfoam_strategy import (
     _read_fields,
     _to_python,
     foam_header,
+    foam_key,
 )
 
 if TYPE_CHECKING:
@@ -129,33 +131,24 @@ class _OFBackend(_Backend):
         self.node = node
         self.path = path
 
-    def _stored(self, key: str) -> str:
-        """Match a quoted regex key against the unquoted form the parser stored."""
-        if not (len(key) > 1 and key.startswith('"') and key.endswith('"')):
-            return key
-        bare = key[1:-1]
-        # Not ``found``: it applies the dict's patterns, so ``".*"`` answers any key.
-        if any(str(stored) == bare for stored in self.node.toc()):
-            return bare
-        return key  # absent: keep the quotes so the write is a regex key again
+    def _stored(self, key: str) -> Union[str, pyf.Pattern]:
+        """A quoted key addresses the regex entry it spells, a bare one the literal entry."""
+        return foam_key(key)
 
     def found(self, key: str) -> bool:
-        key = self._stored(key)
-        return bool(self.node.found(key))
+        return bool(self.node.found(self._stored(key)))
 
     def has_dict(self, key: str) -> bool:
-        key = self._stored(key)
-        return bool(self.node.found(key) and self.node.isDict(key))
+        stored = self._stored(key)
+        return bool(self.node.found(stored) and self.node.isDict(stored))
 
     def get(self, key: str, typ: type) -> Any:
-        key = self._stored(key)
-        if not self.node.found(key):
+        stored = self._stored(key)
+        if not self.node.found(stored):
             raise KeyError(key)
-        return self.node.get[typ](key)
+        return self.node.get[typ](stored)
 
     def set(self, key: str, value: object) -> None:
-        # Deliberately not ``_stored``-normalized: pybFoam's ``set`` strips the
-        # quotes, so a regex-keyed scalar must fail loudly, not write ``.*  0.7;``.
         if isinstance(value, Mapping):
             self.child_or_add(key).overwrite(value)
             return
@@ -165,7 +158,7 @@ class _OFBackend(_Backend):
                 f"Unsupported value type for key '{key}': {type(value).__name__} "
                 f"(supported: str, int, float, bool, or a nested mapping)"
             )
-        writer(self.node, key, value)
+        writer(self.node, self._stored(key), value)
 
     def overwrite(self, mapping: Mapping[str, Any]) -> None:
         self.node.clear()
@@ -180,13 +173,10 @@ class _OFBackend(_Backend):
         return _OFBackend(self.root, self.node.subDict(self._stored(key)), self.path)
 
     def child_or_add(self, key: str) -> "_Backend":
-        key = self._stored(key)
-        # subDictOrAdd returns a detached handle; re-fetch via subDict for a live one.
-        self.node.subDictOrAdd(key)
-        return _OFBackend(self.root, self.node.subDict(key), self.path)
+        return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
 
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
-        return _read_fields(model_cls, _to_python(self.node))
+        return _read_fields(model_cls, _to_python(self.node, model_cls, model_cls.resolved_keys))
 
     def write(self, path: Path) -> None:
         self.root.write(str(path))
@@ -250,47 +240,132 @@ def _open(path: Path) -> _Backend:
     return _MapBackend(data, data, path, fmt)
 
 
+#: The value of an entry a save removes: the file holds it, the saved config does not.
+_REMOVED = object()
+
+#: What a save changes in a file: entry address -> new value (or ``_REMOVED``).
+_Edits = dict[tuple[str, ...], Any]
+
+
+def _nested(data: dict[str, Any], key: tuple[str, ...]) -> dict[str, Any]:
+    """``data`` placed under the sub-dict path ``key``."""
+    for part in reversed(key):
+        data = {part: data}
+    return data
+
+
+def _literal_dict(node: Any, key: str) -> bool:
+    """Whether ``node`` spells the sub-dict ``key`` itself, rather than a pattern matching it."""
+    literal_keys = [k for k in node.keys() if isinstance(k, str)]
+    return key in literal_keys and bool(node.isDict(key))
+
+
+def _edits(
+    node: Any, read: dict[str, Any], saved: dict[str, Any], address: tuple[str, ...] = ()
+) -> _Edits:
+    """The entries ``saved`` changes against ``read``, the file's entries as read.
+
+    A sub-dict the file spells literally is compared entry by entry, so only what
+    changed is written and a regex entry beside it is kept; any other changed entry
+    is written whole. An entry ``read`` holds and ``saved`` does not is removed.
+    """
+    edits: _Edits = {}
+    for key, value in saved.items():
+        old = read.get(key)
+        if value is None or value == old:
+            continue
+        if isinstance(value, dict) and _literal_dict(node, key):
+            below = old if isinstance(old, dict) else {}
+            edits.update(_edits(node.subDict(key), below, value, (*address, key)))
+        else:
+            edits[(*address, key)] = value
+    for key, old in read.items():
+        if old is not None and saved.get(key) is None:
+            edits[(*address, key)] = _REMOVED
+    return edits
+
+
+def _apply(root: Any, edits: _Edits) -> None:
+    """Write ``edits`` into ``root`` by literal key, so no regex entry is touched."""
+    for address, value in edits.items():
+        parent = root
+        for part in address[:-1]:
+            parent = parent.subDict(part)
+        if value is _REMOVED:
+            parent.remove(address[-1])
+        else:
+            _OF_STRATEGY._write(parent, {address[-1]: value})
+
+
+def _header_first(path: Path, root: Any, edits: _Edits) -> _Edits:
+    """``edits`` led by a ``FoamFile`` header: OpenFOAM rejects a file whose header is not first."""
+    header = edits.get(("FoamFile",))
+    if header is None and not root.isDict("FoamFile"):
+        header = foam_header(path)
+    if header is None or header is _REMOVED:
+        return edits
+    rest = {address: value for address, value in edits.items() if address != ("FoamFile",)}
+    return {("FoamFile",): header, **rest}
+
+
+def _write_edits(path: Path, root: Any, edits: _Edits, *, header: bool = True) -> None:
+    """Apply ``edits`` to the file's ``root`` and write it; an unchanged file is not rewritten."""
+    if not edits:
+        return
+    _apply(root, _header_first(path, root, edits) if header else edits)
+    root.write(str(path))
+
+
+def _read_or_new(path: Path) -> Any:
+    """The pybFoam dictionary of ``path``, or an empty one for a new file."""
+    return pyf.dictionary.read(str(path)) if path.is_file() else pyf.dictionary()
+
+
+def _loaded_as_saved(instance: BaseModel, path: Path) -> Optional[BaseModel]:
+    """``path`` read back through the class of ``instance``: the baseline a save is diffed against.
+
+    ``None`` when the file is missing or holds no valid config of that class (a new
+    or partly filled slice); then every entry of the saved config is written.
+    """
+    if _fmt(path) != "openfoam" or not path.is_file():
+        return None
+    try:
+        return cast(BaseModel, type(instance).load(case_dir=path))  # type: ignore[attr-defined]
+    except (KeyError, ValueError):
+        return None
+
+
 def _write_payload(
-    path: Path, data: dict[str, Any], key: tuple[str, ...], fmt: str, *, merge: bool = False
+    path: Path,
+    data: dict[str, Any],
+    key: tuple[str, ...],
+    fmt: str,
+    *,
+    read: Optional[dict[str, Any]] = None,
 ) -> None:
     """Persist a pre-dumped model payload to *path* under *key*, creating as needed.
 
-    The shared engine behind :meth:`DictFile.save`, ``BaseConfig.save`` and
-    :func:`neofoam.io.write_configs`. Whole-file OpenFOAM writes inject a
-    ``FoamFile`` header for header-less dict configs (field configs carry their
-    own); an OpenFOAM sub-dict write requires the file to already exist (its
-    header cannot be synthesised). JSON/YAML sub-dict writes merge into the file,
-    preserving sibling sections.
-
-    ``merge=True`` (whole-file OpenFOAM only) patches an existing file in place
-    instead of replacing it: top-level keys the payload carries are rewritten,
-    everything else is preserved. ``fill_case`` mirrors files like ``fvSolution``
-    precisely so entries the config classes don't model (``pFinal``,
-    ``"(U|nuTilda)"`` solver blocks) survive the config write.
+    The shared engine behind :meth:`DictFile.save` and ``BaseConfig.save``. An
+    OpenFOAM file is edited entry by entry against ``read``, the payload as the
+    file reads back: only changed entries are written by their literal key, an
+    entry ``read`` holds and ``data`` lacks is removed, and regex entries are never
+    touched; an unchanged file is left byte for byte. Without ``read`` (a new file,
+    or one that does not hold the config yet) every entry is written, and a
+    whole-file write gets a ``FoamFile`` header if the file has none. An OpenFOAM
+    sub-dict write requires the file to already exist (its header cannot be
+    synthesised). JSON/YAML sub-dict writes merge into the file, preserving
+    sibling sections.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     if fmt == "openfoam":
-        if key:
-            if not path.is_file():
-                raise FileNotFoundError(
-                    f"Configuration file not found: {path} "
-                    f"(required for subdict write {'.'.join(key)!r})"
-                )
-            root = pyf.dictionary.read(str(path))
-            node = root
-            for part in key:
-                node.subDictOrAdd(part)
-                node = node.subDict(part)
-            node.clear()
-            _OF_STRATEGY._write(node, data)
-        else:
-            root = pyf.dictionary.read(str(path)) if path.is_file() else pyf.dictionary()
-            if not merge:
-                root.clear()
-            if "FoamFile" not in data and not root.isDict("FoamFile"):
-                _OF_STRATEGY._write(root, {"FoamFile": foam_header(path)})
-            _OF_STRATEGY._write(root, data)
-        root.write(str(path))
+        if key and not path.is_file():
+            raise FileNotFoundError(
+                f"Configuration file not found: {path} "
+                f"(required for subdict write {'.'.join(key)!r})"
+            )
+        root = _read_or_new(path)
+        edits = _edits(root, _nested(read or {}, key), _nested(data, key))
+        _write_edits(path, root, edits, header=not key)
         return
     if key:
         existing = _load_map(path, fmt) if path.is_file() else {}
@@ -412,18 +487,21 @@ class DictFile:
         """Persist *instance* to *path*, creating the file/dirs as needed.
 
         The file format comes from the suffix and the sub-dict from the config's
-        declared metadata. Unlike :meth:`set` (which edits an already-open file),
-        this creates from scratch -- injecting a ``FoamFile`` header for
-        header-less OpenFOAM dict configs -- and is the engine behind
-        :meth:`BaseConfig.save`.
+        declared metadata. An existing OpenFOAM file is diffed against the config
+        it reads back as: only the entries *instance* changed are written, and a
+        file saved unchanged stays byte-identical. A new file is created from
+        scratch -- with a ``FoamFile`` header for header-less OpenFOAM dict
+        configs. This is the engine behind :meth:`BaseConfig.save`.
         """
         p = Path(path)
         fmt = _fmt(p)
+        loaded = _loaded_as_saved(instance, p)
         _write_payload(
             p,
             _dump_model(instance, fmt),
             cls._model_key(type(instance)),
             fmt,
+            read=None if loaded is None else _dump_model(cast("BaseConfig", loaded), fmt),
         )
 
     @staticmethod

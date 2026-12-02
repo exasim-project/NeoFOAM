@@ -5,16 +5,19 @@
 
 Several ``BaseConfig`` classes can declare the same ``io_config.file``:
 ``TransportPropertiesConfig`` + ``BoussinesqConfig`` → ``constant/transportProperties``;
-the PIMPLE + boussinesq ``fvSchemes`` slices → ``system/fvSchemes``. The OpenFOAM
-writer clears a file before rewriting it (so re-saving a single config drops keys
-it no longer carries — e.g. a BC flipped from ``fixedValue`` to ``zeroGradient``
-must not leave a stale ``value``). That same clear would make sequential
-per-config writes clobber each other, so :func:`write_configs` first groups
-instances by their target file and deep-merges each group's
-``model_dump(by_alias=True, exclude_none=True)`` into one payload, then writes
-that payload once. Within a file, keys are last-wins in iteration order, so
-callers control precedence by ordering the instances they pass in. A co-owner
-that declares a ``subdict`` contributes its payload nested under that block.
+the PIMPLE + boussinesq ``fvSchemes`` slices → ``system/fvSchemes``. Every slice
+of a file holds the file's other entries too, so writing each slice whole would
+let one undo another's edit. :func:`write_configs` therefore groups instances by
+their target file and, for an existing OpenFOAM file, diffs each slice against the
+file as that slice reads it back: only the entries a slice changed are written,
+an entry it dropped is removed (a BC flipped from ``fixedValue`` to
+``zeroGradient`` leaves no stale ``value``), regex entries are never touched, and
+an unchanged file is not rewritten. Two slices changing one entry to different
+values raise. A slice the file does not hold yet (a new file, or a slice that
+does not load from it) contributes its whole
+``model_dump(by_alias=True, exclude_none=True)``, deep-merged last-wins with the
+other such slices. A co-owner that declares a ``subdict`` contributes its payload
+nested under that block.
 """
 
 from __future__ import annotations
@@ -25,7 +28,14 @@ from typing import Any, Iterable, Optional, Union
 
 from pydantic import BaseModel
 
-from neofoam.io.dictfile import _write_payload
+from neofoam.io.dictfile import (
+    _Edits,
+    _edits,
+    _loaded_as_saved,
+    _read_or_new,
+    _write_edits,
+    _write_payload,
+)
 from neofoam.io.strategies.openfoam_strategy import OpenFOAMStrategy
 from neofoam.io.strategies.yaml_strategy import YAMLStrategy
 
@@ -57,14 +67,61 @@ def _under_subdict(payload: dict[str, Any], subdict: Optional[str]) -> dict[str,
     return payload
 
 
+def _payload(inst: BaseModel) -> dict[str, Any]:
+    """The whole-file payload ``inst`` writes: its OpenFOAM dump, nested under its sub-dict."""
+    return _under_subdict(
+        inst.model_dump(
+            mode="python",
+            exclude_none=True,
+            by_alias=True,
+            # OpenFOAM literal mapping for FieldValue types (write_configs
+            # only writes OpenFOAM strategies — see _write_merged_payload).
+            context={"format": "openfoam"},
+        ),
+        type(inst).io_config.subdict,  # type: ignore[attr-defined]
+    )
+
+
+def _claim(claims: dict[tuple[str, ...], tuple[str, Any]], owner: str, edits: _Edits) -> None:
+    """Record ``owner``'s edits; a second owner changing an entry to another value raises."""
+    for address, value in edits.items():
+        held = claims.get(address)
+        if held is not None and held[1] != value:
+            raise ValueError(
+                f"{held[0]} and {owner} change {'.'.join(address)} to different values"
+            )
+        claims[address] = (owner, value)
+
+
+def _file_edits(root: Any, path: Path, contribs: list[BaseModel]) -> _Edits:
+    """The edits a group of co-owners makes to the file at ``path``.
+
+    A slice the file reads back as contributes what it changed; the others are
+    deep-merged and written whole, under the changes of the first kind.
+    """
+    unread: dict[str, Any] = {}
+    claims: dict[tuple[str, ...], tuple[str, Any]] = {}
+    for inst in contribs:
+        loaded = _loaded_as_saved(inst, path)
+        if loaded is None:
+            _deep_merge(unread, _payload(inst))
+            continue
+        _claim(claims, type(inst).__name__, _edits(root, _payload(loaded), _payload(inst)))
+    edits = _edits(root, {}, unread)
+    edits.update({address: value for address, (_owner, value) in claims.items()})
+    return edits
+
+
 def write_configs(
     instances: Iterable[BaseModel],
     case_dir: Union[Path, str],
 ) -> dict[str, list[str]]:
     """Group ``instances`` by ``io_config.file`` and write one file per group.
 
-    Each instance contributes its ``model_dump(by_alias=True, exclude_none=True)``
-    payload; co-owners of a file are deep-merged (last-wins per key).
+    For an existing OpenFOAM file each instance contributes the entries it changed
+    against the file as it reads back; an instance the file does not hold yet
+    contributes its whole ``model_dump(by_alias=True, exclude_none=True)`` payload,
+    deep-merged last-wins with the others of its kind.
 
     Args:
         instances: Configs to persist. Instances without ``io_config`` (no IO
@@ -77,6 +134,7 @@ def write_configs(
     Raises:
         TypeError: If two contributors to the same file declare different
             strategy classes (e.g. one YAML + one OpenFOAM into the same path).
+        ValueError: If two contributors change one entry to different values.
         NotImplementedError: For strategies without a merged-write path (only
             :class:`OpenFOAMStrategy` is wired up; extend
             :func:`_write_merged_payload` when adding more).
@@ -91,23 +149,6 @@ def write_configs(
     case_dir_path = Path(case_dir)
     report: dict[str, list[str]] = {}
     for file, contribs in groups.items():
-        merged: dict[str, Any] = {}
-        for inst in contribs:
-            _deep_merge(
-                merged,
-                _under_subdict(
-                    inst.model_dump(
-                        mode="python",
-                        exclude_none=True,
-                        by_alias=True,
-                        # OpenFOAM literal mapping for FieldValue types (write_configs
-                        # only writes OpenFOAM strategies — see _write_merged_payload).
-                        context={"format": "openfoam"},
-                    ),
-                    type(inst).io_config.subdict,  # type: ignore[attr-defined]
-                ),
-            )
-
         writers = {
             type(type(c).io_config.writer)  # type: ignore[attr-defined]
             for c in contribs
@@ -117,33 +158,31 @@ def write_configs(
             raise TypeError(f"Cannot write {file!r}: contributors use mixed strategies ({names})")
 
         strategy = type(contribs[0]).io_config.writer  # type: ignore[attr-defined]
-        _write_merged_payload(strategy, case_dir_path / file, merged)
+        _write_merged_payload(strategy, case_dir_path / file, contribs)
         report[file] = [type(c).__name__ for c in contribs]
     return report
 
 
-def _write_merged_payload(strategy: Any, path: Path, data: dict[str, Any]) -> None:
-    """Emit a pre-merged (whole-file) payload through the shared write engine.
+def _write_merged_payload(strategy: Any, path: Path, contribs: list[BaseModel]) -> None:
+    """Emit one file's co-owners through the shared write engine.
 
-    The caller already merged co-owners in Python, so this hands the payload to
-    :func:`neofoam.io.dictfile._write_payload` -- the same engine behind
-    ``BaseConfig.save`` -- which injects a ``FoamFile`` header for header-less
-    dict configs. A payload that round-tripped through ``load(...)`` (e.g. the
-    AI-fill push) carries ``FoamFile`` as its last key; hoist it to the front so
-    the header leads the file (OpenFOAM rejects a non-leading header).
+    OpenFOAM files are edited entry by entry (:func:`_file_edits`) through the
+    engine behind ``BaseConfig.save``, which puts the ``FoamFile`` header first and
+    synthesises one for a header-less dict config.
     """
     if isinstance(strategy, OpenFOAMStrategy):
-        if "FoamFile" in data:
-            data = {"FoamFile": data["FoamFile"], **data}
-        # merge: a pre-existing file (e.g. fill_case's mirrored fvSolution) keeps
-        # the entries no config models; only the payload's sections are rewritten.
-        _write_payload(path, data, (), "openfoam", merge=True)
+        root = _read_or_new(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_edits(path, root, _file_edits(root, path, contribs))
         return
     if isinstance(strategy, YAMLStrategy):
         # Whole-file YAML (e.g. ``system/preprocess.yaml``): no ``FoamFile`` header,
         # dumped through the same engine the OpenFOAM path uses (it dispatches on the
         # ``.yaml`` suffix / ``fmt``). Grouping is per file, so this is a whole-file
         # write like the OpenFOAM branch.
-        _write_payload(path, data, (), "yaml")
+        merged: dict[str, Any] = {}
+        for inst in contribs:
+            _deep_merge(merged, _payload(inst))
+        _write_payload(path, merged, (), "yaml")
         return
     raise NotImplementedError(f"write_configs: no merged-write path for {type(strategy).__name__}")
