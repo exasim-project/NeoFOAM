@@ -54,7 +54,7 @@ class _ByLookup:
         if not isinstance(name, str):
             return handler(value)
         hit = Lookup(self._own_names(), self.registry.lookup_steps)(name)
-        if hit is None or hit.key == name:
+        if hit is None or (hit.key == name and not hit.defaults):
             return handler(value)
         return remember_as_read(value, handler({**hit.defaults, **value, field_name: hit.key}))
 
