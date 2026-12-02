@@ -182,6 +182,10 @@ class PybFvm:
     def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
         return _of_worker(field).evaluate("fvm.laplacian", (gamma.name, field.name))
 
+    def div_flux(self, phi: "Field", field: "Field") -> np.ndarray:
+        """``fvMatrix::flux()`` of the ``fvm.div`` matrix under the case's ``div(phi,<field>)``."""
+        return _of_worker(field).evaluate("fvm.div.flux", (phi.name, field.name))
+
     def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
         """``fvMatrix::flux()`` of the ``fvm.laplacian`` matrix: the face flux it implies."""
         return _of_worker(field).evaluate("fvm.laplacian.flux", (gamma.name, field.name))
@@ -237,6 +241,10 @@ class NeonImp:
 
     def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("imp.laplacian", (gamma.name, field.name))
+
+    def div_flux(self, phi: "Field", field: "Field") -> np.ndarray:
+        """``nfb.flux(eqn)`` of the assembled ``nn.imp.div`` equation."""
+        return _neon_worker(field).evaluate("imp.div.flux", (phi.name, field.name))
 
     def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
         """``nfb.flux(eqn)`` of the assembled ``nn.imp.laplacian`` equation."""
