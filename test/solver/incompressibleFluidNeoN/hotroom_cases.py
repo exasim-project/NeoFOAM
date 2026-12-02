@@ -82,6 +82,31 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
         *_LAMINAR,
         patch("system/fvSolution", **{"PIMPLE.nOuterCorrectors": 2}),
     ),
+    # Under-relaxes the energy equation and p_rgh on the first of two outer correctors.
+    "hotRoomRelaxed": (
+        *_LAMINAR,
+        patch(
+            "system/fvSolution",
+            **{
+                "PIMPLE.nOuterCorrectors": 2,
+                "relaxationFactors.equations.T": 0.7,
+                "relaxationFactors.fields.p_rgh": 0.7,
+                "relaxationFactors.fields.p_rghFinal": 1,
+            },
+        ),
+    ),
+    # residualControl on T alone: its first check (outer corrector 2) passes, so the loop
+    # ends with a final third corrector instead of running all four.
+    "hotRoomResidualControl": (
+        *_LAMINAR,
+        patch(
+            "system/fvSolution",
+            **{
+                "PIMPLE.nOuterCorrectors": 4,
+                "PIMPLE.residualControl": {"T": {"tolerance": 1, "relTol": 0}},
+            },
+        ),
+    ),
     # The heated air leaves through the ceiling instead of turning at it.
     "hotRoomOpenCeiling": (
         *_LAMINAR,
