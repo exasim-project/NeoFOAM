@@ -16,24 +16,25 @@
 \DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00012}00012\ \textcolor{comment}{/*\ @brief\ Read\ the\ reference\ cell\ and\ value\ of\ a\ field\ from\ dict.}}
 \DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00013}00013\ \textcolor{comment}{\ *}}
 \DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00014}00014\ \textcolor{comment}{\ *\ <field>RefCell\ is\ the\ cell\ index\ of\ the\ undecomposed\ mesh.\ In\ parallel\ it\ is\ mapped\ to\ the}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00015}00015\ \textcolor{comment}{\ *\ processor\ that\ owns\ the\ cell\ through\ cellProcAddressing.\ <field>RefPoint\ is\ handled\ by}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00016}00016\ \textcolor{comment}{\ *\ Foam::setRefCell.}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00017}00017\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00018}00018\ \textcolor{comment}{\ *\ refCelli\ is\ the\ local\ index\ on\ the\ processor\ that\ owns\ the\ reference\ cell\ and\ -\/1\ on\ all\ others.}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00019}00019\ \textcolor{comment}{\ *\ Has\ to\ be\ called\ on\ all\ ranks.}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00020}00020\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00021}00021\ \textcolor{comment}{\ *\ Example:}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00022}00022\ \textcolor{comment}{\ *\ \ \ NeoFOAM::setRefCell(ofP,\ mesh.solutionDict().subDict("{}PISO"{}),\ pRefCell,\ pRefValue);}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00023}00023\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00024}00024\ \textcolor{comment}{\ *\ @return\ whether\ the\ field\ needs\ a\ reference}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00025}00025\ \textcolor{comment}{\ */}}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00026}\mbox{\hyperlink{namespaceNeoFOAM_a102cfe2b03fa4b2c0db0630335fc37bd}{00026}}\ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{namespaceNeoFOAM_a102cfe2b03fa4b2c0db0630335fc37bd}{setRefCell}}(}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00027}00027\ \ \ \ \ \textcolor{keyword}{const}\ Foam::volScalarField\&\ field,}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00028}00028\ \ \ \ \ \textcolor{keyword}{const}\ Foam::dictionary\&\ dict,}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00029}00029\ \ \ \ \ Foam::label\&\ refCelli,}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00030}00030\ \ \ \ \ Foam::scalar\&\ refValue}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00031}00031\ );}
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00032}00032\ }
-\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00033}00033\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00015}00015\ \textcolor{comment}{\ *\ processor\ that\ owns\ the\ cell\ through\ cellProcAddressing,\ so\ the\ reference\ cell\ does\ not\ depend}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00016}00016\ \textcolor{comment}{\ *\ on\ the\ decomposition.\ Foam::setRefCell\ instead\ takes\ it\ as\ a\ cell\ of\ the\ master\ processor.}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00017}00017\ \textcolor{comment}{\ *\ <field>RefPoint\ is\ handled\ by\ Foam::setRefCell.}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00018}00018\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00019}00019\ \textcolor{comment}{\ *\ refCelli\ is\ the\ local\ index\ on\ the\ processor\ that\ owns\ the\ reference\ cell\ and\ -\/1\ on\ all\ others.}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00020}00020\ \textcolor{comment}{\ *\ Has\ to\ be\ called\ on\ all\ ranks.}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00021}00021\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00022}00022\ \textcolor{comment}{\ *\ Example:}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00023}00023\ \textcolor{comment}{\ *\ \ \ NeoFOAM::setRefCell(ofP,\ mesh.solutionDict().subDict("{}PISO"{}),\ pRefCell,\ pRefValue);}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00024}00024\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00025}00025\ \textcolor{comment}{\ *\ @return\ whether\ the\ field\ needs\ a\ reference}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00026}00026\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00027}\mbox{\hyperlink{namespaceNeoFOAM_a102cfe2b03fa4b2c0db0630335fc37bd}{00027}}\ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{namespaceNeoFOAM_a102cfe2b03fa4b2c0db0630335fc37bd}{setRefCell}}(}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00028}00028\ \ \ \ \ \textcolor{keyword}{const}\ Foam::volScalarField\&\ field,}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00029}00029\ \ \ \ \ \textcolor{keyword}{const}\ Foam::dictionary\&\ dict,}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00030}00030\ \ \ \ \ Foam::label\&\ refCelli,}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00031}00031\ \ \ \ \ Foam::scalar\&\ refValue}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00032}00032\ );}
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{setRefCell_8hpp_source_l00034}00034\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
 
 \end{DoxyCode}

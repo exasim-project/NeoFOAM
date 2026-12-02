@@ -12,7 +12,7 @@ var searchData=
   ['setomegawallfunction_9',['setOmegaWallFunction',['../namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail.html#ac4ccace2b5c8b2c1a97c0132f4f76a9a',1,'NeoN::finiteVolume::cellCentred::volumeBoundary::detail']]],
   ['setpostrelaxconstraint_10',['setPostRelaxConstraint',['../classNeoFOAM_1_1PDE.html#afc566cf8232d8c83effa4c8981e8ca39',1,'NeoFOAM::PDE']]],
   ['setrefcell_11',['setRefCell',['../namespaceNeoFOAM.html#a102cfe2b03fa4b2c0db0630335fc37bd',1,'NeoFOAM']]],
-  ['setreference_12',['setReference',['../classNeoFOAM_1_1PDE.html#a761c2d04db4af1d188d452bda66ac827',1,'NeoFOAM::PDE']]],
+  ['setreference_12',['setReference',['../classNeoFOAM_1_1PDE.html#a752b908a281350f97253fca81c6fc04b',1,'NeoFOAM::PDE']]],
   ['solve_13',['solve',['../classNeoFOAM_1_1PDE.html#adc6783a51aa3e6a0b2bf822e8d354c95',1,'NeoFOAM::PDE::solve()'],['../classNeoFOAM_1_1PDE.html#a1a19c403768745a0a9a3b7637335f2ac',1,'NeoFOAM::PDE::solve(dsl::SpatialOperator&lt; NeoN::Vec3 &gt; &amp;&amp;rhs)'],['../classNeoFOAM_1_1Solver.html#ac9fb3f3e3beac5ea3e1f4f2259681c60',1,'NeoFOAM::Solver::solve(PDEType &amp;pde)'],['../classNeoFOAM_1_1Solver.html#a87eb53fbec90b0a7353071be63386f2d',1,'NeoFOAM::Solver::solve(PDEType &amp;pde, dsl::SpatialOperator&lt; ValueType &gt; &amp;&amp;rhs)']]],
   ['solveimpl_14',['solveImpl',['../classNeoFOAM_1_1PDE.html#a665045e1ab13f9c86f3b80f70827288e',1,'NeoFOAM::PDE']]],
   ['solver_15',['solver',['../namespaceNeoFOAM.html#aecef654291f22551aa7a3b014e46cb67',1,'NeoFOAM::Solver()'],['../classNeoFOAM_1_1Solver.html#af4ade45d4be71a39d82d8717b5a439c9',1,'NeoFOAM::Solver::Solver()']]],

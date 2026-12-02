@@ -15,7 +15,7 @@ var searchData=
   ['setpostrelaxconstraint_12',['setPostRelaxConstraint',['../classNeoFOAM_1_1PDE.html#afc566cf8232d8c83effa4c8981e8ca39',1,'NeoFOAM::PDE']]],
   ['setrefcell_13',['setRefCell',['../namespaceNeoFOAM.html#a102cfe2b03fa4b2c0db0630335fc37bd',1,'NeoFOAM']]],
   ['setrefcell_2ehpp_14',['setRefCell.hpp',['../setRefCell_8hpp.html',1,'']]],
-  ['setreference_15',['setReference',['../classNeoFOAM_1_1PDE.html#a761c2d04db4af1d188d452bda66ac827',1,'NeoFOAM::PDE']]],
+  ['setreference_15',['setReference',['../classNeoFOAM_1_1PDE.html#a752b908a281350f97253fca81c6fc04b',1,'NeoFOAM::PDE']]],
   ['setup_2ehpp_16',['setup.hpp',['../setup_8hpp.html',1,'']]],
   ['sigmaeps_17',['sigmaEps',['../structNeoFOAM_1_1KEpsilon_1_1Coefficients.html#a003a74bbe808056b1f858c4d5f65f691',1,'NeoFOAM::KEpsilon::Coefficients']]],
   ['sigmak_18',['sigmaK',['../structNeoFOAM_1_1KEpsilon_1_1Coefficients.html#a1a7dd7c47d090f88d24cc8c6083f4f08',1,'NeoFOAM::KEpsilon::Coefficients']]],
