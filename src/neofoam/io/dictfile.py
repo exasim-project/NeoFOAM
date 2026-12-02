@@ -302,7 +302,7 @@ def _header_first(path: Path, root: Any, edits: _Edits) -> _Edits:
     header = edits.get(("FoamFile",))
     if header is None and not root.isDict("FoamFile"):
         header = foam_header(path)
-    if header is None or header is _REMOVED:
+    if header is None:
         return edits
     rest = {address: value for address, value in edits.items() if address != ("FoamFile",)}
     return {("FoamFile",): header, **rest}
@@ -310,6 +310,10 @@ def _header_first(path: Path, root: Any, edits: _Edits) -> _Edits:
 
 def _write_edits(path: Path, root: Any, edits: _Edits, *, header: bool = True) -> None:
     """Apply ``edits`` to the file's ``root`` and write it; an unchanged file is not rewritten."""
+    # The header frames the file, it is no config entry: a config built rather than
+    # loaded carries none, and that must not strip the file's.
+    if edits.get(("FoamFile",)) is _REMOVED:
+        edits = {address: value for address, value in edits.items() if address != ("FoamFile",)}
     if not edits:
         return
     _apply(root, _header_first(path, root, edits) if header else edits)

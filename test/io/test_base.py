@@ -63,3 +63,15 @@ def test_save_keeps_a_pattern_patch_beside_an_edit(tmp_path: Path) -> None:
     root = pyf.dictionary.read(str(case_dir / "0" / "U"))
     assert str(root.get[str]("internalField")) == "uniform ( 2 0 0 )"  # as pybFoam spells tokens
     assert [str(key) for key in root.subDict("boundaryField").keys()] == ["inlet", ".*"]
+
+
+def test_save_keeps_the_header_of_a_file_a_built_config_lacks(tmp_path: Path) -> None:
+    """A config built from its form defaults carries no ``FoamFile``; the file's own stays first."""
+    case_dir = Path(shutil.copytree(_PITZ_DAILY, tmp_path / "case"))
+    config_cls = _config_class("Pimple_fvSolution")
+    built = config_cls.model_validate(config_cls.form_defaults())
+
+    built.save(case_dir=case_dir)
+
+    root = pyf.dictionary.read(str(case_dir / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == ["FoamFile", "solvers", "PIMPLE"]
