@@ -7,12 +7,12 @@ The families are registered here, under names no other test uses: the plugin reg
 global and keyed by the family's class name.
 """
 
-from typing import Annotated, Any, ClassVar, Literal, Union
+from typing import Annotated, Any, ClassVar, Literal, Optional, Union
 
 import pytest
 from pydantic import BaseModel, Field, create_model
 
-from neofoam.core.lookup import aliases, exact
+from neofoam.core.lookup import Hit, Lookup, aliases, exact
 from neofoam.core.plugin_system import PluginSystem
 
 
@@ -78,6 +78,25 @@ def test_lookup_dumps_a_changed_alias_under_the_plugin_name() -> None:
     model = AliasedSmoother.create(smoother={"smoother_type": "symGaussSeidel"})  # type: ignore[attr-defined]
     model.smoother.sweeps = 2
     assert model.model_dump()["smoother"]["smoother_type"] == "GaussSeidel"
+
+
+def _symmetric_by_name(name: str, lookup: Lookup) -> Optional[Hit]:
+    """``GaussSeidel`` as itself, symmetric."""
+    return Hit(name, {"symmetric": True}) if name == "GaussSeidel" else None
+
+
+def test_lookup_keeps_the_defaults_of_a_hit_under_the_same_name() -> None:
+    @PluginSystem.register(
+        discriminator_variable="smoother",
+        discriminator="smoother_type",
+        lookup=(_symmetric_by_name, exact),
+    )
+    class SymmetricSmoother(BaseModel):
+        pass
+
+    SymmetricSmoother.register(GaussSeidelConfig)
+    model = SymmetricSmoother.create(smoother={"smoother_type": "GaussSeidel"})  # type: ignore[attr-defined]
+    assert model.smoother.symmetric is True
 
 
 @pytest.mark.parametrize("mode", ["validation", "serialization"])
