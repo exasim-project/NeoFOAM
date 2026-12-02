@@ -9,6 +9,8 @@ Currently exports:
   bound to ``system/fvSchemes`` and ``system/fvSolution``. Register
   via ``spec.config(fvSchemes)`` to receive a per-spec subclass that
   operations extend via ``@<Subclass>.add(...)``.
+- ``transportFvSolution`` — the ``fvSolution`` slice of a turbulence model, whose
+  starter holds the ``Final`` blocks a transient run needs.
 - ``schemes`` — typed scheme unions (DdtScheme, DivScheme, …) used as
   the value types when ``.add(...)`` injects fields into a subclass.
 - ``algorithm_configs`` — typed views of ``fvSolution``'s algorithm-control
@@ -23,7 +25,11 @@ from neofoam.foam.algorithm_configs import (
     PisoDynamicMeshControls,
     SimpleAlgorithmConfig,
 )
-from neofoam.foam.fv_configs import fvSchemes, fvSolution
+from neofoam.foam.fv_configs import (
+    fvSchemes,
+    fvSolution,
+    transportFvSolution,
+)
 
 __all__ = [
     "DynamicMeshControls",
@@ -33,4 +39,5 @@ __all__ = [
     "SimpleAlgorithmConfig",
     "fvSchemes",
     "fvSolution",
+    "transportFvSolution",
 ]
