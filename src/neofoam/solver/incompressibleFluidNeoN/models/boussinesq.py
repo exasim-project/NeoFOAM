@@ -60,6 +60,8 @@ class _PimpleState(Protocol):
 
     # Not PimpleState itself: pimpleAlgorithm imports this module's config slices.
     control: nfb.PimpleControl
+    #: The (initial, final) residuals per field the outer loop converges on.
+    residuals: dict[str, tuple[float, float]]
 
 
 class _HostCopyable(Protocol):
@@ -329,7 +331,10 @@ def solve_energy(
     equation = nn.imp.ddt(T) + nn.imp.div(phi, T) - nn.imp.laplacian(thermal_diffusivity(), T)
     solver = nfb.PDESolverScalar(equation, T, neon_runtime)
     solver.set_final_iter(bool(pimple_state.control.final_iter()))
-    solver.solve()
+    solver.relax()  # TEqn.relax()
+    entry = solver.solve().entries[0]
+    # TEqn.solve() enters T into the residuals PIMPLE's residualControl checks
+    pimple_state.residuals["T"] = (entry.initial_residual, entry.final_residual)
     # NeoN's solve, unlike OpenFOAM's, leaves a zeroGradient patch at its old values,
     # which rhok reads
     T.correct_boundary_conditions()
