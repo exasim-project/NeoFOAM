@@ -49,7 +49,11 @@ void applyFixedValueConstraints(
     NeoN::View<const NeoN::scalar> values,
     NeoN::localIdx nCells
 );
-void applySetReference(ScalarLinearSystem& ls, NeoN::localIdx refCell, NeoN::scalar refValue);
+void applySetReference(
+    ScalarLinearSystem& ls,
+    std::optional<NeoN::localIdx> refCell,
+    NeoN::scalar refValue
+);
 
 /* @brief Write the constrained values into the solution field itself.
  *
@@ -190,10 +194,12 @@ public:
 
     /** @brief Pin pRefCell to pRefValue. pRefCell is a local cell index; ranks that do not own
      *         the reference cell pass a negative index. */
-    void setReference(NeoN::localIdx pRefCell, NeoN::scalar pRefValue)
+    void setReference(NeoN::label pRefCell, NeoN::scalar pRefValue)
     {
         needReference_ = true;
-        pRefCell_ = pRefCell;
+        pRefCell_ = pRefCell >= 0
+                      ? std::optional<NeoN::localIdx>(static_cast<NeoN::localIdx>(pRefCell))
+                      : std::nullopt;
         pRefValue_ = pRefValue;
     }
 
@@ -659,7 +665,7 @@ private:
     // reallocate the matrix each step, defeating the solver's caches keyed on its storage.
     LinearSystem* ls_;
     bool needReference_ = false;
-    NeoN::localIdx pRefCell_ = 0;
+    std::optional<NeoN::localIdx> pRefCell_;
     NeoN::scalar pRefValue_ = 0.0;
     bool finalIter_ = false;
     bool relax_ = false;
