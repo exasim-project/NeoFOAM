@@ -209,6 +209,11 @@ class NeonExp:
         """``nfb.exp.grad(field, schemes)``: the case's gradSchemes grad(<field>)."""
         return _neon_worker(field).evaluate("exp.grad.schemes", (field.name,))
 
+    def ddt_corr(self, U: "Field", phi: "Field", schemes_source: str) -> np.ndarray:
+        """``nfb.exp.ddt_corr(U, phi, dt, schemes)``; ``schemes_source`` is ``fvSchemes`` (the
+        case's) or ``noDdtSchemes`` (an fvSchemes without a ddtSchemes section)."""
+        return _neon_worker(U).evaluate("exp.ddtCorr", (U.name, phi.name), schemes_source)
+
     def grad_tensor(self, field: "Field", scheme: str) -> np.ndarray:
         """``nfb.GradScheme(...).grad_tensor(field)`` under the staged
         ``grad(<field>_<scheme>)`` entry, as (n, 9) components."""
