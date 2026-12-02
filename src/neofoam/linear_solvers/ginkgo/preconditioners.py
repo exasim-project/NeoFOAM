@@ -320,9 +320,10 @@ class Multigrid(PreconditionerPlugin):
             post_smoother=post_smoother,
             post_uses_pre=None if post_smoother is None else False,
             coarsest_solver=cg(filled.coarsest_solver, filled.nCoarsestSweeps),
-            **filled.model_dump(exclude_none=True, exclude=self.derived),
         )
-        return _dump(config)
+        # An option written under Ginkgo's own name reaches Ginkgo as written and wins
+        # over the one derived for it.
+        return {**_dump(config), **filled.model_dump(exclude_none=True, exclude=self.derived)}
 
 
 #: A Ginkgo solver's preconditioner: a bare name, or a registered plugin with options.
