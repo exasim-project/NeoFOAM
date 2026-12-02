@@ -13,6 +13,7 @@ from pydantic import TypeAdapter, ValidationError
 from neofoam import neofoam_bindings as nfb
 from neofoam.io.strategies.openfoam_strategy import foam_key
 from neofoam.linear_solvers import SOLVERS, Keyed, RunsOnGinkgo, find_plugin
+from neofoam.linear_solvers.ginkgo.solvers import check_config_file
 
 # A NeoN field's block, as its slice types it.
 _GINKGO_BLOCK: TypeAdapter[Any] = TypeAdapter(Annotated[Any, Keyed(SOLVERS, "ginkgo", "solver")])
@@ -57,6 +58,9 @@ def _to_neon(values: dict[str, Any], target: Any) -> Any:
 
 def _ginkgo_block(settings: Any) -> Optional[RunsOnGinkgo]:
     """The Ginkgo plugin of one block, ``None`` for a block left to the mapper as written."""
+    if settings.contains("configFile"):
+        # The mapper would run the file in place of the solver the block names.
+        check_config_file(_read_block(settings))
     name = settings.get_string("solver") if settings.contains("solver") else ""
     found = find_plugin(SOLVERS, "ginkgo", name)
     # A native ``solver Ginkgo`` block is the mapper's as written.
@@ -92,7 +96,8 @@ def build_neon_solver_settings(solvers: Any, fields: Iterable[str]) -> None:
     and becomes that plugin's ``as_ginkgo_json``.
     The deprecated NeoN mapper finishes the entry each field selects: the controls as
     Ginkgo criteria, the report label and, for a block without a Ginkgo plugin, the
-    translation. The file is not touched. Not thread-safe: it mutates ``solvers``.
+    translation. The file is not touched. A ``configFile`` anywhere but alone on
+    ``solver Ginkgo`` raises. Not thread-safe: it mutates ``solvers``.
 
     Example::
 

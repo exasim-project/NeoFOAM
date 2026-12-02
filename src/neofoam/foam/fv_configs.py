@@ -67,6 +67,7 @@ from neofoam.foam.schemes import (
 from neofoam.io import OF, BaseConfig, IOStrategy
 from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
 from neofoam.linear_solvers import SOLVERS, Keyed
+from neofoam.linear_solvers.ginkgo.solvers import check_config_file
 
 # ---------------------------------------------------------------------------
 # Short-name → (section, value type) lookup tables
@@ -351,7 +352,10 @@ def _block_type(backends: tuple[str, ...]) -> Any:
     if not backends:
         return SolverControls
     plugins = tuple(Annotated[Any, Keyed(SOLVERS, backend, "solver")] for backend in backends)
-    return Annotated[Union[(*plugins, SolverControls)], Field(union_mode="left_to_right")]  # noqa: UP007
+    union: Any = Annotated[Union[(*plugins, SolverControls)], Field(union_mode="left_to_right")]  # noqa: UP007
+    # Checked before the union: a refused block falls back to the open one, which would
+    # keep a ``configFile`` no plugin of the solver it names reads.
+    return Annotated[union, BeforeValidator(check_config_file)]
 
 
 @functools.cache

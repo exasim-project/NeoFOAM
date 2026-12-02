@@ -239,6 +239,20 @@ def test_switch_keeps_the_preconditioner_in_the_report() -> None:
     assert settings["p"]["reportName"] == "Jacobi+Bicgstab"
 
 
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"solver": "GAMG", "configFile": "p.json"},
+        {"solver": "Cg", "preconditioner": "Ic", "configFile": "p.json"},
+        {"solver": "Ginkgo", "type": "solver::Cg", "configFile": "p.json"},
+    ],
+)
+def test_block_reading_a_config_file_it_does_not_run_is_refused(block: dict[str, Any]) -> None:
+    """The mapper would run the file in place of the solver the block names."""
+    with pytest.raises(ValueError, match="configFile"):
+        _converted({"p": {**_CONTROLS, **block}})
+
+
 def test_plugins_of_another_module_reach_the_neon_dictionary() -> None:
     preconditioner(_Sor)
     linear_solver(_Fcg)
