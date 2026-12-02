@@ -270,7 +270,7 @@ def build(config: BoussinesqConfig) -> list[InitStep]:
         p[:] = cast(nn.ScalarVolumeField, ctx["fields.p_rgh"]) + rhok * ctx["fields.gh"]
         reference = cast(PressureReference, ctx["models.pressure_reference"])
         if reference.needs_ref:
-            p += reference.value - _host(p.internal_vector())[reference.cell]
+            p += reference.value - nfb.cell_value(p, reference.cell)
 
     return [
         field("T", read("T"), depends_on=["_neon_runtime"], write=True),
