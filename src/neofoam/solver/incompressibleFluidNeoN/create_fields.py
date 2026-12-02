@@ -44,6 +44,7 @@ from neofoam.framework.initialization import (
     model as init_model,
 )
 from neofoam.framework.model import ModelRuntime
+from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.postprocess import postProcess
 from neofoam.solver.neon_runtime import requested_executor
 from neofoam.turbulence.config import TurbulencePropertiesConfig
@@ -152,10 +153,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             # front (mirrors the legacy port's setup block).
             rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
             solvers = rt.fv_solution_dict.subDict("solvers")
-            for name in _MAPPED_SOLVER_DICTS:
-                # Resolves OpenFOAM regex keys ("(U|k|epsilon)"), skips absent
-                # fields and never maps one entry twice.
-                nfb.map_solver_settings(solvers, name)
+            # Resolves OpenFOAM regex keys ("(U|k|epsilon)"), skips absent
+            # fields and never converts one entry twice.
+            build_neon_solver_settings(solvers, _MAPPED_SOLVER_DICTS)
             return rt
 
         def alias_neon_runtime(ctx: dict[str, Any]) -> Any:
