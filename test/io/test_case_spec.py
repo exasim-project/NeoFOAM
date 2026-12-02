@@ -13,7 +13,10 @@ Two layers are exercised:
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
+
+import pybFoam as pyf
 
 from neofoam.io.case_spec import (
     build_case_output_model,
@@ -21,12 +24,15 @@ from neofoam.io.case_spec import (
     load_case_from_disk,
     save_case,
 )
+from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.solver.incompressibleFluid.configs import ControlDictConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
 K_EPSILON = REPO_ROOT / "test" / "turbulence" / "setup_kEpsilon"
 NO_FINAL_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "no_final_velocity_solver"
+EPSILON_WITHOUT_K = Path(__file__).parent / "cases" / "epsilon_without_k"
+COUPLED_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "coupled_velocity_solver"
 MOVING_ROW = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "cases" / "movingRow4"
 
 
@@ -107,6 +113,36 @@ def test_load_case_from_disk_warns_about_a_partly_present_slice() -> None:
     ]
 
 
+def test_load_case_from_disk_warns_about_a_slice_whose_blocks_an_alternative_shares() -> None:
+    """kEpsilon and realizableKE require the same blocks: an ``epsilon`` alone shows both."""
+    warnings: list[dict[str, str]] = []
+
+    load_case_from_disk(EPSILON_WITHOUT_K, warnings=warnings)
+
+    assert warnings == [
+        {
+            "file": "system/fvSolution",
+            "config": "kEpsilon_fvSolution",
+            "reason": "missing solvers.k",
+        },
+        {
+            "file": "system/fvSolution",
+            "config": "realizableKE_fvSolution",
+            "reason": "missing solvers.k",
+        },
+    ]
+
+
+def test_load_case_from_disk_reads_a_pattern_key_as_the_fields_solver() -> None:
+    """``"(U|nuTilda)"`` is the ``U`` solver of the PIMPLE slice, as it is for OpenFOAM."""
+    warnings: list[dict[str, str]] = []
+
+    spec = load_case_from_disk(SOURCE_CASE, warnings=warnings)
+
+    assert spec.pimple_fv_solution.solvers["U"].solver == "smoothSolver"
+    assert warnings == []
+
+
 def test_load_case_from_disk_takes_a_regex_key_for_no_slice() -> None:
     """``"p.*"`` answers ``found("p_rgh")``, yet a case without buoyancy has no such slice."""
     warnings: list[dict[str, str]] = []
@@ -123,6 +159,30 @@ def test_load_case_from_disk_takes_default_none_for_no_boussinesq_slice() -> Non
     load_case_from_disk(K_EPSILON, warnings=warnings)
 
     assert "boussinesq_fvSchemes" not in [warning["config"] for warning in warnings]
+
+
+def test_load_case_from_disk_reads_a_coupled_block_with_component_controls() -> None:
+    """``tolerance (1e-05 1e-05 1e-05)`` of a coupled ``U`` is no reason to refuse the file."""
+    warnings: list[dict[str, str]] = []
+
+    spec = load_case_from_disk(COUPLED_VELOCITY_SOLVER, warnings=warnings)
+
+    assert spec.pimple_fv_solution.solvers["U"]["relTol"] == "( 0.1 0.1 0.1 )"
+    assert warnings == []
+
+
+def test_save_case_writes_a_coupled_block_back_unchanged(tmp_path: Path) -> None:
+    """The slice alone writes the file: ``UFinal`` names a typed solver, yet stays as read."""
+    case = Path(shutil.copytree(COUPLED_VELOCITY_SOLVER, tmp_path / "case"))
+    fv_solution = str(case / "system" / "fvSolution")
+    before = _to_python(pyf.dictionary.read(fv_solution))["solvers"]
+
+    loaded = load_case_from_disk(case).pimple_fv_solution
+
+    written = save_case(build_case_output_model()(pimple_fv_solution=loaded), case)
+
+    assert Path(fv_solution) in written
+    assert _to_python(pyf.dictionary.read(fv_solution))["solvers"] == before
 
 
 def test_save_case_writes_files_via_registered_io_strategies(tmp_path: Path) -> None:

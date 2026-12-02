@@ -20,11 +20,12 @@ Locks in:
 """
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam import fvSchemes, fvSolution, transportFvSolution
 from neofoam.foam.schemes._variant import OPENFOAM_CONTEXT
 from neofoam.framework.model import Model
 from neofoam.framework.solver import Solver
@@ -209,10 +210,10 @@ def test_fvsolution_add_creates_solvers_section() -> None:
         }
     }
     inst = Sub.model_validate(parsed)
-    assert inst.solvers.U == {"solver": "PBiCG"}
-    assert inst.solvers.p == {"solver": "PCG"}
-    assert inst.solvers.UFinal == {"solver": "PBiCG", "relTol": 0}
-    assert inst.solvers.pFinal == {"solver": "PCG", "relTol": 0}
+    assert inst.solvers["U"] == {"solver": "PBiCG"}
+    assert inst.solvers["p"] == {"solver": "PCG"}
+    assert inst.solvers["UFinal"] == {"solver": "PBiCG", "relTol": 0}
+    assert inst.solvers["pFinal"] == {"solver": "PCG", "relTol": 0}
 
 
 def test_fvsolution_add_requires_the_final_variant() -> None:
@@ -232,8 +233,8 @@ def test_fvsolution_add_can_leave_the_final_variant_optional() -> None:
 
     inst = Sub.model_validate({"solvers": {"U": {"solver": "PBiCG"}}})
 
-    assert inst.solvers.U == {"solver": "PBiCG"}
-    assert inst.solvers.UFinal is None
+    assert inst.solvers["U"] == {"solver": "PBiCG"}
+    assert "UFinal" not in inst.solvers
 
 
 #: A solver block as the OpenFOAM reader hands it over: every leaf is text.
@@ -251,7 +252,7 @@ def _solver_block(block: dict[str, object]) -> dict[str, object]:
     spec = Model(f"FvSolutionTyped{len(block)}")
     Sub = spec.config(fvSolution)
     Sub.add("U", final_required=False)
-    return Sub.model_validate({"solvers": {"U": block}}).solvers.U
+    return Sub.model_validate({"solvers": {"U": block}}).solvers["U"]
 
 
 def test_fvsolution_solver_block_loads_its_standard_controls_as_numbers() -> None:
@@ -279,6 +280,18 @@ def test_fvsolution_solver_block_rejects_a_tolerance_that_is_no_number() -> None
         _solver_block({"solver": "PCG", "tolerance": "tight"})
 
 
+def test_fvsolution_solver_block_keeps_the_component_controls_of_a_coupled_block() -> None:
+    """A coupled solver sets one control per component; the file's text is written back."""
+    block = {"solver": "smoothSolver", "tolerance": "( 1e-05 1e-05 1e-05 )", "relTol": "(0 0 0)"}
+
+    assert _solver_block(block) == block
+
+
+def test_fvsolution_solver_block_rejects_a_component_that_is_no_number() -> None:
+    with pytest.raises(ValidationError):
+        _solver_block({"solver": "smoothSolver", "tolerance": "(1e-05 tight 1e-05)"})
+
+
 def test_fvsolution_passes_through_extra_sections() -> None:
     """PIMPLE / SIMPLE / relaxationFactors etc. pass through via extra='allow'."""
     spec = Model("FvSolutionExtra")
@@ -290,9 +303,53 @@ def test_fvsolution_passes_through_extra_sections() -> None:
         "PIMPLE": {"nOuterCorrectors": 1, "nCorrectors": 2},
     }
     inst = Sub.model_validate(parsed)
-    assert inst.solvers.p == {"solver": "PCG"}
+    assert inst.solvers["p"] == {"solver": "PCG"}
     # PIMPLE captured via extra="allow"
     assert getattr(inst, "PIMPLE") == {"nOuterCorrectors": 1, "nCorrectors": 2}
+
+
+#: ``p`` under its own key, ``U`` under ``"(U|k|epsilon)"``, every ``Final`` under ``".*Final"``.
+_PATTERN_KEYS_CASE = (
+    Path(__file__).parents[1] / "solver" / "incompressibleFluidNeoN" / "cases" / "regexSolverKeys"
+)
+
+
+def _pattern_keys_slice(name: str, *fields: str) -> Any:
+    Sub = Model(name).config(fvSolution)
+    Sub.add(*fields)
+    return Sub
+
+
+@pytest.mark.parametrize(
+    ("field", "solver"),
+    [("p", "PCG"), ("U", "PBiCGStab"), ("pFinal", "PCG"), ("UFinal", "PCG")],
+)
+def test_fvsolution_reads_a_field_from_its_own_key_or_a_pattern(field: str, solver: str) -> None:
+    """OpenFOAM takes the exact key, else a pattern matching the whole field name."""
+    inst = _pattern_keys_slice(f"FvSolutionCovers{field}", "p", "U").load(
+        case_dir=_PATTERN_KEYS_CASE
+    )
+
+    assert inst.solvers[field]["solver"] == solver
+
+
+def test_fvsolution_holds_the_literal_keys_and_the_declared_fields() -> None:
+    """A pattern key is no key of the config: ``k`` and ``epsilon`` are not declared."""
+    inst = _pattern_keys_slice("FvSolutionVerbatim", "p", "U").load(case_dir=_PATTERN_KEYS_CASE)
+
+    assert list(inst.solvers) == ["p", "pFinal", "U", "UFinal"]
+
+
+def test_fvsolution_reports_an_uncovered_field_as_missing() -> None:
+    """A ``missing`` error lets a caller tell an absent slice from a broken one."""
+    Sub = _pattern_keys_slice("FvSolutionUncovered", "p", "T")
+
+    with pytest.raises(ValidationError) as caught:
+        Sub.load(case_dir=_PATTERN_KEYS_CASE)
+
+    assert [(error["type"], error["loc"]) for error in caught.value.errors()] == [
+        ("missing", ("solvers", "T"))
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +411,27 @@ def test_fvsolution_form_defaults_blocks_by_field_kind() -> None:
     assert solvers["pFinal"]["relTol"] == 0.0
     assert solvers["UFinal"]["relTol"] == 0.0
     Sub.model_validate(scaffold)
+
+
+def test_transport_form_defaults_hold_the_optional_final_blocks() -> None:
+    # A closure does not know whether its algorithm is steady: a transient run needs kFinal.
+    Sub = Model("TransportDefaults").config(transportFvSolution)
+    Sub.add("k", final_required=False)
+
+    assert list(Sub.form_defaults()["solvers"]) == ["k", "kFinal"]
+
+
+def test_transport_slice_loads_a_case_without_the_final_blocks() -> None:
+    Sub = Model("TransportSteady").config(transportFvSolution)
+    Sub.add("k", final_required=False)
+
+    config = Sub.model_validate({"solvers": {"k": {"solver": "smoothSolver"}}})
+
+    assert list(config.solvers) == ["k"]
+
+
+def test_transport_form_defaults_none_when_nothing_declared() -> None:
+    assert Model("EmptyTransport").config(transportFvSolution).form_defaults() is None
 
 
 def test_fvsolution_form_defaults_includes_runnable_control_block() -> None:

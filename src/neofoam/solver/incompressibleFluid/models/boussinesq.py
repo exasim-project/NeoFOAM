@@ -351,7 +351,7 @@ def build(configs: BoussinesqConfig) -> list[object]:
 
 @boussinesq.operation(operation_number="2.5", depends_on=["momentum"])
 @BoussinesqFvSchemes.add(ddt="default", div="div(phi,T)", grad="grad(T)", laplacian="default")
-@BoussinesqFvSolution.add("T")
+@BoussinesqFvSolution.add("T", backend="openfoam")
 def solve_energy(
     self: Any,
     T: volScalarField,
