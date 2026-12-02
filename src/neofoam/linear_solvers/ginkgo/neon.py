@@ -5,10 +5,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-from pathlib import Path
 from typing import Annotated, Any, Iterable, Optional, cast
 
 import pybFoam as pyf
@@ -43,24 +39,6 @@ def _read_block(settings: Any) -> dict[str, Any]:
     return {key: _read_leaf(settings, key) for key in settings.keys()}
 
 
-def _as_file(config: dict[str, Any]) -> dict[str, Any]:
-    """``config``, or its reference to a JSON file when it holds a switch."""
-    # NeoN's Ginkgo parser takes no bool from its dictionary, but reads a
-    # sub-dictionary's ``configFile`` in its place. The name follows the content, and the
-    # file is moved into place, so the ranks of a parallel run can share it. NeoN #753
-    # (8d2e2f4fc2) passes bools on: drop this once the NeoN submodule is past it.
-    if not any(isinstance(value, bool) for value in config.values()):
-        return config
-    text = json.dumps(config, indent=2, sort_keys=True)
-    path = Path(f"ginkgo.{hashlib.sha256(text.encode()).hexdigest()[:12]}.json")
-    scratch = path.with_suffix(f".{os.getpid()}")
-    scratch.write_text(text)
-    scratch.replace(path)
-    reference = {"configFile": str(path)}
-    # The mapper names a preconditioner in its report label by the type.
-    return {"type": config["type"], **reference} if "type" in config else reference
-
-
 def _to_neon(values: dict[str, Any], target: Any) -> Any:
     """``target`` filled with ``values``, keeping each value's type."""
     inserters = {
@@ -71,7 +49,7 @@ def _to_neon(values: dict[str, Any], target: Any) -> Any:
     }
     for key, value in values.items():
         if isinstance(value, dict):
-            target.insert_dict(key, _to_neon(_as_file(value), type(target)()))
+            target.insert_dict(key, _to_neon(value, type(target)()))
         else:
             inserters[type(value)](key, value)
     return target
@@ -114,9 +92,7 @@ def build_neon_solver_settings(solvers: Any, fields: Iterable[str]) -> None:
     and becomes that plugin's ``as_ginkgo_json``.
     The deprecated NeoN mapper finishes the entry each field selects: the controls as
     Ginkgo criteria, the report label and, for a block without a Ginkgo plugin, the
-    translation. The file is not touched. A part of a Ginkgo config that holds a switch
-    is written to ``ginkgo.<hash>.json`` in the working directory, as NeoN cannot pass a
-    bool on to Ginkgo. Not thread-safe: it mutates ``solvers``.
+    translation. The file is not touched. Not thread-safe: it mutates ``solvers``.
 
     Example::
 

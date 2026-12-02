@@ -10,9 +10,8 @@ built with the NeoN API, as the OpenFOAM conversion delivers them, and converted
 in-process because the conversion is a pure function of a ``NeoN::Dictionary``. A plugin
 registered here is removed again in its test, as the registry is global.
 
-The switches are words, as the OpenFOAM conversion delivers them. NeoN's Ginkgo parser
-takes no bool, so a part of a config holding one is written to a JSON file in the working
-directory: those tests run in ``tmp_path``.
+The switches are words, as the OpenFOAM conversion delivers them; a declared switch
+reaches NeoN as a bool, which NeoN's Ginkgo parser passes on (NeoN #753).
 
 The runs go through a subprocess (NeoN/Kokkos and OpenFOAM keep per-process state) on
 ``test/setup_pimple`` with its ``solvers`` replaced. Every entry maps to a different
@@ -20,7 +19,6 @@ pairing, so the residual report shows which entry each solve used; the OpenFOAM-
 ``pFinal`` shows that both spellings run side by side.
 """
 
-import json
 import os
 import subprocess
 import sys
@@ -203,53 +201,42 @@ def test_named_multigrid_equals_its_openfoam_spelling() -> None:
 
 
 @pytest.mark.parametrize(
-    ("preconditioner", "path", "expected"),
+    ("block", "path"),
     [
+        ({"solver": "Gmres", "preconditioner": "Ic", "flexible": "yes"}, "flexible"),
         (
-            {"type": "Multigrid", "coarsening": {"deterministic": "true"}},
-            "preconditioner.mg_level",
-            {"type": "multigrid::Pgm", "deterministic": True},
+            {
+                "solver": "Cg",
+                "preconditioner": {"type": "Multigrid", "coarsening": {"deterministic": "true"}},
+            },
+            "preconditioner.mg_level.deterministic",
         ),
         (
-            {"type": "Ic", "factorization": {"type": "ParIc", "skip_sorting": "true"}},
-            "preconditioner.factorization",
-            {"type": "factorization::ParIc", "skip_sorting": True},
+            {
+                "solver": "Cg",
+                "preconditioner": {
+                    "type": "Ic",
+                    "factorization": {"type": "ParIc", "skip_sorting": "true"},
+                },
+            },
+            "preconditioner.factorization.skip_sorting",
         ),
         (
-            {"type": "Jacobi", "skip_sorting": "true"},
-            "preconditioner",
-            {"type": "preconditioner::Jacobi", "max_block_size": 1, "skip_sorting": True},
+            {"solver": "Cg", "preconditioner": {"type": "Jacobi", "skip_sorting": "true"}},
+            "preconditioner.skip_sorting",
         ),
     ],
 )
-def test_switch_reaches_ginkgo_in_a_config_file(
-    preconditioner: dict[str, Any],
-    path: str,
-    expected: dict[str, Any],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    settings = _converted({"p": {**_CONTROLS, "solver": "Cg", "preconditioner": preconditioner}})
-    assert json.loads(Path(_at(settings["p"], f"{path}.configFile")).read_text()) == expected
+def test_switch_reaches_neon_as_a_bool(block: dict[str, Any], path: str) -> None:
+    """At the solver level as in a preconditioner: no part of the config goes to a file."""
+    settings = _converted({"p": {**_CONTROLS, **block}})
+    assert _at(settings["p"], path) is True
 
 
-def test_config_file_keeps_the_preconditioner_in_the_report(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
+def test_switch_keeps_the_preconditioner_in_the_report() -> None:
     jacobi = {"type": "Jacobi", "skip_sorting": "true"}
     settings = _converted({"p": {**_CONTROLS, "solver": "Bicgstab", "preconditioner": jacobi}})
     assert settings["p"]["reportName"] == "Jacobi+Bicgstab"
-
-
-def test_block_without_a_switch_writes_no_config_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    multigrid = {"type": "Multigrid", "max_levels": 8}
-    _converted({"p": {**_CONTROLS, "solver": "Cg", "preconditioner": multigrid}})
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_plugins_of_another_module_reach_the_neon_dictionary() -> None:
@@ -292,7 +279,7 @@ _RUN_CONTROLS = {"tolerance": 1e-08, "relTol": 0.01}
             ),
             id="named",
         ),
-        # Every entry sets a switch, which NeoN aborts on unless it reaches Ginkgo in a file.
+        # Every entry sets a switch, ``U`` one of the solver itself: NeoN passes each to Ginkgo.
         pytest.param(
             {
                 "p": {
@@ -311,7 +298,8 @@ _RUN_CONTROLS = {"tolerance": 1e-08, "relTol": 0.01}
                     },
                 },
                 "U": {
-                    "solver": "Bicgstab",
+                    "solver": "Gmres",
+                    "flexible": "yes",
                     "preconditioner": {"type": "Jacobi", "aggregate_l1": "yes"},
                 },
                 "UFinal": {
@@ -325,7 +313,7 @@ _RUN_CONTROLS = {"tolerance": 1e-08, "relTol": 0.01}
             (
                 "Multigrid+Cg:  Solving for p",
                 "Ic+Cg:  Solving for p",
-                "Jacobi+Bicgstab:  Solving for Ux",
+                "Jacobi+Gmres:  Solving for Ux",
                 "Ilu+Bicgstab:  Solving for Ux",
             ),
             id="switches",
