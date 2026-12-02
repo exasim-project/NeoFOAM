@@ -16,14 +16,22 @@ FoamFile
 
 // The workers only evaluate operators — nothing is solved.
 
-// Never used to solve: nfb.PDESolverScalar reads its solver entry on
-// construction, and the laplacian-flux test assembles one for T.
+// Never used to solve: nfb.PDESolverScalar/Vec3 read their solver entry on
+// construction, and the matrix-flux and relaxation tests assemble ones for T
+// and U. No relaxationFactors: test_equation_relax.py relies on their absence.
 solvers
 {
     T
     {
         solver          PCG;
         preconditioner  DIC;
+        tolerance       1e-12;
+        relTol          0;
+    }
+    U
+    {
+        solver          PBiCGStab;
+        preconditioner  DILU;
         tolerance       1e-12;
         relTol          0;
     }
