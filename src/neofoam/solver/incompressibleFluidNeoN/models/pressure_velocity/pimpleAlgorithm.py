@@ -29,7 +29,6 @@ lives on :class:`PimpleState` (``ctx.models["pimple_state"]``);
 from typing import Annotated, Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
-import numpy as np
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms import PressureReference
@@ -654,7 +653,7 @@ def _p_rgh_equation(
     pEqn.keep_face_flux_correction()
     if reference.needs_ref:
         # as pEqn.H: the reference value is p_rgh's own current value there
-        pEqn.set_reference(reference.cell, _cell_value(p_rgh, reference.cell))
+        pEqn.set_reference(reference.cell, nfb.cell_value(p_rgh, reference.cell))
     return pEqn
 
 
@@ -680,13 +679,8 @@ def _hydrostatic_pressure(
     """``p = p_rgh + rhok*gh``, shifted to ``pRefValue`` (and ``p_rgh`` with it) when referenced."""
     p[:] = p_rgh + rhok * gh
     if reference.needs_ref:
-        p += reference.value - _cell_value(p, reference.cell)
+        p += reference.value - nfb.cell_value(p, reference.cell)
         p_rgh[:] = p - rhok * gh
-
-
-def _cell_value(field: nn.ScalarVolumeField, cell: int) -> float:
-    """One cell's value, as OpenFOAM's getRefCellValue (a host copy of the field)."""
-    return float(np.asarray(field.internal_vector().copy_to_host())[cell])
 
 
 def _alias_operation(
