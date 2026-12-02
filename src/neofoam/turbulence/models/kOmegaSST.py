@@ -325,6 +325,7 @@ def blend(
     laplacian="laplacian(DomegaEff,omega)",
 )
 @KOmegaSSTFvSolution.add("omega", final_required=False)
+@KOmegaSSTFvSolution.relax("omega", kind="equations")
 def correct_omega(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
@@ -378,6 +379,7 @@ def correct_omega(
     ddt="ddt(k)", div="div(phi,k)", grad="grad(k)", laplacian="laplacian(DkEff,k)"
 )
 @KOmegaSSTFvSolution.add("k", final_required=False)
+@KOmegaSSTFvSolution.relax("k", kind="equations")
 def correct_k(
     self: Any,
     neon_runtime: Annotated[Any, "models"],

@@ -295,6 +295,7 @@ def rotate_and_report(
     interpolation="flux(U)",
 )
 @PimpleNeoNFvSolution.add("U", backend="ginkgo")
+@PimpleNeoNFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     phi: Any,
@@ -362,6 +363,7 @@ def momentum(
     snGrad="snGrad(p)",
 )
 @PimpleNeoNFvSolution.add("p", backend="ginkgo")
+@PimpleNeoNFvSolution.relax("p", kind="fields")
 def continuity(
     U: Any,
     p: Any,

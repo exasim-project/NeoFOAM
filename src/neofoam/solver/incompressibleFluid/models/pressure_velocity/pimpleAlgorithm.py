@@ -332,6 +332,7 @@ def mesh_update(
     interpolation="flux(U)",
 )
 @PimpleFvSolution.add("U", backend="openfoam")
+@PimpleFvSolution.relax("U", kind="equations")
 def momentum(
     U: volVectorField,
     phi: surfaceScalarField,
@@ -384,6 +385,7 @@ def momentum(
     snGrad="snGrad(p)",
 )
 @PimpleFvSolution.add("p", backend="openfoam")
+@PimpleFvSolution.relax("p", kind="fields")
 def continuity(
     U: volVectorField,
     p: volScalarField,
@@ -477,6 +479,7 @@ def continuity(
     snGrad="snGrad(rhok)",
 )
 @PimpleFvSolution.add("U", backend="openfoam")
+@PimpleFvSolution.relax("U", kind="equations")
 def momentum_boussinesq(
     U: volVectorField,
     phi: surfaceScalarField,
