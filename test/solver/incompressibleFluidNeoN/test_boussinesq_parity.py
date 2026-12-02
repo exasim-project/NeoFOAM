@@ -13,7 +13,8 @@ back with foamlib.
 The cases are OpenFOAM's hotRoom, laminar with the momentum predictor and in these variants:
 k-epsilon with ``alphatJayatillekeWallFunction`` walls and no predictor (also with one
 ``alphat`` entry for the patch group ``wall``, and started at t = 2 without a ``0/``
-directory); laminar with two outer correctors; laminar with an open ceiling
+directory); laminar with two outer correctors (also with T and p_rgh under-relaxed on the
+first); laminar with residualControl on T alone; laminar with an open ceiling
 (``prghPressure`` p_rgh, zeroGradient U and T). And BenardCells (2-D, ``corrected``
 laplacian/snGrad). The hotRoom inputs are
 ``tutorials/hotRoom`` with the edits listed in ``hotroom_cases.py``. They use only schemes
@@ -73,6 +74,8 @@ NATIVE = [
         for case in (
             "hotRoomLaminar",
             "hotRoomOuterCorrectors",
+            "hotRoomRelaxed",
+            "hotRoomResidualControl",
             "benardCells",
         )
         for field in ("U", "T", "p_rgh", "p")
