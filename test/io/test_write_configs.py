@@ -319,3 +319,32 @@ def test_write_configs_writes_an_integer_as_a_label(tmp_path: Path) -> None:
     write_configs([config], case_dir=case)
 
     assert re.search(r"maxIter\s+10000000;", (case / "system" / "fvSolution").read_text())
+
+
+def test_write_configs_writes_an_edit_of_a_pattern_spelled_entry_as_a_literal_entry(
+    tmp_path: Path,
+) -> None:
+    """``"dotInterpolate(S,U_0)"`` reads as that name; an edit replaces it by the literal key."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    schemes_cls = _cfgs()["Pimple_fvSchemes"]
+    payload = schemes_cls.load(case_dir=case).model_dump(by_alias=True, exclude_none=True)
+    payload["interpolationSchemes"]["dotInterpolate(S,U_0)"] = {"type": "upwind"}
+    schemes = schemes_cls.model_validate(payload)
+
+    write_configs([schemes], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSchemes"))
+    interpolation = root.subDict("interpolationSchemes")
+    assert [type(key) for key in interpolation.keys()] == [str] * 5
+    assert str(interpolation.get[str]("dotInterpolate(S,U_0)")) == "upwind"
+
+
+def test_write_configs_replaces_a_scalar_entry_by_a_sub_dict(tmp_path: Path) -> None:
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    config = _solution_slice("NestsPreconditioner", "p").load(case_dir=case)
+    config.solvers.p["preconditioner"] = {"preconditioner": "GAMG", "smoother": "DIC"}
+
+    write_configs([config], case_dir=case)
+
+    preconditioner = _solvers(case).subDict("p").subDict("preconditioner")
+    assert str(preconditioner.get[str]("smoother")) == "DIC"

@@ -285,12 +285,25 @@ def _edits(
     return edits
 
 
+def _clear_for_write(parent: Any, key: str, value: Any) -> None:
+    """Remove the entries an edit of ``key`` to ``value`` replaces but cannot overwrite in place."""
+    # OpenFOAM's literal lookup finds a regex entry by its own text, so a config reads
+    # "dotInterpolate(S,U_0)" as that name; pybFoam reaches that entry by a str key
+    # only through a deprecated fallback, so the edit drops it for the literal key.
+    # A scalar entry cannot be turned into a sub-dict in place.
+    if any(isinstance(stored, pyf.Pattern) and str(stored) == key for stored in parent.keys()):
+        parent.remove(pyf.Pattern(key))
+    if isinstance(value, dict) and key in parent.keys() and not parent.isDict(key):
+        parent.remove(key)
+
+
 def _apply(root: Any, edits: _Edits) -> None:
-    """Write ``edits`` into ``root`` by literal key, so no regex entry is touched."""
+    """Write ``edits`` into ``root`` by literal key; a regex entry goes only if spelled as one."""
     for address, value in edits.items():
         parent = root
         for part in address[:-1]:
             parent = parent.subDict(part)
+        _clear_for_write(parent, address[-1], value)
         if value is _REMOVED:
             parent.remove(address[-1])
         else:
