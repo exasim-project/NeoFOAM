@@ -8,7 +8,6 @@
 
 import ctypes
 import os
-import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Protocol, cast
@@ -16,7 +15,6 @@ from typing import Callable, Protocol, cast
 import neon._neon as nn  # NeoN Python bindings
 import numpy as np
 import pybFoam as pyf
-from foamlib import FoamFieldFile
 
 import neofoam.neofoam_bindings as nfb
 from neofoam.algorithms import PressureReference
@@ -174,28 +172,13 @@ def _thermal_y_plus(ratio: float, p: float) -> float:
 
 def _patches_of_type(
     runtime: nfb.RunTime, field_name: str, patch_type: str
-) -> list[tuple[int, FoamFieldFile.BoundarySubDict]]:
-    """The id and dictionary of every patch of ``0/<field_name>`` with type ``patch_type``."""
-    boundary_field = FoamFieldFile(Path("0", field_name)).boundary_field
-    boundary = runtime.mesh.boundary()
-    patches = []
-    for patch_id in range(len(runtime.nf_mesh.boundary_mesh().offset()) - 1):
-        entry = _patch_entry(boundary_field, str(boundary[patch_id].name()))
-        if entry is not None and entry["type"] == patch_type:
-            patches.append((patch_id, entry))
-    return patches
-
-
-def _patch_entry(
-    boundary_field: FoamFieldFile.BoundariesSubDict, patch: str
-) -> FoamFieldFile.BoundarySubDict | None:
-    """The boundaryField entry of ``patch``: its name, else the first matching regex key."""
-    if patch in boundary_field:
-        return boundary_field[patch]
-    for key in boundary_field:
-        if re.fullmatch(str(key).strip('"'), patch):
-            return boundary_field[key]
-    return None
+) -> list[tuple[int, nn.Dictionary]]:
+    """Id and OpenFOAM-resolved start-time entry of each ``patch_type`` patch of ``field_name``."""
+    return [
+        (patch_id, entry)
+        for patch_id, entry in enumerate(nfb.read_patch_dicts(runtime, field_name))
+        if entry.get_string("type") == patch_type
+    ]
 
 
 def _jayatilleke_walls(runtime: nfb.RunTime) -> list[tuple[int, slice, float]]:
@@ -205,7 +188,7 @@ def _jayatilleke_walls(runtime: nfb.RunTime) -> list[tuple[int, slice, float]]:
         (
             patch_id,
             slice(offset[patch_id], offset[patch_id + 1]),
-            float(cast(float, entry.get("Prt", 0.85))),
+            entry.get_double("Prt") if entry.contains("Prt") else 0.85,
         )
         for patch_id, entry in _patches_of_type(runtime, "alphat", "alphatJayatillekeWallFunction")
     ]
@@ -214,16 +197,16 @@ def _jayatilleke_walls(runtime: nfb.RunTime) -> list[tuple[int, slice, float]]:
 def _prgh_pressure_patches(runtime: nfb.RunTime) -> list[tuple[int, float]]:
     """The patch id and ``p`` of every ``prghPressure`` patch of ``p_rgh``."""
     return [
-        (patch_id, _uniform(entry["p"]))
+        (patch_id, _uniform(entry.get_token_list("p")))
         for patch_id, entry in _patches_of_type(runtime, "p_rgh", "prghPressure")
     ]
 
 
-def _uniform(value: object) -> float:
+def _uniform(tokens: nn.TokenList) -> float:
     """The value of a ``uniform <scalar>`` entry."""
-    if isinstance(value, (int, float)):
-        return float(value)
-    raise ValueError(f"prghPressure: only a uniform scalar p is supported, got {value!r}")
+    if tokens.size() != 2 or tokens.get_string(0) != "uniform":
+        raise ValueError("prghPressure: only a uniform scalar p is supported")
+    return float(tokens.get_double(1))
 
 
 def _impose_prgh_pressure(

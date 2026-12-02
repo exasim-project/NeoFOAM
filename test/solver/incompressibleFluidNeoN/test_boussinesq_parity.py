@@ -10,10 +10,12 @@ OpenFOAM and the case files on disk), ``incompressibleFluidNeoN`` and the pybFoa
 (one ``Foam::Time``/Kokkos runtime per process); the fields of the last time step are read
 back with foamlib.
 
-The cases are OpenFOAM's hotRoom (laminar with the momentum predictor, k-epsilon with
-``alphatJayatillekeWallFunction`` walls and no predictor, laminar with two outer
-correctors, laminar with an open ceiling: ``prghPressure`` p_rgh, zeroGradient U and T)
-and BenardCells (2-D, ``corrected`` laplacian/snGrad). The hotRoom inputs are
+The cases are OpenFOAM's hotRoom, laminar with the momentum predictor and in these variants:
+k-epsilon with ``alphatJayatillekeWallFunction`` walls and no predictor (also with one
+``alphat`` entry for the patch group ``wall``, and started at t = 2 without a ``0/``
+directory); laminar with two outer correctors; laminar with an open ceiling
+(``prghPressure`` p_rgh, zeroGradient U and T). And BenardCells (2-D, ``corrected``
+laplacian/snGrad). The hotRoom inputs are
 ``tutorials/hotRoom`` with the edits listed in ``hotroom_cases.py``. They use only schemes
 both backends discretise identically: BenardCells' ``limitedLinear`` is not in NeoN, so its
 ``div(phi,U)`` is ``linearUpwind grad(U)`` and ``div(phi,T)`` ``upwind``. All solvers run with
@@ -68,10 +70,18 @@ PYBFOAM = "from neofoam.solver.incompressibleFluid import run; run(['incompressi
 NATIVE = [
     *(
         (case, field)
-        for case in ("hotRoomLaminar", "hotRoomOuterCorrectors", "benardCells")
+        for case in (
+            "hotRoomLaminar",
+            "hotRoomOuterCorrectors",
+            "benardCells",
+        )
         for field in ("U", "T", "p_rgh", "p")
     ),
-    *(("hotRoomKEpsilon", field) for field in ("U", "T", "p_rgh", "p", "alphat")),
+    *(
+        (case, field)
+        for case in ("hotRoomKEpsilon", "hotRoomWallGroup", "hotRoomRestart")
+        for field in ("U", "T", "p_rgh", "p", "alphat")
+    ),
     *(("hotRoomOpenCeiling", field) for field in ("U", "T", "p_rgh", "p")),
 ]
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, Step, from_template, patch
 
 HOTROOM = Path(__file__).parents[3] / "tutorials" / "hotRoom"
 
@@ -35,14 +35,49 @@ _BASE: tuple[Step, ...] = (
         },
     ),
 )
+_K_EPSILON: tuple[Step, ...] = (
+    *_BASE,
+    patch("system/fvSolution", **{"PIMPLE.momentumPredictor": False}),
+)
 _LAMINAR: tuple[Step, ...] = (
     *_BASE,
     patch("constant/turbulenceProperties", simulationType="laminar", remove=["RAS"]),
 )
 
+
+def _start_from(time: str) -> Step:
+    """Rename the case's ``0/`` to ``<time>/``."""
+
+    def step(case: CaseDir) -> None:
+        (case.path / "0").rename(case.path / time)
+
+    return step
+
+
 _VARIANTS: dict[str, tuple[Step, ...]] = {
     "hotRoomLaminar": _LAMINAR,
-    "hotRoomKEpsilon": (*_BASE, patch("system/fvSolution", **{"PIMPLE.momentumPredictor": False})),
+    "hotRoomKEpsilon": _K_EPSILON,
+    # One alphat entry for the patch group ``wall`` instead of one per wall patch.
+    "hotRoomWallGroup": (
+        *_K_EPSILON,
+        patch(
+            "0/alphat",
+            **{
+                "boundaryField.wall": {
+                    "type": "alphatJayatillekeWallFunction",
+                    "Prt": 0.85,
+                    "value": "uniform 0",
+                }
+            },
+            remove=["boundaryField.floor", "boundaryField.ceiling", "boundaryField.fixedWalls"],
+        ),
+    ),
+    # Starts at t = 2 from a 2/ directory; there is no 0/.
+    "hotRoomRestart": (
+        *_K_EPSILON,
+        patch("system/controlDict", startTime=2, endTime=8),
+        _start_from("2"),
+    ),
     "hotRoomOuterCorrectors": (
         *_LAMINAR,
         patch("system/fvSolution", **{"PIMPLE.nOuterCorrectors": 2}),
@@ -69,6 +104,7 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
         ),
     ),
 }
+
 
 #: The names of the hotRoom parity cases.
 VARIANTS = tuple(_VARIANTS)
