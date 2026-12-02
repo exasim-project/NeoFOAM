@@ -19,9 +19,11 @@ Locks in:
   no-op).
 """
 
+import shutil
 from pathlib import Path
 from typing import Any
 
+import pybFoam as pyf
 import pytest
 from pydantic import ValidationError
 
@@ -29,6 +31,7 @@ from neofoam.foam import fvSchemes, fvSolution, transportFvSolution
 from neofoam.foam.schemes._variant import OPENFOAM_CONTEXT
 from neofoam.framework.model import Model
 from neofoam.framework.solver import Solver
+from neofoam.io import write_configs
 
 # ---------------------------------------------------------------------------
 # Subclass synthesis
@@ -352,6 +355,16 @@ def test_fvsolution_reports_an_uncovered_field_as_missing() -> None:
     ]
 
 
+def test_fvsolution_loads_the_relaxation_factors_as_numbers() -> None:
+    Sub = _pattern_keys_slice("FvSolutionRelaxation", "p")
+    Sub.relax("U", "k", "epsilon", kind="equations")
+    Sub.relax("p", kind="fields")
+    inst = Sub.load(case_dir=_PATTERN_KEYS_CASE)
+
+    assert inst.relaxationFactors.equations == {"U": 0.7, "k": 0.7, "epsilon": 0.7, "UFinal": 1.0}
+    assert inst.relaxationFactors.fields == {"p": 0.3, "pFinal": 1.0}
+
+
 # ---------------------------------------------------------------------------
 # form_defaults — runnable starter prefill for the required-but-defaultless fields
 # ---------------------------------------------------------------------------
@@ -599,6 +612,74 @@ def test_fvsolution_loads_a_field_from_the_pattern_key_matching_it() -> None:
 
     assert sorted(solvers) == ["U", "UFinal", "p", "pFinal"]
     assert (solvers["U"]["solver"], solvers["UFinal"]["relTol"]) == ("smoothSolver", 0.0)
+
+
+# ---------------------------------------------------------------------------
+# relax — declared relaxation factors resolve through the file's regex keys
+# (``regexSolverKeys``: ``"(U|k|epsilon)" 0.7``, ``UFinal 1``, quoted ``"p" 0.3``)
+# ---------------------------------------------------------------------------
+
+
+def _relaxing_slice(name: str, equations: tuple[str, ...], fields: tuple[str, ...]) -> Any:
+    slice_cls = Model(name).config(fvSolution)
+    slice_cls.add("p")
+    slice_cls.relax(*equations, kind="equations")
+    slice_cls.relax(*fields, kind="fields")
+    return slice_cls
+
+
+def _relaxation(case: Path) -> Any:
+    return pyf.dictionary.read(str(case / "system" / "fvSolution")).subDict("relaxationFactors")
+
+
+@pytest.mark.parametrize(
+    ("kind", "name", "factor"),
+    [("equations", "k", 0.7), ("equations", "epsilon", 0.7), ("fields", "p", 0.3)],
+)
+def test_declared_factor_loads_from_the_regex_key_matching_it(
+    kind: str, name: str, factor: float
+) -> None:
+    config = _relaxing_slice(f"RelaxesFromPattern{name}", ("k", "epsilon"), ("p",)).load(
+        case_dir=_PATTERN_KEYS_CASE
+    )
+
+    assert getattr(config.relaxationFactors, kind)[name] == factor
+
+
+def test_declared_factor_the_file_lacks_is_absent_not_an_error() -> None:
+    """OpenFOAM leaves a field without a factor unrelaxed."""
+    config = _relaxing_slice("RelaxesAbsentT", ("T",), ()).load(case_dir=_PATTERN_KEYS_CASE)
+
+    assert "T" not in config.relaxationFactors.equations
+    assert "TFinal" not in config.relaxationFactors.equations
+
+
+def test_undeclared_name_is_no_key_of_the_config() -> None:
+    config = _relaxing_slice("RelaxesOnlyU", ("U",), ()).load(case_dir=_PATTERN_KEYS_CASE)
+
+    assert config.relaxationFactors.equations == {"UFinal": 1.0, "U": 0.7}
+
+
+def test_saving_an_unedited_factor_leaves_the_file_byte_identical(tmp_path: Path) -> None:
+    case = Path(shutil.copytree(_PATTERN_KEYS_CASE, tmp_path / "case"))
+    before = (case / "system" / "fvSolution").read_bytes()
+
+    write_configs([_relaxing_slice("SavesUnedited", ("U", "k"), ("p",)).load(case_dir=case)], case)
+
+    assert (case / "system" / "fvSolution").read_bytes() == before
+
+
+def test_saving_an_edited_factor_writes_it_literal_beside_the_regex_entry(tmp_path: Path) -> None:
+    case = Path(shutil.copytree(_PATTERN_KEYS_CASE, tmp_path / "case"))
+    config = _relaxing_slice("SavesEditedU", ("U", "k"), ()).load(case_dir=case)
+    config.relaxationFactors.equations["U"] = 0.5
+
+    write_configs([config], case)
+
+    equations = _relaxation(case).subDict("equations")
+    assert [str(key) for key in equations.keys()] == ["(U|k|epsilon)", "UFinal", "U"]
+    assert equations.get[float]("U") == pytest.approx(0.5)
+    assert equations.get[float]("k") == pytest.approx(0.7)
 
 
 if __name__ == "__main__":

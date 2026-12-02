@@ -251,6 +251,7 @@ def rotate_and_report(
     laplacian="laplacian(nuEff,U)",
 )
 @SimpleNeoNFvSolution.add("U", backend="ginkgo", final_required=False)
+@SimpleNeoNFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     phi: Any,
@@ -310,6 +311,7 @@ def momentum(
     snGrad="snGrad(p)",
 )
 @SimpleNeoNFvSolution.add("p", backend="ginkgo", final_required=False)
+@SimpleNeoNFvSolution.relax("p", kind="fields")
 def continuity(
     U: Any,
     p: Any,

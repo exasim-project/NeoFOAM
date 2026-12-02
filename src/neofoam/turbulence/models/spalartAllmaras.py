@@ -194,6 +194,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
     laplacian="laplacian(DnuTildaEff,nuTilda)",
 )
 @SpalartAllmarasFvSolution.add("nuTilda", final_required=False)
+@SpalartAllmarasFvSolution.relax("nuTilda", kind="equations")
 def correct_nutilda(
     self: Any,
     neon_runtime: Annotated[Any, "models"],

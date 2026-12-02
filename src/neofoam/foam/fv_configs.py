@@ -27,7 +27,7 @@ from __future__ import annotations
 import functools
 import warnings
 from dataclasses import dataclass
-from typing import Annotated, Any, Callable, ClassVar, Iterable, Optional, Union
+from typing import Annotated, Any, Callable, ClassVar, Iterable, Literal, Optional, Union
 
 from pydantic import (
     BaseModel,
@@ -390,14 +390,14 @@ def _dump_as_read(blocks: Any, handler: SerializerFunctionWrapHandler) -> Any:
     return handler({key: as_read(block) for key, block in blocks.items()})
 
 
-def _declared_entries(declared: dict[str, _Declared]) -> type[BaseModel]:
-    """A model naming the declared ``solvers`` entries, which reading resolves by regex key."""
+def _declared_entries(names: Iterable[str]) -> type[BaseModel]:
+    """A model naming declared sub-dict entries, which reading resolves by regex key."""
     # Aliased: a field name such as ``alpha.water`` is no identifier.
     entries: Any = {
         f"entry{index}": (Optional[Any], Field(None, alias=name))
-        for index, name in enumerate(declared)
+        for index, name in enumerate(names)
     }
-    return create_model("DeclaredSolvers", **entries)
+    return create_model("DeclaredNames", **entries)
 
 
 class _TypedBlocks:
@@ -473,6 +473,22 @@ class RelaxationFactors(BaseModel):
 
     fields: Optional[dict[str, float]] = None
     equations: Optional[dict[str, float]] = None
+
+
+#: The ``relaxationFactors`` sub-dicts: explicit field and implicit equation relaxation.
+RelaxationKind = Literal["fields", "equations"]
+
+
+def _relaxation_factors(declared: dict[str, tuple[str, ...]]) -> type[RelaxationFactors]:
+    """:class:`RelaxationFactors` whose sub-dicts resolve the ``declared`` names by regex key."""
+    sections: Any = {
+        kind: (
+            Optional[Annotated[dict[str, float], DeclaredEntries(_declared_entries(names))]],
+            None,
+        )
+        for kind, names in declared.items()
+    }
+    return create_model("RelaxationFactors", __base__=RelaxationFactors, **sections)
 
 
 # ---------------------------------------------------------------------------
@@ -571,6 +587,8 @@ class fvSolution(BaseConfig):
     _finalized: ClassVar[bool] = False
     # Declared ``solvers`` entry -> whether a case must cover it, and its backends.
     _declared_solvers: ClassVar[dict[str, _Declared]] = {}
+    # ``relaxationFactors`` sub-dict -> the names declared under it, ``Final`` companions included.
+    _declared_relaxation: ClassVar[dict[str, tuple[str, ...]]] = {}
 
     solvers: Optional[dict[str, SolverControls]] = None
     relaxationFactors: Optional[RelaxationFactors] = None
@@ -694,6 +712,39 @@ class fvSolution(BaseConfig):
             required,
         ]
         cls.model_fields["solvers"] = FieldInfo(annotation=Optional[blocks], default=None)
+        _rebuild_sections(cls)
+
+        def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            return fn
+
+        return _decorator
+
+    @classmethod
+    def relax(
+        cls, *fields: str, kind: RelaxationKind
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Declare the relaxation factors of ``fields`` the operation reads, with their ``Final``.
+
+        ``kind`` is the ``relaxationFactors`` sub-dict: ``"equations"`` for a matrix's
+        ``relax()``, ``"fields"`` for a field's. A declared factor loads from its own key
+        or from a regex key matching it (``"(U|k)" 0.7`` gives ``U``), like the
+        ``solvers`` blocks of :meth:`add`. Every factor is optional: OpenFOAM leaves a
+        field without one unrelaxed. It returns a decorator, so an operation can
+        declare what it relaxes.
+
+        Example::
+
+            @Slice.relax("U", kind="equations")
+            def momentum(...): ...
+        """
+        declared = dict(cls._declared_relaxation)
+        names = [name for field_name in fields for name in (field_name, f"{field_name}Final")]
+        declared[kind] = tuple(dict.fromkeys((*declared.get(kind, ()), *names)))
+        cls._declared_relaxation = declared
+        factors: Any = _relaxation_factors(declared)
+        cls.model_fields["relaxationFactors"] = FieldInfo(
+            annotation=Optional[factors], default=None
+        )
         _rebuild_sections(cls)
 
         def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:

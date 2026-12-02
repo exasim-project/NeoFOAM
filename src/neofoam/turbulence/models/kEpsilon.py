@@ -233,6 +233,7 @@ def production(
     laplacian="laplacian(DepsilonEff,epsilon)",
 )
 @KEpsilonFvSolution.add("epsilon", final_required=False)
+@KEpsilonFvSolution.relax("epsilon", kind="equations")
 def correct_epsilon(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
@@ -289,6 +290,7 @@ def correct_epsilon(
     ddt="ddt(k)", div="div(phi,k)", grad="grad(k)", laplacian="laplacian(DkEff,k)"
 )
 @KEpsilonFvSolution.add("k", final_required=False)
+@KEpsilonFvSolution.relax("k", kind="equations")
 def correct_k(
     self: Any,
     neon_runtime: Annotated[Any, "models"],

@@ -181,6 +181,7 @@ def inner_loop(ctx: Context) -> bool:
     laplacian="laplacian(nuEff,U)",
 )
 @SimpleFvSolution.add("U", backend="openfoam", final_required=False)
+@SimpleFvSolution.relax("U", kind="equations")
 def momentum(
     U: volVectorField,
     phi: surfaceScalarField,
@@ -224,6 +225,7 @@ def momentum(
     snGrad="snGrad(p)",
 )
 @SimpleFvSolution.add("p", backend="openfoam", final_required=False)
+@SimpleFvSolution.relax("p", kind="fields")
 def continuity(
     U: volVectorField,
     p: volScalarField,
