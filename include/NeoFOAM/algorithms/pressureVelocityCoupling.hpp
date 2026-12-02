@@ -74,6 +74,13 @@ void updateVelocityBuoyant(
 nnfvcc::SurfaceField<scalar>
 snGrad(const nnfvcc::VolumeField<scalar>& field, const NeoN::Dictionary& fvSchemes);
 
+/* @brief The value of one cell of this rank, as OpenFOAM's getRefCellValue on its owner.
+ *
+ * Reads the single value on the field's executor, so a device field is not copied to the host.
+ * @throws std::out_of_range if cell is not a cell of the field
+ */
+scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell);
+
 /* @brief Inverse of the assembled momentum matrix diagonal: rAU = 1/diag.
  */
 nnfvcc::VolumeField<scalar> computeRAU(const PDE<Vec3>& expr);

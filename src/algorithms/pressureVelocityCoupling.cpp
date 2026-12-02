@@ -167,6 +167,25 @@ void updateVelocityBuoyant(
     });
 }
 
+scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell)
+{
+    if (cell < 0 || cell >= field.internalVector().size())
+    {
+        throw std::out_of_range(
+            "cell_value: cell " + std::to_string(cell) + " is not a cell of '" + field.name + "'"
+        );
+    }
+    const auto values = field.internalVector().view();
+    scalar value = 0.0;
+    NeoN::parallelReduce(
+        field.exec(),
+        {cell, cell + 1},
+        NEON_LAMBDA(const NeoN::localIdx celli, scalar& sum) { sum += values[celli]; },
+        value
+    );
+    return value;
+}
+
 nnfvcc::VolumeField<scalar> computeRAU(const PDE<Vec3>& expr)
 {
     const auto& ls = expr.linearSystem();

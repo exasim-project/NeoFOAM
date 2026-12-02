@@ -129,6 +129,16 @@ void registerPressureVelocityCoupling(nb::module_& m)
     );
 
     m.def(
+        "cell_value",
+        [](const fvcc::VolumeField<NeoN::scalar>& field, NeoN::localIdx cell)
+        { return nf::cellValue(field, cell); },
+        "field"_a,
+        "cell"_a,
+        "The value of one cell of this rank (getRefCellValue on the owning rank), read on the "
+        "field's executor without copying the field to the host"
+    );
+
+    m.def(
         "update_velocity_buoyant",
         [](const fvcc::VolumeField<NeoN::Vec3>& hByA,
            const fvcc::VolumeField<NeoN::scalar>& rAU,
