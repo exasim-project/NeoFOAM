@@ -1,0 +1,19 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+solvers
+{
+    "(U|k)"         { solver smoothSolver; smoother GaussSeidel; }
+    UFinal          { solver smoothSolver; smoother GaussSeidel; }
+}
+
+PIMPLE
+{
+    nCorrectors     2;
+}

@@ -1,5 +1,6 @@
 # Version 0.3.0 (unreleased)
 - Configs hold resolved, per-field entries and never regex keys: a declared field reads from the regex entry that matches it (`"(U|nuTilda)"` loads as `solvers.U`), and a save writes only the entries it changed, by their literal key, so regex entries survive and an untouched case stays byte-identical; requires pybFoam 0.8.0
+- Check the PIMPLE `Final` solver entries through OpenFOAM's own key matching, so a `".*Final"` pattern counts
 - Fix the explicit viscous-stress operator on meshes with `empty` patches: boundary fluxes now use the boundary faces' own normals instead of indexing the full OpenFOAM face list, which put wrong normals on patches after an `empty` patch [#535](https://github.com/exasim-project/NeoFOAM/pull/535)
 - Include only the NeoN headers each file uses instead of `NeoN/NeoN.hpp`, and bump NeoN for its extern-template boundary conditions and schemes: a clean build is 44 % faster [#537](https://github.com/exasim-project/NeoFOAM/pull/537)
 - Move the case wizard (`neofoam.ui`) and the case-fill agent (`neofoam.agent`) to the separate `neofoam_ui` package, which adds `neofoam ui wizard|run` and `neofoam agent fill` through the new `neofoam.cli` entry-point group; the case model and its disk roundtrip the MCP tools use stay as `neofoam.io.case_spec`; the `ui` and `agent` extras are removed
