@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Annotated, Optional, Union
 
+from pybFoam import Pstream
+
 from neofoam import telemetry
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
@@ -191,11 +193,14 @@ def run(
             solver = incompressibleFluidNeoN.instantiate(argv=argv or [])
             ctx = solver.initialize()
 
-            print("Starting time loop")
+            # once per run, not once per rank, as OpenFOAM's Info
+            if Pstream.master():
+                print("Starting time loop")
 
             solver.resolve_operations(ctx).run(ctx)
 
-            print("End")
+            if Pstream.master():
+                print("End")
         return ctx
     finally:
         telemetry.shutdown()
