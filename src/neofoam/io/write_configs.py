@@ -82,9 +82,28 @@ def _payload(inst: BaseModel) -> dict[str, Any]:
     )
 
 
+def _one_inside_other(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
+    """Whether one of two different entry addresses lies inside the other."""
+    shorter, longer = sorted((first, second), key=len)
+    return shorter != longer and longer[: len(shorter)] == shorter
+
+
+def _refuse_enclosing(
+    claims: dict[tuple[str, ...], tuple[str, Any]], owner: str, address: tuple[str, ...]
+) -> None:
+    """Raise when another owner edits an entry that holds, or lies inside, ``address``."""
+    for held_address, (held_owner, _value) in claims.items():
+        if held_owner != owner and _one_inside_other(address, held_address):
+            outer, inner = sorted((held_address, address), key=len)
+            raise ValueError(
+                f"{held_owner} and {owner} change {'.'.join(outer)} and {'.'.join(inner)}"
+            )
+
+
 def _claim(claims: dict[tuple[str, ...], tuple[str, Any]], owner: str, edits: _Edits) -> None:
-    """Record ``owner``'s edits; a second owner changing an entry to another value raises."""
+    """Record ``owner``'s edits; another owner's differing or enclosing edit of an entry raises."""
     for address, value in edits.items():
+        _refuse_enclosing(claims, owner, address)
         held = claims.get(address)
         if held is not None and held[1] != value:
             raise ValueError(

@@ -348,3 +348,20 @@ def test_write_configs_replaces_a_scalar_entry_by_a_sub_dict(tmp_path: Path) -> 
 
     preconditioner = _solvers(case).subDict("p").subDict("preconditioner")
     assert str(preconditioner.get[str]("smoother")) == "DIC"
+
+
+def test_write_configs_refuses_a_slice_removing_a_section_another_edits(tmp_path: Path) -> None:
+    """One slice drops ``PIMPLE`` while another changes ``PIMPLE.nCorrectors``."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    before = (case / "system" / "fvSolution").read_bytes()
+    solution_cls = _cfgs()["Pimple_fvSolution"]
+    solution = solution_cls.load(case_dir=case).model_dump(by_alias=True, exclude_none=True)
+    del solution["PIMPLE"]
+    drops_pimple = solution_cls.model_validate(solution)
+    algorithm = _cfgs()["PimpleAlgorithmConfig"].load(case_dir=case)
+    algorithm.nCorrectors = 3
+
+    with pytest.raises(ValueError, match=r"change PIMPLE and PIMPLE\.nCorrectors"):
+        write_configs([drops_pimple, algorithm], case_dir=case)
+
+    assert (case / "system" / "fvSolution").read_bytes() == before
