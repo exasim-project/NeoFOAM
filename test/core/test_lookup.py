@@ -82,3 +82,16 @@ def test_as_read_gives_a_changed_model_itself() -> None:
     model = remember_as_read({"solver": "GAMG"}, _CgModel(preconditioner="Multigrid"))
     model.preconditioner = "Jacobi"
     assert as_read(model) is model
+
+
+def test_as_read_ignores_a_later_change_to_the_input() -> None:
+    read = {"solver": "GAMG"}
+    model = remember_as_read(read, _CgModel(preconditioner="Multigrid"))
+    read["solver"] = "PCG"
+    assert as_read(model) == {"solver": "GAMG"}
+
+
+def test_as_read_gives_a_copy_a_caller_may_change() -> None:
+    model = remember_as_read({"solver": "GAMG"}, _CgModel(preconditioner="Multigrid"))
+    as_read(model)["solver"] = "PCG"
+    assert as_read(model) == {"solver": "GAMG"}
