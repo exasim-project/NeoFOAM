@@ -3,10 +3,10 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../../../genindex.html"><link rel="search" title="Search" href="../../../../search.html">
-        <link rel="canonical" href="https://exasim-project.com/NeoFOAM/_modules/neofoam/solver/incompressibleFluidNeoN/solver_settings.html">
+        <link rel="canonical" href="https://exasim-project.com/NeoFOAM/_modules/neofoam/linear_solvers/ginkgo/neon.html">
 
     <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
-        <title>neofoam.solver.incompressibleFluidNeoN.solver_settings - NeoFOAM documentation</title>
+        <title>neofoam.linear_solvers.ginkgo.neon - NeoFOAM documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
@@ -373,6 +373,7 @@
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.html">neofoam.linear_solvers</a><input aria-label="Toggle navigation of neofoam.linear_solvers" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.base.html">neofoam.linear_solvers.base</a></li>
 <li class="toctree-l4 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.html">neofoam.linear_solvers.ginkgo</a><input aria-label="Toggle navigation of neofoam.linear_solvers.ginkgo" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.neon.html">neofoam.linear_solvers.ginkgo.neon</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.preconditioners.html">neofoam.linear_solvers.ginkgo.preconditioners</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html">neofoam.linear_solvers.ginkgo.solvers</a></li>
 </ul>
@@ -477,7 +478,6 @@
 <li class="toctree-l6"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
-<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_settings.html">neofoam.solver.incompressibleFluidNeoN.solver_settings</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -643,11 +643,11 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for neofoam.solver.incompressibleFluidNeoN.solver_settings</h1><div class="highlight"><pre>
+          <h1>Source code for neofoam.linear_solvers.ginkgo.neon</h1><div class="highlight"><pre>
 <span></span><span class="c1"># SPDX-License-Identifier: GPL-3.0-or-later</span>
 <span class="c1"># SPDX-FileCopyrightText: 2026 NeoFOAM authors</span>
 
-<span class="sd">"""The run-start conversion of the ``fvSolution`` solver blocks to what NeoN runs."""</span>
+<span class="sd">"""The run-start conversion of the ``fvSolution`` solver blocks to the Ginkgo configs NeoN runs."""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
@@ -741,13 +741,13 @@
 
 
 <div class="viewcode-block" id="build_neon_solver_settings">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_settings.html#neofoam.solver.incompressibleFluidNeoN.solver_settings.build_neon_solver_settings">[docs]</a>
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.neon.html#neofoam.linear_solvers.ginkgo.neon.build_neon_solver_settings">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">build_neon_solver_settings</span><span class="p">(</span><span class="n">solvers</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Convert the ``solvers`` entries of ``fields`` to NeoN solver dictionaries, in place.</span>
 
 <span class="sd">    Call it once at NeoN solver start with the fields the solver reads. A block covering</span>
 <span class="sd">    one of them (``block_backends``) is read as the Ginkgo plugin it names, an OpenFOAM</span>
-<span class="sd">    name as its equivalent (``of_equivalent``), and becomes that plugin's ``to_ginkgo``.</span>
+<span class="sd">    name as its equivalent (``openfoam_aliases``), and becomes that plugin's ``as_ginkgo_json``.</span>
 <span class="sd">    The deprecated NeoN mapper finishes the entry each field selects: the controls as</span>
 <span class="sd">    Ginkgo criteria, the report label and, for a block without a Ginkgo plugin, the</span>
 <span class="sd">    translation. The file is not touched. A part of a Ginkgo config that holds a switch</span>
@@ -764,7 +764,7 @@
     <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">block_backends</span><span class="p">(</span><span class="n">solvers</span><span class="o">.</span><span class="n">keys</span><span class="p">(),</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">fields</span><span class="p">,</span> <span class="p">(</span><span class="s2">"ginkgo"</span><span class="p">,))):</span>
         <span class="n">block</span> <span class="o">=</span> <span class="n">_ginkgo_block</span><span class="p">(</span><span class="n">solvers</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">block</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">solvers</span><span class="o">.</span><span class="n">insert_dict</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_to_neon</span><span class="p">(</span><span class="n">block</span><span class="o">.</span><span class="n">to_ginkgo</span><span class="p">(</span><span class="n">distributed</span><span class="p">),</span> <span class="nb">type</span><span class="p">(</span><span class="n">solvers</span><span class="p">)()))</span>
+            <span class="n">solvers</span><span class="o">.</span><span class="n">insert_dict</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_to_neon</span><span class="p">(</span><span class="n">block</span><span class="o">.</span><span class="n">as_ginkgo_json</span><span class="p">(</span><span class="n">distributed</span><span class="p">),</span> <span class="nb">type</span><span class="p">(</span><span class="n">solvers</span><span class="p">)()))</span>
     <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
         <span class="n">nfb</span><span class="o">.</span><span class="n">map_solver_settings</span><span class="p">(</span><span class="n">solvers</span><span class="p">,</span> <span class="n">field</span><span class="p">)</span></div>
 
