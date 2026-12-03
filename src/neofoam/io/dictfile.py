@@ -182,7 +182,7 @@ class _OFBackend(_Backend):
         return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
 
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
-        return _read_fields(model_cls, _to_python(self.node, model_cls, model_cls.resolved_keys))
+        return _read_fields(model_cls, _to_python(self.node, model_cls))
 
     def write(self, path: Path) -> None:
         self.root.write(str(path))

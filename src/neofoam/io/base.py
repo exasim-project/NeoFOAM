@@ -4,12 +4,11 @@
 """BaseConfig — Pydantic model with automatic IO strategy registration."""
 
 from pathlib import Path
-from typing import ClassVar, Iterable, Optional, Type, TypeVar, Union
+from typing import ClassVar, Optional, Type, TypeVar, Union
 
 from pydantic import BaseModel, ValidationError
 
 from neofoam.io.dictfile import DictFile
-from neofoam.io.strategies.openfoam_strategy import _field_aliases
 from neofoam.io.validation_types import (
     IOMetadata,
     ValidationErrors,
@@ -38,23 +37,6 @@ class BaseConfig(BaseModel):
         empty, so they override this to hand back a canonical, ready-to-edit scaffold.
         """
         return None
-
-    @classmethod
-    def resolved_keys(cls, section: Type[BaseModel]) -> Iterable[str]:
-        """The keys of ``section`` an OpenFOAM file may give through a regex entry.
-
-        A config holds only resolved, per-field entries: a regex entry such as
-        ``"(U|k)"`` never becomes a key of it. A key returned here that no literal
-        entry spells is read the way OpenFOAM reads it, by matching the regex
-        entries, so ``"(U|k)" {...}`` loads as ``U``. ``section`` is this class or
-        a model it declares for a sub-dict (``solvers``). Defaults to the keys the
-        section's fields are read from; override to resolve keys no field declares::
-
-            @classmethod
-            def resolved_keys(cls, section):
-                return [*super().resolved_keys(section), "kFinal"]
-        """
-        return _field_aliases(section)
 
     @classmethod
     def _get_io(cls) -> IOMetadata:
