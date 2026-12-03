@@ -134,9 +134,7 @@ def _load_internal_fields(
     "results run-to-run (and occasionally NaN) on the same binary. The framework port "
     "is deterministic and bit-identical to the legacy port whenever C++ lands on the "
     "correct solution, so the port is confirmed faithful — but the comparison can only "
-    "be made reliable once the C++ nondeterminism is fixed. Re-enable then. See the "
-    "matching skip on test_neoPimpleFoam_comparison.py::"
-    "test_python_port_matches_cpp_neoPimpleFoam."
+    "be made reliable once the C++ nondeterminism is fixed. Re-enable then."
 )
 def test_framework_solver_matches_legacy_neoPimpleFoam(tmp_path: Path) -> None:
     """The framework port reproduces the legacy Python neoPimpleFoam to ~machine eps."""

@@ -54,7 +54,6 @@ jobs:
       skip-nvidia: ${{ steps.gate.outputs.skip-nvidia }}
       skip-amd: ${{ steps.gate.outputs.skip-amd }}
       skip-intel: ${{ steps.gate.outputs.skip-intel }}
-      skip-validation: ${{ steps.gate.outputs.skip-validation }}
       docs-only: ${{ steps.gate.outputs.docs-only }}
       neon-branch: ${{ steps.neon.outputs.branch }}
       neon-from-package: ${{ steps.gate.outputs.neon-from-package }}
@@ -120,7 +119,6 @@ jobs:
             echo "skip-nvidia=$(has skip-nvidia && echo true || echo false)"
             echo "skip-amd=$(has skip-amd && echo true || echo false)"
             echo "skip-intel=$(has skip-intel && echo true || echo false)"
-            echo "skip-validation=$(has skip-validation && echo true || echo false)"
             echo "docs-only=$docs_only"
             echo "neon-from-package=$($is_pr && has neon_from_source && echo false || echo true)"
           } | tee -a "$GITHUB_OUTPUT"
@@ -763,8 +761,7 @@ jobs:
             "variables[BENCHMARK]=false" \
             "variables[SKIP_NVIDIA]=${{ needs.gate.outputs.skip-nvidia }}" \
             "variables[SKIP_AMD]=${{ needs.gate.outputs.skip-amd }}" \
-            "variables[SKIP_INTEL]=${{ needs.gate.outputs.skip-intel }}" \
-            "variables[SKIP_VALIDATION]=${{ needs.gate.outputs.skip-validation }}"
+            "variables[SKIP_INTEL]=${{ needs.gate.outputs.skip-intel }}"
 
       - name: Wait for LRZ GitLab CI pipeline
         run: ./ci/github/wait_pipeline.sh ${{ steps.trigger.outputs.pipeline_id }}

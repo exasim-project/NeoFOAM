@@ -34,9 +34,6 @@ target_sources(
           "turbulenceModels/kOmegaSST.cpp"
           "turbulenceModels/kOmegaSSTKernels.cpp"
           "turbulenceModels/kEpsilon.cpp"
-          "fvcc/operators/viscousStressOperator.cpp"
-          "functionObjects/functionObjectIO.cpp"
-          "functionObjects/forces.cpp"
-          "functionObjects/forceCoeffs.cpp")
+          "fvcc/operators/viscousStressOperator.cpp")
 
 install(TARGETS NeoFOAM)

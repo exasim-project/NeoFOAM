@@ -97,7 +97,6 @@ importoflibrary(
   $ENV{FOAM_LIBBIN}/$ENV{FOAM_MPI}
   EXTRA_LINK_TARGET
   ${_NF_PSTREAM_EXTRA})
-importoflibrary(forces INCLUDE_LN functionObjects/forces)
 
 # pybFoam compatibility.
 #
