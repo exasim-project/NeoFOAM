@@ -191,10 +191,17 @@ def test_native_block_is_the_last_arm_of_the_form() -> None:
         ({"solver": "GAMG"}, ("Cg", "Multigrid")),
         ({"solver": "GAMG", "preconditioner": "DIC"}, ("Cg", "Ic")),
         ({"solver": "PCG", "preconditioner": "DIC"}, ("Cg", "Ic")),
+        ({"solver": "PBiCGStab", "preconditioner": "DILU"}, ("Bicgstab", "Ilu")),
+        ({"solver": "PBiCG", "preconditioner": "DILU"}, ("Bicg", "Ilu")),
+        ({"solver": "smoothSolver", "smoother": "GaussSeidel"}, ("Ir", "Jacobi")),
+        ({"solver": "PBiCGStab"}, ("Bicgstab", "none")),
+        ({"solver": "PBiCG"}, ("Bicg", "none")),
     ],
 )
 def test_written_preconditioner_beats_the_default_of_an_equivalent_name(
     block: dict[str, Any], pairing: tuple[str, str]
 ) -> None:
     typed = _solvers_of("ginkgo").validate_python(block)
-    assert (type(typed).__name__, typed.preconditioner.type) == pairing
+    # A default is the preconditioner's bare name; a written one is its plugin.
+    chosen = getattr(typed.preconditioner, "type", typed.preconditioner)
+    assert (type(typed).__name__, chosen) == pairing
