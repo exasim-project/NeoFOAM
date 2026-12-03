@@ -12,7 +12,7 @@ from typing import Annotated, Any, ClassVar, Literal, Optional, Union
 import pytest
 from pydantic import BaseModel, Field, create_model
 
-from neofoam.core.lookup import Hit, Lookup, aliases, exact
+from neofoam.core.lookup import Hit, Lookup, Remembered, aliases, exact
 from neofoam.core.plugin_system import PluginSystem
 
 
@@ -26,7 +26,7 @@ class AliasedSmoother(BaseModel):
 
 
 @AliasedSmoother.register
-class GaussSeidelConfig(BaseModel):
+class GaussSeidelConfig(Remembered):
     openfoam_aliases: ClassVar[dict[str, dict[str, Any]]] = {
         "symGaussSeidel": {"symmetric": True},
     }
@@ -36,7 +36,7 @@ class GaussSeidelConfig(BaseModel):
 
 
 @AliasedSmoother.register
-class JacobiConfig(BaseModel):
+class JacobiConfig(Remembered):
     smoother_type: Literal["Jacobi"] = "Jacobi"
 
 
