@@ -650,11 +650,14 @@
 <span class="sd">does not load from it) contributes its whole</span>
 <span class="sd">``model_dump(by_alias=True, exclude_none=True)``, deep-merged last-wins with the</span>
 <span class="sd">other such slices. A co-owner that declares a ``subdict`` contributes its payload</span>
-<span class="sd">nested under that block.</span>
+<span class="sd">nested under that block. Writing to a new case, pass the case the configs were</span>
+<span class="sd">loaded from as ``source``: a file the new case lacks starts as its copy, so the</span>
+<span class="sd">entries no config holds (regex keys) carry over.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
@@ -769,11 +772,22 @@
     <span class="k">return</span> <span class="n">edits</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_start_from</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]],</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">file</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy ``file`` of the ``source`` case to ``path`` when ``path`` does not exist yet."""</span>
+    <span class="n">origin</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">)</span> <span class="o">/</span> <span class="n">file</span> <span class="k">if</span> <span class="n">source</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">origin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">origin</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">return</span>
+    <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="write_configs">
 <a class="viewcode-back" href="../../../reference/api/neofoam.io.write_configs.html#neofoam.io.write_configs">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">write_configs</span><span class="p">(</span>
     <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span>
     <span class="n">case_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">source</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""Group ``instances`` by ``io_config.file`` and write one file per group.</span>
 
@@ -786,6 +800,9 @@
 <span class="sd">        instances: Configs to persist. Instances without ``io_config`` (no IO</span>
 <span class="sd">            strategy registered) are skipped.</span>
 <span class="sd">        case_dir: Case directory; each ``io_config.file`` resolves relative to it.</span>
+<span class="sd">        source: Case the configs were loaded from. A file ``case_dir`` lacks starts</span>
+<span class="sd">            as its copy there, so the entries no config holds (a regex patch or</span>
+<span class="sd">            solver entry no declared key resolves) are kept.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        Mapping of ``relative_file_path`` → contributing class names.</span>
@@ -817,6 +834,7 @@
             <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cannot write </span><span class="si">{</span><span class="n">file</span><span class="si">!r}</span><span class="s2">: contributors use mixed strategies (</span><span class="si">{</span><span class="n">names</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
 
         <span class="n">strategy</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">contribs</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">io_config</span><span class="o">.</span><span class="n">writer</span>  <span class="c1"># type: ignore[attr-defined]</span>
+        <span class="n">_start_from</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">case_dir_path</span> <span class="o">/</span> <span class="n">file</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
         <span class="n">_write_merged_payload</span><span class="p">(</span><span class="n">strategy</span><span class="p">,</span> <span class="n">case_dir_path</span> <span class="o">/</span> <span class="n">file</span><span class="p">,</span> <span class="n">contribs</span><span class="p">)</span>
         <span class="n">report</span><span class="p">[</span><span class="n">file</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">type</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">contribs</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">report</span></div>
