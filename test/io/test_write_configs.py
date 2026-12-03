@@ -520,3 +520,31 @@ def test_write_configs_writes_a_new_value_whose_key_only_looks_like_a_pattern(
     write_configs([_FvSolutionFile.model_validate(data)], case_dir=case)
 
     assert _on_disk(case)["interpolationSchemes"] == {"interpolate((1|A(U)))": "linear"}
+
+
+def _relax_k_with_u(config: Any) -> None:
+    config.relaxationFactors.equations["(U|k)"] = 0.5
+
+
+def _solve_k_with_u(config: Any) -> None:
+    config.solvers["(U|k)"] = {"solver": "PBiCGStab", "preconditioner": "DILU"}
+
+
+@pytest.mark.parametrize("add_key", [_relax_k_with_u, _solve_k_with_u])
+def test_write_configs_refuses_a_key_that_is_not_one_word(tmp_path: Path, add_key: Any) -> None:
+    """Unquoted, ``(U|k)`` does not read back; quoted, it is a regex, not the literal key meant.
+
+    The file is left untouched, including the slice's valid edit of ``p``.
+    """
+    case = _regex_keys_case(tmp_path)
+    before = (case / "system/fvSolution").read_bytes()
+    slice_cls = _fv_solution_slice(f"AddsNotOneWord{add_key.__name__}", "p")
+    slice_cls.relax("U", kind="equations")
+    loaded = slice_cls.load(case_dir=case)
+    loaded.solvers["p"]["tolerance"] = 1e-07
+    add_key(loaded)
+
+    with pytest.raises(ValueError, match=r"'\(U\|k\)' is not one word.*Pattern"):
+        write_configs([loaded], case_dir=case)
+
+    assert (case / "system/fvSolution").read_bytes() == before
