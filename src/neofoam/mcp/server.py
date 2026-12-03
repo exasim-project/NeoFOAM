@@ -86,7 +86,8 @@ the CLI to run. Intended tool order:
      or otherwise change the pipeline, save_preprocess; the region selectors and their
      schemas come from post_catalog family "Node", the setFields YAML schema from
      config_schema("set_fields_config").
-  4. save_case            — author the case (validated against the solver's model).
+  4. save_case            — author the case (validated against the solver's model);
+     pass the load_case directory as source_dir to keep its regex entries.
   5. post_catalog / save_post — declare in-situ post-processing tables. post_catalog
      lists every registered source/node/writer/write control with its JSON Schema —
      the only place the accepted "type" strings appear, because the
@@ -247,10 +248,23 @@ def load_case(case_dir: str, solver: str = DEFAULT_SOLVER) -> CaseSpecDTO:
 
 @mcp.tool(tags={"authoring"}, meta=_META)
 def save_case(
-    case_spec: dict[str, Any], target_dir: str, solver: str = DEFAULT_SOLVER
+    case_spec: dict[str, Any],
+    target_dir: str,
+    solver: str = DEFAULT_SOLVER,
+    source_dir: str | None = None,
 ) -> SaveResultDTO:
-    """Validate ``case_spec`` against ``solver``'s model, then write the case."""
-    return tools.save_case(resolve_solver(solver), case_spec, target_dir, workspace=_workspace())
+    """Validate ``case_spec`` against ``solver``'s model, then write the case.
+
+    Pass the ``load_case`` directory as ``source_dir``: a file ``target_dir`` lacks
+    starts as its copy, so the regex entries no config holds are kept.
+    """
+    return tools.save_case(
+        resolve_solver(solver),
+        case_spec,
+        target_dir,
+        source_dir=source_dir,
+        workspace=_workspace(),
+    )
 
 
 # -- post-processing ----------------------------------------------------------

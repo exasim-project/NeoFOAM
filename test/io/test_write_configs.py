@@ -415,3 +415,30 @@ def test_write_configs_removes_a_declared_section_set_to_none(tmp_path: Path) ->
 
     root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
     assert [str(key) for key in root.keys()] == ["FoamFile", "solvers"]
+
+
+def test_write_configs_keeps_the_pattern_patch_of_the_source_in_a_new_case(
+    tmp_path: Path,
+) -> None:
+    """The ``".*"`` patch resolves no declared key; the new ``0/U`` starts as the source's copy."""
+    source = _CASES / "pattern_boundary"
+    field = _cfgs()["UFieldConfig"].load(case_dir=source)
+
+    write_configs([field], case_dir=tmp_path, source=source)
+
+    patches = pyf.dictionary.read(str(tmp_path / "0" / "U")).subDict("boundaryField")
+    assert [str(key) for key in patches.keys()] == ["inlet", ".*"]
+
+
+def test_save_case_keeps_the_regex_final_solver_of_the_source_in_a_new_case(
+    tmp_path: Path,
+) -> None:
+    """pitzDaily's ``"(U|nuTilda)Final"`` also holds ``nuTildaFinal``, which no config declares."""
+    save_case(load_case_from_disk(_PITZ_DAILY), tmp_path, source=_PITZ_DAILY)
+
+    assert [str(key) for key in _solvers(tmp_path).keys()] == [
+        "p",
+        "pFinal",
+        "(U|nuTilda)",
+        "(U|nuTilda)Final",
+    ]

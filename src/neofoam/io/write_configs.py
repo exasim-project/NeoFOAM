@@ -20,11 +20,14 @@ values raise. A slice the file does not hold yet (a new file, or a slice that
 does not load from it) contributes its whole
 ``model_dump(by_alias=True, exclude_none=True)``, deep-merged last-wins with the
 other such slices. A co-owner that declares a ``subdict`` contributes its payload
-nested under that block.
+nested under that block. Writing to a new case, pass the case the configs were
+loaded from as ``source``: a file the new case lacks starts as its copy, so the
+entries no config holds (regex keys) carry over.
 """
 
 from __future__ import annotations
 
+import shutil
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Iterable, Optional, Union
@@ -139,9 +142,20 @@ def _file_edits(root: Any, path: Path, contribs: list[BaseModel]) -> _Edits:
     return edits
 
 
+def _start_from(source: Optional[Union[Path, str]], path: Path, file: str) -> None:
+    """Copy ``file`` of the ``source`` case to ``path`` when ``path`` does not exist yet."""
+    origin = Path(source) / file if source is not None else None
+    if origin is None or path.exists() or not origin.is_file():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(origin, path)
+
+
 def write_configs(
     instances: Iterable[BaseModel],
     case_dir: Union[Path, str],
+    *,
+    source: Optional[Union[Path, str]] = None,
 ) -> dict[str, list[str]]:
     """Group ``instances`` by ``io_config.file`` and write one file per group.
 
@@ -154,6 +168,9 @@ def write_configs(
         instances: Configs to persist. Instances without ``io_config`` (no IO
             strategy registered) are skipped.
         case_dir: Case directory; each ``io_config.file`` resolves relative to it.
+        source: Case the configs were loaded from. A file ``case_dir`` lacks starts
+            as its copy there, so the entries no config holds (a regex patch or
+            solver entry no declared key resolves) are kept.
 
     Returns:
         Mapping of ``relative_file_path`` → contributing class names.
@@ -185,6 +202,7 @@ def write_configs(
             raise TypeError(f"Cannot write {file!r}: contributors use mixed strategies ({names})")
 
         strategy = type(contribs[0]).io_config.writer  # type: ignore[attr-defined]
+        _start_from(source, case_dir_path / file, file)
         _write_merged_payload(strategy, case_dir_path / file, contribs)
         report[file] = [type(c).__name__ for c in contribs]
     return report

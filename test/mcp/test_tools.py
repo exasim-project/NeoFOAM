@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import pybFoam as pyf
 import pytest
 
 from neofoam.framework.solver.configurations import configurations
@@ -393,6 +394,22 @@ def test_save_case_rejects_an_escaping_target(solver: Any, tmp_path: Path) -> No
     ws = Workspace.at(tmp_path)
     with pytest.raises(CaseAccessError):
         tools.save_case(solver, {}, "../escape", workspace=ws)
+
+
+def test_save_case_keeps_the_regex_entries_of_its_source_dir(solver: Any, tmp_path: Path) -> None:
+    """pitzDaily's ``"(U|nuTilda)Final"`` holds ``nuTildaFinal``, which no config declares."""
+    spec_dump = load_case_from_disk(SOURCE_CASE, solver=solver).model_dump()
+
+    tools.save_case(solver, spec_dump, str(tmp_path), source_dir=str(SOURCE_CASE))
+
+    fv_solution = pyf.dictionary.read(str(tmp_path / "system" / "fvSolution"))
+    assert pyf.Pattern("(U|nuTilda)Final") in fv_solution.subDict("solvers").keys()
+
+
+def test_save_case_rejects_an_escaping_source_dir(solver: Any, tmp_path: Path) -> None:
+    ws = Workspace.at(tmp_path)
+    with pytest.raises(CaseAccessError):
+        tools.save_case(solver, {}, "out", source_dir="../escape", workspace=ws)
 
 
 def test_workspace_info_reports_unconfined_by_default() -> None:
