@@ -34,6 +34,7 @@ from pydantic import BaseModel
 from neofoam.io.strategies.openfoam_strategy import (
     WRITE_DISPATCH,
     OpenFOAMStrategy,
+    _alias,
     _field_aliases,
     _read_fields,
     _section_model,
@@ -291,10 +292,15 @@ def _edits(
     return edits
 
 
-def _declares(model_cls: type[BaseModel], address: tuple[str, ...]) -> bool:
-    """Whether the schema of ``model_cls`` declares the entry at ``address``, or one holding it."""
+def _in_config(model_cls: type[BaseModel], address: tuple[str, ...]) -> tuple[str, ...]:
+    """``address`` relative to the sub-dict ``model_cls`` is read from."""
+    return address[len(DictFile._model_key(cast("type[BaseConfig]", model_cls))) :]
+
+
+def _declares(model_cls: type[BaseModel], keys: tuple[str, ...]) -> bool:
+    """Whether the schema of ``model_cls`` declares the entry at ``keys``, or one holding it."""
     section: Optional[type[BaseModel]] = model_cls
-    for key in address[len(DictFile._model_key(cast("type[BaseConfig]", model_cls))) :]:
+    for key in keys:
         if section is None:
             return True  # inside the value of a declared entry
         if key not in _field_aliases(section):
@@ -303,14 +309,39 @@ def _declares(model_cls: type[BaseModel], address: tuple[str, ...]) -> bool:
     return True
 
 
-def _declared_removals(model_cls: type[BaseModel], edits: _Edits) -> _Edits:
-    """``edits`` without the removals of entries the schema of ``model_cls`` does not declare."""
-    # A config built from a payload never knew the file's other entries: their absence
-    # from it is no deletion, so a save only removes what its schema owns.
+def _field_name(model: BaseModel, key: str) -> str:
+    """The attribute of ``model`` read from ``key``: a field whose alias is ``key``, or ``key``."""
+    names = (name for name, info in type(model).model_fields.items() if _alias(name, info) == key)
+    return next(names, key)
+
+
+def _set_explicitly(instance: BaseModel, keys: tuple[str, ...]) -> bool:
+    """Whether ``instance`` set the entry at ``keys``, or a value holding it, explicitly."""
+    node: Any = instance
+    for key in keys:
+        if not isinstance(node, BaseModel):
+            return True  # inside a value the config set as a whole
+        name = _field_name(node, key)
+        if name not in node.model_fields_set:
+            return False
+        node = getattr(node, name, None)
+    return True
+
+
+def _declared_removals(instance: BaseModel, edits: _Edits) -> _Edits:
+    """``edits`` without the removals of entries ``instance`` does not own."""
+    # A config built from a payload never knew the file's other entries, and one it left
+    # at its default says nothing of the file's: a save only removes an entry its schema
+    # declares and it set (to ``None``, or as a value no longer holding it).
+    model_cls = type(instance)
     return {
         address: value
         for address, value in edits.items()
-        if value is not _REMOVED or _declares(model_cls, address)
+        if value is not _REMOVED
+        or (
+            _declares(model_cls, _in_config(model_cls, address))
+            and _set_explicitly(instance, _in_config(model_cls, address))
+        )
     }
 
 
@@ -413,14 +444,14 @@ def _write_payload(
     fmt: str,
     *,
     read: Optional[dict[str, Any]] = None,
-    schema: Optional[type[BaseModel]] = None,
+    saved: Optional[BaseModel] = None,
 ) -> None:
     """Persist a pre-dumped model payload to *path* under *key*, creating as needed.
 
     The shared engine behind :meth:`DictFile.save` and ``BaseConfig.save``. An
     OpenFOAM file is edited entry by entry against ``read``, the payload as the
     file reads back: only changed entries are written by their literal key, an
-    entry ``read`` holds and ``data`` lacks is removed when ``schema`` declares it,
+    entry ``read`` holds and ``data`` lacks is removed when ``saved`` owns it,
     and regex entries are never touched; an unchanged file is left byte for byte.
     Without ``read`` (a new file, or one that does not hold the config yet) every
     entry is written, and a whole-file write gets a ``FoamFile`` header if the
@@ -437,8 +468,8 @@ def _write_payload(
             )
         root = _read_or_new(path)
         edits = _edits(root, _nested(read or {}, key), _nested(data, key))
-        if schema is not None:
-            edits = _declared_removals(schema, edits)
+        if saved is not None:
+            edits = _declared_removals(saved, edits)
         _write_edits(path, root, edits, header=not key)
         return
     if key:
@@ -574,9 +605,7 @@ class DictFile:
         read, data = None, _dump_model(instance, fmt)
         if loaded is not None:
             read, data = _spelled_and_saved(loaded, instance, partial(_dump_model, fmt=fmt))
-        _write_payload(
-            p, data, cls._model_key(type(instance)), fmt, read=read, schema=type(instance)
-        )
+        _write_payload(p, data, cls._model_key(type(instance)), fmt, read=read, saved=instance)
 
     @staticmethod
     def _model_key(model_cls: type[BaseConfig]) -> tuple[str, ...]:

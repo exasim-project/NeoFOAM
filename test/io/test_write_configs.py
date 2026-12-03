@@ -354,10 +354,8 @@ def test_write_configs_refuses_a_slice_removing_a_section_another_edits(tmp_path
     """One slice drops ``PIMPLE`` while another changes ``PIMPLE.nCorrectors``."""
     case = _copied(_PITZ_DAILY, tmp_path)
     before = (case / "system" / "fvSolution").read_bytes()
-    solution_cls = _cfgs()["Pimple_fvSolution"]
-    solution = solution_cls.load(case_dir=case).model_dump(by_alias=True, exclude_none=True)
-    del solution["PIMPLE"]
-    drops_pimple = solution_cls.model_validate(solution)
+    drops_pimple = _cfgs()["Pimple_fvSolution"].load(case_dir=case)
+    drops_pimple.PIMPLE = None
     algorithm = _cfgs()["PimpleAlgorithmConfig"].load(case_dir=case)
     algorithm.nCorrectors = 3
 
@@ -392,3 +390,28 @@ def test_write_configs_removes_a_declared_entry_a_loaded_config_drops(tmp_path: 
     write_configs([config], case_dir=case)
 
     assert not _solvers(case).subDict("p").found("preconditioner")
+
+
+def test_write_configs_keeps_a_declared_section_a_built_config_leaves_unset(
+    tmp_path: Path,
+) -> None:
+    """A payload without ``PIMPLE`` says nothing about the file's ``PIMPLE``."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    solution_cls = _cfgs()["Pimple_fvSolution"]
+    built = solution_cls.model_validate({"solvers": solution_cls.form_defaults()["solvers"]})
+
+    write_configs([built], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == ["FoamFile", "solvers", "PIMPLE"]
+
+
+def test_write_configs_removes_a_declared_section_set_to_none(tmp_path: Path) -> None:
+    case = _copied(_PITZ_DAILY, tmp_path)
+    config = _cfgs()["Pimple_fvSolution"].load(case_dir=case)
+    config.PIMPLE = None
+
+    write_configs([config], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == ["FoamFile", "solvers"]

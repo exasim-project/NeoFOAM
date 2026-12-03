@@ -11,9 +11,10 @@ let one undo another's edit. :func:`write_configs` therefore groups instances by
 their target file and, for an existing OpenFOAM file, diffs each slice against the
 entries of the file that slice reads: only the entries a slice changed are written
 (one the file lacks only if the slice set it explicitly),
-an entry its schema declares and it dropped is removed (a BC flipped from
-``fixedValue`` to ``zeroGradient`` leaves no stale ``value``), an entry its schema
-does not declare is never removed, regex entries are never touched, and
+an entry is removed only if the slice's schema declares it and the slice set it
+explicitly (to ``None``, or as a value no longer holding it: a BC flipped from
+``fixedValue`` to ``zeroGradient`` leaves no stale ``value``), so an entry the
+slice never knew or left at its default stays, regex entries are never touched, and
 an unchanged file is not rewritten. Two slices changing one entry to different
 values raise. A slice the file does not hold yet (a new file, or a slice that
 does not load from it) contributes its whole
@@ -131,7 +132,7 @@ def _file_edits(root: Any, path: Path, contribs: list[BaseModel]) -> _Edits:
             _deep_merge(unread, _payload(inst))
             continue
         spelled, saved = _spelled_and_saved(loaded, inst, _payload)
-        edits = _declared_removals(type(inst), _edits(root, spelled, saved))
+        edits = _declared_removals(inst, _edits(root, spelled, saved))
         _claim(claims, type(inst).__name__, edits)
     edits = _edits(root, {}, unread)
     edits.update({address: value for address, (_owner, value) in claims.items()})
