@@ -667,6 +667,40 @@ entries added later. Thread-safe as long as the candidates do not change during 
 </div>
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="neofoam.core.lookup.Remembered">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.core.lookup.</span></span><span class="sig-name descname"><span class="pre">Remembered</span></span><a class="reference internal" href="../../_modules/neofoam/core/lookup.html#Remembered"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.core.lookup.Remembered" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">BaseModel</span></code></p>
+<p>A model that can hold the input it was validated from, for <a class="reference internal" href="#neofoam.core.lookup.remember_as_read" title="neofoam.core.lookup.remember_as_read"><code class="xref py py-func docutils literal notranslate"><span class="pre">remember_as_read()</span></code></a>.</p>
+<p>Use it as the base of every plugin a <a class="reference internal" href="#neofoam.core.lookup.Lookup" title="neofoam.core.lookup.Lookup"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lookup</span></code></a> may find under another name, so
+the plugin dumps as the user spelled it. The input travels with the model: a
+<code class="docutils literal notranslate"><span class="pre">model_copy</span></code>, <code class="docutils literal notranslate"><span class="pre">copy.deepcopy</span></code> or pickle round trip keeps it. It does not count
+towards equality: a model read from an alias equals the same model built directly.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">CgConfig</span><span class="p">(</span><span class="n">Remembered</span><span class="p">):</span>
+    <span class="n">solver</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"Cg"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"Cg"</span>
+</pre></div>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="neofoam.core.lookup.Remembered.model_config">
+<span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{}</span></span><a class="headerlink" href="#neofoam.core.lookup.Remembered.model_config" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for the model, should be a dictionary conforming to [<cite>ConfigDict</cite>][pydantic.config.ConfigDict].</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="neofoam.core.lookup.Remembered.model_post_init">
+<span class="sig-name descname"><span class="pre">model_post_init</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#neofoam.core.lookup.Remembered.model_post_init" title="Link to this definition">¶</a></dt>
+<dd><p>This function is meant to behave like a BaseModel method to initialize private attributes.</p>
+<p>It takes context as an argument since that’s what pydantic-core passes when calling it.</p>
+<dl class="simple">
+<dt>Args:</dt><dd><p>self: The BaseModel instance.
+context: The context.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="neofoam.core.lookup.Step">
 <span class="sig-prename descclassname"><span class="pre">neofoam.core.lookup.</span></span><span class="sig-name descname"><span class="pre">Step</span></span><a class="headerlink" href="#neofoam.core.lookup.Step" title="Link to this definition">¶</a></dt>
@@ -691,7 +725,9 @@ the hit carries. The first candidate listing the name wins.</p>
 <span class="sig-prename descclassname"><span class="pre">neofoam.core.lookup.</span></span><span class="sig-name descname"><span class="pre">as_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="reference internal" href="../../_modules/neofoam/core/lookup.html#as_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.core.lookup.as_read" title="Link to this definition">¶</a></dt>
 <dd><p>The input <code class="docutils literal notranslate"><span class="pre">value</span></code> was remembered from, unless it changed since; else <code class="docutils literal notranslate"><span class="pre">value</span></code> itself.</p>
 <p>Use it in the serializer of a container whose items a validator passed to
-<a class="reference internal" href="#neofoam.core.lookup.remember_as_read" title="neofoam.core.lookup.remember_as_read"><code class="xref py py-func docutils literal notranslate"><span class="pre">remember_as_read()</span></code></a>; <a class="reference internal" href="#neofoam.core.lookup.dump_as_read" title="neofoam.core.lookup.dump_as_read"><code class="xref py py-func docutils literal notranslate"><span class="pre">dump_as_read()</span></code></a> does it for one item. Thread-safe.</p>
+<a class="reference internal" href="#neofoam.core.lookup.remember_as_read" title="neofoam.core.lookup.remember_as_read"><code class="xref py py-func docutils literal notranslate"><span class="pre">remember_as_read()</span></code></a>; <a class="reference internal" href="#neofoam.core.lookup.dump_as_read" title="neofoam.core.lookup.dump_as_read"><code class="xref py py-func docutils literal notranslate"><span class="pre">dump_as_read()</span></code></a> does it for one item. The input is
+given as a copy, and as read: the model’s serializer and the dump’s options, such as
+<code class="docutils literal notranslate"><span class="pre">exclude</span></code>, do not apply to it. Thread-safe.</p>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">handler</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="n">as_read</span><span class="p">(</span><span class="n">block</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">blocks</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
 </pre></div>
@@ -730,11 +766,12 @@ whose validator passes what it renamed to <a class="reference internal" href="#n
 
 <dl class="py function">
 <dt class="sig sig-object py" id="neofoam.core.lookup.remember_as_read">
-<span class="sig-prename descclassname"><span class="pre">neofoam.core.lookup.</span></span><span class="sig-name descname"><span class="pre">remember_as_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_Model</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">_Model</span></span></span><a class="reference internal" href="../../_modules/neofoam/core/lookup.html#remember_as_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.core.lookup.remember_as_read" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">neofoam.core.lookup.</span></span><span class="sig-name descname"><span class="pre">remember_as_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_Remembered</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">_Remembered</span></span></span><a class="reference internal" href="../../_modules/neofoam/core/lookup.html#remember_as_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.core.lookup.remember_as_read" title="Link to this definition">¶</a></dt>
 <dd><p><code class="docutils literal notranslate"><span class="pre">model</span></code>, remembered as validated from <code class="docutils literal notranslate"><span class="pre">read</span></code>, so <a class="reference internal" href="#neofoam.core.lookup.as_read" title="neofoam.core.lookup.as_read"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_read()</span></code></a> gives <code class="docutils literal notranslate"><span class="pre">read</span></code>.</p>
 <p>Use it on a model validated under the key a <a class="reference internal" href="#neofoam.core.lookup.Lookup" title="neofoam.core.lookup.Lookup"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lookup</span></code></a> found for the name <code class="docutils literal notranslate"><span class="pre">read</span></code>
-gives, so a dump writes the name as the user spelled it. The record lives as long as
-<code class="docutils literal notranslate"><span class="pre">model</span></code>. Recording is thread-safe.</p>
+gives, so a dump writes the name as the user spelled it. <code class="docutils literal notranslate"><span class="pre">read</span></code> is copied, so a later
+change to it is not dumped. The model holds the record (<a class="reference internal" href="#neofoam.core.lookup.Remembered" title="neofoam.core.lookup.Remembered"><code class="xref py py-class docutils literal notranslate"><span class="pre">Remembered</span></code></a>), so its
+copies and pickles keep it; any other model raises a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">remember_as_read</span><span class="p">({</span><span class="s2">"solver"</span><span class="p">:</span> <span class="s2">"GAMG"</span><span class="p">},</span> <span class="n">Cg</span><span class="p">(</span><span class="n">preconditioner</span><span class="o">=</span><span class="s2">"Multigrid"</span><span class="p">))</span>
 </pre></div>
@@ -801,6 +838,11 @@ gives, so a dump writes the name as the user spelled it. The record lives as lon
 <li><a class="reference internal" href="#">neofoam.core.lookup</a><ul>
 <li><a class="reference internal" href="#neofoam.core.lookup.Hit"><code class="docutils literal notranslate"><span class="pre">Hit</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.core.lookup.Lookup"><code class="docutils literal notranslate"><span class="pre">Lookup</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.core.lookup.Remembered"><code class="docutils literal notranslate"><span class="pre">Remembered</span></code></a><ul>
+<li><a class="reference internal" href="#neofoam.core.lookup.Remembered.model_config"><code class="docutils literal notranslate"><span class="pre">Remembered.model_config</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.core.lookup.Remembered.model_post_init"><code class="docutils literal notranslate"><span class="pre">Remembered.model_post_init()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#neofoam.core.lookup.Step"><code class="docutils literal notranslate"><span class="pre">Step</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.core.lookup.aliases"><code class="docutils literal notranslate"><span class="pre">aliases()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.core.lookup.as_read"><code class="docutils literal notranslate"><span class="pre">as_read()</span></code></a></li>

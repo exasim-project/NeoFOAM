@@ -688,7 +688,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">handler</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
         <span class="n">hit</span> <span class="o">=</span> <span class="n">Lookup</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_own_names</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">lookup_steps</span><span class="p">)(</span><span class="n">name</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">hit</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">hit</span><span class="o">.</span><span class="n">key</span> <span class="o">==</span> <span class="n">name</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">hit</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="p">(</span><span class="n">hit</span><span class="o">.</span><span class="n">key</span> <span class="o">==</span> <span class="n">name</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">hit</span><span class="o">.</span><span class="n">defaults</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">handler</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">remember_as_read</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">handler</span><span class="p">({</span><span class="o">**</span><span class="n">hit</span><span class="o">.</span><span class="n">defaults</span><span class="p">,</span> <span class="o">**</span><span class="n">value</span><span class="p">,</span> <span class="n">field_name</span><span class="p">:</span> <span class="n">hit</span><span class="o">.</span><span class="n">key</span><span class="p">}))</span>
 
@@ -749,7 +749,8 @@
 <span class="sd">    A family may resolve a discriminator value through further lookup steps, such as</span>
 <span class="sd">    an OpenFOAM alias a plugin declares (``lookup=(exact, aliases("openfoam_aliases"))``);</span>
 <span class="sd">    the entry is then validated under the plugin's own name and dumped as read unless</span>
-<span class="sd">    it was changed. See :mod:`neofoam.core.lookup`.</span>
+<span class="sd">    it was changed. The plugins of such a family derive from</span>
+<span class="sd">    :class:`~neofoam.core.lookup.Remembered`. See :mod:`neofoam.core.lookup`.</span>
 
 <span class="sd">    3. Access the extensible model:</span>
 <span class="sd">        PluginModel = PluginBase._extensible_model</span>

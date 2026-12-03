@@ -635,12 +635,11 @@
 <span class="sd">"""BaseConfig — Pydantic model with automatic IO strategy registration."""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Type</span><span class="p">,</span> <span class="n">TypeVar</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Type</span><span class="p">,</span> <span class="n">TypeVar</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ValidationError</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.dictfile</span><span class="w"> </span><span class="kn">import</span> <span class="n">DictFile</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">_field_aliases</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.validation_types</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">IOMetadata</span><span class="p">,</span>
     <span class="n">ValidationErrors</span><span class="p">,</span>
@@ -673,26 +672,6 @@
 <span class="sd">        empty, so they override this to hand back a canonical, ready-to-edit scaffold.</span>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="kc">None</span></div>
-
-
-<div class="viewcode-block" id="BaseConfig.resolved_keys">
-<a class="viewcode-back" href="../../../reference/api/neofoam.io.base.html#neofoam.io.base.BaseConfig.resolved_keys">[docs]</a>
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">resolved_keys</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="n">Type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The keys of ``section`` an OpenFOAM file may give through a regex entry.</span>
-
-<span class="sd">        A config holds only resolved, per-field entries: a regex entry such as</span>
-<span class="sd">        ``"(U|k)"`` never becomes a key of it. A key returned here that no literal</span>
-<span class="sd">        entry spells is read the way OpenFOAM reads it, by matching the regex</span>
-<span class="sd">        entries, so ``"(U|k)" {...}`` loads as ``U``. ``section`` is this class or</span>
-<span class="sd">        a model it declares for a sub-dict (``solvers``). Defaults to the keys the</span>
-<span class="sd">        section's fields are read from; override to resolve keys no field declares::</span>
-
-<span class="sd">            @classmethod</span>
-<span class="sd">            def resolved_keys(cls, section):</span>
-<span class="sd">                return [*super().resolved_keys(section), "kFinal"]</span>
-<span class="sd">        """</span>
-        <span class="k">return</span> <span class="n">_field_aliases</span><span class="p">(</span><span class="n">section</span><span class="p">)</span></div>
 
 
     <span class="nd">@classmethod</span>
@@ -826,9 +805,10 @@
 <span class="sd">        The target file's format is chosen from its name and this config is</span>
 <span class="sd">        written under its declared sub-dict, creating the file/dirs as needed</span>
 <span class="sd">        (a ``FoamFile`` header is synthesised for header-less OpenFOAM configs).</span>
-<span class="sd">        An existing OpenFOAM file is diffed against this config as the file reads</span>
-<span class="sd">        back: only changed entries are written, by their literal key, so regex</span>
-<span class="sd">        entries survive and an unchanged config leaves the file byte-identical.</span>
+<span class="sd">        An existing OpenFOAM file is diffed against the entries it spells: only</span>
+<span class="sd">        changed entries are written, by their literal key (one the file lacks only</span>
+<span class="sd">        if this config set it explicitly), so regex entries survive and an</span>
+<span class="sd">        unchanged config leaves the file byte-identical.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            case_dir: Directory to save the configuration file or explicit file path</span>

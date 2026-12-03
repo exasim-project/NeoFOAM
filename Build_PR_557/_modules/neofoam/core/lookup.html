@@ -636,13 +636,13 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">TypeVar</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">SerializerFunctionWrapHandler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">PrivateAttr</span><span class="p">,</span> <span class="n">SerializerFunctionWrapHandler</span>
 
-<span class="n">_Model</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_Model"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="n">BaseModel</span><span class="p">)</span>
+<span class="n">_Remembered</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_Remembered"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"Remembered"</span><span class="p">)</span>
 
 <span class="c1">#: One way of finding ``name`` among the candidates of a lookup; ``None`` when it finds none.</span>
 <span class="n">Step</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="s2">"Lookup"</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"Hit"</span><span class="p">]]</span>
@@ -751,25 +751,60 @@
 
 
 
-<span class="c1"># A model validated from a name it was looked up by -&gt; (its input, a copy as validated).</span>
-<span class="n">_AS_READ</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+<div class="viewcode-block" id="Remembered">
+<a class="viewcode-back" href="../../../reference/api/neofoam.core.lookup.html#neofoam.core.lookup.Remembered">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Remembered</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A model that can hold the input it was validated from, for :func:`remember_as_read`.</span>
+
+<span class="sd">    Use it as the base of every plugin a :class:`Lookup` may find under another name, so</span>
+<span class="sd">    the plugin dumps as the user spelled it. The input travels with the model: a</span>
+<span class="sd">    ``model_copy``, ``copy.deepcopy`` or pickle round trip keeps it. It does not count</span>
+<span class="sd">    towards equality: a model read from an alias equals the same model built directly.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        class CgConfig(Remembered):</span>
+<span class="sd">            solver: Literal["Cg"] = "Cg"</span>
+<span class="sd">    """</span>
+
+    <span class="c1"># The input as read and the fields as validated from it; None when not read via a lookup.</span>
+    <span class="n">_as_read</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="n">PrivateAttr</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__eq__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Equal as pydantic models are, whatever input either was read from."""</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">(</span><span class="n">Remembered</span><span class="p">,</span> <span class="n">_unread</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span><span class="o">.</span><span class="fm">__eq__</span><span class="p">(</span><span class="n">_unread</span><span class="p">(</span><span class="n">other</span><span class="p">))</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unread</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``value``, or a copy of it that holds no input as read."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Remembered</span><span class="p">)</span> <span class="ow">or</span> <span class="n">value</span><span class="o">.</span><span class="n">_as_read</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">value</span>
+    <span class="n">unread</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">model_copy</span><span class="p">()</span>
+    <span class="n">unread</span><span class="o">.</span><span class="n">_as_read</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">unread</span>
 
 
 <div class="viewcode-block" id="remember_as_read">
 <a class="viewcode-back" href="../../../reference/api/neofoam.core.lookup.html#neofoam.core.lookup.remember_as_read">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">remember_as_read</span><span class="p">(</span><span class="n">read</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">_Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Model</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">remember_as_read</span><span class="p">(</span><span class="n">read</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">_Remembered</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Remembered</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``model``, remembered as validated from ``read``, so :func:`as_read` gives ``read``.</span>
 
 <span class="sd">    Use it on a model validated under the key a :class:`Lookup` found for the name ``read``</span>
-<span class="sd">    gives, so a dump writes the name as the user spelled it. The record lives as long as</span>
-<span class="sd">    ``model``. Recording is thread-safe.</span>
+<span class="sd">    gives, so a dump writes the name as the user spelled it. ``read`` is copied, so a later</span>
+<span class="sd">    change to it is not dumped. The model holds the record (:class:`Remembered`), so its</span>
+<span class="sd">    copies and pickles keep it; any other model raises a ``TypeError``.</span>
 
 <span class="sd">    Example::</span>
 
 <span class="sd">        remember_as_read({"solver": "GAMG"}, Cg(preconditioner="Multigrid"))</span>
 <span class="sd">    """</span>
-    <span class="n">_AS_READ</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">model</span><span class="p">)]</span> <span class="o">=</span> <span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
-    <span class="n">weakref</span><span class="o">.</span><span class="n">finalize</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">_AS_READ</span><span class="o">.</span><span class="n">pop</span><span class="p">,</span> <span class="nb">id</span><span class="p">(</span><span class="n">model</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">Remembered</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">model</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> cannot remember the input </span><span class="si">{</span><span class="n">read</span><span class="si">!r}</span><span class="s2"> it was read from: "</span>
+            <span class="s2">"derive it from neofoam.core.lookup.Remembered"</span>
+        <span class="p">)</span>
+    <span class="n">model</span><span class="o">.</span><span class="n">_as_read</span> <span class="o">=</span> <span class="p">(</span><span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">read</span><span class="p">),</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">model</span><span class="p">)))</span>
     <span class="k">return</span> <span class="n">model</span></div>
 
 
@@ -780,14 +815,16 @@
 <span class="w">    </span><span class="sd">"""The input ``value`` was remembered from, unless it changed since; else ``value`` itself.</span>
 
 <span class="sd">    Use it in the serializer of a container whose items a validator passed to</span>
-<span class="sd">    :func:`remember_as_read`; :func:`dump_as_read` does it for one item. Thread-safe.</span>
+<span class="sd">    :func:`remember_as_read`; :func:`dump_as_read` does it for one item. The input is</span>
+<span class="sd">    given as a copy, and as read: the model's serializer and the dump's options, such as</span>
+<span class="sd">    ``exclude``, do not apply to it. Thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
 <span class="sd">        handler({key: as_read(block) for key, block in blocks.items()})</span>
 <span class="sd">    """</span>
-    <span class="n">held</span> <span class="o">=</span> <span class="n">_AS_READ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
-    <span class="k">return</span> <span class="n">held</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">held</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">==</span> <span class="n">held</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">else</span> <span class="n">value</span></div>
+    <span class="n">held</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">_as_read</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Remembered</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">held</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="n">held</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">dict</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="n">held</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">else</span> <span class="n">value</span></div>
 
 
 
