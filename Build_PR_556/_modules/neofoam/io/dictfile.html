@@ -653,6 +653,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span><span class="p">,</span> <span class="n">TypeVar</span><span class="p">,</span> <span class="n">Union</span><span class="p">,</span> <span class="n">cast</span>
 
@@ -663,7 +664,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">WRITE_DISPATCH</span><span class="p">,</span>
     <span class="n">OpenFOAMStrategy</span><span class="p">,</span>
+    <span class="n">_alias</span><span class="p">,</span>
+    <span class="n">_field_aliases</span><span class="p">,</span>
     <span class="n">_read_fields</span><span class="p">,</span>
+    <span class="n">_section_model</span><span class="p">,</span>
     <span class="n">_to_python</span><span class="p">,</span>
     <span class="n">foam_header</span><span class="p">,</span>
     <span class="n">foam_key</span><span class="p">,</span>
@@ -708,16 +712,19 @@
         <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">yaml</span><span class="o">.</span><span class="n">safe_dump</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">data</span><span class="p">),</span> <span class="n">default_flow_style</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_dump_model</span><span class="p">(</span><span class="n">instance</span><span class="p">:</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">fmt</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_dump_model</span><span class="p">(</span><span class="n">instance</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">fmt</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">exclude_unset</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Dump a config to a plain dict, OpenFOAM-encoding field values when needed."""</span>
     <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"openfoam"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">instance</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span>
             <span class="n">mode</span><span class="o">=</span><span class="s2">"python"</span><span class="p">,</span>
             <span class="n">exclude_none</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="n">exclude_unset</span><span class="o">=</span><span class="n">exclude_unset</span><span class="p">,</span>
             <span class="n">by_alias</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="n">context</span><span class="o">=</span><span class="p">{</span><span class="s2">"format"</span><span class="p">:</span> <span class="s2">"openfoam"</span><span class="p">},</span>
         <span class="p">)</span>
-    <span class="k">return</span> <span class="n">instance</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"python"</span><span class="p">,</span> <span class="n">exclude_none</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">by_alias</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">instance</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span>
+        <span class="n">mode</span><span class="o">=</span><span class="s2">"python"</span><span class="p">,</span> <span class="n">exclude_none</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">exclude_unset</span><span class="o">=</span><span class="n">exclude_unset</span><span class="p">,</span> <span class="n">by_alias</span><span class="o">=</span><span class="kc">True</span>
+    <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_as_tuple</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="n">Key</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
@@ -806,7 +813,7 @@
         <span class="k">return</span> <span class="n">_OFBackend</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">node</span><span class="o">.</span><span class="n">subDictOrAdd</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stored</span><span class="p">(</span><span class="n">key</span><span class="p">)),</span> <span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">read_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseConfig</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-        <span class="k">return</span> <span class="n">_read_fields</span><span class="p">(</span><span class="n">model_cls</span><span class="p">,</span> <span class="n">_to_python</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">node</span><span class="p">,</span> <span class="n">model_cls</span><span class="p">,</span> <span class="n">model_cls</span><span class="o">.</span><span class="n">resolved_keys</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">_read_fields</span><span class="p">(</span><span class="n">model_cls</span><span class="p">,</span> <span class="n">_to_python</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">node</span><span class="p">,</span> <span class="n">model_cls</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
@@ -915,12 +922,103 @@
     <span class="k">return</span> <span class="n">edits</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_in_config</span><span class="p">(</span><span class="n">model_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span> <span class="n">address</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``address`` relative to the sub-dict ``model_cls`` is read from."""</span>
+    <span class="k">return</span> <span class="n">address</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">DictFile</span><span class="o">.</span><span class="n">_model_key</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="s2">"type[BaseConfig]"</span><span class="p">,</span> <span class="n">model_cls</span><span class="p">)))</span> <span class="p">:]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_declares</span><span class="p">(</span><span class="n">model_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span> <span class="n">keys</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the schema of ``model_cls`` declares the entry at ``keys``, or one holding it."""</span>
+    <span class="n">section</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="n">model_cls</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">section</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span>  <span class="c1"># inside the value of a declared entry</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_field_aliases</span><span class="p">(</span><span class="n">section</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">section</span> <span class="o">=</span> <span class="n">_section_model</span><span class="p">(</span><span class="n">section</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_field_name</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The attribute of ``model`` read from ``key``: a field whose alias is ``key``, or ``key``."""</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">info</span> <span class="ow">in</span> <span class="nb">type</span><span class="p">(</span><span class="n">model</span><span class="p">)</span><span class="o">.</span><span class="n">model_fields</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">_alias</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">info</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_set_explicitly</span><span class="p">(</span><span class="n">instance</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">keys</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``instance`` set the entry at ``keys``, or a value holding it, explicitly."""</span>
+    <span class="n">node</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">instance</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>  <span class="c1"># inside a value the config set as a whole</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">_field_name</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">model_fields_set</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">node</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_declared_removals</span><span class="p">(</span><span class="n">instance</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">edits</span><span class="p">:</span> <span class="n">_Edits</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Edits</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``edits`` without the removals of entries ``instance`` does not own."""</span>
+    <span class="c1"># A config built from a payload never knew the file's other entries, and one it left</span>
+    <span class="c1"># at its default says nothing of the file's: a save only removes an entry its schema</span>
+    <span class="c1"># declares and it set (to ``None``, or as a value no longer holding it).</span>
+    <span class="n">model_cls</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">address</span><span class="p">:</span> <span class="n">value</span>
+        <span class="k">for</span> <span class="n">address</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">edits</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">_REMOVED</span>
+        <span class="ow">or</span> <span class="p">(</span>
+            <span class="n">_declares</span><span class="p">(</span><span class="n">model_cls</span><span class="p">,</span> <span class="n">_in_config</span><span class="p">(</span><span class="n">model_cls</span><span class="p">,</span> <span class="n">address</span><span class="p">))</span>
+            <span class="ow">and</span> <span class="n">_set_explicitly</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">_in_config</span><span class="p">(</span><span class="n">model_cls</span><span class="p">,</span> <span class="n">address</span><span class="p">))</span>
+        <span class="p">)</span>
+    <span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_kept</span><span class="p">(</span>
+    <span class="n">full</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">spelled</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">explicit</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``full`` cut to the entries the file spells or the saved config set explicitly."""</span>
+    <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">full</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">sides</span> <span class="o">=</span> <span class="p">[</span><span class="n">side</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="p">(</span><span class="n">spelled</span><span class="p">,</span> <span class="n">explicit</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">side</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">sides</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">side</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="n">sides</span><span class="p">):</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">_kept</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">spelled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">{}),</span> <span class="n">explicit</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">{}))</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_spelled_and_saved</span><span class="p">(</span>
+    <span class="n">loaded</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">dump</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The entries the file spells, and the entries of ``instance`` to diff against them."""</span>
+    <span class="c1"># A field the file lacks loads as its model default, which OpenFOAM's reader may</span>
+    <span class="c1"># not share (``writeInterval``): only a value ``instance`` set is written there.</span>
+    <span class="n">spelled</span> <span class="o">=</span> <span class="n">dump</span><span class="p">(</span><span class="n">loaded</span><span class="p">,</span> <span class="n">exclude_unset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">spelled</span><span class="p">,</span> <span class="n">_kept</span><span class="p">(</span><span class="n">dump</span><span class="p">(</span><span class="n">instance</span><span class="p">),</span> <span class="n">spelled</span><span class="p">,</span> <span class="n">dump</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">exclude_unset</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_clear_for_write</span><span class="p">(</span><span class="n">parent</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Remove the entries an edit of ``key`` to ``value`` replaces but cannot overwrite in place."""</span>
+    <span class="c1"># OpenFOAM's literal lookup finds a regex entry by its own text, so a config reads</span>
+    <span class="c1"># "dotInterpolate(S,U_0)" as that name; pybFoam reaches that entry by a str key</span>
+    <span class="c1"># only through a deprecated fallback, so the edit drops it for the literal key.</span>
+    <span class="c1"># A scalar entry cannot be turned into a sub-dict in place.</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">stored</span><span class="p">,</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Pattern</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span> <span class="k">for</span> <span class="n">stored</span> <span class="ow">in</span> <span class="n">parent</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+        <span class="n">parent</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">Pattern</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">parent</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">parent</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
+        <span class="n">parent</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_apply</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">edits</span><span class="p">:</span> <span class="n">_Edits</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Write ``edits`` into ``root`` by literal key, so no regex entry is touched."""</span>
+<span class="w">    </span><span class="sd">"""Write ``edits`` into ``root`` by literal key; a regex entry goes only if spelled as one."""</span>
     <span class="k">for</span> <span class="n">address</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">edits</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">parent</span> <span class="o">=</span> <span class="n">root</span>
         <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">address</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
             <span class="n">parent</span> <span class="o">=</span> <span class="n">parent</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">part</span><span class="p">)</span>
+        <span class="n">_clear_for_write</span><span class="p">(</span><span class="n">parent</span><span class="p">,</span> <span class="n">address</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">value</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="n">_REMOVED</span><span class="p">:</span>
             <span class="n">parent</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">address</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
         <span class="k">else</span><span class="p">:</span>
@@ -932,7 +1030,7 @@
     <span class="n">header</span> <span class="o">=</span> <span class="n">edits</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="s2">"FoamFile"</span><span class="p">,))</span>
     <span class="k">if</span> <span class="n">header</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">root</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="s2">"FoamFile"</span><span class="p">):</span>
         <span class="n">header</span> <span class="o">=</span> <span class="n">foam_header</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">header</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">header</span> <span class="ow">is</span> <span class="n">_REMOVED</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">header</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">edits</span>
     <span class="n">rest</span> <span class="o">=</span> <span class="p">{</span><span class="n">address</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">address</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">edits</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">address</span> <span class="o">!=</span> <span class="p">(</span><span class="s2">"FoamFile"</span><span class="p">,)}</span>
     <span class="k">return</span> <span class="p">{(</span><span class="s2">"FoamFile"</span><span class="p">,):</span> <span class="n">header</span><span class="p">,</span> <span class="o">**</span><span class="n">rest</span><span class="p">}</span>
@@ -940,6 +1038,10 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_write_edits</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">edits</span><span class="p">:</span> <span class="n">_Edits</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">header</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Apply ``edits`` to the file's ``root`` and write it; an unchanged file is not rewritten."""</span>
+    <span class="c1"># The header frames the file, it is no config entry: a config built rather than</span>
+    <span class="c1"># loaded carries none, and that must not strip the file's.</span>
+    <span class="k">if</span> <span class="n">edits</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="s2">"FoamFile"</span><span class="p">,))</span> <span class="ow">is</span> <span class="n">_REMOVED</span><span class="p">:</span>
+        <span class="n">edits</span> <span class="o">=</span> <span class="p">{</span><span class="n">address</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">address</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">edits</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">address</span> <span class="o">!=</span> <span class="p">(</span><span class="s2">"FoamFile"</span><span class="p">,)}</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">edits</span><span class="p">:</span>
         <span class="k">return</span>
     <span class="n">_apply</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">_header_first</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">edits</span><span class="p">)</span> <span class="k">if</span> <span class="n">header</span> <span class="k">else</span> <span class="n">edits</span><span class="p">)</span>
@@ -972,18 +1074,19 @@
     <span class="n">fmt</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">read</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">saved</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Persist a pre-dumped model payload to *path* under *key*, creating as needed.</span>
 
 <span class="sd">    The shared engine behind :meth:`DictFile.save` and ``BaseConfig.save``. An</span>
 <span class="sd">    OpenFOAM file is edited entry by entry against ``read``, the payload as the</span>
 <span class="sd">    file reads back: only changed entries are written by their literal key, an</span>
-<span class="sd">    entry ``read`` holds and ``data`` lacks is removed, and regex entries are never</span>
-<span class="sd">    touched; an unchanged file is left byte for byte. Without ``read`` (a new file,</span>
-<span class="sd">    or one that does not hold the config yet) every entry is written, and a</span>
-<span class="sd">    whole-file write gets a ``FoamFile`` header if the file has none. An OpenFOAM</span>
-<span class="sd">    sub-dict write requires the file to already exist (its header cannot be</span>
-<span class="sd">    synthesised). JSON/YAML sub-dict writes merge into the file, preserving</span>
+<span class="sd">    entry ``read`` holds and ``data`` lacks is removed when ``saved`` owns it,</span>
+<span class="sd">    and regex entries are never touched; an unchanged file is left byte for byte.</span>
+<span class="sd">    Without ``read`` (a new file, or one that does not hold the config yet) every</span>
+<span class="sd">    entry is written, and a whole-file write gets a ``FoamFile`` header if the</span>
+<span class="sd">    file has none. An OpenFOAM sub-dict write requires the file to already exist</span>
+<span class="sd">    (its header cannot be synthesised). JSON/YAML sub-dict writes merge into the file, preserving</span>
 <span class="sd">    sibling sections.</span>
 <span class="sd">    """</span>
     <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -995,6 +1098,8 @@
             <span class="p">)</span>
         <span class="n">root</span> <span class="o">=</span> <span class="n">_read_or_new</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
         <span class="n">edits</span> <span class="o">=</span> <span class="n">_edits</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">_nested</span><span class="p">(</span><span class="n">read</span> <span class="ow">or</span> <span class="p">{},</span> <span class="n">key</span><span class="p">),</span> <span class="n">_nested</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">saved</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">edits</span> <span class="o">=</span> <span class="n">_declared_removals</span><span class="p">(</span><span class="n">saved</span><span class="p">,</span> <span class="n">edits</span><span class="p">)</span>
         <span class="n">_write_edits</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">edits</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="ow">not</span> <span class="n">key</span><span class="p">)</span>
         <span class="k">return</span>
     <span class="k">if</span> <span class="n">key</span><span class="p">:</span>
@@ -1127,22 +1232,20 @@
 <span class="w">        </span><span class="sd">"""Persist *instance* to *path*, creating the file/dirs as needed.</span>
 
 <span class="sd">        The file format comes from the suffix and the sub-dict from the config's</span>
-<span class="sd">        declared metadata. An existing OpenFOAM file is diffed against the config</span>
-<span class="sd">        it reads back as: only the entries *instance* changed are written, and a</span>
-<span class="sd">        file saved unchanged stays byte-identical. A new file is created from</span>
+<span class="sd">        declared metadata. An existing OpenFOAM file is diffed against the entries</span>
+<span class="sd">        it spells: only the entries *instance* changed are written, an entry the</span>
+<span class="sd">        file lacks only when *instance* set it explicitly, and a file saved</span>
+<span class="sd">        unchanged stays byte-identical. A new file is created from</span>
 <span class="sd">        scratch -- with a ``FoamFile`` header for header-less OpenFOAM dict</span>
 <span class="sd">        configs. This is the engine behind :meth:`BaseConfig.save`.</span>
 <span class="sd">        """</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
         <span class="n">fmt</span> <span class="o">=</span> <span class="n">_fmt</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
         <span class="n">loaded</span> <span class="o">=</span> <span class="n">_loaded_as_saved</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
-        <span class="n">_write_payload</span><span class="p">(</span>
-            <span class="n">p</span><span class="p">,</span>
-            <span class="n">_dump_model</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">fmt</span><span class="p">),</span>
-            <span class="bp">cls</span><span class="o">.</span><span class="n">_model_key</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">instance</span><span class="p">)),</span>
-            <span class="n">fmt</span><span class="p">,</span>
-            <span class="n">read</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">loaded</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_dump_model</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="s2">"BaseConfig"</span><span class="p">,</span> <span class="n">loaded</span><span class="p">),</span> <span class="n">fmt</span><span class="p">),</span>
-        <span class="p">)</span></div>
+        <span class="n">read</span><span class="p">,</span> <span class="n">data</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">_dump_model</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">fmt</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">loaded</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">read</span><span class="p">,</span> <span class="n">data</span> <span class="o">=</span> <span class="n">_spelled_and_saved</span><span class="p">(</span><span class="n">loaded</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="n">partial</span><span class="p">(</span><span class="n">_dump_model</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="n">fmt</span><span class="p">))</span>
+        <span class="n">_write_payload</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_model_key</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">instance</span><span class="p">)),</span> <span class="n">fmt</span><span class="p">,</span> <span class="n">read</span><span class="o">=</span><span class="n">read</span><span class="p">,</span> <span class="n">saved</span><span class="o">=</span><span class="n">instance</span><span class="p">)</span></div>
 
 
     <span class="nd">@staticmethod</span>

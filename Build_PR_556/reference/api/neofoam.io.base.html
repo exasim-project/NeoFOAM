@@ -769,32 +769,16 @@ pydantic.ValidationError: If validate=True and data has errors</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="neofoam.io.base.BaseConfig.resolved_keys">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">resolved_keys</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">section</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Type</span><span class="p"><span class="pre">[</span></span><span class="pre">BaseModel</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/io/base.html#BaseConfig.resolved_keys"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.base.BaseConfig.resolved_keys" title="Link to this definition">¶</a></dt>
-<dd><p>The keys of <code class="docutils literal notranslate"><span class="pre">section</span></code> an OpenFOAM file may give through a regex entry.</p>
-<p>A config holds only resolved, per-field entries: a regex entry such as
-<code class="docutils literal notranslate"><span class="pre">&quot;(U|k)&quot;</span></code> never becomes a key of it. A key returned here that no literal
-entry spells is read the way OpenFOAM reads it, by matching the regex
-entries, so <code class="docutils literal notranslate"><span class="pre">&quot;(U|k)&quot;</span> <span class="pre">{...}</span></code> loads as <code class="docutils literal notranslate"><span class="pre">U</span></code>. <code class="docutils literal notranslate"><span class="pre">section</span></code> is this class or
-a model it declares for a sub-dict (<code class="docutils literal notranslate"><span class="pre">solvers</span></code>). Defaults to the keys the
-section’s fields are read from; override to resolve keys no field declares:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@classmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">resolved_keys</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">section</span><span class="p">):</span>
-    <span class="k">return</span> <span class="p">[</span><span class="o">*</span><span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">resolved_keys</span><span class="p">(</span><span class="n">section</span><span class="p">),</span> <span class="s2">"kFinal"</span><span class="p">]</span>
-</pre></div>
-</div>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="neofoam.io.base.BaseConfig.save">
 <span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">case_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">encoding</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'utf-8'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/io/base.html#BaseConfig.save"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.base.BaseConfig.save" title="Link to this definition">¶</a></dt>
 <dd><p>Save configuration to file via <code class="xref py py-class docutils literal notranslate"><span class="pre">DictFile</span></code>.</p>
 <p>The target file’s format is chosen from its name and this config is
 written under its declared sub-dict, creating the file/dirs as needed
 (a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> header is synthesised for header-less OpenFOAM configs).
-An existing OpenFOAM file is diffed against this config as the file reads
-back: only changed entries are written, by their literal key, so regex
-entries survive and an unchanged config leaves the file byte-identical.</p>
+An existing OpenFOAM file is diffed against the entries it spells: only
+changed entries are written, by their literal key (one the file lacks only
+if this config set it explicitly), so regex entries survive and an
+unchanged config leaves the file byte-identical.</p>
 <dl>
 <dt>Args:</dt><dd><p>case_dir: Directory to save the configuration file or explicit file path
 encoding: Accepted for compatibility; <code class="docutils literal notranslate"><span class="pre">DictFile</span></code> writes UTF-8.
@@ -897,7 +881,6 @@ file: Optional filename override. When provided, resolves relative</p>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.load"><code class="docutils literal notranslate"><span class="pre">BaseConfig.load()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.metadata"><code class="docutils literal notranslate"><span class="pre">BaseConfig.metadata</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.model_config"><code class="docutils literal notranslate"><span class="pre">BaseConfig.model_config</span></code></a></li>
-<li><a class="reference internal" href="#neofoam.io.base.BaseConfig.resolved_keys"><code class="docutils literal notranslate"><span class="pre">BaseConfig.resolved_keys()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.save"><code class="docutils literal notranslate"><span class="pre">BaseConfig.save()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.subdict"><code class="docutils literal notranslate"><span class="pre">BaseConfig.subdict</span></code></a></li>
 </ul>
