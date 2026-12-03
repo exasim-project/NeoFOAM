@@ -27,6 +27,7 @@ target_sources(
           "datastructures/pde.cpp"
           "compatibility/fvSchemes.cpp"
           "compatibility/fvSolution.cpp"
+          "compatibility/setRefCell.cpp"
           "solutionControl/pimpleControl.cpp"
           "turbulenceModels/turbulenceModel.cpp"
           "turbulenceModels/laminar.cpp"

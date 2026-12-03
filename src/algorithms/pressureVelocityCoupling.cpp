@@ -371,8 +371,13 @@ void updateFaceVelocity(
     // non-orthogonal meshes. Reusing the stored value (rather than recomputing from the post-solve
     // p) is what makes the closure exact, and avoids an extra snGrad evaluation. Null pointer ⇒
     // orthogonal / uncorrected scheme ⇒ no correction.
+    const auto nProcFaces = mesh.nProcBoundaryFaces();
     const auto& ffcPtr = ls.faceFluxCorrection();
-    const bool hasCorrection = (ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces);
+    // internal faces, optionally followed by the proc faces
+    const bool hasProcCorrection =
+        (ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces + nProcFaces);
+    const bool hasCorrection =
+        hasProcCorrection || ((ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces));
     NeoN::Vector<scalar> noCorrection(exec, 0);
     const auto ffc = hasCorrection ? ffcPtr->view() : noCorrection.view();
 
@@ -417,7 +422,6 @@ void updateFaceVelocity(
     // Processor-boundary faces: proc patch sits at the tail of boundaryData().value()
     // starting at index nBoundaryFaces. Indexed directly as [0, nProcFaces) to stay
     // within the boundary-data buffer (phi.internalVector() only covers internal faces).
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
     if (nProcFaces > 0)
     {
         const auto nlValues = ls.offDiagonalMatrix().values().view();
@@ -433,7 +437,8 @@ void updateFaceVelocity(
                 auto coupling = nlValues[rowOrderV[procFacei]];
                 auto pGhost = pBoundV[bfacei];
                 scalar pflux = coupling * (pGhost - internalP[own]);
-                bvalue[bfacei] = bPredValue[bfacei] - pflux;
+                scalar corrFlux = hasProcCorrection ? ffc[nInternalFaces + procFacei] : scalar(0);
+                bvalue[bfacei] = bPredValue[bfacei] - pflux - corrFlux;
             }
         );
     }
