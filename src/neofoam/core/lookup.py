@@ -6,13 +6,12 @@
 from __future__ import annotations
 
 import copy
-import weakref
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, TypeVar
 
-from pydantic import BaseModel, SerializerFunctionWrapHandler
+from pydantic import BaseModel, PrivateAttr, SerializerFunctionWrapHandler
 
-_Model = TypeVar("_Model", bound=BaseModel)
+_Remembered = TypeVar("_Remembered", bound="Remembered")
 
 #: One way of finding ``name`` among the candidates of a lookup; ``None`` when it finds none.
 Step = Callable[[str, "Lookup"], Optional["Hit"]]
@@ -106,24 +105,55 @@ def aliases(attr: str) -> Step:
     return step
 
 
-# A model validated from a name it was looked up by -> (its input, a copy as validated).
-_AS_READ: dict[int, tuple[Any, BaseModel]] = {}
+class Remembered(BaseModel):
+    """A model that can hold the input it was validated from, for :func:`remember_as_read`.
+
+    Use it as the base of every plugin a :class:`Lookup` may find under another name, so
+    the plugin dumps as the user spelled it. The input travels with the model: a
+    ``model_copy``, ``copy.deepcopy`` or pickle round trip keeps it. It does not count
+    towards equality: a model read from an alias equals the same model built directly.
+
+    Example::
+
+        class CgConfig(Remembered):
+            solver: Literal["Cg"] = "Cg"
+    """
+
+    # The input as read and the fields as validated from it; None when not read via a lookup.
+    _as_read: Optional[tuple[Any, dict[str, Any]]] = PrivateAttr(None)
+
+    def __eq__(self, other: object) -> bool:
+        """Equal as pydantic models are, whatever input either was read from."""
+        return super(Remembered, _unread(self)).__eq__(_unread(other))
 
 
-def remember_as_read(read: Any, model: _Model) -> _Model:
+def _unread(value: Any) -> Any:
+    """``value``, or a copy of it that holds no input as read."""
+    if not isinstance(value, Remembered) or value._as_read is None:
+        return value
+    unread = value.model_copy()
+    unread._as_read = None
+    return unread
+
+
+def remember_as_read(read: Any, model: _Remembered) -> _Remembered:
     """``model``, remembered as validated from ``read``, so :func:`as_read` gives ``read``.
 
     Use it on a model validated under the key a :class:`Lookup` found for the name ``read``
     gives, so a dump writes the name as the user spelled it. ``read`` is copied, so a later
-    change to it is not dumped. The record lives as long as ``model``; a copy of ``model``
-    is not remembered. Recording is thread-safe.
+    change to it is not dumped. The model holds the record (:class:`Remembered`), so its
+    copies and pickles keep it; any other model raises a ``TypeError``.
 
     Example::
 
         remember_as_read({"solver": "GAMG"}, Cg(preconditioner="Multigrid"))
     """
-    _AS_READ[id(model)] = (copy.deepcopy(read), model.model_copy(deep=True))
-    weakref.finalize(model, _AS_READ.pop, id(model), None)
+    if not isinstance(model, Remembered):
+        raise TypeError(
+            f"{type(model).__name__} cannot remember the input {read!r} it was read from: "
+            "derive it from neofoam.core.lookup.Remembered"
+        )
+    model._as_read = (copy.deepcopy(read), copy.deepcopy(dict(model)))
     return model
 
 
@@ -139,8 +169,8 @@ def as_read(value: Any) -> Any:
 
         handler({key: as_read(block) for key, block in blocks.items()})
     """
-    held = _AS_READ.get(id(value))
-    return copy.deepcopy(held[0]) if held is not None and value == held[1] else value
+    held = value._as_read if isinstance(value, Remembered) else None
+    return copy.deepcopy(held[0]) if held is not None and dict(value) == held[1] else value
 
 
 def dump_as_read(value: Any, handler: SerializerFunctionWrapHandler) -> Any:

@@ -113,7 +113,8 @@ class PluginSystem:
     A family may resolve a discriminator value through further lookup steps, such as
     an OpenFOAM alias a plugin declares (``lookup=(exact, aliases("openfoam_aliases"))``);
     the entry is then validated under the plugin's own name and dumped as read unless
-    it was changed. See :mod:`neofoam.core.lookup`.
+    it was changed. The plugins of such a family derive from
+    :class:`~neofoam.core.lookup.Remembered`. See :mod:`neofoam.core.lookup`.
 
     3. Access the extensible model:
         PluginModel = PluginBase._extensible_model
