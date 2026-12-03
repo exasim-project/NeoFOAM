@@ -9,7 +9,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - 'examples/**'
+      # examples/ also holds the Python documentation gallery; only C++ there is flagged.
+      - 'examples/**.C'
+      - 'examples/**.H'
+      - 'examples/**.cpp'
+      - 'examples/**.hpp'
+      - 'examples/**CMakeLists.txt'
       - 'tutorials/neo*Foam/**'
       - 'include/NeoFOAM/**'
       - 'src/algorithms/**'
@@ -41,7 +46,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           solver_repo="https://github.com/exasim-project/NeoFOAM-solver"
-          pattern='^(examples/|tutorials/neo[^/]*Foam/|include/NeoFOAM/|src/(algorithms|auxiliary|compatibility|datastructures|fvcc|solutionControl|turbulenceModels)/|test/.*\.(cpp|hpp)$)'
+          pattern='^(examples/.*(\.(C|H|cpp|hpp)|CMakeLists\.txt)$|tutorials/neo[^/]*Foam/|include/NeoFOAM/|src/(algorithms|auxiliary|compatibility|datastructures|fvcc|solutionControl|turbulenceModels)/|test/.*\.(cpp|hpp)$)'
 
           # Added, copied, modified and renamed files; a deletion is fine.
           files=$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...${HEAD_SHA}" \
