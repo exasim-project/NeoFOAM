@@ -10,8 +10,9 @@ of a file holds the file's other entries too, so writing each slice whole would
 let one undo another's edit. :func:`write_configs` therefore groups instances by
 their target file and, for an existing OpenFOAM file, diffs each slice against the
 file as that slice reads it back: only the entries a slice changed are written,
-an entry it dropped is removed (a BC flipped from ``fixedValue`` to
-``zeroGradient`` leaves no stale ``value``), regex entries are never touched, and
+an entry its schema declares and it dropped is removed (a BC flipped from
+``fixedValue`` to ``zeroGradient`` leaves no stale ``value``), an entry its schema
+does not declare is never removed, regex entries are never touched, and
 an unchanged file is not rewritten. Two slices changing one entry to different
 values raise. A slice the file does not hold yet (a new file, or a slice that
 does not load from it) contributes its whole
@@ -29,6 +30,7 @@ from typing import Any, Iterable, Optional, Union
 from pydantic import BaseModel
 
 from neofoam.io.dictfile import (
+    _declared_removals,
     _Edits,
     _edits,
     _loaded_as_saved,
@@ -125,7 +127,8 @@ def _file_edits(root: Any, path: Path, contribs: list[BaseModel]) -> _Edits:
         if loaded is None:
             _deep_merge(unread, _payload(inst))
             continue
-        _claim(claims, type(inst).__name__, _edits(root, _payload(loaded), _payload(inst)))
+        edits = _declared_removals(type(inst), _edits(root, _payload(loaded), _payload(inst)))
+        _claim(claims, type(inst).__name__, edits)
     edits = _edits(root, {}, unread)
     edits.update({address: value for address, (_owner, value) in claims.items()})
     return edits

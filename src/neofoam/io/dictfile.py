@@ -33,7 +33,9 @@ from pydantic import BaseModel
 from neofoam.io.strategies.openfoam_strategy import (
     WRITE_DISPATCH,
     OpenFOAMStrategy,
+    _field_aliases,
     _read_fields,
+    _section_model,
     _to_python,
     foam_header,
     foam_key,
@@ -285,6 +287,29 @@ def _edits(
     return edits
 
 
+def _declares(model_cls: type[BaseModel], address: tuple[str, ...]) -> bool:
+    """Whether the schema of ``model_cls`` declares the entry at ``address``, or one holding it."""
+    section: Optional[type[BaseModel]] = model_cls
+    for key in address[len(DictFile._model_key(cast("type[BaseConfig]", model_cls))) :]:
+        if section is None:
+            return True  # inside the value of a declared entry
+        if key not in _field_aliases(section):
+            return False
+        section = _section_model(section, key)
+    return True
+
+
+def _declared_removals(model_cls: type[BaseModel], edits: _Edits) -> _Edits:
+    """``edits`` without the removals of entries the schema of ``model_cls`` does not declare."""
+    # A config built from a payload never knew the file's other entries: their absence
+    # from it is no deletion, so a save only removes what its schema owns.
+    return {
+        address: value
+        for address, value in edits.items()
+        if value is not _REMOVED or _declares(model_cls, address)
+    }
+
+
 def _clear_for_write(parent: Any, key: str, value: Any) -> None:
     """Remove the entries an edit of ``key`` to ``value`` replaces but cannot overwrite in place."""
     # OpenFOAM's literal lookup finds a regex entry by its own text, so a config reads
@@ -359,18 +384,19 @@ def _write_payload(
     fmt: str,
     *,
     read: Optional[dict[str, Any]] = None,
+    schema: Optional[type[BaseModel]] = None,
 ) -> None:
     """Persist a pre-dumped model payload to *path* under *key*, creating as needed.
 
     The shared engine behind :meth:`DictFile.save` and ``BaseConfig.save``. An
     OpenFOAM file is edited entry by entry against ``read``, the payload as the
     file reads back: only changed entries are written by their literal key, an
-    entry ``read`` holds and ``data`` lacks is removed, and regex entries are never
-    touched; an unchanged file is left byte for byte. Without ``read`` (a new file,
-    or one that does not hold the config yet) every entry is written, and a
-    whole-file write gets a ``FoamFile`` header if the file has none. An OpenFOAM
-    sub-dict write requires the file to already exist (its header cannot be
-    synthesised). JSON/YAML sub-dict writes merge into the file, preserving
+    entry ``read`` holds and ``data`` lacks is removed when ``schema`` declares it,
+    and regex entries are never touched; an unchanged file is left byte for byte.
+    Without ``read`` (a new file, or one that does not hold the config yet) every
+    entry is written, and a whole-file write gets a ``FoamFile`` header if the
+    file has none. An OpenFOAM sub-dict write requires the file to already exist
+    (its header cannot be synthesised). JSON/YAML sub-dict writes merge into the file, preserving
     sibling sections.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -382,6 +408,8 @@ def _write_payload(
             )
         root = _read_or_new(path)
         edits = _edits(root, _nested(read or {}, key), _nested(data, key))
+        if schema is not None:
+            edits = _declared_removals(schema, edits)
         _write_edits(path, root, edits, header=not key)
         return
     if key:
@@ -519,6 +547,7 @@ class DictFile:
             cls._model_key(type(instance)),
             fmt,
             read=None if loaded is None else _dump_model(cast("BaseConfig", loaded), fmt),
+            schema=type(instance),
         )
 
     @staticmethod

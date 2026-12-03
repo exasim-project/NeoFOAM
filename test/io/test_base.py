@@ -75,3 +75,21 @@ def test_save_keeps_the_header_of_a_file_a_built_config_lacks(tmp_path: Path) ->
 
     root = pyf.dictionary.read(str(case_dir / "system" / "fvSolution"))
     assert [str(key) for key in root.keys()] == ["FoamFile", "solvers", "PIMPLE"]
+
+
+def test_save_removes_the_value_of_a_patch_flipped_to_zero_gradient(tmp_path: Path) -> None:
+    """``boundaryField`` is declared, so the ``value`` its ``inlet`` patch drops goes too."""
+    case_dir = Path(shutil.copytree(_CASES / "pattern_boundary", tmp_path / "case"))
+    field = _config_class("UFieldConfig").load(case_dir=case_dir)
+    flipped = field.model_validate(
+        {
+            **field.model_dump(by_alias=True),
+            "boundaryField": {"inlet": {"type": "zeroGradient"}},
+        }
+    )
+
+    flipped.save(case_dir=case_dir)
+
+    inlet = pyf.dictionary.read(str(case_dir / "0" / "U")).subDict("boundaryField").subDict("inlet")
+    assert [str(key) for key in inlet.keys()] == ["type"]
+    assert str(inlet.get[str]("type")) == "zeroGradient"

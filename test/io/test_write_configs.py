@@ -365,3 +365,30 @@ def test_write_configs_refuses_a_slice_removing_a_section_another_edits(tmp_path
         write_configs([drops_pimple, algorithm], case_dir=case)
 
     assert (case / "system" / "fvSolution").read_bytes() == before
+
+
+def test_write_configs_keeps_an_entry_the_saved_schema_does_not_declare(tmp_path: Path) -> None:
+    """A config built from form defaults never knew ``relaxationFactors``; it is no removal."""
+    case = _copied(_CASES / "relaxation_factors", tmp_path)
+    solution_cls = _cfgs()["Pimple_fvSolution"]
+    built = solution_cls.model_validate(solution_cls.form_defaults())
+
+    write_configs([built], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == [
+        "FoamFile",
+        "solvers",
+        "PIMPLE",
+        "relaxationFactors",
+    ]
+
+
+def test_write_configs_removes_a_declared_entry_a_loaded_config_drops(tmp_path: Path) -> None:
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    config = _solution_slice("DropsPPreconditioner", "p").load(case_dir=case)
+    del config.solvers.p["preconditioner"]
+
+    write_configs([config], case_dir=case)
+
+    assert not _solvers(case).subDict("p").found("preconditioner")
