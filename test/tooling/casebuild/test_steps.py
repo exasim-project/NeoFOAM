@@ -81,7 +81,7 @@ def test_patch_creates_quoted_regex_key_via_dotted_address(tmp_path: Path) -> No
     )(case)
     solvers = _solvers(case)
     assert _keys(solvers) == [".*Final"]  # one key, stored as the parsed pattern
-    assert solvers.subDict(".*Final").get[pyf.Word]("solver") == "PBiCGStab"
+    assert solvers.subDict(pyf.Pattern(".*Final")).get[pyf.Word]("solver") == "PBiCGStab"
 
 
 def test_patch_creates_quoted_regex_key_via_nested_mapping(tmp_path: Path) -> None:
@@ -110,7 +110,7 @@ def test_patch_updates_existing_regex_key_without_duplicating_it(tmp_path: Path)
     patch("system/fvSolution", **{'solvers.".*Final"': {"solver": "PCG", "relTol": 0}})(case)
     solvers = _solvers(case)
     assert _keys(solvers) == ["p", ".*Final", "(U|k|epsilon)"]  # no second ".*Final"
-    assert solvers.subDict(".*Final").get[pyf.Word]("solver") == "PCG"
+    assert solvers.subDict(pyf.Pattern(".*Final")).get[pyf.Word]("solver") == "PCG"
 
 
 def test_patch_removes_quoted_regex_key(tmp_path: Path) -> None:
