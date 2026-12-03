@@ -62,7 +62,7 @@ presets from ``CMakePresets.json``:
     cmake --build --preset develop  # build
     ctest --preset develop          # run the unit tests
 
-``production`` builds Release with the examples, ``develop`` builds Debug with
+``production`` builds Release, ``develop`` builds Debug with
 the unit tests and Kokkos bounds checking, ``profiling`` builds RelWithDebInfo
 with the benchmarks, and ``python-bindings`` adds the shared-library build the
 wheel needs. Each preset builds into ``build/<preset>$NEON_DEVICE``.
