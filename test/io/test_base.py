@@ -93,3 +93,17 @@ def test_save_removes_the_value_of_a_patch_flipped_to_zero_gradient(tmp_path: Pa
     inlet = pyf.dictionary.read(str(case_dir / "0" / "U")).subDict("boundaryField").subDict("inlet")
     assert [str(key) for key in inlet.keys()] == ["type"]
     assert str(inlet.get[str]("type")) == "zeroGradient"
+
+
+def test_save_writes_a_set_value_equal_to_the_default_the_file_lacks(tmp_path: Path) -> None:
+    """OpenFOAM defaults ``writeInterval`` to ``GREAT``, not the model's ``1.0``: set is written."""
+    case_dir = Path(shutil.copytree(_CASES / "unset_write_controls", tmp_path / "case"))
+    config = _config_class("ControlDictConfig")(
+        endTime=1, deltaT=0.1, writeControl="timeStep", writeInterval=1.0
+    )
+
+    config.save(case_dir=case_dir)
+
+    root = pyf.dictionary.read(str(case_dir / "system" / "controlDict"))
+    assert str(root.get[str]("writeControl")) == "timeStep"
+    assert root.get[float]("writeInterval") == 1.0

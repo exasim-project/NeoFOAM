@@ -179,9 +179,10 @@ class BaseConfig(BaseModel):
         The target file's format is chosen from its name and this config is
         written under its declared sub-dict, creating the file/dirs as needed
         (a ``FoamFile`` header is synthesised for header-less OpenFOAM configs).
-        An existing OpenFOAM file is diffed against this config as the file reads
-        back: only changed entries are written, by their literal key, so regex
-        entries survive and an unchanged config leaves the file byte-identical.
+        An existing OpenFOAM file is diffed against the entries it spells: only
+        changed entries are written, by their literal key (one the file lacks only
+        if this config set it explicitly), so regex entries survive and an
+        unchanged config leaves the file byte-identical.
 
         Args:
             case_dir: Directory to save the configuration file or explicit file path

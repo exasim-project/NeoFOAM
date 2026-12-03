@@ -9,7 +9,8 @@ the PIMPLE + boussinesq ``fvSchemes`` slices → ``system/fvSchemes``. Every sli
 of a file holds the file's other entries too, so writing each slice whole would
 let one undo another's edit. :func:`write_configs` therefore groups instances by
 their target file and, for an existing OpenFOAM file, diffs each slice against the
-file as that slice reads it back: only the entries a slice changed are written,
+entries of the file that slice reads: only the entries a slice changed are written
+(one the file lacks only if the slice set it explicitly),
 an entry its schema declares and it dropped is removed (a BC flipped from
 ``fixedValue`` to ``zeroGradient`` leaves no stale ``value``), an entry its schema
 does not declare is never removed, regex entries are never touched, and
@@ -35,6 +36,7 @@ from neofoam.io.dictfile import (
     _edits,
     _loaded_as_saved,
     _read_or_new,
+    _spelled_and_saved,
     _write_edits,
     _write_payload,
 )
@@ -69,12 +71,13 @@ def _under_subdict(payload: dict[str, Any], subdict: Optional[str]) -> dict[str,
     return payload
 
 
-def _payload(inst: BaseModel) -> dict[str, Any]:
+def _payload(inst: BaseModel, *, exclude_unset: bool = False) -> dict[str, Any]:
     """The whole-file payload ``inst`` writes: its OpenFOAM dump, nested under its sub-dict."""
     return _under_subdict(
         inst.model_dump(
             mode="python",
             exclude_none=True,
+            exclude_unset=exclude_unset,
             by_alias=True,
             # OpenFOAM literal mapping for FieldValue types (write_configs
             # only writes OpenFOAM strategies — see _write_merged_payload).
@@ -127,7 +130,8 @@ def _file_edits(root: Any, path: Path, contribs: list[BaseModel]) -> _Edits:
         if loaded is None:
             _deep_merge(unread, _payload(inst))
             continue
-        edits = _declared_removals(type(inst), _edits(root, _payload(loaded), _payload(inst)))
+        spelled, saved = _spelled_and_saved(loaded, inst, _payload)
+        edits = _declared_removals(type(inst), _edits(root, spelled, saved))
         _claim(claims, type(inst).__name__, edits)
     edits = _edits(root, {}, unread)
     edits.update({address: value for address, (_owner, value) in claims.items()})

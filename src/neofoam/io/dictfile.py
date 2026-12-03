@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Protocol, TypeVar, Union, cast
 
@@ -80,16 +81,19 @@ def _dump_map(path: Path, data: Mapping[str, Any], fmt: str) -> None:
         path.write_text(yaml.safe_dump(dict(data), default_flow_style=False, sort_keys=False))
 
 
-def _dump_model(instance: BaseConfig, fmt: str) -> dict[str, Any]:
+def _dump_model(instance: BaseModel, fmt: str, *, exclude_unset: bool = False) -> dict[str, Any]:
     """Dump a config to a plain dict, OpenFOAM-encoding field values when needed."""
     if fmt == "openfoam":
         return instance.model_dump(
             mode="python",
             exclude_none=False,
+            exclude_unset=exclude_unset,
             by_alias=True,
             context={"format": "openfoam"},
         )
-    return instance.model_dump(mode="python", exclude_none=False, by_alias=True)
+    return instance.model_dump(
+        mode="python", exclude_none=False, exclude_unset=exclude_unset, by_alias=True
+    )
 
 
 def _as_tuple(key: Key) -> tuple[str, ...]:
@@ -308,6 +312,31 @@ def _declared_removals(model_cls: type[BaseModel], edits: _Edits) -> _Edits:
         for address, value in edits.items()
         if value is not _REMOVED or _declares(model_cls, address)
     }
+
+
+def _kept(
+    full: dict[str, Any], spelled: dict[str, Any], explicit: dict[str, Any]
+) -> dict[str, Any]:
+    """``full`` cut to the entries the file spells or the saved config set explicitly."""
+    out: dict[str, Any] = {}
+    for key, value in full.items():
+        sides = [side[key] for side in (spelled, explicit) if key in side]
+        if not sides:
+            continue
+        if isinstance(value, dict) and all(isinstance(side, dict) for side in sides):
+            value = _kept(value, spelled.get(key, {}), explicit.get(key, {}))
+        out[key] = value
+    return out
+
+
+def _spelled_and_saved(
+    loaded: BaseModel, instance: BaseModel, dump: Callable[..., dict[str, Any]]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The entries the file spells, and the entries of ``instance`` to diff against them."""
+    # A field the file lacks loads as its model default, which OpenFOAM's reader may
+    # not share (``writeInterval``): only a value ``instance`` set is written there.
+    spelled = dump(loaded, exclude_unset=True)
+    return spelled, _kept(dump(instance), spelled, dump(instance, exclude_unset=True))
 
 
 def _clear_for_write(parent: Any, key: str, value: Any) -> None:
@@ -532,22 +561,21 @@ class DictFile:
         """Persist *instance* to *path*, creating the file/dirs as needed.
 
         The file format comes from the suffix and the sub-dict from the config's
-        declared metadata. An existing OpenFOAM file is diffed against the config
-        it reads back as: only the entries *instance* changed are written, and a
-        file saved unchanged stays byte-identical. A new file is created from
+        declared metadata. An existing OpenFOAM file is diffed against the entries
+        it spells: only the entries *instance* changed are written, an entry the
+        file lacks only when *instance* set it explicitly, and a file saved
+        unchanged stays byte-identical. A new file is created from
         scratch -- with a ``FoamFile`` header for header-less OpenFOAM dict
         configs. This is the engine behind :meth:`BaseConfig.save`.
         """
         p = Path(path)
         fmt = _fmt(p)
         loaded = _loaded_as_saved(instance, p)
+        read, data = None, _dump_model(instance, fmt)
+        if loaded is not None:
+            read, data = _spelled_and_saved(loaded, instance, partial(_dump_model, fmt=fmt))
         _write_payload(
-            p,
-            _dump_model(instance, fmt),
-            cls._model_key(type(instance)),
-            fmt,
-            read=None if loaded is None else _dump_model(cast("BaseConfig", loaded), fmt),
-            schema=type(instance),
+            p, data, cls._model_key(type(instance)), fmt, read=read, schema=type(instance)
         )
 
     @staticmethod
