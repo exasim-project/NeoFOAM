@@ -227,6 +227,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
 
 @kOmegaSST.operation(name="kOmegaSSTBlend")
+@KOmegaSSTFvSchemes.add(grad="grad(U)")
 def blend(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
@@ -424,6 +425,7 @@ def correct_k(
 
 
 @kOmegaSST.operation(name="kOmegaSSTCorrectNut")
+@KOmegaSSTFvSchemes.add(grad="grad(U)")
 def correct_nut(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
