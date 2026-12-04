@@ -657,15 +657,17 @@
 <span class="sd">- :func:`build_case_output_model` — aggregate ``CaseSpec`` pydantic model,</span>
 <span class="sd">  one ``Optional`` field per ``BaseConfig`` the solver may consume. Suitable</span>
 <span class="sd">  as a pydantic-ai ``output_type``.</span>
-<span class="sd">- :func:`load_case_from_disk` — read each config from a source case via the</span>
+<span class="sd">- :func:`load_case` — read each config from a source case via the</span>
 <span class="sd">  registered IO strategy.</span>
 <span class="sd">- :func:`save_case` — write every non-None field of a ``CaseSpec`` instance</span>
 <span class="sd">  to the target case via ``write_configs``.</span>
 <span class="sd">- :func:`read_case_text` — every config-bound file of a case as raw text.</span>
+<span class="sd">- :func:`case_uses` — whether a case uses a config: its file mentions a key only</span>
+<span class="sd">  that config requires (:func:`own_keys`, :func:`mentions`).</span>
 
 <span class="sd">Example::</span>
 
-<span class="sd">    spec = load_case_from_disk("pitzDaily")</span>
+<span class="sd">    spec = load_case("pitzDaily")</span>
 <span class="sd">    save_case(spec, "pitzDaily_copy", source="pitzDaily")</span>
 <span class="sd">"""</span>
 
@@ -688,8 +690,9 @@
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"build_case_output_model"</span><span class="p">,</span>
     <span class="s2">"case_spec_to_configs"</span><span class="p">,</span>
-    <span class="s2">"holds_any"</span><span class="p">,</span>
-    <span class="s2">"load_case_from_disk"</span><span class="p">,</span>
+    <span class="s2">"case_uses"</span><span class="p">,</span>
+    <span class="s2">"load_case"</span><span class="p">,</span>
+    <span class="s2">"mentions"</span><span class="p">,</span>
     <span class="s2">"own_keys"</span><span class="p">,</span>
     <span class="s2">"read_case_text"</span><span class="p">,</span>
     <span class="s2">"save_case"</span><span class="p">,</span>
@@ -778,16 +781,16 @@
 
 
 
-<div class="viewcode-block" id="load_case_from_disk">
-<a class="viewcode-back" href="../../../reference/api/neofoam.io.case_spec.html#neofoam.io.case_spec.load_case_from_disk">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">load_case_from_disk</span><span class="p">(</span>
+<div class="viewcode-block" id="load_case">
+<a class="viewcode-back" href="../../../reference/api/neofoam.io.case_spec.html#neofoam.io.case_spec.load_case">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">load_case</span><span class="p">(</span>
     <span class="n">case_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">solver</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">output_model</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">warnings</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BaseModel</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Build a ``CaseSpec`` by loading each config from disk (no LLM).</span>
+<span class="w">    </span><span class="sd">"""Build a ``CaseSpec`` by loading each config of the case at ``case_dir``.</span>
 
 <span class="sd">    Skips classes without an ``@IOStrategy`` binding and classes whose file</span>
 <span class="sd">    is not present — the resulting aggregate carries ``None`` in those</span>
@@ -832,7 +835,7 @@
 <span class="w">    </span><span class="sd">"""Why a config that failed to load is present-but-invalid; ``None`` when it is absent."""</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_incomplete</span><span class="p">(</span><span class="n">exc</span><span class="p">):</span>
         <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">ValidationError</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_spells_any</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">own_keys</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">ValidationError</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_spells_out</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">own_keys</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="s2">"missing "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">"."</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">error</span><span class="p">[</span><span class="s2">"loc"</span><span class="p">]))</span> <span class="k">for</span> <span class="n">error</span> <span class="ow">in</span> <span class="n">exc</span><span class="o">.</span><span class="n">errors</span><span class="p">())</span>
 
@@ -888,13 +891,14 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">own_keys</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseConfig</span><span class="p">],</span> <span class="n">classes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseConfig</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="n">_KeyPath</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The required keys only ``cls`` declares for its file, as paths from its root.</span>
 
-<span class="sd">    Use it with :func:`holds_any` to tell a config the file carries nothing of (absent)</span>
-<span class="sd">    from one it partly holds. ``classes`` are every config of the solver</span>
-<span class="sd">    (:func:`configurations`). A pattern key that matches an own key counts</span>
-<span class="sd">    (``"(U|k|epsilon)"`` for ``kEpsilon``'s ``solvers.epsilon``), so a pattern naming the</span>
-<span class="sd">    fields of a model the case does not run counts for that model too.</span>
-<span class="sd">    :func:`load_case_from_disk` warns about a partly held slice that fails to load, but</span>
-<span class="sd">    counts only the keys the file spells out: ``"p.*"`` is no ``p_rgh`` of a buoyant slice.</span>
+<span class="sd">    Use it with :func:`mentions` to tell a config the file carries nothing of (absent)</span>
+<span class="sd">    from one it mentions in part; :func:`case_uses` does both. ``classes`` are every</span>
+<span class="sd">    config of the solver (:func:`configurations`). A pattern key that matches an own key</span>
+<span class="sd">    counts (``"(U|k|epsilon)"`` for ``kEpsilon``'s ``solvers.epsilon``), so a pattern naming</span>
+<span class="sd">    the fields of a model the case does not run counts for that model too.</span>
+<span class="sd">    :func:`load_case` warns about a slice the file mentions in part that fails to</span>
+<span class="sd">    load, but counts only the keys the file spells out: ``"p.*"`` is no ``p_rgh`` of a</span>
+<span class="sd">    buoyant slice.</span>
 
 <span class="sd">    A key another config of the same file requires as well (``solvers.p`` of the Pimple</span>
 <span class="sd">    and the Simple slice) is no evidence of either. A rival requiring the very same</span>
@@ -924,26 +928,51 @@
     <span class="k">return</span> <span class="n">io</span><span class="o">.</span><span class="n">file</span> <span class="k">if</span> <span class="n">io</span> <span class="k">else</span> <span class="kc">None</span>
 
 
-<div class="viewcode-block" id="holds_any">
-<a class="viewcode-back" href="../../../reference/api/neofoam.io.case_spec.html#neofoam.io.case_spec.holds_any">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">holds_any</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">keys</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">_KeyPath</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""True when the OpenFOAM dict at ``path`` holds one of ``keys``.</span>
+<div class="viewcode-block" id="case_uses">
+<a class="viewcode-back" href="../../../reference/api/neofoam.io.case_spec.html#neofoam.io.case_spec.case_uses">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">case_uses</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseConfig</span><span class="p">],</span> <span class="n">classes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseConfig</span><span class="p">]],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""True when the case at ``case_dir`` uses the config ``cls``.</span>
 
-<span class="sd">    A key is a path from the file's root, as :func:`own_keys` returns them. Keys match</span>
-<span class="sd">    as OpenFOAM matches them, so a pattern key counts like a literal one:</span>
-<span class="sd">    ``"(U|k|epsilon)"`` holds ``solvers.epsilon``, as it does when the slice loads. Reads</span>
-<span class="sd">    the file with pybFoam on each call; no keys is ``False`` without reading it.</span>
+<span class="sd">    That is: ``cls`` owns no key (:func:`own_keys`), so nothing tells it from its rivals,</span>
+<span class="sd">    or its file in ``case_dir`` (from its ``@IOStrategy`` binding) mentions one of its own</span>
+<span class="sd">    keys (:func:`mentions`). ``classes`` are every config of the solver. A config bound</span>
+<span class="sd">    to no file (``KEpsilonCoeffs``, part of a turbulenceProperties slice) raises</span>
+<span class="sd">    ``ValueError``.</span>
 
 <span class="sd">    Example::</span>
 
-<span class="sd">        holds_any(case_dir / "system/fvSolution", {("solvers", "pFinal")})</span>
+<span class="sd">        classes = list(configurations(incompressibleFluid))</span>
+<span class="sd">        case_uses(kEpsilon_fvSolution, classes, Path("pitzDaily"))  # True: "(U|k|epsilon)"</span>
+<span class="sd">        case_uses(kOmegaSST_fvSolution, classes, Path("pitzDaily"))  # False: no omega</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="bp">cls</span><span class="o">.</span><span class="n">io_config</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is bound to no file"</span><span class="p">)</span>
+    <span class="n">own</span> <span class="o">=</span> <span class="n">own_keys</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
+    <span class="k">return</span> <span class="ow">not</span> <span class="n">own</span> <span class="ow">or</span> <span class="n">mentions</span><span class="p">(</span><span class="n">case_dir</span> <span class="o">/</span> <span class="bp">cls</span><span class="o">.</span><span class="n">io_config</span><span class="o">.</span><span class="n">file</span><span class="p">,</span> <span class="n">own</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="mentions">
+<a class="viewcode-back" href="../../../reference/api/neofoam.io.case_spec.html#neofoam.io.case_spec.mentions">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mentions</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">keys</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">_KeyPath</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""True when the OpenFOAM dict at ``path`` mentions one of ``keys``.</span>
+
+<span class="sd">    A key is a path from the file's root, as :func:`own_keys` returns them. Keys match</span>
+<span class="sd">    as OpenFOAM matches them, so a pattern key counts like a literal one:</span>
+<span class="sd">    ``"(U|k|epsilon)"`` mentions ``solvers.epsilon``, as it gives that block when the</span>
+<span class="sd">    slice loads. Reads the file with pybFoam on each call; no keys is ``False`` without</span>
+<span class="sd">    reading it.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        mentions(case_dir / "system/fvSolution", {("solvers", "pFinal")})</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">_any_key</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">node</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="n">name</span><span class="p">)))</span></div>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_spells_any</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">keys</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">_KeyPath</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""True when the dict at ``path`` spells one of ``keys`` out; ``"p.*"`` holds no ``p_rgh``."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_spells_out</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">keys</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">_KeyPath</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""True when the dict at ``path`` spells one of ``keys`` out; ``"p.*"`` is no ``p_rgh``."""</span>
     <span class="k">return</span> <span class="n">_any_key</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">node</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">node</span><span class="o">.</span><span class="n">toc</span><span class="p">()))</span>
 
 
@@ -952,10 +981,10 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">keys</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">pyf</span><span class="o">.</span><span class="n">dictionary</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
-    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">_holds</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">has</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">_finds</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">has</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_holds</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="n">_KeyPath</span><span class="p">,</span> <span class="n">has</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_finds</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="n">_KeyPath</span><span class="p">,</span> <span class="n">has</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""True when ``has`` finds every level of ``key``, each but the last a sub-dict."""</span>
     <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">key</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">has</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">part</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">node</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">part</span><span class="p">):</span>
