@@ -409,7 +409,7 @@ def continuity(
             p.correct_boundary_conditions()
 
             if state.piso.final_non_orthogonal_iter():
-                nfb.update_face_velocity(phiHbyA, pEqn, phi)
+                phi[:] = phiHbyA - nfb.flux(pEqn)
 
         nfb.apply_field_relaxation(
             p,
@@ -425,7 +425,7 @@ def continuity(
             f"global = {global_err}, cumulative = {state.cumulative_cont_err}"
         )
 
-        nfb.exp.update_velocity(hByA, rAU, p, U, schemes)
+        U[:] = hByA - rAU * nfb.exp.grad(p, schemes)
         U.correct_boundary_conditions()
         ext.constrain_corrected_velocity(U)
 

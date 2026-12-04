@@ -182,6 +182,10 @@ class PybFvm:
     def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
         return _of_worker(field).evaluate("fvm.laplacian", (gamma.name, field.name))
 
+    def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
+        """``fvMatrix::flux()`` of the ``fvm.laplacian`` matrix: the face flux it implies."""
+        return _of_worker(field).evaluate("fvm.laplacian.flux", (gamma.name, field.name))
+
 
 class PybBackend:
     """The pybFoam (OpenFOAM) backend."""
@@ -196,6 +200,10 @@ class NeonExp:
 
     def grad(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("exp.grad", (field.name,))
+
+    def grad_from_schemes(self, field: "Field") -> np.ndarray:
+        """``nfb.exp.grad(field, schemes)``: the case's gradSchemes grad(<field>)."""
+        return _neon_worker(field).evaluate("exp.grad.schemes", (field.name,))
 
     def grad_tensor(self, field: "Field", scheme: str) -> np.ndarray:
         """``nfb.GradScheme(...).grad_tensor(field)`` under the staged
@@ -229,6 +237,10 @@ class NeonImp:
 
     def laplacian(self, gamma: "Field", field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("imp.laplacian", (gamma.name, field.name))
+
+    def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
+        """``nfb.flux(eqn)`` of the assembled ``nn.imp.laplacian`` equation."""
+        return _neon_worker(field).evaluate("imp.laplacian.flux", (gamma.name, field.name))
 
 
 class NeonBackend:

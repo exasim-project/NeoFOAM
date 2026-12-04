@@ -150,6 +150,15 @@ def serve(case_dir: Path, executor: str) -> None:
         schemes.insert_dict("gradSchemes", grad_schemes)
         return _to_numpy(nfb.exp.grad(fields[field], schemes).internal_vector())
 
+    def laplacian_flux() -> np.ndarray:
+        """``nfb.flux`` of the assembled laplacian(Gamma, T) equation."""
+        laplacian = nn.ExpressionScalar(rt.executor) + nn.imp.laplacian(
+            fields["Gamma"], fields["T"]
+        )
+        eqn = nfb.PDESolverScalar(laplacian, fields["T"], rt)
+        eqn.assemble()
+        return _to_numpy(nfb.flux(eqn).internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -173,6 +182,10 @@ def serve(case_dir: Path, executor: str) -> None:
             nn.exp.interpolate(fields["T"], fv_schemes).internal_vector()
         ),
         ("flux", ("U",)): lambda s, d: _to_numpy(nfb.flux(fields["U"]).internal_vector()),
+        ("imp.laplacian.flux", ("Gamma", "T")): lambda s, d: laplacian_flux(),
+        ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
+            nfb.exp.grad(fields["T"], fv_schemes).internal_vector()
+        ),
         ("simplecFluxCorrection", ("rAU", "rAtU", "T")): lambda s, d: simplec_flux_correction(s),
         ("exp.grad", ("T",)): lambda s, d: explicit_vector(nn.exp.grad(fields["T"]), fv_schemes),
         ("exp.gradTensor", ("U",)): lambda s, d: grad_tensor(s, "U"),
