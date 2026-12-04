@@ -293,6 +293,12 @@ class NeonBackend:
         dictionary the worker hands over, as ``fvc::snGrad`` reads it."""
         return _neon_worker(rau).evaluate("simplecFluxCorrection", _names((rau, ratu, p)), scheme)
 
+    def input_refcounts(self, field: "Field", call: str) -> np.ndarray:
+        """``sys.getrefcount`` of the input of ``call`` before, while and after its result
+        lives; ``field`` picks the worker, ``call`` is ``exp.grad(U)``, ``exp.grad(T)``,
+        ``exp.ddt_corr(U)`` or ``flux(eqn)`` (the assembled laplacian(Gamma,T) equation)."""
+        return _neon_worker(field).evaluate("refcounts", (), call)
+
 
 pyb = PybBackend()
 nb = NeonBackend()

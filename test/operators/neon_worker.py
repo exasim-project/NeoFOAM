@@ -175,6 +175,35 @@ def serve(case_dir: Path, executor: str) -> None:
         corr = nfb.exp.ddt_corr(fields["U"], fields["phi"], rt.dt, schemes)
         return _to_numpy(corr.internal_vector())
 
+    def input_refcounts(call: str) -> np.ndarray:
+        """``sys.getrefcount`` of the input before, while and after the result of ``call`` lives.
+
+        A ``keep_alive<0, 1>`` result holds one reference to its input."""
+        if call == "flux(eqn)":
+            laplacian = nn.ExpressionScalar(rt.executor) + nn.imp.laplacian(
+                fields["Gamma"], fields["T"]
+            )
+            source = nfb.PDESolverScalar(laplacian, fields["T"], rt)
+            source.assemble()
+        elif call == "exp.ddt_corr(U)":
+            source = fields["U"]
+            nn.rotate_old_times(source)
+            nn.rotate_old_times(fields["phi"])
+        else:
+            source = fields["U" if call == "exp.grad(U)" else "T"]
+        calls: dict[str, Callable[[], Any]] = {
+            "exp.grad(U)": lambda: nfb.exp.grad(source, fv_schemes),
+            "exp.grad(T)": lambda: nfb.exp.grad(source, fv_schemes),
+            "exp.ddt_corr(U)": lambda: nfb.exp.ddt_corr(source, fields["phi"], rt.dt, fv_schemes),
+            "flux(eqn)": lambda: nfb.flux(source),
+        }
+        before = sys.getrefcount(source)
+        result = calls[call]()
+        alive = sys.getrefcount(source)
+        del result
+        after = sys.getrefcount(source)
+        return np.array([before, alive, after])
+
     def convection_rau(relax: str) -> np.ndarray:
         """rAU of the assembled div(phi, U) equation, with or without ``relax()``."""
         div = nn.ExpressionVector(rt.executor) + nn.imp.div(fields["phi"], fields["U"])
@@ -212,6 +241,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ("imp.div.flux", ("phi", "T")): lambda s, d: div_flux(),
         ("exp.ddtCorr", ("U", "phi")): lambda s, d: ddt_corr(s),
         ("imp.div.rAU", ("phi", "U")): lambda s, d: convection_rau(s),
+        ("refcounts", ()): lambda s, d: input_refcounts(s),
         ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
             nfb.exp.grad(fields["T"], fv_schemes).internal_vector()
         ),
