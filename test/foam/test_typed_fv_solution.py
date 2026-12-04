@@ -49,10 +49,10 @@ from neofoam.solver.incompressibleFluid.models.pressure_velocity.simpleAlgorithm
     SimpleFvSolution,
 )
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
-    PimpleNeoNFvSolution,
+    PimpleFvSolution as NeoNPimpleFvSolution,
 )
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgorithm import (
-    SimpleNeoNFvSolution,
+    SimpleFvSolution as NeoNSimpleFvSolution,
 )
 
 _PATTERN_KEYS_CASE = (
@@ -282,8 +282,8 @@ def test_openfoam_slice_keeps_an_unknown_block_open(name: str, kept_open: bool) 
 @pytest.mark.parametrize(
     ("spec_slice", "name", "plugin"),
     [
-        (PimpleNeoNFvSolution, "PimpleNeoN_fvSolution", "Cg"),
-        (SimpleNeoNFvSolution, "SimpleNeoN_fvSolution", "Cg"),
+        (NeoNPimpleFvSolution, "Pimple_fvSolution", "Cg"),
+        (NeoNSimpleFvSolution, "Simple_fvSolution", "Cg"),
         (PimpleFvSolution, "Pimple_fvSolution", "PCG"),
         (SimpleFvSolution, "Simple_fvSolution", "PCG"),
         (BoussinesqFvSolution, "boussinesq_fvSolution", "PCG"),
@@ -302,7 +302,7 @@ def test_solver_slices_are_typed_under_their_config_name(
     ("spec_slice", "section", "expected"),
     [
         (
-            PimpleNeoNFvSolution,
+            NeoNPimpleFvSolution,
             "PIMPLE",
             {
                 "nOuterCorrectors": 1,
@@ -313,7 +313,7 @@ def test_solver_slices_are_typed_under_their_config_name(
             },
         ),
         (
-            SimpleNeoNFvSolution,
+            NeoNSimpleFvSolution,
             "SIMPLE",
             {"nNonOrthogonalCorrectors": 0, "pRefCell": 0, "pRefValue": 0},
         ),

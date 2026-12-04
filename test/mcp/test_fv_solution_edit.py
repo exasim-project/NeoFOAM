@@ -32,7 +32,7 @@ from neofoam.io.strategies.openfoam_strategy import _to_python  # noqa: E402
 from neofoam.mcp.server import config_schema, load_case, save_case  # noqa: E402
 
 _SOLVER = "incompressibleFluidNeoN"
-_SLICE = "pimple_neo_n_fv_solution"
+_SLICE = "pimple_fv_solution"
 _SOURCE_CASE = Path(__file__).parents[1] / "setup_pimple"
 _PATTERN_KEYS_CASE = Path(__file__).parents[2] / "tutorials" / "pitzDaily"
 _COUPLED_CASE = Path(__file__).parents[1] / "io" / "cases" / "coupled_velocity_solver"
@@ -59,7 +59,7 @@ def _saved_solvers(case: Path, edits: dict[str, Any]) -> dict[str, Any]:
 
 def _solver_schema() -> dict[str, Any]:
     """The schema of the ``solvers`` dictionary of the PIMPLE slice."""
-    schema = config_schema("PimpleNeoN_fvSolution", solver=_SOLVER).json_schema
+    schema = config_schema("Pimple_fvSolution", solver=_SOLVER).json_schema
     return schema["properties"]["solvers"]["anyOf"][0]
 
 
@@ -131,7 +131,7 @@ def test_save_case_refuses_two_slices_that_disagree_on_a_block(case: Path) -> No
     """The PIMPLE and the SIMPLE slice both edit ``solvers.p``: neither may win silently."""
     values = load_case(str(case), solver=_SOLVER).values
     values[_SLICE]["solvers"]["p"] = {"solver": "Cg", "preconditioner": {"type": "Ic"}}
-    values["simple_neo_n_fv_solution"]["solvers"]["p"] = {"solver": "Bicgstab"}
+    values["simple_fv_solution"]["solvers"]["p"] = {"solver": "Bicgstab"}
     with pytest.raises(ValueError, match=r"change solvers\.p\.solver to different values"):
         save_case(values, str(case), solver=_SOLVER)
 

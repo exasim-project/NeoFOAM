@@ -28,7 +28,7 @@ from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgor
     _control_block_name,
     _read_int,
     _read_switch,
-    pimpleNeoN,
+    pimple,
 )
 
 
@@ -85,7 +85,7 @@ def test_pressure_reference_uses_the_selected_control_block(
         return (0, 0.0, False)
 
     monkeypatch.setattr(nfb, "set_ref_cell", record_algorithm)
-    step = next(s for s in pimpleNeoN.build_steps() if s.name == "models.pressure_reference")
+    step = next(s for s in pimple.build_steps() if s.name == "models.pressure_reference")
 
     step.initializer({"_neon_runtime": SimpleNamespace(fv_solution_dict=_fv_solution("PISO"))})
 

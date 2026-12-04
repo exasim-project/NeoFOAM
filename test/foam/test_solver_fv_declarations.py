@@ -19,10 +19,10 @@ from neofoam.solver.incompressibleFluid.models.pressure_velocity.pimpleAlgorithm
     PimpleFvSchemes,
 )
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
-    PimpleNeoNFvSolution,
+    PimpleFvSolution,
 )
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgorithm import (
-    SimpleNeoNFvSolution,
+    SimpleFvSolution,
 )
 from neofoam.turbulence.models.kEpsilon import KEpsilonFvSchemes
 from neofoam.turbulence.models.kOmegaSST import KOmegaSSTFvSchemes
@@ -43,7 +43,7 @@ def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
     ("spec_slice", "section", "expected"),
     [
         (
-            PimpleNeoNFvSolution,
+            PimpleFvSolution,
             "PIMPLE",
             {
                 "nOuterCorrectors",
@@ -53,7 +53,7 @@ def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
                 "pRefValue",
             },
         ),
-        (SimpleNeoNFvSolution, "SIMPLE", {"nNonOrthogonalCorrectors", "pRefCell", "pRefValue"}),
+        (SimpleFvSolution, "SIMPLE", {"nNonOrthogonalCorrectors", "pRefCell", "pRefValue"}),
     ],
 )
 def test_neon_slice_declares_the_controls_its_loop_reads(
