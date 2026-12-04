@@ -656,6 +656,31 @@ class fvSolution(BaseConfig):
         }
 
     @classmethod
+    def declared_solvers(cls) -> list[str]:
+        """Every ``solvers`` entry the slice declares, in declaration order.
+
+        Each added field and its ``Final`` companion, required or not; use
+        :meth:`required_solvers` for the ones a case must cover.
+
+        Example::
+
+            Slice.add("k", final_required=False)
+            Slice.declared_solvers()  # ["k", "kFinal"]
+        """
+        return list(cls._declared_solvers)
+
+    @classmethod
+    def solver_fields(cls) -> list[str]:
+        """The fields the slice solves for, as passed to :meth:`add`: no ``Final`` companion.
+
+        Example::
+
+            Slice.add("U", "p")
+            Slice.solver_fields()  # ["U", "p"]
+        """
+        return [name for name in cls._declared_solvers if f"{name}Final" in cls._declared_solvers]
+
+    @classmethod
     def form_defaults(cls) -> Optional[dict[str, object]]:
         """A canonical, runnable ``fvSolution`` prefill.
 

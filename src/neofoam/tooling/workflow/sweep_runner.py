@@ -154,7 +154,7 @@ def apply_configs(
             co_owners.append(cls.load(case_dir=case_dir))
         except Exception:
             # File present but not (or no longer) carrying this config's slice —
-            # same tolerant read as load_case_from_disk.
+            # same tolerant read as load_case.
             continue
 
     report = write_configs([*co_owners, *swept], case_dir)
