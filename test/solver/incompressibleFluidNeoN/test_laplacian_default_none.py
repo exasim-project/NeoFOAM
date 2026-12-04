@@ -13,9 +13,8 @@ such a ``laplacianSchemes``. Its discretisation is unchanged, and
 ``test_turbulence_vs_incompressibleFluid`` already covers the values, so this only
 checks that each model runs to the end.
 
-The structural check of the same names, without a runtime, is
-``test/turbulence/test_diffusivity_names.py``. Each run is a subprocess because
-NeoN/Kokkos and OpenFOAM keep per-process global state.
+Each run is a subprocess because NeoN/Kokkos and OpenFOAM keep per-process global
+state.
 """
 
 from __future__ import annotations
