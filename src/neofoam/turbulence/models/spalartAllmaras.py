@@ -183,6 +183,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
 
 @spalartAllmaras.operation(name="spalartAllmarasCorrectNuTilda")
+@SpalartAllmarasFvSchemes.add(grad="grad(U)")
 @SpalartAllmarasFvSchemes.add(
     ddt="ddt(nuTilda)",
     div="div(phi,nuTilda)",
