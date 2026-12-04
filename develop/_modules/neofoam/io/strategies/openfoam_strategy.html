@@ -663,7 +663,9 @@
     <span class="n">get_origin</span><span class="p">,</span>
 <span class="p">)</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">FieldInfo</span>
 
 <span class="n">_BOOL_TRUE</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"yes"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">,</span> <span class="s2">"on"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">})</span>
 <span class="n">_BOOL_FALSE</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"no"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">})</span>
@@ -691,7 +693,18 @@
     <span class="nb">bool</span><span class="p">:</span> <span class="n">_read_bool</span><span class="p">,</span>
 <span class="p">}</span>
 
-<span class="n">WRITE_DISPATCH</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
+
+<div class="viewcode-block" id="foam_key">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.io.strategies.openfoam_strategy.html#neofoam.io.strategies.openfoam_strategy.foam_key">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">foam_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Pattern</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The pybFoam key for ``key``: a double-quoted key is the regex entry it spells."""</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s1">'"'</span><span class="p">)</span> <span class="ow">and</span> <span class="n">key</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s1">'"'</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Pattern</span><span class="p">(</span><span class="n">key</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">key</span></div>
+
+
+
+<span class="n">WRITE_DISPATCH</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">type</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
     <span class="nb">str</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">d</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">:</span> <span class="n">d</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">),</span>
     <span class="nb">int</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">d</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">:</span> <span class="n">d</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">),</span>
     <span class="nb">float</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">d</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">:</span> <span class="n">d</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">),</span>
@@ -720,16 +733,55 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_to_python</span><span class="p">(</span><span class="n">foam_dict</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Convert a pybFoam dictionary into a plain ``dict`` of strings/sub-dicts."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_alias</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">field_info</span><span class="p">:</span> <span class="n">FieldInfo</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The key a field is read from: its validation alias, its alias or its name."""</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">field_info</span><span class="o">.</span><span class="n">validation_alias</span> <span class="ow">or</span> <span class="n">field_info</span><span class="o">.</span><span class="n">alias</span> <span class="ow">or</span> <span class="n">name</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_field_aliases</span><span class="p">(</span><span class="n">section</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The keys the fields of ``section`` are read from."""</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">_alias</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">info</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">info</span> <span class="ow">in</span> <span class="n">section</span><span class="o">.</span><span class="n">model_fields</span><span class="o">.</span><span class="n">items</span><span class="p">()]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_to_python</span><span class="p">(</span><span class="n">foam_dict</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Convert a pybFoam dictionary into a plain ``dict`` of strings/sub-dicts.</span>
+
+<span class="sd">    Only literal entries are taken: a regex entry such as ``"(U|k)"`` is no key of</span>
+<span class="sd">    the result. A key a field of ``section`` is read from that no literal entry</span>
+<span class="sd">    spells is read through OpenFOAM's own matching, so ``"(U|k)"`` gives ``U`` when</span>
+<span class="sd">    ``section`` declares it. Nested sections declared as models resolve their keys</span>
+<span class="sd">    the same way.</span>
+<span class="sd">    """</span>
     <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">toc</span><span class="p">():</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
-            <span class="n">out</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">_to_python</span><span class="p">(</span><span class="n">foam_dict</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">out</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">foam_dict</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="nb">str</span><span class="p">](</span><span class="n">key</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">_entry</span><span class="p">(</span><span class="n">foam_dict</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">section</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">section</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">out</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_field_aliases</span><span class="p">(</span><span class="n">section</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">out</span> <span class="ow">and</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">_entry</span><span class="p">(</span><span class="n">foam_dict</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">section</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_entry</span><span class="p">(</span><span class="n">foam_dict</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One entry as a string, or a sub-dict converted with its declared section model."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">foam_dict</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="nb">str</span><span class="p">](</span><span class="n">key</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">_to_python</span><span class="p">(</span><span class="n">foam_dict</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="n">_section_model</span><span class="p">(</span><span class="n">section</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_section_model</span><span class="p">(</span><span class="n">section</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The model that ``section`` declares for the sub-dict ``key``, if any."""</span>
+    <span class="k">if</span> <span class="n">section</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">field_info</span> <span class="ow">in</span> <span class="n">section</span><span class="o">.</span><span class="n">model_fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">_alias</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">field_info</span><span class="p">)</span> <span class="o">!=</span> <span class="n">key</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">typ</span> <span class="o">=</span> <span class="n">_unwrap_type</span><span class="p">(</span><span class="n">field_info</span><span class="o">.</span><span class="n">annotation</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">typ</span><span class="p">,</span> <span class="nb">type</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">issubclass</span><span class="p">(</span><span class="n">typ</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">typ</span>
+    <span class="k">return</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_unwrap_type</span><span class="p">(</span><span class="n">tp</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
@@ -762,7 +814,7 @@
 <span class="sd">    """</span>
     <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">field_info</span> <span class="ow">in</span> <span class="n">model_cls</span><span class="o">.</span><span class="n">model_fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">field_info</span><span class="o">.</span><span class="n">validation_alias</span> <span class="ow">or</span> <span class="n">field_info</span><span class="o">.</span><span class="n">alias</span> <span class="ow">or</span> <span class="n">name</span><span class="p">)</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">_alias</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">field_info</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="n">value</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
@@ -807,15 +859,12 @@
 <span class="sd">        appends ``extra="allow"`` extras at the end, so on-disk ordering</span>
 <span class="sd">        matches the Python model.</span>
 <span class="sd">        """</span>
-        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">continue</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="n">foam_key</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-                <span class="c1"># ``subDictOrAdd`` creates the sub-dict if missing but returns</span>
-                <span class="c1"># a *detached* reference; re-fetch via ``subDict`` to get a</span>
-                <span class="c1"># live handle whose mutations propagate to the parent.</span>
-                <span class="n">foam_dict</span><span class="o">.</span><span class="n">subDictOrAdd</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-                <span class="n">sub</span> <span class="o">=</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+                <span class="n">sub</span> <span class="o">=</span> <span class="n">foam_dict</span><span class="o">.</span><span class="n">subDictOrAdd</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
                 <span class="n">sub</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="n">sub</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
                 <span class="k">continue</span>

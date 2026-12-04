@@ -662,9 +662,9 @@ neofoam environment (it needs pybFoam for the OpenFOAM dictionary IO).</p>
 <dd><p>Validate and write the swept config payloads into <code class="docutils literal notranslate"><span class="pre">case_dir</span></code>.</p>
 <p>Co-owners of a swept target file (e.g. <code class="docutils literal notranslate"><span class="pre">BoussinesqConfig</span></code> sharing
 <code class="docutils literal notranslate"><span class="pre">constant/transportProperties</span></code> with <code class="docutils literal notranslate"><span class="pre">TransportPropertiesConfig</span></code>) are
-reloaded from the case and written together with the swept configs — swept
-last, so their keys win — because the OpenFOAM writer clears each file
-before rewriting it.</p>
+reloaded from the case and written together with the swept configs. The
+writer edits only the entries a config changed against the file, so a
+reloaded co-owner adds no edit and keeps its entries as they are.</p>
 <dl class="simple">
 <dt>Returns:</dt><dd><p>The relative paths of the files written.</p>
 </dd>

@@ -647,7 +647,7 @@
 <span class="sd">Example::</span>
 
 <span class="sd">    spec = load_case_from_disk("pitzDaily")</span>
-<span class="sd">    save_case(spec, "pitzDaily_copy")</span>
+<span class="sd">    save_case(spec, "pitzDaily_copy", source="pitzDaily")</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -888,14 +888,18 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">save_case</span><span class="p">(</span>
     <span class="n">case_spec</span><span class="p">:</span> <span class="n">BaseModel</span><span class="p">,</span>
     <span class="n">target_case</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">source</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Write every populated config in ``case_spec`` to ``target_case``.</span>
 
 <span class="sd">    Delegates to :func:`neofoam.io.write_configs`, which groups configs that</span>
 <span class="sd">    target the same file (e.g. ``TransportProperties`` + ``Boussinesq``) and</span>
-<span class="sd">    writes each file once, so co-owners don't clobber each other.</span>
+<span class="sd">    writes each file once, so co-owners don't clobber each other. Pass the case</span>
+<span class="sd">    ``case_spec`` was loaded from as ``source``: a file ``target_case`` lacks starts</span>
+<span class="sd">    as its copy, so the entries no config holds (regex keys) are kept.</span>
 <span class="sd">    """</span>
-    <span class="n">report</span> <span class="o">=</span> <span class="n">write_configs</span><span class="p">(</span><span class="n">case_spec_to_configs</span><span class="p">(</span><span class="n">case_spec</span><span class="p">),</span> <span class="n">target_case</span><span class="p">)</span>
+    <span class="n">report</span> <span class="o">=</span> <span class="n">write_configs</span><span class="p">(</span><span class="n">case_spec_to_configs</span><span class="p">(</span><span class="n">case_spec</span><span class="p">),</span> <span class="n">target_case</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">target_case</span><span class="p">)</span> <span class="o">/</span> <span class="n">file</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">report</span><span class="p">]</span></div>
 
 </pre></div>

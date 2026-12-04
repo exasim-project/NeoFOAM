@@ -802,6 +802,10 @@
 <span class="sd">        The target file's format is chosen from its name and this config is</span>
 <span class="sd">        written under its declared sub-dict, creating the file/dirs as needed</span>
 <span class="sd">        (a ``FoamFile`` header is synthesised for header-less OpenFOAM configs).</span>
+<span class="sd">        An existing OpenFOAM file is diffed against the entries it spells: only</span>
+<span class="sd">        changed entries are written, by their literal key (one the file lacks only</span>
+<span class="sd">        if this config set it explicitly), so regex entries survive and an</span>
+<span class="sd">        unchanged config leaves the file byte-identical.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            case_dir: Directory to save the configuration file or explicit file path</span>
