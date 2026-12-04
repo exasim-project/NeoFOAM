@@ -21,7 +21,7 @@ CAVITY = Path(__file__).parent / "cases" / "cavity"
 
 def _end_time(case_path: Path) -> float:
     d = pyf.dictionary.read(str(case_path / "system" / "controlDict"))
-    return float(d.get_scalar("endTime"))
+    return float(d.get[float]("endTime"))
 
 
 def test_empty_creates_bare_skeleton(tmp_path: Path) -> None:

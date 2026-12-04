@@ -44,79 +44,34 @@ def test_expand_group_strips_surrounding_quotes() -> None:
     assert _expand_group('"(p|p_rgh)"') == ["p", "p_rgh"]
 
 
-def test_pimple_final_accepts_grouped_base_with_individual_finals(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_pimple_final_accepts_grouped_base_with_individual_finals() -> None:
     # A runnable case: one grouped solver key plus per-field Final entries. The old
     # literal '(U|k|epsilon)Final' lookup false-failed this; matching by expanded
     # field accepts it.
-    solvers = {
-        "(U|k|epsilon)": {"solver": checks_mod.Value(text="smoothSolver")},
-        "UFinal": {"solver": checks_mod.Value(text="smoothSolver")},
-        "kFinal": {"solver": checks_mod.Value(text="smoothSolver")},
-        "epsilonFinal": {"solver": checks_mod.Value(text="smoothSolver")},
-        "p": {"solver": checks_mod.Value(text="GAMG")},
-        "pFinal": {"solver": checks_mod.Value(text="GAMG")},
-    }
-    monkeypatch.setattr(checks_mod, "read_section", lambda path, section: solvers)
-    monkeypatch.setattr(checks_mod, "is_boussinesq", lambda case: False)
-    assert check_pimple_final(_ctx(tmp_path)) == []
+    assert check_pimple_final(_ctx(CASES / "grouped_case")) == []
 
 
-def test_pimple_final_flags_a_grouped_field_missing_its_final(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    solvers = {
-        "(U|k)": {"solver": checks_mod.Value(text="smoothSolver")},
-        "UFinal": {"solver": checks_mod.Value(text="smoothSolver")},
-    }
-    monkeypatch.setattr(checks_mod, "read_section", lambda path, section: solvers)
-    monkeypatch.setattr(checks_mod, "is_boussinesq", lambda case: False)
-    findings = check_pimple_final(_ctx(tmp_path))
+def test_pimple_final_flags_a_grouped_field_missing_its_final() -> None:
+    findings = check_pimple_final(_ctx(CASES / "grouped_missing_final"))
     assert [f.message for f in findings] == ["PIMPLE needs a 'kFinal' solver entry (missing)"]
 
 
-def test_pimple_final_skips_a_steady_simple_case(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_pimple_final_skips_a_steady_simple_case() -> None:
     # A SIMPLE case has no final outer iteration, so its solvers need no Final entry:
     # the shipped neoSimpleFoam tutorials declare none and must still validate.
-    solvers = {
-        "p": {"solver": checks_mod.Value(text="GAMG")},
-        "U": {"solver": checks_mod.Value(text="smoothSolver")},
-    }
-    monkeypatch.setattr(checks_mod, "read_section", lambda path, section: solvers)
-    monkeypatch.setattr(checks_mod, "read_keys", lambda path: frozenset({"SIMPLE"}))
-    monkeypatch.setattr(checks_mod, "is_boussinesq", lambda case: False)
-    assert check_pimple_final(_ctx(tmp_path)) == []
+    assert check_pimple_final(_ctx(CASES / "steady_simple")) == []
 
 
-def test_pimple_final_checks_a_piso_case(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_pimple_final_checks_a_piso_case() -> None:
     # PISO selects the Final settings on every iteration, so it needs them too.
-    monkeypatch.setattr(
-        checks_mod,
-        "read_section",
-        lambda path, section: {"U": {"solver": checks_mod.Value(text="smoothSolver")}},
-    )
-    monkeypatch.setattr(checks_mod, "read_keys", lambda path: frozenset({"PISO"}))
-    monkeypatch.setattr(checks_mod, "is_boussinesq", lambda case: False)
-    findings = check_pimple_final(_ctx(tmp_path))
+    findings = check_pimple_final(_ctx(CASES / "piso_without_final"))
     assert [f.message for f in findings] == ["PIMPLE needs a 'UFinal' solver entry (missing)"]
 
 
-def test_pimple_final_still_checks_a_case_with_no_control_block(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_pimple_final_still_checks_a_case_with_no_control_block() -> None:
     # Only a declared SIMPLE case is exempt. An fvSolution that names no algorithm is
     # not evidence of a steady run, so the check stays on rather than passing silently.
-    monkeypatch.setattr(
-        checks_mod,
-        "read_section",
-        lambda path, section: {"U": {"solver": checks_mod.Value(text="smoothSolver")}},
-    )
-    monkeypatch.setattr(checks_mod, "read_keys", lambda path: frozenset({"solvers"}))
-    monkeypatch.setattr(checks_mod, "is_boussinesq", lambda case: False)
-    findings = check_pimple_final(_ctx(tmp_path))
+    findings = check_pimple_final(_ctx(CASES / "no_control_block"))
     assert [f.message for f in findings] == ["PIMPLE needs a 'UFinal' solver entry (missing)"]
 
 
@@ -419,3 +374,8 @@ def test_leaf_or_error_escalates_unreadable_and_passes_value() -> None:
     assert text is None and err is not None and err.level == "error"
     text2, err2 = checks_mod._leaf_or_error(checks_mod.Value(text="symmetry"), "0/U", "m", fix="f")
     assert text2 == "symmetry" and err2 is None
+
+
+def test_pimple_final_accepts_a_final_pattern() -> None:
+    """``".*Final"`` gives every field its Final settings, as OpenFOAM matches the key."""
+    assert check_pimple_final(_ctx(CASES / "final_pattern")) == []

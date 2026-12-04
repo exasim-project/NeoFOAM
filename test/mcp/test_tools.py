@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import pybFoam as pyf
 import pytest
 
 from neofoam.framework.solver.configurations import configurations
@@ -34,6 +35,7 @@ from neofoam.tooling.workflow.patch_set import PatchSet
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
+NO_FINAL_VELOCITY_SOLVER = REPO_ROOT / "test" / "io" / "cases" / "no_final_velocity_solver"
 CLEAN_CASE = REPO_ROOT / "test" / "setup_pimple"
 TUBE_BANK = Path(__file__).parent / "cases" / "tube_bank"
 
@@ -394,6 +396,22 @@ def test_save_case_rejects_an_escaping_target(solver: Any, tmp_path: Path) -> No
         tools.save_case(solver, {}, "../escape", workspace=ws)
 
 
+def test_save_case_keeps_the_regex_entries_of_its_source_dir(solver: Any, tmp_path: Path) -> None:
+    """pitzDaily's ``"(U|nuTilda)Final"`` holds ``nuTildaFinal``, which no config declares."""
+    spec_dump = load_case_from_disk(SOURCE_CASE, solver=solver).model_dump()
+
+    tools.save_case(solver, spec_dump, str(tmp_path), source_dir=str(SOURCE_CASE))
+
+    fv_solution = pyf.dictionary.read(str(tmp_path / "system" / "fvSolution"))
+    assert pyf.Pattern("(U|nuTilda)Final") in fv_solution.subDict("solvers").keys()
+
+
+def test_save_case_rejects_an_escaping_source_dir(solver: Any, tmp_path: Path) -> None:
+    ws = Workspace.at(tmp_path)
+    with pytest.raises(CaseAccessError):
+        tools.save_case(solver, {}, "out", source_dir="../escape", workspace=ws)
+
+
 def test_workspace_info_reports_unconfined_by_default() -> None:
     info = tools.workspace_info()
     assert info.confined is False and info.root is None
@@ -495,11 +513,11 @@ def test_load_case_has_no_warnings_for_a_clean_case(solver: Any) -> None:
 
 
 def test_load_case_warns_about_a_slice_with_missing_keys(solver: Any) -> None:
-    """pitzDaily groups ``U`` as ``"(U|nuTilda)"``, which the PIMPLE slice does not read."""
-    warnings = tools.load_case(solver, str(SOURCE_CASE)).warnings
+    """The case names ``pFinal`` but no ``UFinal``, which the PIMPLE slice requires."""
+    warnings = tools.load_case(solver, str(NO_FINAL_VELOCITY_SOLVER)).warnings
 
     assert [(w.file, w.config, w.reason) for w in warnings] == [
-        ("system/fvSolution", "Pimple_fvSolution", "missing solvers.U, solvers.UFinal")
+        ("system/fvSolution", "Pimple_fvSolution", "missing solvers.UFinal")
     ]
 
 
