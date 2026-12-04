@@ -156,9 +156,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
         # Effective (surface) viscosity for the momentum laplacian: nuEff = nut + nu.
-        return _interpolate_as(
-            ctx["models.sa_surf"], ctx["fields.nut"] + ctx["models.nu_vol"], "nuEff"
-        )
+        return _interpolate_as(ctx["fields.nut"] + ctx["models.nu_vol"], "nuEff")
 
     return [
         init_field("nuTilda", read_nutilda, depends_on=["models.neon_runtime"]),
@@ -240,14 +238,14 @@ def correct_nutilda(
     #             - Sp(Cw1*fw*nuTilda/y^2, nuTilda)  (implicit sink; coeff frozen)
     explicit = (c.Cb2 / c.sigmaNut) * mag_sqr_grad + c.Cb1 * Stilda * nuTilda
     sink_coeff = _cw1(c) * fw * nuTilda / (y**2.0)
-    d_eff = _interpolate_as(sa_surf, (nuTilda + nu_vol) / c.sigmaNut, "DnuTildaEff")
+    d_eff = _interpolate_as((nuTilda + nu_vol) / c.sigmaNut, "DnuTildaEff")
 
     eqn = nfb.PDESolverScalar(
         nn.imp.ddt(nuTilda)
         + nn.imp.div(phi, nuTilda)
         - nn.imp.laplacian(d_eff, nuTilda)
-        - nn.exp.source(explicit)
-        + nn.imp.source(sink_coeff, nuTilda),
+        - explicit
+        + nn.imp.sp(sink_coeff, nuTilda),
         nuTilda,
         rt,
     )
@@ -277,7 +275,7 @@ def correct_nut(
     nut[:] = nuTilda * _fv1(coeffs, nuTilda / nu)
     # nutUSpaldingWallFunction sets nut's wall faces from (U, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx_u(nut, U, nu_vol, sa_nearWallDist)
-    return FieldUpdates({"nut": nut, "nuEff": _interpolate_as(sa_surf, nut + nu_vol, "nuEff")})
+    return FieldUpdates({"nut": nut, "nuEff": _interpolate_as(nut + nu_vol, "nuEff")})
 
 
 @spalartAllmaras.operation(name="spalartAllmarasCorrect", fallback=True)

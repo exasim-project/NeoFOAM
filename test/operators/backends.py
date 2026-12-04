@@ -202,6 +202,10 @@ class NeonExp:
         ``grad(<field>_<scheme>)`` entry, as (n, 9) components."""
         return _neon_worker(field).evaluate("exp.gradTensor", (field.name,), scheme)
 
+    def grad_tensor_from_schemes(self, field: "Field", scheme: str) -> np.ndarray:
+        """``nfb.exp.grad(field, schemes)`` with ``scheme`` as the grad(<field>) entry."""
+        return _neon_worker(field).evaluate("exp.gradTensor.schemes", (field.name,), scheme)
+
     def div(self, *fields: "Field", scheme: str = "linear") -> np.ndarray:
         return _neon_worker(fields[0]).evaluate("exp.div", _names(fields), scheme)
 
@@ -241,6 +245,10 @@ class NeonBackend:
 
     def interpolate(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("interpolate", (field.name,))
+
+    def interpolate_from_schemes(self, field: "Field") -> np.ndarray:
+        """``nn.exp.interpolate(field, schemes)``: the case's interpolationSchemes."""
+        return _neon_worker(field).evaluate("interpolate.schemes", (field.name,))
 
     def flux(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("flux", (field.name,))
