@@ -176,6 +176,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
 
 @kEpsilon.operation(name="kEpsilonProduction")
+@KEpsilonFvSchemes.add(grad="grad(U)")
 def production(
     self: Any,
     schemes: Annotated[Any, "models"],
