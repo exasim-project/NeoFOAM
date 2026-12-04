@@ -258,6 +258,7 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -657,14 +658,14 @@
 <dt class="sig sig-object py" id="neofoam.linear_solvers.ginkgo.neon.build_neon_solver_settings">
 <span class="sig-prename descclassname"><span class="pre">neofoam.linear_solvers.ginkgo.neon.</span></span><span class="sig-name descname"><span class="pre">build_neon_solver_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solvers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/linear_solvers/ginkgo/neon.html#build_neon_solver_settings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.linear_solvers.ginkgo.neon.build_neon_solver_settings" title="Link to this definition">¶</a></dt>
 <dd><p>Convert the <code class="docutils literal notranslate"><span class="pre">solvers</span></code> entries of <code class="docutils literal notranslate"><span class="pre">fields</span></code> to NeoN solver dictionaries, in place.</p>
-<p>Call it once at NeoN solver start with the fields the solver reads. A block covering
-one of them (<code class="docutils literal notranslate"><span class="pre">block_backends</span></code>) is read as the Ginkgo plugin it names, an OpenFOAM
-name as its equivalent (<code class="docutils literal notranslate"><span class="pre">openfoam_aliases</span></code>), and becomes that plugin’s <code class="docutils literal notranslate"><span class="pre">as_ginkgo_json</span></code>.
+<p>Call it once at NeoN solver start with the fields the solver reads. The block each
+of them selects (its own key, else the regex key OpenFOAM matches it by) is read as
+the Ginkgo plugin it names, an OpenFOAM name as its equivalent (<code class="docutils literal notranslate"><span class="pre">openfoam_aliases</span></code>),
+and becomes that plugin’s <code class="docutils literal notranslate"><span class="pre">as_ginkgo_json</span></code>.
 The deprecated NeoN mapper finishes the entry each field selects: the controls as
 Ginkgo criteria, the report label and, for a block without a Ginkgo plugin, the
-translation. The file is not touched. A part of a Ginkgo config that holds a switch
-is written to <code class="docutils literal notranslate"><span class="pre">ginkgo.&lt;hash&gt;.json</span></code> in the working directory, as NeoN cannot pass a
-bool on to Ginkgo. Not thread-safe: it mutates <code class="docutils literal notranslate"><span class="pre">solvers</span></code>.</p>
+translation. The file is not touched. A <code class="docutils literal notranslate"><span class="pre">configFile</span></code> anywhere but alone on
+<code class="docutils literal notranslate"><span class="pre">solver</span> <span class="pre">Ginkgo</span></code> raises. Not thread-safe: it mutates <code class="docutils literal notranslate"><span class="pre">solvers</span></code>.</p>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">solvers</span> <span class="o">=</span> <span class="n">rt</span><span class="o">.</span><span class="n">fv_solution_dict</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="s2">"solvers"</span><span class="p">)</span>
 <span class="n">build_neon_solver_settings</span><span class="p">(</span><span class="n">solvers</span><span class="p">,</span> <span class="p">(</span><span class="s2">"p"</span><span class="p">,</span> <span class="s2">"U"</span><span class="p">))</span>

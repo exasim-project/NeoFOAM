@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -1008,20 +1009,28 @@
     <span class="n">case_spec</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
     <span class="n">target_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">source_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">workspace</span><span class="p">:</span> <span class="n">Workspace</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SaveResultDTO</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Validate ``case_spec`` against the solver's aggregate model, then write.</span>
 
-<span class="sd">    ``target_dir`` is confined through ``workspace`` (when given) before any write, so</span>
-<span class="sd">    a malformed *or* escaping payload leaves the filesystem untouched.</span>
+<span class="sd">    ``source_dir`` is the case ``case_spec`` was loaded from: a file ``target_dir``</span>
+<span class="sd">    lacks starts as its copy, so its regex entries are kept. Both directories are</span>
+<span class="sd">    confined through ``workspace`` (when given) before any write, so a malformed</span>
+<span class="sd">    *or* escaping payload leaves the filesystem untouched.</span>
 <span class="sd">    """</span>
     <span class="n">target</span> <span class="o">=</span> <span class="n">_confine</span><span class="p">(</span><span class="n">target_dir</span><span class="p">,</span> <span class="n">workspace</span><span class="p">)</span>
+    <span class="n">source</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">_confine_existing</span><span class="p">(</span><span class="n">source_dir</span><span class="p">,</span> <span class="n">workspace</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"source_dir"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">source_dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">else</span> <span class="kc">None</span>
+    <span class="p">)</span>
     <span class="n">model</span> <span class="o">=</span> <span class="n">build_case_output_model</span><span class="p">(</span><span class="n">solver</span><span class="o">=</span><span class="n">solver</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">validated</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="o">**</span><span class="n">case_spec</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"invalid case_spec for solver: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
-    <span class="n">written</span> <span class="o">=</span> <span class="n">_save_case</span><span class="p">(</span><span class="n">validated</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+    <span class="n">written</span> <span class="o">=</span> <span class="n">_save_case</span><span class="p">(</span><span class="n">validated</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">SaveResultDTO</span><span class="p">(</span>
         <span class="n">target_dir</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">target</span><span class="p">),</span>
         <span class="n">written</span><span class="o">=</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">written</span><span class="p">],</span>

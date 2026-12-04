@@ -258,6 +258,7 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -699,21 +700,6 @@ file: Optional filename override (see <a class="reference internal" href="#neofo
 <dd><p>Convenience property to get all config models together.</p>
 </dd></dl>
 
-<dl class="py method">
-<dt class="sig sig-object py" id="neofoam.io.base.BaseConfig.declared_keys">
-<span class="sig-name descname"><span class="pre">declared_keys</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">section</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">set</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/io/base.html#BaseConfig.declared_keys"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.base.BaseConfig.declared_keys" title="Link to this definition">¶</a></dt>
-<dd><p>The keys of a dictionary-typed <code class="docutils literal notranslate"><span class="pre">section</span></code> this config declares; <code class="docutils literal notranslate"><span class="pre">None</span></code> for all.</p>
-<p>Override it when the config holds entries of a section it does not own, as each
-slice of a shared file does. <a class="reference internal" href="neofoam.io.write_configs.html#neofoam.io.write_configs" title="neofoam.io.write_configs"><code class="xref py py-func docutils literal notranslate"><span class="pre">neofoam.io.write_configs()</span></code></a> lets a declared entry
-replace the undeclared copies other configs hold of it. Called per write; keep it
-free of side effects.</p>
-<p>Example:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">declared_keys</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"p"</span><span class="p">,</span> <span class="s2">"U"</span><span class="p">}</span> <span class="k">if</span> <span class="n">section</span> <span class="o">==</span> <span class="s2">"solvers"</span> <span class="k">else</span> <span class="kc">None</span>
-</pre></div>
-</div>
-</dd></dl>
-
 <dl class="py property">
 <dt class="sig sig-object py" id="neofoam.io.base.BaseConfig.file_name">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">file_name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#neofoam.io.base.BaseConfig.file_name" title="Link to this definition">¶</a></dt>
@@ -805,7 +791,11 @@ pydantic.ValidationError: If validate=True and data has errors</p>
 <dd><p>Save configuration to file via <code class="xref py py-class docutils literal notranslate"><span class="pre">DictFile</span></code>.</p>
 <p>The target file’s format is chosen from its name and this config is
 written under its declared sub-dict, creating the file/dirs as needed
-(a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> header is synthesised for header-less OpenFOAM configs).</p>
+(a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> header is synthesised for header-less OpenFOAM configs).
+An existing OpenFOAM file is diffed against the entries it spells: only
+changed entries are written, by their literal key (one the file lacks only
+if this config set it explicitly), so regex entries survive and an
+unchanged config leaves the file byte-identical.</p>
 <dl>
 <dt>Args:</dt><dd><p>case_dir: Directory to save the configuration file or explicit file path
 encoding: Accepted for compatibility; <code class="docutils literal notranslate"><span class="pre">DictFile</span></code> writes UTF-8.
@@ -902,7 +892,6 @@ file: Optional filename override. When provided, resolves relative</p>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.check_validation"><code class="docutils literal notranslate"><span class="pre">BaseConfig.check_validation()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.collect_errors"><code class="docutils literal notranslate"><span class="pre">BaseConfig.collect_errors()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.configs"><code class="docutils literal notranslate"><span class="pre">BaseConfig.configs</span></code></a></li>
-<li><a class="reference internal" href="#neofoam.io.base.BaseConfig.declared_keys"><code class="docutils literal notranslate"><span class="pre">BaseConfig.declared_keys()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.file_name"><code class="docutils literal notranslate"><span class="pre">BaseConfig.file_name</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.form_defaults"><code class="docutils literal notranslate"><span class="pre">BaseConfig.form_defaults()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.base.BaseConfig.get_default_path"><code class="docutils literal notranslate"><span class="pre">BaseConfig.get_default_path()</span></code></a></li>

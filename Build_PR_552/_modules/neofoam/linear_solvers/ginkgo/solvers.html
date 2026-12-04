@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -656,12 +657,13 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">cast</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">model_validator</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.core.field_metadata</span><span class="w"> </span><span class="kn">import</span> <span class="n">advanced</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.linear_solvers.base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">OPEN</span><span class="p">,</span>
     <span class="n">PRECONDITIONERS</span><span class="p">,</span>
+    <span class="n">LinearSolverPlugin</span><span class="p">,</span>
     <span class="n">MaxIter</span><span class="p">,</span>
     <span class="n">MinIter</span><span class="p">,</span>
     <span class="n">RelTol</span><span class="p">,</span>
@@ -674,6 +676,33 @@
 
 <span class="c1"># The Ginkgo solvers NeoN's Ginkgo backend builds from a ``type`` entry.</span>
 <span class="n">_SOLVER_TYPES</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"solver::Cg"</span><span class="p">,</span> <span class="s2">"solver::Bicg"</span><span class="p">,</span> <span class="s2">"solver::Bicgstab"</span><span class="p">,</span> <span class="s2">"solver::Gmres"</span><span class="p">,</span> <span class="s2">"solver::Ir"</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="check_config_file">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.check_config_file">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_config_file</span><span class="p">(</span><span class="n">block</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``block`` as given; a ``configFile`` anywhere but alone on ``solver Ginkgo`` raises.</span>
+
+<span class="sd">    The file defines the whole solver, so only ``solver Ginkgo`` reads it, and no</span>
+<span class="sd">    ``type`` or ``preconditioner`` may stand beside it; the controls may, as the</span>
+<span class="sd">    criteria. Use it before a block may fall back to an open dictionary, which would</span>
+<span class="sd">    keep the ``configFile`` no plugin reads. Stateless and thread-safe.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        check_config_file({"solver": "GAMG", "configFile": "p.json"})  # ValueError</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"configFile"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">block</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">block</span>
+    <span class="k">if</span> <span class="n">block</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"solver"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Ginkgo"</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"configFile is read only by 'solver Ginkgo', not by solver </span><span class="si">{</span><span class="n">block</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'solver'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span>
+        <span class="p">)</span>
+    <span class="n">beside</span> <span class="o">=</span> <span class="p">[</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"type"</span><span class="p">,</span> <span class="s2">"preconditioner"</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">block</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">beside</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"configFile defines the whole solver: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">beside</span><span class="p">)</span><span class="si">}</span><span class="s2"> beside it"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">block</span></div>
+
 
 
 <div class="viewcode-block" id="solver_config">
@@ -708,7 +737,7 @@
 <div class="viewcode-block" id="Cg">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Cg">[docs]</a>
 <span class="nd">@linear_solver</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Cg</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Cg</span><span class="p">(</span><span class="n">LinearSolverPlugin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Ginkgo conjugate gradient."""</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
@@ -739,7 +768,7 @@
 <div class="viewcode-block" id="Bicg">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Bicg">[docs]</a>
 <span class="nd">@linear_solver</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Bicg</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Bicg</span><span class="p">(</span><span class="n">LinearSolverPlugin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Ginkgo bi-conjugate gradient."""</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
@@ -766,7 +795,7 @@
 <div class="viewcode-block" id="Bicgstab">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Bicgstab">[docs]</a>
 <span class="nd">@linear_solver</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Bicgstab</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Bicgstab</span><span class="p">(</span><span class="n">LinearSolverPlugin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Ginkgo stabilized bi-conjugate gradient."""</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
@@ -793,7 +822,7 @@
 <div class="viewcode-block" id="Gmres">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Gmres">[docs]</a>
 <span class="nd">@linear_solver</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Gmres</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Gmres</span><span class="p">(</span><span class="n">LinearSolverPlugin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Ginkgo restarted GMRES."""</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
@@ -821,7 +850,7 @@
 <div class="viewcode-block" id="Ir">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Ir">[docs]</a>
 <span class="nd">@linear_solver</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Ir</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Ir</span><span class="p">(</span><span class="n">LinearSolverPlugin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Ginkgo iterative refinement; its preconditioner is the inner solver."""</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">OPEN</span>
@@ -851,7 +880,7 @@
 <div class="viewcode-block" id="Ginkgo">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.solvers.html#neofoam.linear_solvers.ginkgo.solvers.Ginkgo">[docs]</a>
 <span class="nd">@linear_solver</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Ginkgo</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Ginkgo</span><span class="p">(</span><span class="n">LinearSolverPlugin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A block in Ginkgo's own terms, kept as written: a JSON ``configFile`` or a full</span>
 <span class="sd">    ``type solver::Cg; preconditioner { type preconditioner::Jacobi; ... }`` dictionary.</span>
 
@@ -873,7 +902,13 @@
     <span class="n">maxIter</span><span class="p">:</span> <span class="n">MaxIter</span>
     <span class="n">minIter</span><span class="p">:</span> <span class="n">MinIter</span>
     <span class="n">configFile</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"JSON file (relative to the case directory)"</span><span class="p">)</span>
-    <span class="nb">type</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">examples</span><span class="o">=</span><span class="n">_SOLVER_TYPES</span><span class="p">)</span></div>
+    <span class="nb">type</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">examples</span><span class="o">=</span><span class="n">_SOLVER_TYPES</span><span class="p">)</span>
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"before"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_config_file_alone</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A ``configFile`` with a ``type`` or ``preconditioner`` beside it raises."""</span>
+        <span class="k">return</span> <span class="n">check_config_file</span><span class="p">(</span><span class="n">data</span><span class="p">)</span></div>
 
 </pre></div>
         </article>

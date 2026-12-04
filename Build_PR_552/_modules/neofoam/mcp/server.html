@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -732,7 +733,8 @@
 <span class="s2">     or otherwise change the pipeline, save_preprocess; the region selectors and their</span>
 <span class="s2">     schemas come from post_catalog family "Node", the setFields YAML schema from</span>
 <span class="s2">     config_schema("set_fields_config").</span>
-<span class="s2">  4. save_case            — author the case (validated against the solver's model).</span>
+<span class="s2">  4. save_case            — author the case (validated against the solver's model);</span>
+<span class="s2">     pass the load_case directory as source_dir to keep its regex entries.</span>
 <span class="s2">  5. post_catalog / save_post — declare in-situ post-processing tables. post_catalog</span>
 <span class="s2">     lists every registered source/node/writer/write control with its JSON Schema —</span>
 <span class="s2">     the only place the accepted "type" strings appear, because the</span>
@@ -943,10 +945,23 @@
 <a class="viewcode-back" href="../../../reference/api/neofoam.mcp.server.html#neofoam.mcp.server.save_case">[docs]</a>
 <span class="nd">@mcp</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">tags</span><span class="o">=</span><span class="p">{</span><span class="s2">"authoring"</span><span class="p">},</span> <span class="n">meta</span><span class="o">=</span><span class="n">_META</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">save_case</span><span class="p">(</span>
-    <span class="n">case_spec</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">target_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">solver</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_SOLVER</span>
+    <span class="n">case_spec</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="n">target_dir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">solver</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_SOLVER</span><span class="p">,</span>
+    <span class="n">source_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SaveResultDTO</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Validate ``case_spec`` against ``solver``'s model, then write the case."""</span>
-    <span class="k">return</span> <span class="n">tools</span><span class="o">.</span><span class="n">save_case</span><span class="p">(</span><span class="n">resolve_solver</span><span class="p">(</span><span class="n">solver</span><span class="p">),</span> <span class="n">case_spec</span><span class="p">,</span> <span class="n">target_dir</span><span class="p">,</span> <span class="n">workspace</span><span class="o">=</span><span class="n">_workspace</span><span class="p">())</span></div>
+<span class="w">    </span><span class="sd">"""Validate ``case_spec`` against ``solver``'s model, then write the case.</span>
+
+<span class="sd">    Pass the ``load_case`` directory as ``source_dir``: a file ``target_dir`` lacks</span>
+<span class="sd">    starts as its copy, so the regex entries no config holds are kept.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">tools</span><span class="o">.</span><span class="n">save_case</span><span class="p">(</span>
+        <span class="n">resolve_solver</span><span class="p">(</span><span class="n">solver</span><span class="p">),</span>
+        <span class="n">case_spec</span><span class="p">,</span>
+        <span class="n">target_dir</span><span class="p">,</span>
+        <span class="n">source_dir</span><span class="o">=</span><span class="n">source_dir</span><span class="p">,</span>
+        <span class="n">workspace</span><span class="o">=</span><span class="n">_workspace</span><span class="p">(),</span>
+    <span class="p">)</span></div>
 
 
 
