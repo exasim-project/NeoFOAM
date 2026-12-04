@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -693,9 +694,10 @@
 <span class="sd">    ``patch("system/controlDict", remove=["adjustTimeStep"])``). Both accept</span>
 <span class="sd">    dotted keys addressing sub-dicts, e.g.</span>
 <span class="sd">    ``patch("system/fvSolution", **{"PIMPLE.nCorrectors": 2})``; a double-quoted</span>
-<span class="sd">    regex key is one literal segment, dots included, and its value must be a</span>
-<span class="sd">    sub-dict (pybFoam cannot write a regex-keyed scalar). Removing an absent key</span>
-<span class="sd">    is a no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --</span>
+<span class="sd">    regex key is one literal segment, dots included, and addresses that regex</span>
+<span class="sd">    entry itself (``patch(..., **{'relaxationFactors.equations."(U|k)"': 0.7})``);</span>
+<span class="sd">    a bare key addresses only the literal entry. Removing an absent key is a</span>
+<span class="sd">    no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --</span>
 <span class="sd">    see :class:`neofoam.io.DictFile`.</span>
 <span class="sd">    """</span>
     <span class="n">merged</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">overrides</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">}</span>

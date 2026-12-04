@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -671,10 +672,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">BaseModel</span><span class="p">,</span>
@@ -695,6 +695,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoreSchema</span><span class="p">,</span> <span class="n">InitErrorDetails</span><span class="p">,</span> <span class="n">core_schema</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing_extensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Self</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.core.lookup</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_read</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.foam.schemes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Corrected</span><span class="p">,</span>
     <span class="n">DdtScheme</span><span class="p">,</span>
@@ -711,7 +712,9 @@
     <span class="n">Upwind</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">OF</span><span class="p">,</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">IOStrategy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclaredEntries</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.linear_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">SOLVERS</span><span class="p">,</span> <span class="n">Keyed</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.linear_solvers.ginkgo.solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_config_file</span>
 
 <span class="c1"># ---------------------------------------------------------------------------</span>
 <span class="c1"># Short-name → (section, value type) lookup tables</span>
@@ -986,53 +989,9 @@
 <span class="n">SolverControls</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">BeforeValidator</span><span class="p">(</span><span class="n">_numeric_controls</span><span class="p">)]</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_matches</span><span class="p">(</span><span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""True when ``pattern``, read as an OpenFOAM regular expression, matches all of ``name``."""</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">pattern</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s1">'"'</span><span class="p">),</span> <span class="n">name</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-    <span class="k">except</span> <span class="n">re</span><span class="o">.</span><span class="n">error</span><span class="p">:</span>
-        <span class="c1"># The parser drops a key's quotes, so a literal key is tried as a pattern too.</span>
-        <span class="k">return</span> <span class="kc">False</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_covering_key</span><span class="p">(</span><span class="n">keys</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""The key OpenFOAM reads ``name`` from: the exact one, else the last matching pattern."""</span>
-    <span class="n">stored</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">stored</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">name</span>
-    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="k">if</span> <span class="n">_matches</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">name</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_merged</span><span class="p">(</span><span class="n">first</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">then</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``first`` followed by the backends of ``then`` it lacks."""</span>
     <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="o">*</span><span class="n">first</span><span class="p">,</span> <span class="o">*</span><span class="n">then</span><span class="p">)))</span>
-
-
-<div class="viewcode-block" id="block_backends">
-<a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.block_backends">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">block_backends</span><span class="p">(</span>
-    <span class="n">keys</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">fields</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
-<span class="w">    </span><span class="sd">"""The linear-solver backends that type each ``solvers`` block, by its key.</span>
-
-<span class="sd">    A block takes the backends of every field in ``fields`` it covers, as OpenFOAM</span>
-<span class="sd">    resolves a field (its own key, else the last pattern key matching it), in the order</span>
-<span class="sd">    of ``fields`` without repeats. A block covering no field with a backend is left out:</span>
-<span class="sd">    it stays the open dictionary it is on disk. Stateless and thread-safe.</span>
-
-<span class="sd">    Example::</span>
-
-<span class="sd">        block_backends(["(U|k)"], {"U": ("openfoam",), "k": ("ginkgo",)})</span>
-<span class="sd">        # {"(U|k)": ("openfoam", "ginkgo")}</span>
-<span class="sd">    """</span>
-    <span class="n">stored</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span>
-    <span class="n">typed</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">backends</span> <span class="ow">in</span> <span class="n">fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="n">_covering_key</span><span class="p">(</span><span class="n">stored</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">typed</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">_merged</span><span class="p">(</span><span class="n">typed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">()),</span> <span class="n">backends</span><span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">backends</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">backends</span> <span class="ow">in</span> <span class="n">typed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">backends</span><span class="p">}</span></div>
-
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_block_type</span><span class="p">(</span><span class="n">backends</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
@@ -1040,7 +999,10 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">backends</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">SolverControls</span>
     <span class="n">plugins</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">Annotated</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Keyed</span><span class="p">(</span><span class="n">SOLVERS</span><span class="p">,</span> <span class="n">backend</span><span class="p">,</span> <span class="s2">"solver"</span><span class="p">)]</span> <span class="k">for</span> <span class="n">backend</span> <span class="ow">in</span> <span class="n">backends</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">Union</span><span class="p">[(</span><span class="o">*</span><span class="n">plugins</span><span class="p">,</span> <span class="n">SolverControls</span><span class="p">)],</span> <span class="n">Field</span><span class="p">(</span><span class="n">union_mode</span><span class="o">=</span><span class="s2">"left_to_right"</span><span class="p">)]</span>  <span class="c1"># noqa: UP007</span>
+    <span class="n">union</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">Union</span><span class="p">[(</span><span class="o">*</span><span class="n">plugins</span><span class="p">,</span> <span class="n">SolverControls</span><span class="p">)],</span> <span class="n">Field</span><span class="p">(</span><span class="n">union_mode</span><span class="o">=</span><span class="s2">"left_to_right"</span><span class="p">)]</span>  <span class="c1"># noqa: UP007</span>
+    <span class="c1"># Checked before the union: a refused block falls back to the open one, which would</span>
+    <span class="c1"># keep a ``configFile`` no plugin of the solver it names reads.</span>
+    <span class="k">return</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">union</span><span class="p">,</span> <span class="n">BeforeValidator</span><span class="p">(</span><span class="n">check_config_file</span><span class="p">)]</span>
 
 
 <span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
@@ -1074,42 +1036,34 @@
     <span class="n">backends</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">_Blocks</span><span class="p">(</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]):</span>
-<span class="w">    </span><span class="sd">"""Typed ``solvers`` blocks; ``as_read`` keeps a block read under an equivalent name."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">blocks</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">as_read</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">blocks</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">as_read</span> <span class="o">=</span> <span class="n">as_read</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_renamed</span><span class="p">(</span><span class="n">block</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">typed</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether ``block`` was typed as a plugin of another name, an OpenFOAM name's equivalent."""</span>
-    <span class="k">return</span> <span class="p">(</span>
-        <span class="nb">isinstance</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
-        <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">typed</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">)</span>
-        <span class="ow">and</span> <span class="n">block</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"solver"</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">typed</span><span class="p">,</span> <span class="s2">"solver"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="p">)</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_dump_as_read</span><span class="p">(</span><span class="n">blocks</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">handler</span><span class="p">:</span> <span class="n">SerializerFunctionWrapHandler</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The blocks dumped, one typed under an equivalent name as read unless it was changed."""</span>
-    <span class="n">dumped</span> <span class="o">=</span> <span class="n">handler</span><span class="p">(</span><span class="n">blocks</span><span class="p">)</span>
-    <span class="n">as_read</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">blocks</span><span class="p">,</span> <span class="s2">"as_read"</span><span class="p">,</span> <span class="p">{})</span>
-    <span class="k">return</span> <span class="p">{</span>
-        <span class="n">key</span><span class="p">:</span> <span class="n">as_read</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">as_read</span> <span class="ow">and</span> <span class="n">blocks</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">==</span> <span class="n">as_read</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="k">else</span> <span class="n">value</span>
-        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">dumped</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">handler</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="n">as_read</span><span class="p">(</span><span class="n">block</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">blocks</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_declared_entries</span><span class="p">(</span><span class="n">names</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""A model naming declared sub-dict entries, which reading resolves by regex key."""</span>
+    <span class="c1"># Aliased: a field name such as ``alpha.water`` is no identifier.</span>
+    <span class="n">entries</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="sa">f</span><span class="s2">"entry</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">"</span><span class="p">:</span> <span class="p">(</span><span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">Field</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">alias</span><span class="o">=</span><span class="n">name</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
     <span class="p">}</span>
+    <span class="k">return</span> <span class="n">create_model</span><span class="p">(</span><span class="s2">"DeclaredNames"</span><span class="p">,</span> <span class="o">**</span><span class="n">entries</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_TypedBlocks</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""``solvers``: each block typed by the backends of the declared fields it covers."""</span>
+<span class="w">    </span><span class="sd">"""``solvers``: each block of a declared field typed by that field's backends."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">declared</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">_Declared</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">declared</span> <span class="o">=</span> <span class="n">declared</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">backends</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">keys</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""The backends of each block of ``keys`` that covers a declared field."""</span>
-        <span class="k">return</span> <span class="n">block_backends</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">entry</span><span class="o">.</span><span class="n">backends</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
+<span class="w">        </span><span class="sd">"""The backends of each block of ``keys`` that is a declared field with backends."""</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="n">key</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">backends</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">backends</span>
+        <span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__get_pydantic_core_schema__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">handler</span><span class="p">:</span> <span class="n">GetCoreSchemaHandler</span>
@@ -1122,8 +1076,6 @@
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"solvers must be a dictionary, not </span><span class="si">{</span><span class="n">solvers</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">backends</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">backends</span><span class="p">(</span><span class="n">solvers</span><span class="p">)</span>
             <span class="n">typed_blocks</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-            <span class="c1"># Written back as read: a case keeps ``solver PCG`` on a Ginkgo field.</span>
-            <span class="n">as_read</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
             <span class="n">errors</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitErrorDetails</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
             <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">solvers</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
                 <span class="k">try</span><span class="p">:</span>
@@ -1133,12 +1085,9 @@
                 <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
                     <span class="c1"># Name the block in each error, as a plain dict field would.</span>
                     <span class="n">errors</span> <span class="o">+=</span> <span class="p">[</span><span class="n">_at_key</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span> <span class="k">for</span> <span class="n">error</span> <span class="ow">in</span> <span class="n">exc</span><span class="o">.</span><span class="n">errors</span><span class="p">()]</span>
-                    <span class="k">continue</span>
-                <span class="k">if</span> <span class="n">_renamed</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">typed_blocks</span><span class="p">[</span><span class="n">key</span><span class="p">]):</span>
-                    <span class="n">as_read</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">typed_blocks</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="k">if</span> <span class="n">errors</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="n">ValidationError</span><span class="o">.</span><span class="n">from_exception_data</span><span class="p">(</span><span class="s2">"solvers"</span><span class="p">,</span> <span class="n">errors</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">_Blocks</span><span class="p">(</span><span class="n">typed_blocks</span><span class="p">,</span> <span class="n">as_read</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">typed_blocks</span>
 
         <span class="k">return</span> <span class="n">core_schema</span><span class="o">.</span><span class="n">with_info_plain_validator_function</span><span class="p">(</span>
             <span class="n">typed</span><span class="p">,</span>
@@ -1162,10 +1111,11 @@
 <div class="viewcode-block" id="RelaxationFactors">
 <a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.RelaxationFactors">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">RelaxationFactors</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""``relaxationFactors`` of ``system/fvSolution``: a factor per field name or pattern.</span>
+<span class="w">    </span><span class="sd">"""``relaxationFactors`` of ``system/fvSolution``: a factor per field name.</span>
 
-<span class="sd">    A key is kept as the file spells it, a pattern (``"(U|k|epsilon)"``) included. Entries</span>
-<span class="sd">    in OpenFOAM's older flat layout stay in the model as read. Plain data, thread-safe.</span>
+<span class="sd">    A regex entry such as ``"(U|k|epsilon)"`` is no key of it and stays in the file on</span>
+<span class="sd">    save. Entries in OpenFOAM's older flat layout stay in the model as read. Plain data,</span>
+<span class="sd">    thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
@@ -1177,6 +1127,22 @@
     <span class="n">fields</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">equations</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span></div>
 
+
+
+<span class="c1">#: The ``relaxationFactors`` sub-dicts: explicit field and implicit equation relaxation.</span>
+<span class="n">RelaxationKind</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"fields"</span><span class="p">,</span> <span class="s2">"equations"</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_relaxation_factors</span><span class="p">(</span><span class="n">declared</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">type</span><span class="p">[</span><span class="n">RelaxationFactors</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">""":class:`RelaxationFactors` whose sub-dicts resolve the ``declared`` names by regex key."""</span>
+    <span class="n">sections</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">kind</span><span class="p">:</span> <span class="p">(</span>
+            <span class="n">Optional</span><span class="p">[</span><span class="n">Annotated</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">DeclaredEntries</span><span class="p">(</span><span class="n">_declared_entries</span><span class="p">(</span><span class="n">names</span><span class="p">))]],</span>
+            <span class="kc">None</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">declared</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">}</span>
+    <span class="k">return</span> <span class="n">create_model</span><span class="p">(</span><span class="s2">"RelaxationFactors"</span><span class="p">,</span> <span class="n">__base__</span><span class="o">=</span><span class="n">RelaxationFactors</span><span class="p">,</span> <span class="o">**</span><span class="n">sections</span><span class="p">)</span>
 
 
 <span class="c1"># ---------------------------------------------------------------------------</span>
@@ -1195,6 +1161,9 @@
 <span class="sd">    or more typed fields, scoped to the section the short-name maps</span>
 <span class="sd">    to (``ddt → ddtSchemes``, ``div → divSchemes``, …). Unknown short</span>
 <span class="sd">    names pass through unchanged with ``str`` typing.</span>
+
+<span class="sd">    A declared entry that only a regex key such as ``"div\\(phi,.*\\)"`` gives</span>
+<span class="sd">    loads from it; the regex entry itself is never a key of the config.</span>
 <span class="sd">    """</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">extra</span><span class="o">=</span><span class="s2">"allow"</span><span class="p">,</span> <span class="n">populate_by_name</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1263,13 +1232,14 @@
 <span class="w">    </span><span class="sd">"""Base class for per-spec ``system/fvSolution`` subclasses.</span>
 
 <span class="sd">    ``@&lt;Subclass&gt;.add(*fields)`` declares which fields the operation solves for.</span>
-<span class="sd">    ``solvers`` holds every block of the file under the key the file spells, a</span>
-<span class="sd">    pattern (``"(U|k|epsilon)"``) included; a declared field must be covered by its</span>
-<span class="sd">    own key or by a pattern. Other top-level sections (``PIMPLE``, ``SIMPLE``, …)</span>
-<span class="sd">    pass through via ``extra="allow"``. A field added with a ``backend`` has the block</span>
-<span class="sd">    covering it typed as the linear-solver plugin of that backend its solver names;</span>
-<span class="sd">    every other block stays the open dictionary it is on disk. The slice itself knows</span>
-<span class="sd">    no backend.</span>
+<span class="sd">    ``solvers`` holds the literal blocks of the file and the declared fields: a regex</span>
+<span class="sd">    solver key such as ``"(U|nuTilda)"`` is never a key of it. A declared field the</span>
+<span class="sd">    regex matches loads from it (``solvers.U``), and the regex entry stays in the file</span>
+<span class="sd">    on save; an edit of that field is written as a literal ``U`` entry. Other top-level</span>
+<span class="sd">    sections (``PIMPLE``, ``SIMPLE``, …) pass through via ``extra="allow"``. A field</span>
+<span class="sd">    added with a ``backend`` has its block typed as the linear-solver plugin of that</span>
+<span class="sd">    backend its solver names; every other block stays the open dictionary it is on</span>
+<span class="sd">    disk. The slice itself knows no backend.</span>
 <span class="sd">    """</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">extra</span><span class="o">=</span><span class="s2">"allow"</span><span class="p">,</span> <span class="n">populate_by_name</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1282,17 +1252,11 @@
     <span class="n">_finalized</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="c1"># Declared ``solvers`` entry -&gt; whether a case must cover it, and its backends.</span>
     <span class="n">_declared_solvers</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">_Declared</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="c1"># ``relaxationFactors`` sub-dict -&gt; the names declared under it, ``Final`` companions included.</span>
+    <span class="n">_declared_relaxation</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="n">solvers</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">SolverControls</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">relaxationFactors</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RelaxationFactors</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"before"</span><span class="p">)</span>
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_drop_absent_sections</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Read a ``None`` section as absent, so the dump of a loaded case validates again."""</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">data</span>
-        <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">}</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_check_declared_solvers</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
@@ -1304,7 +1268,7 @@
         <span class="n">errors</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">InitErrorDetails</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s2">"missing"</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="p">(</span><span class="s2">"solvers"</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span> <span class="nb">input</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">solvers</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">required_solvers</span><span class="p">()</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver_key</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">solvers</span>
         <span class="p">]</span>
         <span class="k">if</span> <span class="n">errors</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="o">.</span><span class="n">from_exception_data</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">errors</span><span class="p">)</span>
@@ -1327,30 +1291,6 @@
                 <span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
 
-<div class="viewcode-block" id="fvSolution.solver_key">
-<a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.solver_key">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">solver_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">field</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The ``solvers`` key OpenFOAM reads ``field`` from, or ``None`` when none covers it.</span>
-
-<span class="sd">        The exact key wins, else the last pattern that matches the whole name.</span>
-
-<span class="sd">        Example::</span>
-
-<span class="sd">            config.solvers[config.solver_key("U")]</span>
-<span class="sd">        """</span>
-        <span class="k">return</span> <span class="n">_covering_key</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solvers</span> <span class="ow">or</span> <span class="p">{},</span> <span class="n">field</span><span class="p">)</span></div>
-
-
-<div class="viewcode-block" id="fvSolution.declared_keys">
-<a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.declared_keys">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">declared_keys</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""The ``solvers`` keys covering the declared fields; every other section whole."""</span>
-        <span class="k">if</span> <span class="n">section</span> <span class="o">!=</span> <span class="s2">"solvers"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">None</span>
-        <span class="n">keys</span> <span class="o">=</span> <span class="p">{</span><span class="bp">self</span><span class="o">.</span><span class="n">solver_key</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_declared_solvers</span><span class="p">}</span>
-        <span class="k">return</span> <span class="p">{</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">}</span></div>
-
-
 <div class="viewcode-block" id="fvSolution.required_solvers">
 <a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.required_solvers">[docs]</a>
     <span class="nd">@classmethod</span>
@@ -1366,6 +1306,18 @@
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_declared_solvers</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">required</span><span class="p">]</span></div>
 
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"before"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_drop_absent_sections</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A section dumped as ``None`` is absent: a PIMPLE case loads no ``SIMPLE`` block."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">data</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="n">key</span><span class="p">:</span> <span class="n">value</span>
+            <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_fields</span>
+        <span class="p">}</span>
 
 <div class="viewcode-block" id="fvSolution.form_defaults">
 <a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.form_defaults">[docs]</a>
@@ -1402,7 +1354,7 @@
 <span class="sd">        Each ``field`` is recorded with its ``&lt;field&gt;Final`` companion: on the final</span>
 <span class="sd">        (in PISO mode: every) outer iteration ``fvMatrix::solve`` selects the</span>
 <span class="sd">        ``Final`` solver settings, so OpenFOAM requires both dictionaries. A case</span>
-<span class="sd">        covers an entry with a key of that name or with a pattern matching it.</span>
+<span class="sd">        covers an entry with a key of that name or with a regex key matching it.</span>
 <span class="sd">        A steady (SIMPLE) slice has no final outer iteration: it passes</span>
 <span class="sd">        ``final_required=False`` so a case without ``Final`` entries loads.</span>
 
@@ -1426,8 +1378,49 @@
                 <span class="n">declared</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_Declared</span><span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">required</span><span class="p">,</span> <span class="n">_merged</span><span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">backends</span><span class="p">,</span> <span class="n">backends</span><span class="p">))</span>
         <span class="bp">cls</span><span class="o">.</span><span class="n">_declared_solvers</span> <span class="o">=</span> <span class="n">declared</span>
         <span class="n">required</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">json_schema_extra</span><span class="o">=</span><span class="p">{</span><span class="s2">"required"</span><span class="p">:</span> <span class="p">[</span><span class="o">*</span><span class="bp">cls</span><span class="o">.</span><span class="n">required_solvers</span><span class="p">()]})</span>
-        <span class="n">blocks</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">SolverControls</span><span class="p">],</span> <span class="n">_TypedBlocks</span><span class="p">(</span><span class="n">declared</span><span class="p">),</span> <span class="n">required</span><span class="p">]</span>
+        <span class="n">blocks</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span>
+            <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">SolverControls</span><span class="p">],</span>
+            <span class="n">_TypedBlocks</span><span class="p">(</span><span class="n">declared</span><span class="p">),</span>
+            <span class="n">DeclaredEntries</span><span class="p">(</span><span class="n">_declared_entries</span><span class="p">(</span><span class="n">declared</span><span class="p">)),</span>
+            <span class="n">required</span><span class="p">,</span>
+        <span class="p">]</span>
         <span class="bp">cls</span><span class="o">.</span><span class="n">model_fields</span><span class="p">[</span><span class="s2">"solvers"</span><span class="p">]</span> <span class="o">=</span> <span class="n">FieldInfo</span><span class="p">(</span><span class="n">annotation</span><span class="o">=</span><span class="n">Optional</span><span class="p">[</span><span class="n">blocks</span><span class="p">],</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+        <span class="n">_rebuild_sections</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_decorator</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="n">fn</span>
+
+        <span class="k">return</span> <span class="n">_decorator</span></div>
+
+
+<div class="viewcode-block" id="fvSolution.relax">
+<a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.relax">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">relax</span><span class="p">(</span>
+        <span class="bp">cls</span><span class="p">,</span> <span class="o">*</span><span class="n">fields</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n">RelaxationKind</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""Declare the relaxation factors of ``fields`` the operation reads, with their ``Final``.</span>
+
+<span class="sd">        ``kind`` is the ``relaxationFactors`` sub-dict: ``"equations"`` for a matrix's</span>
+<span class="sd">        ``relax()``, ``"fields"`` for a field's. A declared factor loads from its own key</span>
+<span class="sd">        or from a regex key matching it (``"(U|k)" 0.7`` gives ``U``), like the</span>
+<span class="sd">        ``solvers`` blocks of :meth:`add`. Every factor is optional: OpenFOAM leaves a</span>
+<span class="sd">        field without one unrelaxed. It returns a decorator, so an operation can</span>
+<span class="sd">        declare what it relaxes.</span>
+
+<span class="sd">        Example::</span>
+
+<span class="sd">            @Slice.relax("U", kind="equations")</span>
+<span class="sd">            def momentum(...): ...</span>
+<span class="sd">        """</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">_declared_relaxation</span><span class="p">)</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">field_name</span> <span class="ow">in</span> <span class="n">fields</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">field_name</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">field_name</span><span class="si">}</span><span class="s2">Final"</span><span class="p">)]</span>
+        <span class="n">declared</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="o">*</span><span class="n">declared</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="p">()),</span> <span class="o">*</span><span class="n">names</span><span class="p">)))</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">_declared_relaxation</span> <span class="o">=</span> <span class="n">declared</span>
+        <span class="n">factors</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">_relaxation_factors</span><span class="p">(</span><span class="n">declared</span><span class="p">)</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">model_fields</span><span class="p">[</span><span class="s2">"relaxationFactors"</span><span class="p">]</span> <span class="o">=</span> <span class="n">FieldInfo</span><span class="p">(</span>
+            <span class="n">annotation</span><span class="o">=</span><span class="n">Optional</span><span class="p">[</span><span class="n">factors</span><span class="p">],</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span>
+        <span class="p">)</span>
         <span class="n">_rebuild_sections</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">_decorator</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>

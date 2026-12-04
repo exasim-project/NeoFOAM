@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -689,24 +690,6 @@
         <span class="k">return</span> <span class="kc">None</span></div>
 
 
-<div class="viewcode-block" id="BaseConfig.declared_keys">
-<a class="viewcode-back" href="../../../reference/api/neofoam.io.base.html#neofoam.io.base.BaseConfig.declared_keys">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">declared_keys</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">section</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""The keys of a dictionary-typed ``section`` this config declares; ``None`` for all.</span>
-
-<span class="sd">        Override it when the config holds entries of a section it does not own, as each</span>
-<span class="sd">        slice of a shared file does. :func:`neofoam.io.write_configs` lets a declared entry</span>
-<span class="sd">        replace the undeclared copies other configs hold of it. Called per write; keep it</span>
-<span class="sd">        free of side effects.</span>
-
-<span class="sd">        Example::</span>
-
-<span class="sd">            def declared_keys(self, section: str) -&gt; Optional[set[str]]:</span>
-<span class="sd">                return {"p", "U"} if section == "solvers" else None</span>
-<span class="sd">        """</span>
-        <span class="k">return</span> <span class="kc">None</span></div>
-
-
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_get_io</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IOMetadata</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return ``io_config`` or raise if not registered."""</span>
@@ -838,6 +821,10 @@
 <span class="sd">        The target file's format is chosen from its name and this config is</span>
 <span class="sd">        written under its declared sub-dict, creating the file/dirs as needed</span>
 <span class="sd">        (a ``FoamFile`` header is synthesised for header-less OpenFOAM configs).</span>
+<span class="sd">        An existing OpenFOAM file is diffed against the entries it spells: only</span>
+<span class="sd">        changed entries are written, by their literal key (one the file lacks only</span>
+<span class="sd">        if this config set it explicitly), so regex entries survive and an</span>
+<span class="sd">        unchanged config leaves the file byte-identical.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            case_dir: Directory to save the configuration file or explicit file path</span>

@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -667,13 +668,16 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoreSchema</span><span class="p">,</span> <span class="n">core_schema</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.core.field_metadata</span><span class="w"> </span><span class="kn">import</span> <span class="n">advanced</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.core.lookup</span><span class="w"> </span><span class="kn">import</span> <span class="n">Lookup</span><span class="p">,</span> <span class="n">Remembered</span><span class="p">,</span> <span class="n">aliases</span><span class="p">,</span> <span class="n">exact</span><span class="p">,</span> <span class="n">remember_as_read</span>
 
-<span class="n">_Plugin</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_Plugin"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">])</span>
+<span class="n">_Plugin</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_Plugin"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">])</span>
+<span class="n">_Solver</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_Solver"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="nb">type</span><span class="p">[</span><span class="s2">"LinearSolverPlugin"</span><span class="p">])</span>
+<span class="n">_Preconditioner</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"_Preconditioner"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="nb">type</span><span class="p">[</span><span class="s2">"PreconditionerPlugin"</span><span class="p">])</span>
 
 <span class="c1">#: The linear-solver plugins by key, in registration order; ``solver`` is the name.</span>
-<span class="n">SOLVERS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">SOLVERS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 <span class="c1">#: The preconditioner plugins with options by key, in registration order; ``type`` is the name.</span>
-<span class="n">PRECONDITIONERS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">PRECONDITIONERS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 
 
 <div class="viewcode-block" id="plugin_key">
@@ -712,8 +716,8 @@
 <div class="viewcode-block" id="find_plugin">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.find_plugin">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">find_plugin</span><span class="p">(</span>
-    <span class="n">registry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]:</span>
+    <span class="n">registry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]],</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]:</span>
 <span class="w">    </span><span class="sd">"""The plugin of ``backend`` a block names, with the defaults that name implies.</span>
 
 <span class="sd">    ``name`` is the plugin's own name, ``&lt;backend&gt;.&lt;name&gt;`` in ``registry``, or an</span>
@@ -726,23 +730,22 @@
 
 <span class="sd">        find_plugin(SOLVERS, "ginkgo", "PCG")  # (Cg, {})</span>
 <span class="sd">    """</span>
-    <span class="n">own</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">plugin_key</span><span class="p">(</span><span class="n">backend</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
-    <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">own</span><span class="p">,</span> <span class="p">{}</span>
     <span class="n">prefix</span> <span class="o">=</span> <span class="n">plugin_key</span><span class="p">(</span><span class="n">backend</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
-    <span class="k">return</span> <span class="nb">next</span><span class="p">(</span>
-        <span class="p">(</span>
-            <span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="n">plugin</span><span class="o">.</span><span class="n">openfoam_aliases</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>  <span class="c1"># type: ignore[attr-defined]</span>
-            <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">plugin</span> <span class="ow">in</span> <span class="n">registry</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-            <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"openfoam_aliases"</span><span class="p">,</span> <span class="p">{})</span>
-        <span class="p">),</span>
-        <span class="kc">None</span><span class="p">,</span>
-    <span class="p">)</span></div>
+    <span class="n">own</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="p">:]:</span> <span class="n">plugin</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">plugin</span> <span class="ow">in</span> <span class="n">registry</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">)}</span>
+    <span class="n">hit</span> <span class="o">=</span> <span class="n">Lookup</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="p">(</span><span class="n">exact</span><span class="p">,</span> <span class="n">aliases</span><span class="p">(</span><span class="s2">"openfoam_aliases"</span><span class="p">)))(</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">hit</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="n">own</span><span class="p">[</span><span class="n">hit</span><span class="o">.</span><span class="n">key</span><span class="p">],</span> <span class="nb">dict</span><span class="p">(</span><span class="n">hit</span><span class="o">.</span><span class="n">defaults</span><span class="p">))</span></div>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_add</span><span class="p">(</span><span class="n">registry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">plugin</span><span class="p">:</span> <span class="n">_Plugin</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Plugin</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""``plugin`` added to ``registry`` under ``key``; a key held by another class raises."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_add</span><span class="p">(</span>
+    <span class="n">registry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]],</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">plugin</span><span class="p">:</span> <span class="n">_Plugin</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Plugin</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``plugin`` added to ``registry`` under ``key``; another base or a held key raises."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">issubclass</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="n">base</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">plugin</span><span class="o">.</span><span class="vm">__qualname__</span><span class="si">}</span><span class="s2"> must derive from </span><span class="si">{</span><span class="n">base</span><span class="o">.</span><span class="vm">__qualname__</span><span class="si">}</span><span class="s2">, which keeps the "</span>
+            <span class="s2">"input a block was read as (neofoam.core.lookup.Remembered)"</span>
+        <span class="p">)</span>
     <span class="n">held</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">plugin</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">held</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">plugin</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -753,41 +756,42 @@
 
 <div class="viewcode-block" id="linear_solver">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.linear_solver">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">linear_solver</span><span class="p">(</span><span class="n">plugin</span><span class="p">:</span> <span class="n">_Plugin</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Plugin</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">linear_solver</span><span class="p">(</span><span class="n">plugin</span><span class="p">:</span> <span class="n">_Solver</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Solver</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Register a linear-solver plugin under ``&lt;backend&gt;.&lt;solver&gt;``.</span>
 
-<span class="sd">    The plugin declares ``backend`` and ``solver`` as literals with their value as</span>
-<span class="sd">    default; a slice of that backend then types a block naming that solver as this</span>
-<span class="sd">    plugin, also a slice built before. A key registered twice raises. Registration is</span>
-<span class="sd">    not thread-safe.</span>
+<span class="sd">    The plugin derives from :class:`LinearSolverPlugin` and declares ``backend`` and</span>
+<span class="sd">    ``solver`` as literals with their value as default; a slice of that backend then</span>
+<span class="sd">    types a block naming that solver as this plugin, also a slice built before. Another</span>
+<span class="sd">    base class or a key registered twice raises. Registration is not thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
 <span class="sd">        @linear_solver</span>
-<span class="sd">        class Mine(BaseModel):</span>
+<span class="sd">        class Mine(LinearSolverPlugin):</span>
 <span class="sd">            solver: Literal["mine"] = "mine"</span>
 <span class="sd">            backend: OpenFoamBackend = "openfoam"</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">_add</span><span class="p">(</span><span class="n">SOLVERS</span><span class="p">,</span> <span class="n">key_of</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"solver"</span><span class="p">),</span> <span class="n">plugin</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_add</span><span class="p">(</span><span class="n">SOLVERS</span><span class="p">,</span> <span class="n">key_of</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"solver"</span><span class="p">),</span> <span class="n">plugin</span><span class="p">,</span> <span class="n">LinearSolverPlugin</span><span class="p">)</span></div>
 
 
 
 <div class="viewcode-block" id="preconditioner">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.preconditioner">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">preconditioner</span><span class="p">(</span><span class="n">plugin</span><span class="p">:</span> <span class="n">_Plugin</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Plugin</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">preconditioner</span><span class="p">(</span><span class="n">plugin</span><span class="p">:</span> <span class="n">_Preconditioner</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Preconditioner</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Register a preconditioner plugin with options under ``&lt;backend&gt;.&lt;type&gt;``.</span>
 
-<span class="sd">    Like :func:`linear_solver`, with ``type`` as the name: the solvers of that backend</span>
-<span class="sd">    then take it as their preconditioner dictionary. Registration is not thread-safe.</span>
+<span class="sd">    Like :func:`linear_solver`, with :class:`PreconditionerPlugin` as the base and ``type``</span>
+<span class="sd">    as the name: the solvers of that backend then take it as their preconditioner</span>
+<span class="sd">    dictionary. Registration is not thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
 <span class="sd">        @preconditioner</span>
-<span class="sd">        class Sor(BaseModel):</span>
+<span class="sd">        class Sor(PreconditionerPlugin):</span>
 <span class="sd">            type: Literal["Sor"] = "Sor"</span>
 <span class="sd">            backend: GinkgoBackend = "ginkgo"</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">_add</span><span class="p">(</span><span class="n">PRECONDITIONERS</span><span class="p">,</span> <span class="n">key_of</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">),</span> <span class="n">plugin</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_add</span><span class="p">(</span><span class="n">PRECONDITIONERS</span><span class="p">,</span> <span class="n">key_of</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">),</span> <span class="n">plugin</span><span class="p">,</span> <span class="n">PreconditionerPlugin</span><span class="p">)</span></div>
 
 
 
@@ -803,38 +807,33 @@
 
 <div class="viewcode-block" id="LinearSolverPlugin">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.LinearSolverPlugin">[docs]</a>
-<span class="nd">@runtime_checkable</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">LinearSolverPlugin</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""What the registry and a slice need of a linear-solver plugin: its key.</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">LinearSolverPlugin</span><span class="p">(</span><span class="n">Remembered</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The base of every linear-solver plugin, registered with :func:`linear_solver`.</span>
 
-<span class="sd">    A plugin is a pydantic model that declares both as literals and is registered with</span>
-<span class="sd">    :func:`linear_solver`. Instances are plain data and thread-safe.</span>
+<span class="sd">    A plugin declares ``backend`` and ``solver`` as literals with their value as default.</span>
+<span class="sd">    As a :class:`~neofoam.core.lookup.Remembered`, a block read under an OpenFOAM name</span>
+<span class="sd">    keeps that input through copies and dumps as read. Instances are plain data and</span>
+<span class="sd">    thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
 <span class="sd">        isinstance(block, LinearSolverPlugin)  # a typed block, not an open dictionary</span>
-<span class="sd">    """</span>
-
-    <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">solver</span><span class="p">:</span> <span class="nb">str</span></div>
+<span class="sd">    """</span></div>
 
 
 
 <div class="viewcode-block" id="PreconditionerPlugin">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.PreconditionerPlugin">[docs]</a>
-<span class="nd">@runtime_checkable</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">PreconditionerPlugin</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""What the registry and a solver need of a preconditioner plugin: its key.</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PreconditionerPlugin</span><span class="p">(</span><span class="n">Remembered</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The base of every preconditioner plugin with options, registered with :func:`preconditioner`.</span>
 
-<span class="sd">    Registered with :func:`preconditioner`. Instances are plain data and thread-safe.</span>
+<span class="sd">    Like :class:`LinearSolverPlugin`, with ``type`` as the name. Instances are plain data</span>
+<span class="sd">    and thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
 <span class="sd">        isinstance(block.preconditioner, PreconditionerPlugin)  # not a bare name</span>
-<span class="sd">    """</span>
-
-    <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="nb">type</span><span class="p">:</span> <span class="nb">str</span></div>
+<span class="sd">    """</span></div>
 
 
 
@@ -907,7 +906,8 @@
 <span class="sd">    validated by the plugin :func:`find_plugin` finds for ``block[key]``; ``key`` is the</span>
 <span class="sd">    block's entry that holds the name, ``name_field`` unless the plugins alias it. A</span>
 <span class="sd">    block under an OpenFOAM name a plugin declares as its equivalent is validated with</span>
-<span class="sd">    the defaults that name implies beneath its written entries; in a solver block, its</span>
+<span class="sd">    the defaults that name implies beneath its written entries, and is dumped as read</span>
+<span class="sd">    (:func:`neofoam.core.lookup.as_read`) unless it was changed; in a solver block, its</span>
 <span class="sd">    preconditioner name is resolved the same way. A block no plugin is registered for,</span>
 <span class="sd">    or whose preconditioner name none stands for, fails as a ``ValueError``, so a union</span>
 <span class="sd">    can fall back. The registry is read at validation and schema time, so a plugin</span>
@@ -921,7 +921,7 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">registry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span>
+        <span class="n">registry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]],</span>
         <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">name_field</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -933,29 +933,29 @@
 
 <div class="viewcode-block" id="Keyed.plugins">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.Keyed.plugins">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">plugins</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">plugins</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""The plugins of the backend registered now, in registration order."""</span>
         <span class="n">prefix</span> <span class="o">=</span> <span class="n">plugin_key</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">plugin</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">plugin</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">)]</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_find</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_find</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">],</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]:</span>
 <span class="w">        </span><span class="sd">"""The plugin ``block`` names with the defaults its name implies, ``None`` for none."""</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">BaseModel</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">Remembered</span><span class="p">):</span>
             <span class="k">return</span> <span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">block</span><span class="p">),</span> <span class="p">{})</span> <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">block</span><span class="p">)</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">plugins</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">name</span> <span class="o">=</span> <span class="n">block</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="n">find_plugin</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
 
 <div class="viewcode-block" id="Keyed.select">
 <a class="viewcode-back" href="../../../reference/api/neofoam.linear_solvers.base.html#neofoam.linear_solvers.base.Keyed.select">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">select</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">select</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""The plugin ``block`` names, ``None`` when none is registered for its name."""</span>
         <span class="n">found</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find</span><span class="p">(</span><span class="n">block</span><span class="p">)</span>
         <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_as_named</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">plugin</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span> <span class="n">defaults</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">plugin</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Remembered</span><span class="p">],</span> <span class="n">defaults</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""``block`` under ``plugin``'s own name, its equivalent name's defaults beneath it."""</span>
         <span class="n">own</span> <span class="o">=</span> <span class="n">plugin</span><span class="o">.</span><span class="n">model_fields</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">name_field</span><span class="p">]</span><span class="o">.</span><span class="n">default</span>
@@ -985,9 +985,10 @@
             <span class="n">plugin</span><span class="p">,</span> <span class="n">defaults</span> <span class="o">=</span> <span class="n">found</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">plugin</span><span class="p">):</span>
                 <span class="k">return</span> <span class="n">block</span>
-            <span class="k">return</span> <span class="n">plugin</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_as_named</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">plugin</span><span class="p">,</span> <span class="n">defaults</span><span class="p">),</span> <span class="n">context</span><span class="o">=</span><span class="n">info</span><span class="o">.</span><span class="n">context</span>
-            <span class="p">)</span>
+            <span class="n">named</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_as_named</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">plugin</span><span class="p">,</span> <span class="n">defaults</span><span class="p">)</span>
+            <span class="n">model</span> <span class="o">=</span> <span class="n">plugin</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="n">named</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">info</span><span class="o">.</span><span class="n">context</span><span class="p">)</span>
+            <span class="c1"># Written back as read: a case keeps ``solver PCG`` on a Ginkgo field.</span>
+            <span class="k">return</span> <span class="n">model</span> <span class="k">if</span> <span class="n">named</span> <span class="ow">is</span> <span class="n">block</span> <span class="k">else</span> <span class="n">remember_as_read</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">core_schema</span><span class="o">.</span><span class="n">with_info_plain_validator_function</span><span class="p">(</span><span class="n">validate</span><span class="p">)</span>
 

@@ -258,6 +258,7 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -688,9 +689,10 @@ config load) and yields <code class="xref py py-class docutils literal notransla
 <p>Skipped for a steady case — one whose <code class="docutils literal notranslate"><span class="pre">system/fvSolution</span></code> declares SIMPLE and
 neither PIMPLE nor PISO. <code class="docutils literal notranslate"><span class="pre">Final</span></code> settings exist for the final outer iteration and
 a steady run has none, so demanding them there false-fails every steady case.</p>
-<p>Base and Final solver keys are expanded to individual fields, so a grouped base
-<code class="docutils literal notranslate"><span class="pre">&quot;(U|k|epsilon)&quot;</span></code> is satisfied by per-field <code class="docutils literal notranslate"><span class="pre">UFinal</span></code>/<code class="docutils literal notranslate"><span class="pre">kFinal</span></code>/<code class="docutils literal notranslate"><span class="pre">epsilonFinal</span></code>
-(or a grouped <code class="docutils literal notranslate"><span class="pre">&quot;(U|k|epsilon)Final&quot;</span></code>) — no literal-string false-fail. In a
+<p>Base solver keys are expanded to individual fields (<code class="docutils literal notranslate"><span class="pre">&quot;(U|k|epsilon)&quot;</span></code> gives
+<code class="docutils literal notranslate"><span class="pre">U</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code> and <code class="docutils literal notranslate"><span class="pre">epsilon</span></code>); each needs an entry pybFoam finds for
+<code class="docutils literal notranslate"><span class="pre">&lt;field&gt;Final</span></code>, matched as OpenFOAM matches keys, so a per-field <code class="docutils literal notranslate"><span class="pre">UFinal</span></code>, a
+grouped <code class="docutils literal notranslate"><span class="pre">&quot;(U|k|epsilon)Final&quot;</span></code> or a <code class="docutils literal notranslate"><span class="pre">&quot;.*Final&quot;</span></code> pattern all satisfy it. In a
 Boussinesq case the vestigial <code class="docutils literal notranslate"><span class="pre">p</span></code> solver (never solved; p_rgh is) needs no Final.</p>
 </dd></dl>
 

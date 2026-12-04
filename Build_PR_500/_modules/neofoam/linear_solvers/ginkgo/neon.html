@@ -257,6 +257,7 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -651,18 +652,15 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">cast</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">TypeAdapter</span><span class="p">,</span> <span class="n">ValidationError</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">neofoam_bindings</span> <span class="k">as</span> <span class="n">nfb</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.foam.fv_configs</span><span class="w"> </span><span class="kn">import</span> <span class="n">block_backends</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">foam_key</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.linear_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">SOLVERS</span><span class="p">,</span> <span class="n">Keyed</span><span class="p">,</span> <span class="n">RunsOnGinkgo</span><span class="p">,</span> <span class="n">find_plugin</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.linear_solvers.ginkgo.solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_config_file</span>
 
 <span class="c1"># A NeoN field's block, as its slice types it.</span>
 <span class="n">_GINKGO_BLOCK</span><span class="p">:</span> <span class="n">TypeAdapter</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">TypeAdapter</span><span class="p">(</span><span class="n">Annotated</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Keyed</span><span class="p">(</span><span class="n">SOLVERS</span><span class="p">,</span> <span class="s2">"ginkgo"</span><span class="p">,</span> <span class="s2">"solver"</span><span class="p">)])</span>
@@ -689,24 +687,6 @@
     <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">_read_leaf</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">settings</span><span class="o">.</span><span class="n">keys</span><span class="p">()}</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_as_file</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""``config``, or its reference to a JSON file when it holds a switch."""</span>
-    <span class="c1"># NeoN's Ginkgo parser takes no bool from its dictionary, but reads a</span>
-    <span class="c1"># sub-dictionary's ``configFile`` in its place. The name follows the content, and the</span>
-    <span class="c1"># file is moved into place, so the ranks of a parallel run can share it. NeoN #753</span>
-    <span class="c1"># (8d2e2f4fc2) passes bools on: drop this once the NeoN submodule is past it.</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">config</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
-        <span class="k">return</span> <span class="n">config</span>
-    <span class="n">text</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ginkgo.</span><span class="si">{</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">12</span><span class="p">]</span><span class="si">}</span><span class="s2">.json"</span><span class="p">)</span>
-    <span class="n">scratch</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_suffix</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">getpid</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="n">scratch</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-    <span class="n">scratch</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">reference</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"configFile"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)}</span>
-    <span class="c1"># The mapper names a preconditioner in its report label by the type.</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="n">config</span><span class="p">[</span><span class="s2">"type"</span><span class="p">],</span> <span class="o">**</span><span class="n">reference</span><span class="p">}</span> <span class="k">if</span> <span class="s2">"type"</span> <span class="ow">in</span> <span class="n">config</span> <span class="k">else</span> <span class="n">reference</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_to_neon</span><span class="p">(</span><span class="n">values</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">target</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``target`` filled with ``values``, keeping each value's type."""</span>
     <span class="n">inserters</span> <span class="o">=</span> <span class="p">{</span>
@@ -717,7 +697,7 @@
     <span class="p">}</span>
     <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">values</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="n">target</span><span class="o">.</span><span class="n">insert_dict</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_to_neon</span><span class="p">(</span><span class="n">_as_file</span><span class="p">(</span><span class="n">value</span><span class="p">),</span> <span class="nb">type</span><span class="p">(</span><span class="n">target</span><span class="p">)()))</span>
+            <span class="n">target</span><span class="o">.</span><span class="n">insert_dict</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_to_neon</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">target</span><span class="p">)()))</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">inserters</span><span class="p">[</span><span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">)](</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">target</span>
@@ -725,6 +705,9 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_ginkgo_block</span><span class="p">(</span><span class="n">settings</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RunsOnGinkgo</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The Ginkgo plugin of one block, ``None`` for a block left to the mapper as written."""</span>
+    <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="s2">"configFile"</span><span class="p">):</span>
+        <span class="c1"># The mapper would run the file in place of the solver the block names.</span>
+        <span class="n">check_config_file</span><span class="p">(</span><span class="n">_read_block</span><span class="p">(</span><span class="n">settings</span><span class="p">))</span>
     <span class="n">name</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">get_string</span><span class="p">(</span><span class="s2">"solver"</span><span class="p">)</span> <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="s2">"solver"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
     <span class="n">found</span> <span class="o">=</span> <span class="n">find_plugin</span><span class="p">(</span><span class="n">SOLVERS</span><span class="p">,</span> <span class="s2">"ginkgo"</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
     <span class="c1"># A native ``solver Ginkgo`` block is the mapper's as written.</span>
@@ -740,19 +723,30 @@
         <span class="k">return</span> <span class="kc">None</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_selected_keys</span><span class="p">(</span><span class="n">solvers</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The keys of ``solvers`` that ``fields`` select, each once, as OpenFOAM selects them."""</span>
+    <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">solvers</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+    <span class="c1"># pybFoam matches a name as OpenFOAM does: the literal key, else the last regex key</span>
+    <span class="c1"># (a quoted one). Each key holds its position, which gives the NeoN key back.</span>
+    <span class="n">index</span> <span class="o">=</span> <span class="n">pyf</span><span class="o">.</span><span class="n">dictionary</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">position</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">keys</span><span class="p">):</span>
+        <span class="n">index</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">foam_key</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="n">position</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">keys</span><span class="p">[</span><span class="n">index</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="nb">int</span><span class="p">](</span><span class="n">name</span><span class="p">)]</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">fields</span> <span class="k">if</span> <span class="n">index</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="n">name</span><span class="p">)))</span>
+
+
 <div class="viewcode-block" id="build_neon_solver_settings">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.linear_solvers.ginkgo.neon.html#neofoam.linear_solvers.ginkgo.neon.build_neon_solver_settings">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">build_neon_solver_settings</span><span class="p">(</span><span class="n">solvers</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Convert the ``solvers`` entries of ``fields`` to NeoN solver dictionaries, in place.</span>
 
-<span class="sd">    Call it once at NeoN solver start with the fields the solver reads. A block covering</span>
-<span class="sd">    one of them (``block_backends``) is read as the Ginkgo plugin it names, an OpenFOAM</span>
-<span class="sd">    name as its equivalent (``openfoam_aliases``), and becomes that plugin's ``as_ginkgo_json``.</span>
+<span class="sd">    Call it once at NeoN solver start with the fields the solver reads. The block each</span>
+<span class="sd">    of them selects (its own key, else the regex key OpenFOAM matches it by) is read as</span>
+<span class="sd">    the Ginkgo plugin it names, an OpenFOAM name as its equivalent (``openfoam_aliases``),</span>
+<span class="sd">    and becomes that plugin's ``as_ginkgo_json``.</span>
 <span class="sd">    The deprecated NeoN mapper finishes the entry each field selects: the controls as</span>
 <span class="sd">    Ginkgo criteria, the report label and, for a block without a Ginkgo plugin, the</span>
-<span class="sd">    translation. The file is not touched. A part of a Ginkgo config that holds a switch</span>
-<span class="sd">    is written to ``ginkgo.&lt;hash&gt;.json`` in the working directory, as NeoN cannot pass a</span>
-<span class="sd">    bool on to Ginkgo. Not thread-safe: it mutates ``solvers``.</span>
+<span class="sd">    translation. The file is not touched. A ``configFile`` anywhere but alone on</span>
+<span class="sd">    ``solver Ginkgo`` raises. Not thread-safe: it mutates ``solvers``.</span>
 
 <span class="sd">    Example::</span>
 
@@ -761,7 +755,7 @@
 <span class="sd">    """</span>
     <span class="n">fields</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span>
     <span class="n">distributed</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">Pstream</span><span class="o">.</span><span class="n">parRun</span><span class="p">())</span> <span class="ow">and</span> <span class="nb">int</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">Pstream</span><span class="o">.</span><span class="n">nProcs</span><span class="p">())</span> <span class="o">&gt;</span> <span class="mi">1</span>
-    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">block_backends</span><span class="p">(</span><span class="n">solvers</span><span class="o">.</span><span class="n">keys</span><span class="p">(),</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">fields</span><span class="p">,</span> <span class="p">(</span><span class="s2">"ginkgo"</span><span class="p">,))):</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_selected_keys</span><span class="p">(</span><span class="n">solvers</span><span class="p">,</span> <span class="n">fields</span><span class="p">):</span>
         <span class="n">block</span> <span class="o">=</span> <span class="n">_ginkgo_block</span><span class="p">(</span><span class="n">solvers</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">block</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">solvers</span><span class="o">.</span><span class="n">insert_dict</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_to_neon</span><span class="p">(</span><span class="n">block</span><span class="o">.</span><span class="n">as_ginkgo_json</span><span class="p">(</span><span class="n">distributed</span><span class="p">),</span> <span class="nb">type</span><span class="p">(</span><span class="n">solvers</span><span class="p">)()))</span>

@@ -258,6 +258,7 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -669,6 +670,21 @@ walker pushes into the pybFoam dictionary, dispatching scalars through
 <code class="xref py py-data docutils literal notranslate"><span class="pre">WRITE_DISPATCH</span></code> (<code class="docutils literal notranslate"><span class="pre">bool</span></code> → <code class="docutils literal notranslate"><span class="pre">yes</span></code>/<code class="docutils literal notranslate"><span class="pre">no</span></code>, OpenFOAM’s Switch
 encoding).</p>
 <dl class="py class">
+<dt class="sig sig-object py" id="neofoam.io.strategies.openfoam_strategy.DeclaredEntries">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.io.strategies.openfoam_strategy.</span></span><span class="sig-name descname"><span class="pre">DeclaredEntries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><span class="pre">BaseModel</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/io/strategies/openfoam_strategy.html#DeclaredEntries"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.strategies.openfoam_strategy.DeclaredEntries" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Marks a <code class="docutils literal notranslate"><span class="pre">dict</span></code>-typed sub-dict with the model whose fields name its declared entries.</p>
+<p>Use it as <code class="docutils literal notranslate"><span class="pre">Annotated[dict[str,</span> <span class="pre">...],</span> <span class="pre">DeclaredEntries(model)]</span></code> where a sub-dict keeps
+every entry under its own key, yet some keys are declared: reading resolves those
+through the declared field keys of <code class="docutils literal notranslate"><span class="pre">model</span></code>, as for a sub-dict declared as a model.
+Immutable and thread-safe.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">solvers</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">DeclaredEntries</span><span class="p">(</span><span class="n">create_model</span><span class="p">(</span><span class="s2">"U"</span><span class="p">,</span> <span class="n">U</span><span class="o">=</span><span class="p">(</span><span class="n">Any</span><span class="p">,</span> <span class="kc">None</span><span class="p">)))]</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="neofoam.io.strategies.openfoam_strategy.OpenFOAMStrategy">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.io.strategies.openfoam_strategy.</span></span><span class="sig-name descname"><span class="pre">OpenFOAMStrategy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">subdict_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/io/strategies/openfoam_strategy.html#OpenFOAMStrategy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.strategies.openfoam_strategy.OpenFOAMStrategy" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -689,6 +705,12 @@ etc., see <a class="reference internal" href="neofoam.fields.schema.html#module-
 header field, so the writer injects this one — <code class="docutils literal notranslate"><span class="pre">class</span> <span class="pre">dictionary</span></code> with
 <code class="docutils literal notranslate"><span class="pre">object</span></code> taken from the file name — making a from-scratch case readable
 by OpenFOAM without copying a template.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neofoam.io.strategies.openfoam_strategy.foam_key">
+<span class="sig-prename descclassname"><span class="pre">neofoam.io.strategies.openfoam_strategy.</span></span><span class="sig-name descname"><span class="pre">foam_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Pattern</span></span></span><a class="reference internal" href="../../_modules/neofoam/io/strategies/openfoam_strategy.html#foam_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.strategies.openfoam_strategy.foam_key" title="Link to this definition">¶</a></dt>
+<dd><p>The pybFoam key for <code class="docutils literal notranslate"><span class="pre">key</span></code>: a double-quoted key is the regex entry it spells.</p>
 </dd></dl>
 
 </section>
@@ -749,8 +771,10 @@ by OpenFOAM without copying a template.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">neofoam.io.strategies.openfoam_strategy</a><ul>
+<li><a class="reference internal" href="#neofoam.io.strategies.openfoam_strategy.DeclaredEntries"><code class="docutils literal notranslate"><span class="pre">DeclaredEntries</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.strategies.openfoam_strategy.OpenFOAMStrategy"><code class="docutils literal notranslate"><span class="pre">OpenFOAMStrategy</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.strategies.openfoam_strategy.foam_header"><code class="docutils literal notranslate"><span class="pre">foam_header()</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.io.strategies.openfoam_strategy.foam_key"><code class="docutils literal notranslate"><span class="pre">foam_key()</span></code></a></li>
 </ul>
 </li>
 </ul>

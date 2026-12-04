@@ -258,6 +258,7 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -672,9 +673,10 @@ committing a second template, e.g.
 <code class="docutils literal notranslate"><span class="pre">patch(&quot;system/controlDict&quot;,</span> <span class="pre">remove=[&quot;adjustTimeStep&quot;])</span></code>). Both accept
 dotted keys addressing sub-dicts, e.g.
 <code class="docutils literal notranslate"><span class="pre">patch(&quot;system/fvSolution&quot;,</span> <span class="pre">**{&quot;PIMPLE.nCorrectors&quot;:</span> <span class="pre">2})</span></code>; a double-quoted
-regex key is one literal segment, dots included, and its value must be a
-sub-dict (pybFoam cannot write a regex-keyed scalar). Removing an absent key
-is a no-op. The file’s format (OpenFOAM / JSON / YAML) is chosen by suffix –
+regex key is one literal segment, dots included, and addresses that regex
+entry itself (<code class="docutils literal notranslate"><span class="pre">patch(...,</span> <span class="pre">**{'relaxationFactors.equations.&quot;(U|k)&quot;':</span> <span class="pre">0.7})</span></code>);
+a bare key addresses only the literal entry. Removing an absent key is a
+no-op. The file’s format (OpenFOAM / JSON / YAML) is chosen by suffix –
 see <code class="xref py py-class docutils literal notranslate"><span class="pre">neofoam.io.DictFile</span></code>.</p>
 </dd></dl>
 

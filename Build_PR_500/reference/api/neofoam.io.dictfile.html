@@ -258,6 +258,7 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.case_module.html">neofoam.core.case_module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.entry_points.html">neofoam.core.entry_points</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.field_metadata.html">neofoam.core.field_metadata</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.core.lookup.html">neofoam.core.lookup</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.core.plugin_system.html">neofoam.core.plugin_system</a></li>
 </ul>
 </li>
@@ -686,10 +687,12 @@ data is coerced but not validated (<code class="docutils literal notranslate"><s
 <span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="neofoam.io.base.html#neofoam.io.base.BaseConfig" title="neofoam.io.base.BaseConfig"><span class="pre">BaseConfig</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/io/dictfile.html#DictFile.save"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.dictfile.DictFile.save" title="Link to this definition">¶</a></dt>
 <dd><p>Persist <em>instance</em> to <em>path</em>, creating the file/dirs as needed.</p>
 <p>The file format comes from the suffix and the sub-dict from the config’s
-declared metadata. Unlike <a class="reference internal" href="#neofoam.io.dictfile.DictFile.set" title="neofoam.io.dictfile.DictFile.set"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set()</span></code></a> (which edits an already-open file),
-this creates from scratch – injecting a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> header for
-header-less OpenFOAM dict configs – and is the engine behind
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">BaseConfig.save()</span></code>.</p>
+declared metadata. An existing OpenFOAM file is diffed against the entries
+it spells: only the entries <em>instance</em> changed are written, an entry the
+file lacks only when <em>instance</em> set it explicitly, and a file saved
+unchanged stays byte-identical. A new file is created from
+scratch – with a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> header for header-less OpenFOAM dict
+configs. This is the engine behind <code class="xref py py-meth docutils literal notranslate"><span class="pre">BaseConfig.save()</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
