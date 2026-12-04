@@ -48,10 +48,14 @@ def test_grad_T(mesh: str, executor: str) -> None:
     np.testing.assert_allclose(nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max())
 
 
+GRAD_TENSOR_FORMS = ["runtime", "schemes"]
+
+
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
 @pytest.mark.parametrize("scheme", ["cellLimited", "cellLimitedOff"])
-def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str) -> None:
+@pytest.mark.parametrize("form", GRAD_TENSOR_FORMS)
+def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str, form: str) -> None:
     sim = simulation(mesh, executor)
     x, y, z = sim.mesh.cell_centres.T
 
@@ -66,7 +70,8 @@ def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str) -> None:
     # assumed — comparing the two untransposed is off by 1.975 against a peak of
     # 3.119, transposed they agree to 8.9e-15.
     pyb_res = pyb.fvc.grad_tensor(U, scheme).reshape(-1, 3, 3).transpose(0, 2, 1)
-    nb_res = nb.exp.grad_tensor(U, scheme).reshape(-1, 3, 3)
+    grad_tensor = nb.exp.grad_tensor if form == "runtime" else nb.exp.grad_tensor_from_schemes
+    nb_res = grad_tensor(U, scheme).reshape(-1, 3, 3)
 
     rtol = 1e-12 if executor == "Serial" else 1e-8
     np.testing.assert_allclose(nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max())
