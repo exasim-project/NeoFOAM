@@ -10,7 +10,7 @@ NeoN flavor of the pybFoam solver's ``courant`` model: the contributions
 inject the live NeoN ``phi`` surface field and compute the classic CFL
 limit ``deltaT * maxCo / Co`` from ``nn.compute_co_num`` — one for
 ``setDeltaT.H``'s per-step limit, one for ``setInitialDeltaT.H``'s undamped
-first-step limit. Together with the ``NeoNTimeSync`` loop backend this
+first-step limit. Together with the ``RunTimeSync`` loop backend this
 replaces the legacy ``nfb.sync_run_times`` CFL-adjust half (the
 ``SolutionLoop`` growth cap of 1.2 matches OpenFOAM's ``setDeltaT.H``).
 

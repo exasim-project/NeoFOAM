@@ -21,7 +21,7 @@ across the PIMPLE loop and corrected once per time step (the solver's
 
 Cross-op state (the outer-loop control, the PISO corrector counters, the
 residual map the outer loop converges on, and the running continuity error)
-lives on :class:`PimpleNeoNState` (``ctx.models["pimple_state"]``);
+lives on :class:`PimpleState` (``ctx.models["pimple_state"]``);
 ``UEqn`` / ``prev_p`` / ``grad_u`` are handed from ``momentum`` to
 ``continuity`` through ``FieldUpdates`` (never write-flagged).
 """
@@ -64,19 +64,19 @@ from neofoam.solver.pisoControl import PisoControl
 from ..incompressibleFluidNeoNModel import Model
 from .extension import momentum_extension, pressure_extension
 
-pimpleNeoN = Model("PimpleNeoN")
+pimple = Model("Pimple")
 
 # Per-spec fvSchemes / fvSolution slices — schema-only (mirrors the pybFoam
 # pimple spec so ``configurations(solver)`` surfaces the same case scaffold;
 # at run time the NeoN runtime maps the on-disk dicts via ``map_fv_schemes`` /
 # ``map_fv_solution`` instead of loading these classes).
-PimpleNeoNFvSchemes = pimpleNeoN.config(fvSchemes)
-PimpleNeoNFvSolution = pimpleNeoN.config(fvSolution)
+PimpleFvSchemes = pimple.config(fvSchemes)
+PimpleFvSolution = pimple.config(fvSolution)
 
 # Optional PIMPLE control keys: the corrector counts the loop reads, and the
 # pressure reference ``set_ref_cell`` reads: a closed domain (no fixed-pressure
 # BC) needs one; an open domain doesn't.
-PimpleNeoNFvSolution.add_controls(
+PimpleFvSolution.add_controls(
     "PIMPLE",
     nOuterCorrectors=int,
     nCorrectors=int,
@@ -87,9 +87,9 @@ PimpleNeoNFvSolution.add_controls(
 
 # 0/<name> field declarations PIMPLE owns — schema-only here: the framework's
 # read-field synthesis is pybFoam-backed, so the actual NeoN reads are emitted
-# by ``@pimpleNeoN.build`` below (``nfb.read_*_volume_field``) instead of
+# by ``@pimple.build`` below (``nfb.read_*_volume_field``) instead of
 # ``synthesize_init_step``.
-pimpleNeoN.field(
+pimple.field(
     "U",
     dimensions=[0, 1, -1, 0, 0, 0, 0],
     value_type=Vector,
@@ -108,7 +108,7 @@ pimpleNeoN.field(
     ],
     write=True,
 )
-pimpleNeoN.field(
+pimple.field(
     "p",
     dimensions=[0, 2, -2, 0, 0, 0, 0],
     value_type=Scalar,
@@ -170,7 +170,7 @@ def _reduce_u(stats: Any) -> tuple[float, float]:
     return (mi, mf)
 
 
-class PimpleNeoNState:
+class PimpleState:
     """Per-run PIMPLE loop state shared across the solver operations.
 
     ``control`` is the C++ residual-driven outer loop (``nfb.PimpleControl``),
@@ -187,7 +187,7 @@ class PimpleNeoNState:
         self.cumulative_cont_err: float = 0.0
 
 
-@pimpleNeoN.build
+@pimple.build
 def build(self: Any) -> list[Any]:
     """Lazy initializers for the NeoN PIMPLE state.
 
@@ -206,7 +206,7 @@ def build(self: Any) -> list[Any]:
     def create_phi(context: dict[str, Any]) -> Any:
         return nfb.create_phi(context["_neon_runtime"], "U")
 
-    def create_pimple_state(context: dict[str, Any]) -> PimpleNeoNState:
+    def create_pimple_state(context: dict[str, Any]) -> PimpleState:
         rt = context["_neon_runtime"]
         # momentumPredictor defaults to true (OpenFOAM solutionControl); the outer
         # loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
@@ -217,7 +217,7 @@ def build(self: Any) -> list[Any]:
             n_non_orthogonal_correctors=_read_int(control_dict, "nNonOrthogonalCorrectors", 0),
             momentum_predictor=_read_switch(control_dict, "momentumPredictor", True),
         )
-        return PimpleNeoNState(nfb.PimpleControl(rt.fv_solution_dict), piso)
+        return PimpleState(nfb.PimpleControl(rt.fv_solution_dict), piso)
 
     def create_pressure_reference(context: dict[str, Any]) -> PressureReference:
         rt = context["_neon_runtime"]
@@ -246,7 +246,7 @@ def inner_loop(ctx: Context) -> bool:
     return bool(state.control.loop(state.residuals))
 
 
-@pimpleNeoN.operation(operation_number="2.0")
+@pimple.operation(operation_number="2.0")
 def rotate_and_report(
     U: Any,
     phi: Any,
@@ -270,8 +270,8 @@ def rotate_and_report(
     pimple_state.residuals = {}
 
 
-@pimpleNeoN.operation(operation_number="2.1")
-@PimpleNeoNFvSchemes.add(
+@pimple.operation(operation_number="2.1")
+@PimpleFvSchemes.add(
     ddt="ddt(U)",
     # ``div(phi,U)`` (convection) + the viscous-stress divergence emitted by
     # ``divDevReff(U)`` — both required for the momentum predictor.
@@ -283,8 +283,8 @@ def rotate_and_report(
     # case aborts with *Entry 'flux(U)' not found*.
     interpolation="flux(U)",
 )
-@PimpleNeoNFvSolution.add("U", backend="ginkgo")
-@PimpleNeoNFvSolution.relax("U", kind="equations")
+@PimpleFvSolution.add("U", backend="ginkgo")
+@PimpleFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     phi: Any,
@@ -344,15 +344,15 @@ def momentum(
     return FieldUpdates({"UEqn": UEqn, "prev_p": prev_p, "grad_u": grad_u, "U": U})
 
 
-@pimpleNeoN.operation(operation_number="2.2", depends_on=["momentum"])
-@PimpleNeoNFvSchemes.add(
+@pimple.operation(operation_number="2.2", depends_on=["momentum"])
+@PimpleFvSchemes.add(
     grad="grad(p)",
     laplacian="laplacian(rAUf,p)",
     interpolation=["flux(HbyA)", "interpolate(rAU)", "dotInterpolate(S,U_0)"],
     snGrad="snGrad(p)",
 )
-@PimpleNeoNFvSolution.add("p", backend="ginkgo")
-@PimpleNeoNFvSolution.relax("p", kind="fields")
+@PimpleFvSolution.add("p", backend="ginkgo")
+@PimpleFvSolution.relax("p", kind="fields")
 def continuity(
     U: Any,
     p: Any,
@@ -435,7 +435,7 @@ def continuity(
     return FieldUpdates({"U": U, "p": p, "phi": phi})
 
 
-@pimpleNeoN.operation(operation_number="2.3")
+@pimple.operation(operation_number="2.3")
 def turbulence_correct(
     U: Any,
     phi: Any,
@@ -473,7 +473,7 @@ def _alias_operation(
     )
 
 
-@pimpleNeoN.operation_collection
+@pimple.operation_collection
 def collected_operations(self: Any) -> Operations:
     """Wrap momentum/continuity inside the PIMPLE inner loop.
 
@@ -489,10 +489,10 @@ def collected_operations(self: Any) -> Operations:
         )
     )
 
-    wrapped_rotate = pimpleNeoN.wrap_operation(rotate_and_report, self)
-    wrapped_momentum = pimpleNeoN.wrap_operation(momentum, self)
-    wrapped_continuity = pimpleNeoN.wrap_operation(continuity, self)
-    wrapped_turbulence = pimpleNeoN.wrap_operation(turbulence_correct, self)
+    wrapped_rotate = pimple.wrap_operation(rotate_and_report, self)
+    wrapped_momentum = pimple.wrap_operation(momentum, self)
+    wrapped_continuity = pimple.wrap_operation(continuity, self)
+    wrapped_turbulence = pimple.wrap_operation(turbulence_correct, self)
 
     model_ops.add(
         _alias_operation(wrapped_rotate, operation_name="rotate_and_report", depends_on=[])

@@ -73,21 +73,19 @@ from .extension import momentum_extension, pressure_extension
 # simpleFoam's laplacian(rAtU, p) interpolates rAtU with the laplacian's own linear scheme.
 _LINEAR = nn.TokenList(["linear"])
 
-simpleNeoN = Model("SimpleNeoN")
+simple = Model("Simple")
 
 # Per-spec fvSchemes / fvSolution slices — schema-only (see pimpleAlgorithm:
 # at run time the NeoN runtime maps the on-disk dicts instead).
-SimpleNeoNFvSchemes = simpleNeoN.config(fvSchemes)
-SimpleNeoNFvSolution = simpleNeoN.config(fvSolution)
+SimpleFvSchemes = simple.config(fvSchemes)
+SimpleFvSolution = simple.config(fvSolution)
 
 # Optional SIMPLE control keys: the corrector count, and those ``set_ref_cell`` reads.
-SimpleNeoNFvSolution.add_controls(
-    "SIMPLE", nNonOrthogonalCorrectors=int, pRefCell=int, pRefValue=float
-)
+SimpleFvSolution.add_controls("SIMPLE", nNonOrthogonalCorrectors=int, pRefCell=int, pRefValue=float)
 
 # 0/<name> field declarations (same arm sets as the PIMPLE spec; the actual
-# NeoN reads are emitted by ``@simpleNeoN.build`` below).
-simpleNeoN.field(
+# NeoN reads are emitted by ``@simple.build`` below).
+simple.field(
     "U",
     dimensions=[0, 1, -1, 0, 0, 0, 0],
     value_type=Vector,
@@ -106,7 +104,7 @@ simpleNeoN.field(
     ],
     write=True,
 )
-simpleNeoN.field(
+simple.field(
     "p",
     dimensions=[0, 2, -2, 0, 0, 0, 0],
     value_type=Scalar,
@@ -151,7 +149,7 @@ def _reduce_u(stats: Any) -> tuple[float, float]:
     return (mi, mf)
 
 
-class SimpleNeoNState:
+class SimpleState:
     """Per-run SIMPLE loop state shared across the solver operations.
 
     ``piso`` supplies the self-resetting non-orthogonal corrector loop and
@@ -169,7 +167,7 @@ class SimpleNeoNState:
         self.outer_open: bool = True
 
 
-def _build_simple_state(fv_solution: Any) -> SimpleNeoNState:
+def _build_simple_state(fv_solution: Any) -> SimpleState:
     """Read the SIMPLE loop state from the case's ``SIMPLE`` control block."""
     simple_dict = fv_solution.subDict("SIMPLE")
     piso = PisoControl(
@@ -177,10 +175,10 @@ def _build_simple_state(fv_solution: Any) -> SimpleNeoNState:
         n_non_orthogonal_correctors=_read_int(simple_dict, "nNonOrthogonalCorrectors", 0),
         momentum_predictor=_read_switch(simple_dict, "momentumPredictor", True),
     )
-    return SimpleNeoNState(piso, _read_switch(simple_dict, "consistent", False))
+    return SimpleState(piso, _read_switch(simple_dict, "consistent", False))
 
 
-@simpleNeoN.build
+@simple.build
 def build(self: Any) -> list[Any]:
     """Lazy initializers for the NeoN SIMPLE state (see pimpleAlgorithm)."""
 
@@ -193,7 +191,7 @@ def build(self: Any) -> list[Any]:
     def create_phi(context: dict[str, Any]) -> Any:
         return nfb.create_phi(context["_neon_runtime"], "U")
 
-    def create_simple_state(context: dict[str, Any]) -> SimpleNeoNState:
+    def create_simple_state(context: dict[str, Any]) -> SimpleState:
         return _build_simple_state(context["_neon_runtime"].fv_solution_dict)
 
     def create_pressure_reference(context: dict[str, Any]) -> PressureReference:
@@ -224,7 +222,7 @@ def inner_loop(ctx: Context) -> bool:
     return False
 
 
-@simpleNeoN.operation(operation_number="2.0")
+@simple.operation(operation_number="2.0")
 def rotate_and_report(
     simple_state: Annotated[Any, "models"],
 ) -> None:
@@ -236,14 +234,14 @@ def rotate_and_report(
     simple_state.residuals = {}
 
 
-@simpleNeoN.operation(operation_number="2.1")
-@SimpleNeoNFvSchemes.add(
+@simple.operation(operation_number="2.1")
+@SimpleFvSchemes.add(
     div=["div(phi,U)", "div((nuEff*dev2(T(grad(U)))))"],
     grad="grad(U)",
     laplacian="laplacian(nuEff,U)",
 )
-@SimpleNeoNFvSolution.add("U", backend="ginkgo", final_required=False)
-@SimpleNeoNFvSolution.relax("U", kind="equations")
+@SimpleFvSolution.add("U", backend="ginkgo", final_required=False)
+@SimpleFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     phi: Any,
@@ -295,15 +293,15 @@ def momentum(
     return FieldUpdates({"UEqn": UEqn, "prev_p": prev_p, "grad_u": grad_u, "U": U})
 
 
-@simpleNeoN.operation(operation_number="2.2", depends_on=["momentum"])
-@SimpleNeoNFvSchemes.add(
+@simple.operation(operation_number="2.2", depends_on=["momentum"])
+@SimpleFvSchemes.add(
     grad="grad(p)",
     laplacian="laplacian(rAUf,p)",
     interpolation=["flux(HbyA)", "interpolate(rAU)"],
     snGrad="snGrad(p)",
 )
-@SimpleNeoNFvSolution.add("p", backend="ginkgo", final_required=False)
-@SimpleNeoNFvSolution.relax("p", kind="fields")
+@SimpleFvSolution.add("p", backend="ginkgo", final_required=False)
+@SimpleFvSolution.relax("p", kind="fields")
 def continuity(
     U: Any,
     p: Any,
@@ -392,7 +390,7 @@ def continuity(
     return FieldUpdates({"U": U, "p": p, "phi": phi})
 
 
-@simpleNeoN.operation(operation_number="2.3")
+@simple.operation(operation_number="2.3")
 def turbulence_correct(
     U: Any,
     phi: Any,
@@ -424,7 +422,7 @@ def _alias_operation(
     )
 
 
-@simpleNeoN.operation_collection
+@simple.operation_collection
 def collected_operations(self: Any) -> Operations:
     """Expose the same op-name surface as the PIMPLE spec.
 
@@ -440,10 +438,10 @@ def collected_operations(self: Any) -> Operations:
         )
     )
 
-    wrapped_rotate = simpleNeoN.wrap_operation(rotate_and_report, self)
-    wrapped_momentum = simpleNeoN.wrap_operation(momentum, self)
-    wrapped_continuity = simpleNeoN.wrap_operation(continuity, self)
-    wrapped_turbulence = simpleNeoN.wrap_operation(turbulence_correct, self)
+    wrapped_rotate = simple.wrap_operation(rotate_and_report, self)
+    wrapped_momentum = simple.wrap_operation(momentum, self)
+    wrapped_continuity = simple.wrap_operation(continuity, self)
+    wrapped_turbulence = simple.wrap_operation(turbulence_correct, self)
 
     model_ops.add(
         _alias_operation(wrapped_rotate, operation_name="rotate_and_report", depends_on=[])

@@ -13,7 +13,7 @@ the same names.
 
 This module adds only what is NeoN-specific (DIP): NeoN fields live in the
 NeoN ``Database``, not the OpenFOAM objectRegistry, so the pybFoam registry
-write (``Time.write(True)``) cannot see them. :class:`NeoNWriteHook` writes
+write (``Time.write(True)``) cannot see them. :class:`FieldWriteHook` writes
 the flagged fields through ``nfb.write_scalar_field`` / ``write_vector_field``
 and lets the turbulence model persist its own fields (``nut`` / ``nuTilda``
 for SA-DDES), exactly like the legacy port's ``outputTime()`` branch.
@@ -34,18 +34,18 @@ __all__ = [
     "fieldWriter",
     "build",
     "write_output",
-    "NeoNWriteHook",
-    "neon_writer_backend_steps",
+    "FieldWriteHook",
+    "writer_backend_steps",
 ]
 
 
 @FieldHook.register
-class NeoNWriteHook(FieldHook):
+class FieldWriteHook(FieldHook):
     """Persist NeoN fields via the NeoN writers (a :class:`FieldHook`).
 
     Receives only the fields flagged ``write=True`` (``p`` / ``U``), dispatched
     by name to the scalar/vector writer; the turbulence model rides along so
-    its own fields land on disk too. The ``NeoNTimeSync`` backend has already
+    its own fields land on disk too. The ``RunTimeSync`` backend has already
     synced ``Foam::Time``, so everything lands in the right time directory.
     """
 
@@ -65,10 +65,10 @@ class NeoNWriteHook(FieldHook):
         self.turbulence.write(self.runtime.mesh)
 
 
-def neon_writer_backend_steps() -> list[InitStep]:
+def writer_backend_steps() -> list[InitStep]:
     """Init steps wiring the NeoN backend into the framework ``fieldWriter``.
 
-    * injects the :class:`NeoNWriteHook` into the framework-built
+    * injects the :class:`FieldWriteHook` into the framework-built
       ``FieldWriter`` (which defaults to a no-op ``NullFieldHook``);
     * registers ``step_reporter`` — the per-step timing report the framework
       ``write_output`` calls (``pybFoam.Time.printExecutionTime``, matching the
@@ -76,7 +76,7 @@ def neon_writer_backend_steps() -> list[InitStep]:
     """
 
     def inject_hook(ctx: dict[str, Any]) -> FieldHook:
-        hook = NeoNWriteHook(runtime=ctx["_neon_runtime"], turbulence=ctx["models.turbulence"])
+        hook = FieldWriteHook(runtime=ctx["_neon_runtime"], turbulence=ctx["models.turbulence"])
         ctx["models.writer"].hook = hook
         return hook
 

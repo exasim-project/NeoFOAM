@@ -21,8 +21,8 @@ quietly wrong fields. The pybFoam families carry their own spec in
 
 Example::
 
-    from neofoam.solver.incompressibleFluidNeoN.models.mrf import mrfNeoN
-    mrfNeoN.register_with(incompressibleFluidNeoNModel)
+    from neofoam.solver.incompressibleFluidNeoN.models.mrf import mrf
+    mrf.register_with(incompressibleFluidNeoNModel)
 """
 
 from pathlib import Path
@@ -36,11 +36,11 @@ from neofoam.framework.initialization import model
 from neofoam.framework.model import Model
 from neofoam.io import OF, BaseConfig, IOStrategy, read_section, read_toplevel
 
-from .pressure_velocity.base import PressureVelocityAlgorithmNeoN
+from .pressure_velocity.base import PressureVelocityAlgorithm
 from .pressure_velocity.extension import momentum_extension, pressure_extension
-from .pressure_velocity.simpleAlgorithm import simpleNeoN
+from .pressure_velocity.simpleAlgorithm import simple
 
-__all__ = ["MRFPropertiesConfig", "mrfNeoN"]
+__all__ = ["MRFPropertiesConfig", "mrf"]
 
 # Case-relative: the solver runs with the case directory as its working directory.
 _MRF_PROPERTIES = "constant/MRFProperties"
@@ -66,11 +66,11 @@ class MRFPropertiesConfig(BaseConfig):
     model_config = ConfigDict(extra="allow")
 
 
-mrfNeoN = Model("mrf").labeled("Rotating zones (MRF)")
-mrfNeoN.config(MRFPropertiesConfig)
+mrf = Model("mrf").labeled("Rotating zones (MRF)")
+mrf.config(MRFPropertiesConfig)
 
 
-@mrfNeoN.detect
+@mrf.detect
 def detect_model() -> bool:
     """MRF is active exactly when the case carries ``constant/MRFProperties``."""
     return Path(_MRF_PROPERTIES).is_file()
@@ -148,7 +148,7 @@ def _reject_fixed_flux_pressure() -> None:
 
 def _reject_transient_algorithm() -> None:
     """Raise unless the case runs the steady SIMPLE algorithm."""
-    if PressureVelocityAlgorithmNeoN.detect_and_create().spec is simpleNeoN:
+    if PressureVelocityAlgorithm.detect_and_create().spec is simple:
         return
     raise ValueError(
         "MRF: incompressibleFluidNeoN supports rotating zones only for the steady "
@@ -175,8 +175,8 @@ def _reject_dynamic_mesh() -> None:
     )
 
 
-@mrfNeoN.build
-def build_neon(self: Any, config: MRFPropertiesConfig) -> list[Any]:
+@mrf.build
+def build(self: Any, config: MRFPropertiesConfig) -> list[Any]:
     """Build the NeoN rotating-frame handle, also published as ``models.mrf_neon``.
 
     It owns its own ``Foam::IOMRFZoneList`` (built on the NeoN runtime's
@@ -190,11 +190,11 @@ def build_neon(self: Any, config: MRFPropertiesConfig) -> list[Any]:
     _reject_transient_algorithm()
     _reject_dynamic_mesh()
 
-    def create_mrf_neon(context: dict[str, Any]) -> Any:
+    def create_mrf(context: dict[str, Any]) -> Any:
         self.frame = nfb.MRFNeoN(context["_neon_runtime"])
         return self.frame
 
-    return [model("mrf_neon", create_mrf_neon, depends_on=["_neon_runtime"])]
+    return [model("mrf_neon", create_mrf, depends_on=["_neon_runtime"])]
 
 
 # ---------------------------------------------------------------------------
@@ -202,15 +202,15 @@ def build_neon(self: Any, config: MRFPropertiesConfig) -> list[Any]:
 # ---------------------------------------------------------------------------
 
 
-@mrfNeoN.contributes(momentum_extension.constrain)
-def mrf_neon_correct_boundary_velocity(self: Any, U: nn.VectorVolumeField) -> None:
+@mrf.contributes(momentum_extension.constrain)
+def mrf_correct_boundary_velocity(self: Any, U: nn.VectorVolumeField) -> None:
     # UEqn.H's ``MRF.correctBoundaryVelocity(U)``: Omega x r on the rotating
     # wall faces, which the momentum boundary coefficients are built from.
     self.frame.correct_boundary_velocity(U)
 
 
-@mrfNeoN.contributes(momentum_extension.terms)
-def mrf_neon_frame_acceleration(self: Any, U: nn.VectorVolumeField) -> nn.SpatialOperatorVector:
+@mrf.contributes(momentum_extension.terms)
+def mrf_frame_acceleration(self: Any, U: nn.VectorVolumeField) -> nn.SpatialOperatorVector:
     # UEqn.H's ``+ MRF.DDt(U)``: the frame acceleration Omega x U. MRF solves for
     # the *absolute* velocity, so this is the Coriolis term alone — no centrifugal
     # Omega x (Omega x r), which belongs to the relative-velocity (SRF)
@@ -219,8 +219,8 @@ def mrf_neon_frame_acceleration(self: Any, U: nn.VectorVolumeField) -> nn.Spatia
     return cast(nn.SpatialOperatorVector, self.frame.DDt(U))
 
 
-@mrfNeoN.contributes(pressure_extension.predicted_flux)
-def mrf_neon_predicted_flux(self: Any, phiHbyA: nn.ScalarSurfaceField) -> nn.ScalarSurfaceField:
+@mrf.contributes(pressure_extension.predicted_flux)
+def mrf_predicted_flux(self: Any, phiHbyA: nn.ScalarSurfaceField) -> nn.ScalarSurfaceField:
     # pEqn.H's ``MRF.makeRelative(phiHbyA)``, in place as native does it. One
     # kernel pass subtracts the frame flux and zeroes the rotating patch faces,
     # so no temporary flux field is allocated per outer iteration.
@@ -228,8 +228,8 @@ def mrf_neon_predicted_flux(self: Any, phiHbyA: nn.ScalarSurfaceField) -> nn.Sca
     return phiHbyA
 
 
-@mrfNeoN.contributes(pressure_extension.constrain_corrected_velocity)
-def mrf_neon_restore_boundary_velocity(self: Any, U: nn.VectorVolumeField) -> None:
+@mrf.contributes(pressure_extension.constrain_corrected_velocity)
+def mrf_restore_boundary_velocity(self: Any, U: nn.VectorVolumeField) -> None:
     # See the hook: OpenFOAM's rotating wall keeps Omega x r once assigned, so
     # the turbulence correction that follows sees a moving wall. NeoN's
     # fixed-value boundary would have reset it to the case's noSlip value.
