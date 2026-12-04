@@ -21,7 +21,7 @@ _SOLVER = "incompressibleFluidNeoN"
 
 def _fv_solution_schema() -> dict[str, Any]:
     """The schema of the PIMPLE slice of ``system/fvSolution``."""
-    return config_schema("PimpleNeoN_fvSolution", solver=_SOLVER).json_schema  # type: ignore[no-any-return]
+    return config_schema("Pimple_fvSolution", solver=_SOLVER).json_schema  # type: ignore[no-any-return]
 
 
 def test_config_schema_lists_the_solver_plugins_of_a_block() -> None:

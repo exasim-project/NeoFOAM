@@ -18,39 +18,37 @@ import pybFoam as pyf
 
 from neofoam.framework.model import ModelRuntime, ModelSpec
 
-from .pimpleAlgorithm import pimpleNeoN
-from .simpleAlgorithm import simpleNeoN
+from .pimpleAlgorithm import pimple
+from .simpleAlgorithm import simple
 
 
 @dataclass(frozen=True)
-class PressureVelocitySettingsNeoN:
+class PressureVelocitySettings:
     """One run's settings, kept off the spec that regions and runs share.
 
     Use it as the ``config`` of a NeoN pressure-velocity runtime; obtain it through
-    :meth:`PressureVelocityAlgorithmNeoN.create` or ``detect_and_create`` instead of
+    :meth:`PressureVelocityAlgorithm.create` or ``detect_and_create`` instead of
     building one. Frozen, so it is safe to read from any thread.
 
     Example::
 
-        settings = PressureVelocityAlgorithmNeoN.create(algorithm_type="PIMPLE").config
+        settings = PressureVelocityAlgorithm.create(algorithm_type="PIMPLE").config
     """
 
     algorithm_type: str
 
 
 def _runtime(spec: ModelSpec, algorithm_type: str) -> ModelRuntime:
-    return ModelRuntime(
-        spec=spec, name=spec.name, config=PressureVelocitySettingsNeoN(algorithm_type)
-    )
+    return ModelRuntime(spec=spec, name=spec.name, config=PressureVelocitySettings(algorithm_type))
 
 
-class PressureVelocityAlgorithmNeoN:
+class PressureVelocityAlgorithm:
     """Dispatcher for NeoN pressure-velocity coupling algorithms."""
 
     @classmethod
     def all_specs(cls) -> list[Any]:
         """Every member spec of the family, case-free (no detection)."""
-        return [pimpleNeoN, simpleNeoN]
+        return [pimple, simple]
 
     @classmethod
     def detect_and_create(cls) -> ModelRuntime:
@@ -66,16 +64,16 @@ class PressureVelocityAlgorithmNeoN:
         else:
             algorithm_type = "PIMPLE"
 
-        return _runtime(simpleNeoN if algorithm_type == "SIMPLE" else pimpleNeoN, algorithm_type)
+        return _runtime(simple if algorithm_type == "SIMPLE" else pimple, algorithm_type)
 
     @classmethod
     def create(cls, *, algorithm_type: str) -> ModelRuntime:
         """Programmatically create a pressure-velocity algorithm runtime."""
         if algorithm_type in {"Simple", "SIMPLE"}:
-            return _runtime(simpleNeoN, "SIMPLE")
+            return _runtime(simple, "SIMPLE")
         if algorithm_type not in {"Pimple", "PIMPLE"}:
             raise ValueError(
                 f"incompressibleFluidNeoN only supports the PIMPLE and SIMPLE "
                 f"algorithms; requested {algorithm_type!r}."
             )
-        return _runtime(pimpleNeoN, "PIMPLE")
+        return _runtime(pimple, "PIMPLE")
