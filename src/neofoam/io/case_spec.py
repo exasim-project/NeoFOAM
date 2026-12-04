@@ -206,18 +206,39 @@ def _required_keys(model: type[BaseModel], prefix: _KeyPath) -> Iterator[_KeyPat
 
 def _file_keys(cls: type[BaseConfig]) -> set[_KeyPath]:
     """The required keys of ``cls`` as paths from the root of its file."""
+    return {*_required_keys(cls, _prefix(cls)), *_solver_keys(cls)}
+
+
+def _solver_keys(cls: type[BaseConfig]) -> set[_KeyPath]:
+    """The solver blocks an fvSolution slice requires, as paths from the root of its file."""
+    # ``solvers`` is a dictionary: the fields an fvSolution slice declared are no model fields.
+    solvers: list[str] = getattr(cls, "required_solvers", list)()
+    return {(*_prefix(cls), "solvers", name) for name in solvers}
+
+
+def _prefix(cls: type[BaseConfig]) -> _KeyPath:
+    """The path of the sub-dict ``cls`` is bound to, from the root of its file."""
     subdict = cls.io_config.subdict if cls.io_config else None
-    return set(_required_keys(cls, tuple(subdict.split(".")) if subdict else ()))
+    return tuple(subdict.split(".")) if subdict else ()
 
 
 def _own_keys(cls: type[BaseConfig], classes: list[type[BaseConfig]]) -> set[_KeyPath]:
     """The required keys only ``cls`` declares for its file.
 
-    A key another config of the same file requires as well (``solvers.p`` of the
-    Pimple and the Simple slice) is no evidence of either.
+    A key another config of the same file requires as well (``solvers.p`` of the Pimple
+    and the Simple slice) is no evidence of either. A rival requiring the very same
+    solver blocks is an alternative to ``cls`` (``kEpsilon`` and ``realizableKE``), not
+    counted against its blocks, or neither would own one and a partly present slice
+    would load as absent. Schemes get no such allowance: tutorials list the schemes of
+    models they do not run (``div(phi,epsilon)`` in a SpalartAllmaras ``pitzDaily``).
     """
     rivals = [c for c in classes if c is not cls and _file(c) == _file(cls)]
-    return _file_keys(cls) - {key for rival in rivals for key in _file_keys(rival)}
+    blocks = _solver_keys(cls)
+    shared = {key for rival in rivals for key in _file_keys(rival)}
+    other_blocks = {
+        key for rival in rivals if _solver_keys(rival) != blocks for key in _solver_keys(rival)
+    }
+    return (_file_keys(cls) - shared) | (blocks - other_blocks)
 
 
 def _file(cls: type[BaseModel]) -> Optional[str]:

@@ -1,0 +1,15 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      misplacedConfigFiles;
+}
+
+// A configFile defines the whole solver: only solver Ginkgo reads it, and alone.
+GamgConfigFile { solver GAMG; configFile settings.json; tolerance 1e-06; }
+PcgConfigFile { solver PCG; preconditioner DIC; configFile settings.json; }
+CgConfigFile { solver Cg; preconditioner Ic; configFile settings.json; }
+ConfigFileNoSolver { configFile x.json; }
+GinkgoConfigFileAndType { solver Ginkgo; configFile settings.json; type solver::Cg; }
+GinkgoConfigFileAndPreconditioner { solver Ginkgo; configFile settings.json; preconditioner Jacobi; }

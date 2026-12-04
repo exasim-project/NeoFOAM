@@ -22,20 +22,25 @@ carry, and a test that recomputed them from those classes would prove nothing.
 from pathlib import Path
 from typing import Any, Callable
 
+import pybFoam as pyf
 import pytest
 
-from neofoam.io import BaseConfig
-from neofoam.tooling.casebuild import empty
+from neofoam.io import BaseConfig, write_configs
+from neofoam.io.strategies.openfoam_strategy import _to_python
+from neofoam.tooling.casebuild import empty, from_template, patch
 from neofoam.turbulence.config import (
     TurbulencePropertiesConfig,
     load_with_coefficients,
     model_coefficients,
 )
 from neofoam.turbulence.models.kEpsilon import KEpsilonCoeffs
-from neofoam.turbulence.models.kOmegaSST import KOmegaSSTCoeffs
-from neofoam.turbulence.models.spalartAllmaras import SpalartAllmarasCoeffs
+from neofoam.turbulence.models.kOmegaSST import KOmegaSSTCoeffs, kOmegaSST_wallDist
+from neofoam.turbulence.models.spalartAllmaras import (
+    SpalartAllmaras_wallDist,
+    SpalartAllmarasCoeffs,
+)
 from neofoam.turbulence.selection import model_name
-from turbulence._parity_case import COEFFS, turbulence_properties
+from turbulence._parity_case import COEFFS, PARITY_BASE, turbulence_properties
 from turbulence.conftest import CASES, Case
 
 #: The typed coefficients config each closure declares.
@@ -136,3 +141,24 @@ def test_case_coefficients_override_the_defaults(
 
     validated: Any = TurbulencePropertiesConfig.load(case_dir=case)
     assert model_coefficients(validated, model, coeffs_type).model_dump() == COEFFS[model]
+
+
+@pytest.mark.parametrize("wall_dist", [kOmegaSST_wallDist, SpalartAllmaras_wallDist])
+def test_wall_distance_closure_writes_its_wall_dist_block(
+    wall_dist: type[BaseConfig], tmp_path: Path
+) -> None:
+    # Without the block OpenFOAM's wallDist, which these closures read for y, cannot start;
+    # a case lacking it cannot be loaded, so the config is the default a new case gets.
+    case = (
+        (from_template(PARITY_BASE) | patch("system/fvSchemes", remove=["wallDist"]))
+        .build_at(tmp_path / "case")
+        .path
+    )
+
+    write_configs([wall_dist()], case)
+
+    schemes = _to_python(pyf.dictionary.read(str(case / "system/fvSchemes")))
+    assert (schemes["wallDist"], schemes["ddtSchemes"]) == (
+        {"method": "meshWave"},
+        {"default": "Euler"},
+    )
