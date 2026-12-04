@@ -63,6 +63,7 @@
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/limitedCorrected.hpp"
 
 // NeoFOAM headers
+#include "NeoFOAM/compatibility/fvSchemes.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
 
 #include "bindings.hpp"
@@ -251,6 +252,23 @@ void registerExplicitNamespace(nb::module_& m)
         "schemes"_a,
         "fvc::grad(U): the tensor gradient with gradSchemes grad(<name>), Gauss linear when "
         "the case does not name it"
+    );
+    exp.def(
+        "grad",
+        [](const fvcc::VolumeField<NeoN::scalar>& field, const NeoN::Dictionary& schemes)
+        {
+            return nf::makeGradOperator(
+                       field.exec(),
+                       field.mesh(),
+                       schemes,
+                       "grad(" + field.name + ")"
+            )
+                ->grad(field, NeoN::dsl::Coeff {});
+        },
+        "field"_a,
+        "schemes"_a,
+        "fvc::grad(field) of a scalar field with gradSchemes grad(<name>), else default, else "
+        "Gauss linear"
     );
     exp.def(
         "ddt_corr",

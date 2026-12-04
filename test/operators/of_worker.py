@@ -150,6 +150,9 @@ def run(case_dir: Path) -> None:
         ("fvm.laplacian", ("Gamma", "T")): lambda s, d: _matrix_apply(
             fvScalarMatrix(fvm.laplacian(gamma, t)), t
         ),
+        ("fvm.laplacian.flux", ("Gamma", "T")): lambda s, d: _internal(
+            fvScalarMatrix(fvm.laplacian(gamma, t)).flux()
+        ),
         ("fvm.laplacian", ("Gamma", "U")): lambda s, d: _matrix_apply(
             fvVectorMatrix(fvm.laplacian(gamma, u)), u
         ),
