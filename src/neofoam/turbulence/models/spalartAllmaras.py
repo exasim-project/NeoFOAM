@@ -49,6 +49,12 @@ from ..config import TurbulencePropertiesConfig, WallDistConfig, load_with_coeff
 from ..momentumTransport import Model, register_momentum_transport
 from ._surface import _interpolate_as
 
+
+def _read_schemes(ctx: dict[str, Any]) -> Any:
+    """The mapped fvSchemes the explicit operators (``nfb.exp`` / ``nn.exp``) read."""
+    return ctx["models.neon_runtime"].fv_schemes_dict
+
+
 __all__ = ["spalartAllmaras", "SpalartAllmarasCoeffs"]
 
 
@@ -109,26 +115,16 @@ def load(case_dir: Path, _instance_id: Optional[str]) -> SimpleNamespace:
 
 @spalartAllmaras.build
 def build(config: SimpleNamespace) -> list[InitStep]:
-    """Read ``nuTilda``, seed ``nut = nuTilda fv1``, and own the helper operators.
+    """Read ``nuTilda``, seed ``nut = nuTilda fv1``, and own the wall distances.
 
     ``nut`` is seeded from the initial ``nuTilda`` (OpenFOAM's construction-time
-    ``correctNut``). The wall-distance field, surface-interpolation and
-    ``gradSchemes``-selected gradient operators are owned as models so the per-step
+    ``correctNut``). The wall-distance fields are owned as models so the per-step
     ``correct`` reuses them.
     """
     coeffs = config.coeffs
 
     def read_nutilda(ctx: dict[str, Any]) -> Any:
         return nfb.read_scalar_volume_field(ctx["models.neon_runtime"], "nuTilda")
-
-    def create_surf(ctx: dict[str, Any]) -> Any:
-        rt = ctx["models.neon_runtime"]
-        return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-
-    def create_grad(ctx: dict[str, Any]) -> Any:
-        # fvc::grad(U): the case's ``gradSchemes`` entry must limit the vorticity
-        # too. GradScheme falls back to Gauss linear when absent.
-        return nfb.GradScheme(ctx["models.neon_runtime"], "U")
 
     def read_wall_dist(ctx: dict[str, Any]) -> Any:
         return nfb.read_wall_distance(ctx["models.neon_runtime"])
@@ -160,8 +156,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     return [
         init_field("nuTilda", read_nutilda, depends_on=["models.neon_runtime"]),
-        init_model("sa_surf", create_surf, depends_on=["models.neon_runtime"]),
-        init_model("sa_grad", create_grad, depends_on=["models.neon_runtime"]),
+        init_model("schemes", _read_schemes, depends_on=["models.neon_runtime"]),
         init_model("sa_wall_dist", read_wall_dist, depends_on=["models.neon_runtime"]),
         init_model(
             "sa_nearWallDist",
@@ -182,7 +177,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         init_field(
             "nuEff",
             create_nu_eff,
-            depends_on=["fields.nut", "models.sa_surf", "models.nu_vol"],
+            depends_on=["fields.nut", "models.nu_vol"],
         ),
     ]
 
@@ -200,8 +195,7 @@ def correct_nutilda(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    sa_surf: Annotated[Any, "models"],
-    sa_grad: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     sa_wall_dist: Annotated[Any, "models"],
     final_iter: Annotated[bool, "models"],
     coeffs: SpalartAllmarasCoeffs,
@@ -220,7 +214,8 @@ def correct_nutilda(
     y = sa_wall_dist
 
     # Mesh-aware quantities (own kernels); everything else is chained field maths.
-    grad_u = sa_grad.grad_tensor(U)
+    # fvc::grad(U) with the case's gradSchemes entry, which must limit the vorticity too
+    grad_u = nfb.exp.grad(U, schemes)
     omega = nfb.vorticity_magnitude(grad_u)  # sqrt(2) mag(skew(gradU))
     mag_sqr_grad = nfb.mag_sqr_grad(rt, nuTilda)  # magSqr(grad(nuTilda))
 
@@ -263,7 +258,6 @@ def correct_nut(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    sa_surf: Annotated[Any, "models"],
     sa_nearWallDist: Annotated[Any, "models"],
     coeffs: SpalartAllmarasCoeffs,
     U: Annotated[Any, "fields"],

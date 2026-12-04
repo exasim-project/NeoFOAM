@@ -57,6 +57,12 @@ from ..config import TurbulencePropertiesConfig, WallDistConfig, load_with_coeff
 from ..momentumTransport import Model, register_momentum_transport
 from ._surface import _interpolate_as
 
+
+def _read_schemes(ctx: dict[str, Any]) -> Any:
+    """The mapped fvSchemes the explicit operators (``nfb.exp`` / ``nn.exp``) read."""
+    return ctx["models.neon_runtime"].fv_schemes_dict
+
+
 __all__ = ["kOmegaSST", "KOmegaSSTCoeffs"]
 
 
@@ -144,7 +150,7 @@ def load(case_dir: Path, _instance_id: Optional[str]) -> SimpleNamespace:
 
 @kOmegaSST.build
 def build(config: SimpleNamespace) -> list[InitStep]:
-    """Read ``k`` / ``omega``, seed ``nut`` (correctNut), own the helper operators."""
+    """Read ``k`` / ``omega``, seed ``nut`` (correctNut), own the wall distances."""
     coeffs = config.coeffs
 
     def read_k(ctx: dict[str, Any]) -> Any:
@@ -158,11 +164,6 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         omega = nfb.read_scalar_volume_field(ctx["models.neon_runtime"], "omega")
         nfb.bound(omega, omegaMin)
         return omega
-
-    def create_grad(ctx: dict[str, Any]) -> Any:
-        # fvc::grad(U): the case's ``gradSchemes`` entry must limit S2 / GbyNu0 too.
-        # GradScheme falls back to Gauss linear when absent.
-        return nfb.GradScheme(ctx["models.neon_runtime"], "U")
 
     def read_wall_dist(ctx: dict[str, Any]) -> Any:
         return nfb.read_wall_distance(ctx["models.neon_runtime"])
@@ -182,7 +183,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
         k = ctx["fields.k"]
         omega = ctx["fields.omega"]
         y = ctx["models.komega_wall_dist"]
-        grad_u = ctx["models.komega_grad"].grad_tensor(ctx["fields.U"])
+        grad_u = nfb.exp.grad(ctx["fields.U"], ctx["models.schemes"])
         s2 = nfb.strain_magnitude_sqr(grad_u)
         nut[:] = _correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2)
         # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
@@ -195,8 +196,8 @@ def build(config: SimpleNamespace) -> list[InitStep]:
 
     return [
         init_field("k", read_k, depends_on=["models.neon_runtime"]),
+        init_model("schemes", _read_schemes, depends_on=["models.neon_runtime"]),
         init_field("omega", read_omega, depends_on=["models.neon_runtime"]),
-        init_model("komega_grad", create_grad, depends_on=["models.neon_runtime"]),
         init_model("komega_wall_dist", read_wall_dist, depends_on=["models.neon_runtime"]),
         init_model(
             "komega_nearWallDist",
@@ -211,7 +212,7 @@ def build(config: SimpleNamespace) -> list[InitStep]:
                 "fields.k",
                 "fields.omega",
                 "fields.U",
-                "models.komega_grad",
+                "models.schemes",
                 "models.komega_wall_dist",
                 "models.komega_nearWallDist",
                 "models.nu_vol",
@@ -230,7 +231,7 @@ def blend(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    komega_grad: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     komega_wall_dist: Annotated[Any, "models"],
     komega_nearWallDist: Annotated[Any, "models"],
     coeffs: KOmegaSSTCoeffs,
@@ -250,7 +251,8 @@ def blend(
     # patch (e.g. the no-WF turbulentBox case).
     nfb.refresh_omega_wall_cells(omega, k, nu_vol, komega_nearWallDist, neon_runtime)
     y = komega_wall_dist
-    grad_u = komega_grad.grad_tensor(U)
+    # fvc::grad(U) with the case's gradSchemes entry, which must limit S2 / GbyNu0 too
+    grad_u = nfb.exp.grad(U, schemes)
     s2 = nfb.strain_magnitude_sqr(grad_u)
     gbynu0 = nfb.strain_production(grad_u)  # gradU && devTwoSymm(gradU)
 
@@ -426,7 +428,7 @@ def correct_nut(
     self: Any,
     neon_runtime: Annotated[Any, "models"],
     nu_vol: Annotated[Any, "models"],
-    komega_grad: Annotated[Any, "models"],
+    schemes: Annotated[Any, "models"],
     komega_wall_dist: Annotated[Any, "models"],
     komega_nearWallDist: Annotated[Any, "models"],
     coeffs: KOmegaSSTCoeffs,
@@ -438,7 +440,7 @@ def correct_nut(
     """correctNut from the updated ``k`` / ``omega``, then refresh ``nuEff``."""
     nu = nfb.read_transport_viscosity(neon_runtime)
     y = komega_wall_dist
-    s2 = nfb.strain_magnitude_sqr(komega_grad.grad_tensor(U))
+    s2 = nfb.strain_magnitude_sqr(nfb.exp.grad(U, schemes))
     nut[:] = _correct_nut(coeffs, k, omega, _f2(coeffs, k, omega, y, nu), s2)
     # nutkWallFunction sets nut's wall faces from (k, nu, nearWallDist).
     nfb.correct_scalar_bc_ctx(nut, k, nu_vol, komega_nearWallDist)
