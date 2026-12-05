@@ -24,10 +24,6 @@ namespace
 using NeoN::localIdx;
 using NeoN::scalar;
 
-// OpenFOAM doubleScalar constants (doubleScalar.H).
-constexpr scalar rootVSmall = 1.0e-150;
-constexpr scalar small = 1.0e-15;
-
 // fvc::surfaceIntegrate: owner += flux, neighbour -= flux, boundary owner += flux, then / V.
 // NeoN's surfaceIntegrate multiplies by 1/V, which rounds differently from OpenFOAM's division.
 NeoN::Vector<scalar> integrateFlux(

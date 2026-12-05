@@ -35,6 +35,23 @@ _OF_WORKER = _TEST_DIR / "_of_parity_worker.py"
 _NEON_WORKER = _TEST_DIR / "_neon_parity_worker.py"
 _TWO_PHASE_CASE = _TEST_DIR / "cases" / "twoPhase"
 
+# nHat for interfaceProperties' normal; the corrected snGrads of the buoyancy and surface
+# tension forces with their Gauss gradients; and schemes the kernels refuse
+# (test_unsupported_scheme_raises)
+_TWO_PHASE_SCHEMES = {
+    ("gradSchemes", "nHat"): "Gauss linear",
+    ("gradSchemes", "grad(rho)"): "Gauss linear",
+    ("gradSchemes", "grad(p_rgh)"): "Gauss linear",
+    ("gradSchemes", "grad(alpha.water)"): "Gauss linear",
+    ("gradSchemes", "grad(gradLeastSquares)"): "leastSquares",
+    ("interpolationSchemes", "interpolate(interpolateUpwind)"): "upwind phi",
+    ("snGradSchemes", "snGrad(rho)"): "corrected",
+    ("snGradSchemes", "snGrad(p_rgh)"): "corrected",
+    ("snGradSchemes", "snGrad(alpha.water)"): "corrected",
+    ("snGradSchemes", "snGrad(snGradLimited)"): "limited corrected 0.5",
+    ("snGradSchemes", "snGrad(gradLeastSquares)"): "corrected",
+}
+
 MESH_NAMES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
 EXECUTORS = ["Serial", "CPU", "GPU"]
 
@@ -48,10 +65,22 @@ def _stage_case(mesh: str, dest: Path) -> Path:
     return dest
 
 
+def _add_fixed_gradient_field(case: Path) -> None:
+    """``TfixedGradient``: T with a nonzero fixedGradient wall (setExprFields sets T's values)."""
+    shutil.copy(case / "0" / "T", case / "0" / "TfixedGradient")
+    field = DictFile(case / "0" / "TfixedGradient")
+    field.set(("FoamFile", "object"), "TfixedGradient")
+    field.remove(("boundaryField", '"(walls|atmosphere)"'))
+    field.set(("boundaryField", "walls"), {"type": "fixedGradient", "gradient": "uniform 50"})
+    field.set(("boundaryField", "atmosphere"), {"type": "fixedValue", "value": "uniform 300"})
+    field.write()
+
+
 def _stage_two_phase_case(mesh: str, dest: Path) -> Path:
     """Copy the two-phase inputs, ``sharpSphere``'s controls and the mesh, its own or theirs."""
     shutil.copytree(_TWO_PHASE_CASE, dest, ignore=shutil.ignore_patterns("meshes"))
     shutil.copytree(dest / "0.orig", dest / "0")
+    _add_fixed_gradient_field(dest)
     for name in ("controlDict", "fvSchemes", "fvSolution"):
         shutil.copy(_CASE / "system" / name, dest / "system")
     # interfaceProperties of the pybFoam mixture reads cAlpha and the nHat gradient
@@ -59,7 +88,8 @@ def _stage_two_phase_case(mesh: str, dest: Path) -> Path:
     solution.set(("solvers", "alpha.water", "cAlpha"), 1)
     solution.write()
     schemes = DictFile(dest / "system" / "fvSchemes")
-    schemes.set(("gradSchemes", "nHat"), "Gauss linear")
+    for entry, scheme in _TWO_PHASE_SCHEMES.items():
+        schemes.set(entry, scheme)
     schemes.write()
     own_mesh = _TWO_PHASE_CASE / "meshes" / mesh
     mesh_dir = own_mesh if own_mesh.is_dir() else _CASE / "meshes" / mesh

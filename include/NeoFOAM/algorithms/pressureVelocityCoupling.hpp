@@ -36,10 +36,11 @@ void constrainHbyA(
  * Foam::constrainPressure (rho == 1, no MRF): for every boundary patch whose BC is
  * fixedFluxPressure, sets the per-face reference gradient
  *   refGrad_b = (phiHbyA_b - (Sf_b & U_b)) / (magSf_b * rAUf_b)
- * then calls pRgh.correctBoundaryConditions(). On noSlip walls U_b == 0, so the wall
- * gradient reduces to phiHbyA_b/(magSf_b*rAUf_b) — exactly the buoyancy face flux
- * carried in phiHbyA (via phig), which the pressure projection then cancels (zero wall-normal
- * flux). Patches with any other BC are left untouched.
+ * and corrects pRgh's boundary, the fixedFluxPressure values as OpenFOAM's
+ * fixedGradientFvPatchField::evaluate rounds them (P + refGrad/deltaCoeffs). On noSlip walls
+ * U_b == 0, so the wall gradient reduces to phiHbyA_b/(magSf_b*rAUf_b) — exactly the buoyancy
+ * face flux carried in phiHbyA (via phig), which the pressure projection then cancels (zero
+ * wall-normal flux). Patches with any other BC are left untouched.
  * @throws std::invalid_argument if the fields do not share one mesh
  */
 void constrainPressure(
