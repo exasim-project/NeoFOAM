@@ -38,6 +38,7 @@ def _probes(rt: Any, alpha: Any, phi: Any) -> dict[str, Callable[[], object]]:
             alpha, alpha, phi, phi * 1.0, nfb.MulesControls(0.02)
         ),
         "mules_correct": lambda: nfb.mules_correct(alpha, phi, phi * 1.0, nfb.MulesControls(0.02)),
+        "linear_interpolate": lambda: nfb.linear_interpolate(rt, alpha),
     }
 
 

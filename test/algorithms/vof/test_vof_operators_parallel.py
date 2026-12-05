@@ -43,6 +43,7 @@ EXPECTED_ERRORS = {
     "add_interface_compression_flux": f"RuntimeError: addInterfaceCompressionFlux: {_UNSUPPORTED}",
     "mules_explicit_solve": _MULES,
     "mules_correct": _MULES,
+    "linear_interpolate": f"RuntimeError: linearInterpolate: {_UNSUPPORTED}",
 }
 
 
