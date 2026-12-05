@@ -14,10 +14,13 @@ worker is a :class:`~neofoam.tooling.casebuild.Pipeline` (a start that clones/st
 the base, then ordered steps that apply the swept configs / copy a shared mesh),
 materialized with ``.build_at``. ``setup`` clones the wizard-saved base case and
 re-writes the swept config files from the case's materialized JSON payloads (each
-validated — and thereby coerced — by its config class; co-owners of a target file
-are reloaded from the clone first so re-writing one config never drops keys another
-config owns). ``mesh-setup``/``tool`` implement the shared keyed mesh: a mesh variant
-is a mini-case under ``meshes/<variant>/`` staged from the base, meshed once by
+validated — and thereby coerced — by its config class, or with ``--merge`` laid over
+the clone's config first; co-owners of a target file are reloaded from the clone
+first so re-writing one config never drops keys another config owns), then runs the
+base pipeline's case-level tools (``setFields`` …) on the copied mesh and records them
+in ``system/preprocess.done.yaml``.
+``mesh-setup``/``tool`` implement the shared keyed mesh: a mesh variant is a
+mini-case under ``meshes/<variant>/`` staged from the base, meshed once by
 per-tool rules (each writes a single-tool ``system/preprocess.yaml`` slice as
 provenance, then runs the tool through the shared casebuild tool engine —
 :func:`neofoam.tooling.casebuild.run_tool`), then copied into every case that
@@ -31,24 +34,30 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pybFoam as pyf
 import yaml
 
 from neofoam.core.entry_points import load_plugins
+from neofoam.framework.initialization import execute_initialization, lazy
 from neofoam.framework.solver.configurations import _snake_case, configurations
 from neofoam.framework.solver.registry import resolve_solver
-from neofoam.framework.tools import PreprocessConfig
-from neofoam.io import BaseConfig, write_configs
+from neofoam.framework.tools import PreprocessConfig, resolve_tools, tool_graph_steps
+from neofoam.io import BaseConfig, merged_config, write_configs
 from neofoam.tooling.casebuild import CaseDir, Pipeline, Step
 from neofoam.tooling.casebuild.meshing import run_tool
 from neofoam.tooling.workflow.paramspace import write_if_changed
 from neofoam.tools.registry import available_tools
 
 __all__ = [
+    "MeshSource",
+    "SweepBase",
     "apply_configs",
     "clone_case",
     "config_classes_by_name",
@@ -73,6 +82,48 @@ _MESH_STAGE_FILES = (
     "system/snappyHexMeshDict",
 )
 _MESH_STAGE_TREES = ("constant/triSurface",)
+
+#: Where ``setup`` records the case-level tools it ran — not ``preprocess.yaml``,
+#: which the solver would re-run without the mesh tools they depend on.
+_DONE_PREPROCESS = Path("system") / "preprocess.done.yaml"
+
+
+@dataclass(frozen=True)
+class MeshSource:
+    """A meshed variant dir (``meshes/<variant>``) and the mesh tools that built it.
+
+    ``setup`` copies ``path``'s ``constant/polyMesh`` into the case and runs every
+    other entry of the base pipeline there; ``tools`` names the entries the mesh
+    rules already ran (the sweep's mesh chain, ``MESH_TOOL_INPUT`` in the Snakefile).
+
+    Example::
+
+        setup_case(base, case, config, mesh=MeshSource(mesh_dir, ("blockMesh",)))
+    """
+
+    path: Path
+    tools: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SweepBase:
+    """The base case a sweep clones, its solver, and how the payloads are applied to it.
+
+    Use it for :func:`setup_case` and :func:`setup_mesh_case`, which every case and mesh
+    variant of one sweep calls with the same value. ``solver_name`` is a registered
+    solver (it resolves the config classes), ``path`` the wizard-saved base case, and
+    ``merge`` lays each payload over the clone's config instead of replacing it (see
+    :func:`apply_configs`). Immutable.
+
+    Example::
+
+        base = SweepBase("incompressibleFluid", Path("base"), merge=True)
+        setup_mesh_case(base, Path("meshes/n8"), Path("configs/mesh/n8.json"))
+    """
+
+    solver_name: str
+    path: Path
+    merge: bool = False
 
 
 def config_classes_by_name(solver: Any) -> dict[str, type[BaseConfig]]:
@@ -109,8 +160,15 @@ def apply_configs(
     solver: Any,
     case_dir: Path,
     payloads: Mapping[str, Mapping[str, Any]],
+    *,
+    merge: bool = False,
 ) -> list[str]:
     """Validate and write the swept config payloads into ``case_dir``.
+
+    By default a payload *replaces* its config (keys it omits get their defaults);
+    with ``merge`` it is laid over the config the case already holds
+    (:func:`~neofoam.io.merged_config`), so a partial payload — only ``executor``,
+    only the blocks' cell counts — changes just the keys it names.
 
     Co-owners of a swept target file (e.g. ``BoussinesqConfig`` sharing
     ``constant/transportProperties`` with ``TransportPropertiesConfig``) are
@@ -137,7 +195,11 @@ def apply_configs(
             msg = f"config '{name}' has no file binding — it cannot be swept"
             raise ValueError(msg)
         try:
-            swept.append(cls.model_validate(dict(payload)))
+            swept.append(
+                merged_config(cls, case_dir, payload)
+                if merge
+                else cls.model_validate(dict(payload))
+            )
         except Exception as e:
             msg = f"payload for '{name}' failed validation against {cls.__name__}: {e}"
             raise ValueError(msg) from e
@@ -185,11 +247,13 @@ def _clone_start(base: Path) -> Callable[[Path], None]:
     return start
 
 
-def _apply_step(solver: Any, payloads: Mapping[str, Mapping[str, Any]], written: list[str]) -> Step:
+def _apply_step(
+    solver: Any, payloads: Mapping[str, Mapping[str, Any]], written: list[str], merge: bool
+) -> Step:
     """A casebuild step that applies the swept payloads, collecting the written paths."""
 
     def step(case: CaseDir) -> None:
-        written.extend(apply_configs(solver, case.path, payloads))
+        written.extend(apply_configs(solver, case.path, payloads, merge=merge))
 
     return step
 
@@ -215,38 +279,98 @@ def _copy_mesh_step(mesh_src: Path) -> Step:
     return step
 
 
+def _case_tool_entries(base: Path, mesh_tools: Sequence[str]) -> list[dict[str, Any]]:
+    """The base pipeline's entries no mesh rule runs, their mesh-tool dependencies dropped."""
+    if not PreprocessConfig.get_default_path(base).is_file():
+        return []
+    entries: list[dict[str, Any]] = []
+    for entry in PreprocessConfig.load(case_dir=base).tools:
+        if entry.get("tool") in mesh_tools:
+            continue
+        case_entry = {k: v for k, v in entry.items() if k != "depends_on"}
+        depends_on = [d for d in entry.get("depends_on", []) if d not in mesh_tools]
+        if depends_on:
+            case_entry["depends_on"] = depends_on
+        entries.append(case_entry)
+    return entries
+
+
+def _run_case_tools(case_dir: Path, entries: Sequence[Mapping[str, Any]]) -> None:
+    """Run the case-level preprocess tools (``setFields`` …) on the mesh in ``case_dir``."""
+    # The setup worker's last step: the mesh rules built and copied the mesh, so the
+    # remaining entries of the base pipeline run here, once per case, with the case's
+    # swept configs in place. ``entries`` run as one pipeline from inside the case (the
+    # tools read their files relative to it) whose head tools read the mesh from disk,
+    # then are recorded in _DONE_PREPROCESS. The entries must form one chain (a single
+    # sink).
+    case_dir = Path(case_dir).resolve()
+    config = PreprocessConfig(tools=[dict(e) for e in entries])
+    runtimes = resolve_tools(available_tools(), config)
+
+    def foam_time(_ctx: dict[str, Any]) -> Any:
+        return pyf.Time(str(case_dir.parent), case_dir.name)
+
+    def disk_mesh(ctx: dict[str, Any]) -> Any:
+        return pyf.fvMesh(ctx["_foam_time"])
+
+    steps = [lazy("_foam_time", foam_time), *tool_graph_steps(runtimes, mesh_source=disk_mesh)]
+    previous = Path.cwd()
+    os.chdir(case_dir)
+    try:
+        execute_initialization(steps)
+    finally:
+        os.chdir(previous)
+    done_text = yaml.safe_dump({"tools": config.tools}, sort_keys=True)
+    write_if_changed(case_dir / _DONE_PREPROCESS, done_text)
+
+
+def _case_tools_step(base: Path, mesh_tools: Sequence[str]) -> Step:
+    """A casebuild step that runs the base pipeline's case-level tools in the case."""
+
+    def step(case: CaseDir) -> None:
+        entries = _case_tool_entries(base, mesh_tools)
+        if entries:
+            _run_case_tools(case.path, entries)
+
+    return step
+
+
 def setup_case(
-    solver_name: str,
-    base: Path,
+    base: SweepBase,
     case_dir: Path,
     config_json: Path,
     stamp: Path | None = None,
-    mesh_src: Path | None = None,
+    mesh: MeshSource | None = None,
 ) -> list[str]:
-    """Clone ``base`` into ``case_dir`` and apply the materialized payloads.
+    """Clone ``base`` into ``case_dir``, apply the materialized payloads, run the case tools.
 
     Args:
-        solver_name: Registered solver name (resolves the config classes).
-        base: The wizard-saved base case.
+        base: The base case, its solver and whether payloads merge.
         case_dir: The per-case clone to (re)create.
         config_json: The case's ``configs/{case}/setup.json``.
         stamp: Optional stamp file written last (the Snakemake rule output);
             holds the applied payloads with a fresh mtime.
-        mesh_src: A meshed variant dir (``meshes/<variant>``) whose
-            ``constant/polyMesh`` is copied into the clone. The clone's
-            ``system/preprocess.yaml`` is then removed so nothing — not even a
-            manual ``./Allrun`` — re-meshes the case with un-swept dicts.
+        mesh: A meshed variant whose ``constant/polyMesh`` is copied into the
+            clone. The base pipeline's entries not in ``mesh.tools`` (``setFields`` …)
+            then run on it (``_run_case_tools``) and are recorded in
+            ``system/preprocess.done.yaml``. The clone's ``system/preprocess.yaml``
+            is removed, so nothing — not the solver, not even a manual ``./Allrun``
+            — re-meshes the case with un-swept dicts or re-runs those tools.
 
     Returns:
         The relative paths of the config files written into the clone.
     """
-    solver = resolve_solver(solver_name)
+    solver = resolve_solver(base.solver_name)
     payloads = _load_payloads(config_json)
 
     written: list[str] = []
-    pipeline = Pipeline(_clone_start(base)) | _apply_step(solver, payloads, written)
-    if mesh_src is not None:
-        pipeline = pipeline | _copy_mesh_step(mesh_src)
+    pipeline = Pipeline(_clone_start(base.path)) | _apply_step(
+        solver, payloads, written, base.merge
+    )
+    if mesh is not None:
+        pipeline = (
+            pipeline | _copy_mesh_step(mesh.path) | _case_tools_step(Path(base.path), mesh.tools)
+        )
     pipeline.build_at(case_dir)
 
     _write_stamp(stamp, payloads)
@@ -295,8 +419,7 @@ def _mesh_stage_start(base: Path) -> Callable[[Path], None]:
 
 
 def setup_mesh_case(
-    solver_name: str,
-    base: Path,
+    base: SweepBase,
     mesh_dir: Path,
     config_json: Path,
     stamp: Path | None = None,
@@ -308,7 +431,8 @@ def setup_mesh_case(
     ``constant/polyMesh`` (a re-stage means the variant changed: the mesh must
     be rebuilt from scratch), and applies the variant's config payloads
     (config-name-keyed, e.g. ``{"block_mesh_dict_config": {...}}``; ``{}`` for
-    the implicit ``base`` variant).
+    the implicit ``base`` variant) — laid over the staged dicts with ``base.merge``
+    (see :func:`apply_configs`).
 
     Returns:
         The relative paths of the config files written (empty for ``{}``).
@@ -316,9 +440,10 @@ def setup_mesh_case(
     payloads = _load_payloads(config_json)
 
     written: list[str] = []
-    pipeline = Pipeline(_mesh_stage_start(base))
+    pipeline = Pipeline(_mesh_stage_start(base.path))
     if payloads:
-        pipeline = pipeline | _apply_step(resolve_solver(solver_name), payloads, written)
+        solver = resolve_solver(base.solver_name)
+        pipeline = pipeline | _apply_step(solver, payloads, written, base.merge)
     pipeline.build_at(mesh_dir)
 
     _write_stamp(stamp, payloads)
@@ -374,6 +499,9 @@ def run_tool_command(
     _write_stamp(stamp, {"tool": tool_name, "options": entry})
 
 
+_MERGE_HELP = "lay each payload over the case's config instead of replacing it"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point used by generated Snakefiles."""
     parser = argparse.ArgumentParser(
@@ -388,11 +516,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     setup.add_argument("--case", required=True, type=Path, help="the per-case clone to create")
     setup.add_argument("--config", required=True, type=Path, help="configs/<case>/setup.json")
     setup.add_argument("--stamp", type=Path, default=None, help="stamp file to write on success")
+    setup.add_argument("--merge", action="store_true", help=_MERGE_HELP)
     setup.add_argument(
         "--mesh-src",
         type=Path,
         default=None,
         help="meshed variant dir whose constant/polyMesh is copied into the clone",
+    )
+    setup.add_argument(
+        "--mesh-tool",
+        action="append",
+        default=[],
+        dest="mesh_tools",
+        help="a preprocess tool the mesh rules ran for --mesh-src (repeatable)",
     )
 
     mesh_setup = sub.add_parser(
@@ -409,6 +545,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     mesh_setup.add_argument(
         "--stamp", type=Path, default=None, help="stamp file to write on success"
     )
+    mesh_setup.add_argument("--merge", action="store_true", help=_MERGE_HELP)
 
     tool = sub.add_parser("tool", help="run ONE preprocess tool in a staged mesh variant dir")
     tool.add_argument("--tool", required=True, help="tool name (e.g. blockMesh)")
@@ -424,10 +561,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "setup":
         written = setup_case(
-            args.solver, args.base, args.case, args.config, args.stamp, args.mesh_src
+            SweepBase(args.solver, args.base, args.merge),
+            args.case,
+            args.config,
+            args.stamp,
+            None if args.mesh_src is None else MeshSource(args.mesh_src, tuple(args.mesh_tools)),
         )
     elif args.command == "mesh-setup":
-        written = setup_mesh_case(args.solver, args.base, args.case, args.config, args.stamp)
+        written = setup_mesh_case(
+            SweepBase(args.solver, args.base, args.merge), args.case, args.config, args.stamp
+        )
     else:
         run_tool_command(args.tool, args.base, args.case, args.stamp)
         written = []

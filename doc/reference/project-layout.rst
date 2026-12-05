@@ -52,7 +52,8 @@ the linked reference pages for the full API.
 
 ``tools/``
     Solver-agnostic preprocessing tools (``blockMesh``, ``snappyHexMesh``,
-    ``checkMesh``), their registry, and the ``system/preprocess.yaml`` runner behind
+    ``checkMesh``, ``setFields``, ``setAlphaField``), their registry, and the
+    ``system/preprocess.yaml`` runner behind
     ``neofoam preprocess``.
 
 ``telemetry/``

@@ -28,7 +28,7 @@ Interface (``__all__`` — grouped by role):
   importable while callers migrate to the object): ``export_sweep`` / ``load_sweep`` /
   ``cross_product`` / ``sweep_snakefile`` / ``validate_dimensions`` /
   ``validate_mesh_dimension`` / ``variant_errors`` / :class:`LoadedSweep` /
-  :class:`SweepExport`.
+  :class:`SweepExport` / :class:`SweepWorkflow`.
 
 The implementation lives in the package-internal ``_canvas`` / ``_codegen`` / ``_io``
 / ``_validate`` modules; a new caller only needs :class:`Sweep` and the canvas model.
@@ -53,7 +53,7 @@ from neofoam.tooling.workflow.sweep._canvas import (
     nodes_to_dimensions,
     rule_nodes,
 )
-from neofoam.tooling.workflow.sweep._codegen import sweep_snakefile
+from neofoam.tooling.workflow.sweep._codegen import SweepWorkflow, sweep_snakefile
 from neofoam.tooling.workflow.sweep._facade import Sweep
 from neofoam.tooling.workflow.sweep._io import (
     LoadedSweep,
@@ -90,6 +90,7 @@ __all__ = [
     # back-compat: the free functions Sweep composes
     "LoadedSweep",
     "SweepExport",
+    "SweepWorkflow",
     "cross_product",
     "export_sweep",
     "load_sweep",

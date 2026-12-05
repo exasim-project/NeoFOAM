@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +24,7 @@ from neofoam.tooling.workflow.sweep import (
     SOLVE_RULE,
     Sweep,
     SweepDimension,
+    SweepWorkflow,
     autowire,
     cross_product,
     dim_node,
@@ -244,8 +247,7 @@ def test_export_sweep_aborts_without_partial_write_on_collision(tmp_path: Path) 
     with pytest.raises(ValueError, match="collision"):
         export_sweep(
             out,
-            solver_name="incompressibleFluid",
-            base_case=tmp_path / "base",
+            SweepWorkflow("incompressibleFluid", tmp_path / "base"),
             dimensions={
                 "control": {"p": {}, "p_q": {}},
                 "transport": {"q_r": {}, "r": {}},
@@ -267,8 +269,7 @@ def test_load_sweep_reads_the_sidecar_not_the_snakefile(tmp_path: Path) -> None:
     sweep_dir = tmp_path / "sweep"
     export_sweep(
         sweep_dir,
-        solver_name="incompressibleFluid",
-        base_case=tmp_path / "base",
+        SweepWorkflow("incompressibleFluid", tmp_path / "base"),
         dimensions=dims,
         classes=classes,
     )
@@ -291,7 +292,9 @@ def test_load_sweep_reads_the_sidecar_not_the_snakefile(tmp_path: Path) -> None:
 
 
 def test_sweep_snakefile_header_and_includes() -> None:
-    text = sweep_snakefile("incompressibleFluid", "/tmp/my base", ["control", "transport", "mesh"])
+    text = sweep_snakefile(
+        SweepWorkflow("incompressibleFluid", "/tmp/my base"), ["control", "transport", "mesh"]
+    )
     assert "from neofoam.tooling.workflow.paramspace import YamlParamSpace" in text
     assert "from neofoam.tooling.workflow.rules import rules_dir" in text
     # Header globals the static .smk files consume.
@@ -325,10 +328,12 @@ def test_sweep_snakefile_header_and_includes() -> None:
 
 def test_sweep_snakefile_respects_enabled_selection() -> None:
     text = sweep_snakefile(
-        "incompressibleFluid",
-        "/tmp/base",
+        SweepWorkflow(
+            "incompressibleFluid",
+            "/tmp/base",
+            enabled=["all", "setup_mesh", "blockMesh", "setup", "solve"],
+        ),
         [],
-        enabled=["all", "setup_mesh", "blockMesh", "setup", "solve"],
     )
     assert 'MESH_DONE = ".blockMesh.done"' in text
     includes = [line for line in text.splitlines() if line.startswith("include:")]
@@ -340,8 +345,7 @@ def test_export_sweep_writes_workflow_dir(tmp_path: Path) -> None:
     dims = nodes_to_dimensions(_canvas())
     export = export_sweep(
         tmp_path / "sweep",
-        solver_name="incompressibleFluid",
-        base_case=tmp_path / "base",
+        SweepWorkflow("incompressibleFluid", tmp_path / "base"),
         dimensions=dims,
         classes={"transport": _Transport, "control": _Control},
     )
@@ -361,8 +365,7 @@ def test_export_sweep_requires_dimensions(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no sweep dimensions"):
         export_sweep(
             tmp_path,
-            solver_name="incompressibleFluid",
-            base_case=tmp_path,
+            SweepWorkflow("incompressibleFluid", tmp_path),
             dimensions={},
             classes={},
         )
@@ -380,11 +383,9 @@ def test_load_sweep_round_trips_export(tmp_path: Path) -> None:
     enabled = ["all", "setup_mesh", "blockMesh", "setup", "solve"]
     export_sweep(
         tmp_path / "sweep",
-        solver_name="incompressibleFluid",
-        base_case=tmp_path / "base",
+        SweepWorkflow("incompressibleFluid", tmp_path / "base", enabled=enabled),
         dimensions=dims,
         classes=classes,
-        enabled=enabled,
     )
 
     loaded = load_sweep(tmp_path / "sweep")
@@ -411,8 +412,7 @@ def test_export_sweep_with_real_config_classes(tmp_path: Path) -> None:
     variant = {**base, "nu": 2e-5}
     export = export_sweep(
         tmp_path / "sweep",
-        solver_name="incompressibleFluid",
-        base_case=tmp_path / "base",
+        SweepWorkflow("incompressibleFluid", tmp_path / "base"),
         dimensions={"transport_properties_config": {"base": base, "nu2": variant}},
         classes=classes,
     )
@@ -436,8 +436,7 @@ def test_export_sweep_with_mesh_dimension(tmp_path: Path) -> None:
     }
     export = export_sweep(
         tmp_path / "sweep",
-        solver_name="incompressibleFluid",
-        base_case=tmp_path / "base",
+        SweepWorkflow("incompressibleFluid", tmp_path / "base"),
         dimensions={
             "mesh": mesh,
             "transport_properties_config": {"nu1": {"transportModel": "Newtonian", "nu": 1e-5}},
@@ -499,7 +498,7 @@ def test_sweep_derived_views_match_free_functions() -> None:
     assert sweep.rows == cross_product(_SWEEP_DIMS)
     assert sweep.plan.names == default_registry().plan().names
     assert sweep.snakefile == sweep_snakefile(
-        "incompressibleFluid", "/tmp/base", sorted(_SWEEP_DIMS)
+        SweepWorkflow("incompressibleFluid", "/tmp/base"), sorted(_SWEEP_DIMS)
     )
 
 
@@ -507,8 +506,7 @@ def test_sweep_export_matches_export_sweep(tmp_path: Path) -> None:
     from_object = _sweep(base_case=tmp_path / "base").export(tmp_path / "obj")
     from_func = export_sweep(
         tmp_path / "fn",
-        solver_name="incompressibleFluid",
-        base_case=tmp_path / "base",
+        SweepWorkflow("incompressibleFluid", tmp_path / "base"),
         dimensions=_SWEEP_DIMS,
         classes=_SWEEP_CLASSES,
     )
@@ -540,3 +538,105 @@ def test_sweep_validates_on_export(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="failed validation"):
         bad.export(tmp_path / "out")
+
+
+# --- merge sweeps, extra rule files ------------------------------------------
+
+_CASES = Path(__file__).parent / "cases"
+_CIRCLE = _CASES / "circle_base"
+_REPORT_SMK = _CASES / "reconstruction_report.smk"
+# any NeoN solver: the sweep options only need its block_mesh and neo_n_control configs
+_SOLVER = "incompressibleFluidNeoN"
+_PARTIAL_DIMS: dict[str, dict[str, dict[str, Any]]] = {
+    "mesh": {"n8": {"block_mesh_dict_config": {"blocks": [{"cells": [8, 1, 8]}]}}},
+    "neo_n_control_config": {"Serial": {"executor": "Serial"}, "GPU": {"executor": "GPU"}},
+}
+
+
+def _benchmark_sweep(**options: Any) -> Sweep:
+    return Sweep(
+        dimensions=_PARTIAL_DIMS,
+        solver_name=_SOLVER,
+        base_case=_CIRCLE,
+        classes=config_classes_by_name(resolve_solver(_SOLVER)),
+        enabled=["all", "setup_mesh", "blockMesh", "setup", "solve"],
+        **options,
+    )
+
+
+def test_merge_sweep_accepts_payloads_partial_against_the_base(tmp_path: Path) -> None:
+    _benchmark_sweep(merge=True).export(tmp_path / "sweep")
+
+    meta = json.loads((tmp_path / "sweep" / "sweep.meta.json").read_text())
+    assert meta["merge"] is True
+    assert "MERGE = True" in (tmp_path / "sweep" / "Snakefile").read_text()
+
+
+def test_replace_sweep_rejects_a_partial_payload(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="mesh.n8"):
+        _benchmark_sweep().export(tmp_path / "sweep")
+
+
+def test_sweep_snakefile_includes_extra_rule_files() -> None:
+    text = sweep_snakefile(SweepWorkflow(_SOLVER, "/tmp/base", includes=[_REPORT_SMK]), ["control"])
+
+    assert f'include: "{_REPORT_SMK.resolve()}"' in text
+
+
+def test_sweep_snakefile_adds_extra_targets() -> None:
+    text = sweep_snakefile(SweepWorkflow(_SOLVER, "/tmp/base", targets=["report.txt"]), ["control"])
+
+    assert "EXTRA_TARGETS = ['report.txt']" in text
+
+
+@pytest.mark.parametrize(
+    ("option", "expected"),
+    [
+        ("merge", True),
+        ("includes", (str(_REPORT_SMK.resolve()),)),
+        ("targets", ("report.txt",)),
+    ],
+)
+def test_sweep_load_round_trips_the_option(tmp_path: Path, option: str, expected: object) -> None:
+    sweep = _benchmark_sweep(merge=True, includes=[_REPORT_SMK], targets=["report.txt"])
+    sweep.export(tmp_path / "sweep")
+
+    loaded = Sweep.load(tmp_path / "sweep")
+
+    assert getattr(loaded, option) == expected
+
+
+@pytest.mark.skipif(shutil.which("snakemake") is None, reason="snakemake not installed")
+def test_one_snakemake_call_runs_the_included_rules_after_every_case(tmp_path: Path) -> None:
+    """A dry run: ``all`` pulls the included ``report`` rule, which needs every case."""
+    sweep = _benchmark_sweep(merge=True, includes=[_REPORT_SMK], targets=["report.txt"])
+    sweep.export(tmp_path / "sweep")
+
+    proc = subprocess.run(
+        ["snakemake", "-n", "--quiet", "rules"],
+        cwd=tmp_path / "sweep",
+        capture_output=True,
+        text=True,
+    )
+
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert "report" in proc.stdout
+    assert "solve" in proc.stdout
+
+
+@pytest.mark.skipif(shutil.which("snakemake") is None, reason="snakemake not installed")
+def test_setup_rule_names_the_mesh_chain_tools_to_skip(tmp_path: Path) -> None:
+    """A dry run printing the setup command: only the enabled mesh rules built the mesh."""
+    _benchmark_sweep(merge=True).export(tmp_path / "sweep")
+
+    proc = subprocess.run(
+        ["snakemake", "-n", "-p", "--forceall"],
+        cwd=tmp_path / "sweep",
+        capture_output=True,
+        text=True,
+    )
+
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    setup_commands = [line for line in proc.stdout.splitlines() if "sweep_runner setup" in line]
+    assert setup_commands
+    assert all(" --mesh-tool blockMesh --stamp" in line for line in setup_commands)

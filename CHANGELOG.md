@@ -1,5 +1,6 @@
 # Version 0.4.0 (unreleased)
 - Add the script-driven `setAlphaField` preprocessing tool: the case's `system/setAlphaField.py` sets volume fractions with `iso_volume_fractions`, an iso-surface cut of cells and patch faces by OpenFOAM's `cutCellIso`/`cutFaceIso`
+- Sweeps: `Sweep(merge=True)` lays partial payloads over the base case's configs (`neofoam.io.merged_config`), `Sweep(includes=, targets=)` adds rule files and `all` targets, and the `setup` rule runs the base pipeline's case-level tools (`setFields`, `setAlphaField`) on each case's copied mesh, recording them in `system/preprocess.done.yaml`
 - Read the face velocity `Uf` of a dynamic-mesh restart from `<time>/Uf` in incompressibleFluid and incompressibleVoF, and write `Uf` at every write time, as OpenFOAM's `createUfIfPresent.H` does; incompressibleVoF's pressure reference uses pybFoam's `setRefCellInfo`/`getRefCellValue`
 
 # Version 0.3.0 (unreleased)

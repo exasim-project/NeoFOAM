@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import itertools
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -39,7 +39,7 @@ from neofoam.tooling.workflow.rules import (
     default_registry,
 )
 from neofoam.tooling.workflow.sweep._canvas import SETUP_RULE
-from neofoam.tooling.workflow.sweep._codegen import sweep_snakefile
+from neofoam.tooling.workflow.sweep._codegen import SweepWorkflow, sweep_snakefile
 from neofoam.tooling.workflow.sweep._validate import (
     validate_dimensions,
     validate_mesh_dimension,
@@ -90,13 +90,10 @@ class SweepExport:
 
 def export_sweep(
     out_dir: str | Path,
+    workflow: SweepWorkflow,
     *,
-    solver_name: str,
-    base_case: str | Path,
     dimensions: Mapping[str, dict[str, dict[str, Any]]],
     classes: Mapping[str, type[BaseModel]],
-    registry: RuleRegistry | None = None,
-    enabled: Sequence[str] | None = None,
 ) -> SweepExport:
     """Write the runnable workflow directory for the current canvas.
 
@@ -109,11 +106,17 @@ def export_sweep(
     ``configs/mesh/{variant}.json`` (an implicit empty ``base`` variant when the
     sweep has no mesh dimension). The directory is immediately runnable with
     ``snakemake``.
+
+    With ``workflow.merge`` every payload is laid over the base case's config at setup
+    (partial payloads allowed), so it is validated laid over the base here too.
+    ``workflow.includes``/``targets`` add rule files and ``all`` targets (see
+    :class:`SweepWorkflow`).
     """
+    merge_base = Path(workflow.base_case) if workflow.merge else None
     case_dims = {d: v for d, v in dimensions.items() if d != MESH_DIM}
-    validate_dimensions(case_dims, classes)
+    validate_dimensions(case_dims, classes, merge_base=merge_base)
     if MESH_DIM in dimensions:
-        validate_mesh_dimension(dimensions[MESH_DIM], classes)
+        validate_mesh_dimension(dimensions[MESH_DIM], classes, merge_base=merge_base)
     if not dimensions:
         msg = "no sweep dimensions on the canvas — add at least one config dimension"
         raise ValueError(msg)
@@ -121,7 +124,7 @@ def export_sweep(
     # collision aborts with nothing written to disk (no partial workflow dir).
     rows = cross_product(dimensions)
 
-    reg = registry or default_registry()
+    reg = workflow.registry or default_registry()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     sweep_path = out / "sweep.csv"
@@ -132,19 +135,18 @@ def export_sweep(
     write_params_yaml(params_path, {d: dict(v) for d, v in dimensions.items()})
     write_if_changed(
         snakefile_path,
-        sweep_snakefile(
-            solver_name,
-            base_case,
-            sorted(dimensions),
-            registry=reg,
-            enabled=enabled,
-        ),
+        sweep_snakefile(workflow, sorted(dimensions)),
     )
     _write_sweep_meta(
         out / SWEEP_META_FILE,
-        solver_name=solver_name,
-        base_case=str(Path(base_case).resolve()),
-        enabled=list(reg.plan(enabled).names),
+        {
+            "solver_name": workflow.solver_name,
+            "base_case": str(Path(workflow.base_case).resolve()),
+            "enabled": list(reg.plan(workflow.enabled).names),
+            "merge": workflow.merge,
+            "includes": [str(Path(p).resolve()) for p in workflow.includes],
+            "targets": list(workflow.targets),
+        },
     )
 
     space = YamlParamSpace(sweep_path, params_path)
@@ -174,6 +176,9 @@ class LoadedSweep:
     base_case: str
     dimensions: dict[str, dict[str, dict[str, Any]]]
     enabled: list[str]
+    merge: bool = False
+    includes: tuple[str, ...] = ()
+    targets: tuple[str, ...] = ()
 
 
 def load_sweep(out_dir: str | Path, *, registry: RuleRegistry | None = None) -> LoadedSweep:
@@ -207,22 +212,14 @@ def load_sweep(out_dir: str | Path, *, registry: RuleRegistry | None = None) -> 
         base_case=meta["base_case"],
         dimensions=dimensions,
         enabled=meta["enabled"],
+        merge=meta["merge"],
+        includes=tuple(meta["includes"]),
+        targets=tuple(meta["targets"]),
     )
 
 
-def _write_sweep_meta(
-    path: Path,
-    *,
-    solver_name: str,
-    base_case: str,
-    enabled: list[str],
-) -> None:
-    """Write the read-back sidecar (solver / base case / enabled rules)."""
-    meta = {
-        "solver_name": solver_name,
-        "base_case": base_case,
-        "enabled": enabled,
-    }
+def _write_sweep_meta(path: Path, meta: Mapping[str, Any]) -> None:
+    """Write the read-back sidecar (solver / base case / enabled rules / merge / extras)."""
     write_if_changed(path, json.dumps(meta, sort_keys=True, indent=2) + "\n")
 
 
@@ -232,7 +229,8 @@ def _read_sweep_meta(path: Path) -> dict[str, Any]:
     A missing/partial sidecar (a hand-edited dir, or a sweep exported before the
     sidecar existed) still loads: the solver defaults to ``incompressibleFluid``,
     the base case to ``""`` and the enabled rules to the always-present ``all`` —
-    the same defaults the old Snakefile-header parser fell back to.
+    the same defaults the old Snakefile-header parser fell back to — and a sweep
+    written before ``merge``/``includes``/``targets`` existed to replace and none.
     """
     data: dict[str, Any] = {}
     if path.is_file():
@@ -243,4 +241,7 @@ def _read_sweep_meta(path: Path) -> dict[str, Any]:
         "solver_name": str(data.get("solver_name") or "incompressibleFluid"),
         "base_case": str(data.get("base_case", "")),
         "enabled": list(data.get("enabled") or ["all"]),
+        "merge": bool(data.get("merge", False)),
+        "includes": list(data.get("includes") or []),
+        "targets": list(data.get("targets") or []),
     }

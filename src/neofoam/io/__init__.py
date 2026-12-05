@@ -43,7 +43,7 @@ from neofoam.io.validation_types import (
     IOMetadata,
     ValidationErrors,
 )
-from neofoam.io.write_configs import write_configs
+from neofoam.io.write_configs import merged_config, write_configs
 
 __all__ = [
     # IO metadata
@@ -68,6 +68,7 @@ __all__ = [
     "collect_config_classes",
     # Batch config write
     "write_configs",
+    "merged_config",
     # Format-agnostic dictionary-file handle (OpenFOAM-style interface)
     "DictFile",
     # JSON-schema form helpers

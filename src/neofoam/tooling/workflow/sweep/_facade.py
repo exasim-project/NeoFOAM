@@ -26,7 +26,7 @@ from neofoam.tooling.workflow.rules import (
     RuleRegistry,
     default_registry,
 )
-from neofoam.tooling.workflow.sweep._codegen import sweep_snakefile
+from neofoam.tooling.workflow.sweep._codegen import SweepWorkflow, sweep_snakefile
 from neofoam.tooling.workflow.sweep._io import (
     LoadedSweep,
     SweepExport,
@@ -43,7 +43,11 @@ class Sweep:
     ``dimensions`` maps each swept axis to its named variants
     (``{axis: {variant: payload}}``); the reserved ``mesh`` axis is keyed. ``classes``
     supplies the pydantic config class per axis, used to validate variants on
-    :meth:`export`.
+    :meth:`export`. ``merge`` lays each payload over the base case's config instead
+    of replacing it (partial payloads: only ``executor``, only the blocks' cells).
+    ``includes`` are extra Snakemake rule files and ``targets`` extra files the
+    ``all`` rule requires, so one ``snakemake`` call also runs the included
+    workflow (contract: :func:`~neofoam.tooling.workflow.sweep._codegen.sweep_snakefile`).
 
     :meth:`export` writes the runnable workflow directory; :meth:`load` reads one back.
     :attr:`rows`, :attr:`plan` and :attr:`snakefile` are derived read-only views — the
@@ -56,17 +60,14 @@ class Sweep:
     classes: Mapping[str, type[BaseModel]] = field(default_factory=dict)
     registry: RuleRegistry | None = None
     enabled: Sequence[str] | None = None
+    merge: bool = False
+    includes: Sequence[str | Path] = ()
+    targets: Sequence[str] = ()
 
     def export(self, out_dir: str | Path) -> SweepExport:
         """Write the runnable workflow dir (sweep.csv, params.yaml, Snakefile, configs)."""
         return export_sweep(
-            out_dir,
-            solver_name=self.solver_name,
-            base_case=self.base_case,
-            dimensions=self.dimensions,
-            classes=self.classes,
-            registry=self.registry,
-            enabled=self.enabled,
+            out_dir, self._workflow, dimensions=self.dimensions, classes=self.classes
         )
 
     @classmethod
@@ -83,6 +84,9 @@ class Sweep:
             solver_name=loaded.solver_name,
             base_case=loaded.base_case,
             enabled=loaded.enabled,
+            merge=loaded.merge,
+            includes=loaded.includes,
+            targets=loaded.targets,
         )
 
     # -- derived read-only views -------------------------------------------
@@ -99,10 +103,17 @@ class Sweep:
     @property
     def snakefile(self) -> str:
         """The generated Snakefile text (same content :meth:`export` writes)."""
-        return sweep_snakefile(
-            self.solver_name,
-            self.base_case,
-            sorted(self.dimensions),
+        return sweep_snakefile(self._workflow, sorted(self.dimensions))
+
+    @property
+    def _workflow(self) -> SweepWorkflow:
+        """The solver, base case and rule selection the generated Snakefile runs."""
+        return SweepWorkflow(
+            solver_name=self.solver_name,
+            base_case=self.base_case,
             registry=self.registry,
             enabled=self.enabled,
+            merge=self.merge,
+            includes=self.includes,
+            targets=self.targets,
         )

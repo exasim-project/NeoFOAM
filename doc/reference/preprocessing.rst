@@ -178,3 +178,14 @@ types are kept. A patch type that stores no ``value`` entry, such as
 
 Like ``setFields``, the tool skips a restart and is pybFoam-only. A missing
 ``system/setAlphaField.py`` or a script without ``set_alpha`` is an error.
+
+In a sweep
+----------
+
+A sweep (:doc:`sweeps`) builds each mesh once per mesh variant with the mesh tools
+of its rule pipeline; the base case's remaining entries (``setFields``,
+``setAlphaField`` …) run per case in the ``setup`` rule, on the copied mesh and with
+the case's swept configs in place, with their ``depends_on`` on mesh tools dropped,
+so they must form one chain. They are recorded in ``system/preprocess.done.yaml``;
+the case has no ``system/preprocess.yaml``, so running the solver on it reads the
+mesh and fields as prepared.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from neofoam.framework.tools import PreprocessConfig
-from neofoam.io import BaseConfig, write_configs
+from neofoam.framework.tools import PreprocessConfig, tool_graph_steps
+from neofoam.io import BaseConfig, DictFile, write_configs
 from neofoam.mcp import tools
 from neofoam.mcp.registry import resolve_solver
 from neofoam.solver.incompressibleFluid.models.boussinesq import BoussinesqConfig
@@ -23,6 +24,8 @@ from neofoam.tooling.workflow import sweep_runner
 from neofoam.tooling.workflow.mesh_inputs import block_mesh_dict, snappy_dict
 from neofoam.tooling.workflow.patch_set import PatchSet
 from neofoam.tooling.workflow.sweep_runner import (
+    MeshSource,
+    SweepBase,
     _load_payloads,
     apply_configs,
     clone_case,
@@ -33,6 +36,7 @@ from neofoam.tooling.workflow.sweep_runner import (
     setup_mesh_case,
 )
 from neofoam.tools.block_mesh import BlockMeshDictConfig
+from neofoam.tools.run import detect_tools
 from neofoam.viscosity.config import TransportPropertiesConfig
 
 #: The OpenFOAM-convention ``Allrun`` that makes a saved case runnable.
@@ -129,8 +133,7 @@ def test_apply_configs_preserves_co_owned_keys(tmp_path: Path) -> None:
     )
     case = tmp_path / "cases" / "sweep"
     written = setup_case(
-        "incompressibleFluid",
-        base,
+        SweepBase("incompressibleFluid", base),
         case,
         _write_json(
             tmp_path,
@@ -274,7 +277,7 @@ def test_setup_mesh_case_implicit_variant_applies_nothing(tmp_path: Path) -> Non
     mesh_dir = tmp_path / "meshes" / "base"
     config = tmp_path / "base.json"
     config.write_text("{}\n")
-    written = setup_mesh_case("incompressibleFluid", base, mesh_dir, config)
+    written = setup_mesh_case(SweepBase("incompressibleFluid", base), mesh_dir, config)
     assert written == []
     assert (mesh_dir / "system" / "blockMeshDict").read_bytes() == (
         base / "system" / "blockMeshDict"
@@ -287,7 +290,7 @@ def test_setup_mesh_case_requires_control_dict(tmp_path: Path) -> None:
     config = tmp_path / "c.json"
     config.write_text("{}")
     with pytest.raises(FileNotFoundError, match="no system/controlDict"):
-        setup_mesh_case("incompressibleFluid", bare, tmp_path / "meshes" / "x", config)
+        setup_mesh_case(SweepBase("incompressibleFluid", bare), tmp_path / "meshes" / "x", config)
 
 
 def test_run_tool_unknown_tool_errors(tmp_path: Path) -> None:
@@ -304,8 +307,7 @@ def test_setup_case_with_mesh_src_copies_polymesh(tmp_path: Path) -> None:
 
     case = tmp_path / "cases" / "nu2"
     written = setup_case(
-        "incompressibleFluid",
-        base,
+        SweepBase("incompressibleFluid", base),
         case,
         _write_json(
             tmp_path,
@@ -316,7 +318,7 @@ def test_setup_case_with_mesh_src_copies_polymesh(tmp_path: Path) -> None:
                 }
             },
         ),
-        mesh_src=mesh_src,
+        mesh=MeshSource(mesh_src, ("blockMesh", "snappyHexMesh", "checkMesh")),
     )
     assert written
     assert (case / "constant" / "polyMesh" / "points").read_text() == "mesh points"
@@ -328,11 +330,10 @@ def test_setup_case_missing_mesh_src_errors(tmp_path: Path) -> None:
     base = _make_base(tmp_path)
     with pytest.raises(FileNotFoundError, match="run the mesh rules first"):
         setup_case(
-            "incompressibleFluid",
-            base,
+            SweepBase("incompressibleFluid", base),
             tmp_path / "cases" / "x",
             _write_json(tmp_path, {}),
-            mesh_src=tmp_path / "meshes" / "nope",
+            mesh=MeshSource(tmp_path / "meshes" / "nope", ("blockMesh",)),
         )
 
 
@@ -347,7 +348,7 @@ def test_run_tool_blockmesh_persists_polymesh(tmp_path: Path) -> None:
     """
     base = _make_meshable_base(tmp_path)
     mesh_dir = tmp_path / "meshes" / "base"
-    setup_mesh_case("incompressibleFluid", base, mesh_dir, _write_json(tmp_path, {}))
+    setup_mesh_case(SweepBase("incompressibleFluid", base), mesh_dir, _write_json(tmp_path, {}))
 
     stamp = mesh_dir / ".blockMesh.done"
     proc = subprocess.run(
@@ -372,3 +373,116 @@ def test_run_tool_blockmesh_persists_polymesh(tmp_path: Path) -> None:
     assert (mesh_dir / "constant" / "polyMesh" / "points").is_file()
     assert (mesh_dir / "system" / "preprocess.yaml").read_text().count("tool:") == 1
     assert json.loads(stamp.read_text())["tool"] == "blockMesh"
+
+
+# --- merge-apply of partial payloads, case-level tools ------------------------
+
+_CIRCLE = Path(__file__).parent / "cases" / "circle_base"
+_INCLUDE = Path(__file__).parent / "cases" / "include_base"
+# any NeoN solver: the sweep options only need its block_mesh and neo_n_control configs
+_SOLVER = "incompressibleFluidNeoN"
+
+
+def test_apply_configs_merge_keeps_what_a_cells_only_payload_omits(tmp_path: Path) -> None:
+    case = tmp_path / "circle"
+    shutil.copytree(_CIRCLE, case)
+    payload = {"block_mesh_dict_config": {"blocks": [{"cells": [8, 1, 8]}]}}
+
+    apply_configs(resolve_solver(_SOLVER), case, payload, merge=True)
+
+    merged = BlockMeshDictConfig.load(case_dir=case)
+    base = BlockMeshDictConfig.load(case_dir=_CIRCLE)
+    assert merged.blocks[0].cells == (8, 1, 8)
+    assert merged.blocks[0].vertices == base.blocks[0].vertices
+    assert merged.blocks[0].grading == base.blocks[0].grading
+    assert merged.vertices == base.vertices
+    assert [p.name for p in merged.boundary] == ["rim", "front", "back"]
+
+
+def test_apply_configs_replace_rejects_a_cells_only_payload(tmp_path: Path) -> None:
+    case = tmp_path / "circle"
+    shutil.copytree(_CIRCLE, case)
+    payload = {"block_mesh_dict_config": {"blocks": [{"cells": [8, 1, 8]}]}}
+
+    with pytest.raises(ValueError, match="failed validation"):
+        apply_configs(resolve_solver(_SOLVER), case, payload)
+
+
+def test_apply_configs_merge_writes_the_expanded_dict(tmp_path: Path) -> None:
+    """pybFoam expands ``#include``/``$var`` on read, so the rewrite stores their values."""
+    case = tmp_path / "included"
+    shutil.copytree(_INCLUDE, case)
+
+    apply_configs(
+        resolve_solver(_SOLVER), case, {"neo_n_control_config": {"executor": "GPU"}}, merge=True
+    )
+
+    control = DictFile(case / "system" / "controlDict")
+    assert control.get[str]("executor") == "GPU"
+    assert control.get[float]("endTime") == 4.0
+    assert control.get[str]("application") == "incompressibleFluidNeoN"
+    # DictFile expands on read too, so check the text holds the values themselves
+    text = (case / "system" / "controlDict").read_text()
+    assert "#include" not in text
+    assert "$endT" not in text
+    assert re.search(r"^endTime\s+4;", text, re.MULTILINE)
+
+
+def _stage_circle(dest: Path) -> Path:
+    """``circle_base`` with the empty ``mesh_base`` fvSolution its fvMesh needs."""
+    shutil.copytree(_CIRCLE, dest)
+    shutil.copy2(_MESH_SYSTEM / "fvSolution", dest / "system" / "fvSolution")
+    return dest
+
+
+def _run_worker(*args: str) -> None:
+    proc = subprocess.run(
+        [sys.executable, "-m", "neofoam.tooling.workflow.sweep_runner", *args],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-1500:]
+
+
+@pytest.fixture(scope="module")
+def prepared_circle(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """``circle_base`` meshed and set up by the workers, as the Snakemake rules run them.
+
+    Subprocesses, as in production: one ``Foam::Time`` per process.
+    """
+    tmp_path = tmp_path_factory.mktemp("sweep")
+    base = _stage_circle(tmp_path / "base")
+    mesh_dir = tmp_path / "meshes" / "base"
+    setup_mesh_case(SweepBase(_SOLVER, base), mesh_dir, _write_json(tmp_path, {}))
+    _run_worker("tool", "--tool", "blockMesh", "--base", str(base), "--case", str(mesh_dir))
+    case = tmp_path / "cases" / "circle"
+    _run_worker(
+        "setup",
+        "--solver",
+        _SOLVER,
+        "--base",
+        str(base),
+        "--case",
+        str(case),
+        "--config",
+        str(_write_json(tmp_path, {})),
+        "--mesh-src",
+        str(mesh_dir),
+        "--mesh-tool",
+        "blockMesh",
+    )
+    return case
+
+
+@pytest.mark.slow
+def test_setup_case_runs_the_case_level_tools_on_the_copied_mesh(prepared_circle: Path) -> None:
+    assert "nonuniform" in (prepared_circle / "0" / "alpha1").read_text()
+    done = PreprocessConfig.load(case_dir=prepared_circle, file="system/preprocess.done.yaml")
+    assert done.tools == [{"tool": "setFields"}]
+
+
+@pytest.mark.slow
+def test_setup_case_leaves_a_pipeline_the_solver_accepts(prepared_circle: Path) -> None:
+    # The solver wires the case's active pipeline without a disk-mesh source, so a
+    # leftover setFields-only pipeline would be rejected here.
+    assert tool_graph_steps(detect_tools(prepared_circle)) == []

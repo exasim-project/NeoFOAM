@@ -18,10 +18,12 @@ to badge the canvas live) collects its messages, and the throwing :func:`validat
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from neofoam.io import BaseConfig, merged_config
 from neofoam.tooling.workflow.rules import MESH_DIM
 
 
@@ -40,10 +42,19 @@ def _short_validation_error(exc: Exception) -> str:
     return str(exc).splitlines()[0] if str(exc) else exc.__class__.__name__
 
 
+def _check_payload(cls: type[BaseModel], payload: Any, merge_base: Path | None) -> None:
+    """Validate ``payload`` alone, or laid over ``merge_base``'s config (a merge sweep)."""
+    if merge_base is None or not issubclass(cls, BaseConfig):
+        cls.model_validate(dict(payload))
+        return
+    merged_config(cls, merge_base, payload)
+
+
 def _variant_error(
     dim: str,
     payload: Any,
     classes: Mapping[str, type[BaseModel]],
+    merge_base: Path | None = None,
 ) -> str | None:
     """Validate one variant payload; return a short message or ``None`` if valid.
 
@@ -59,7 +70,7 @@ def _variant_error(
             if cls is None:
                 return f"unknown config '{config_name}'"
             try:
-                cls.model_validate(dict(inner))
+                _check_payload(cls, inner, merge_base)
             except Exception as exc:
                 return f"{config_name}: {_short_validation_error(exc)}"
         return None
@@ -67,7 +78,7 @@ def _variant_error(
     if cls is None:
         return f"unknown dimension '{dim}'"
     try:
-        cls.model_validate(dict(payload))
+        _check_payload(cls, payload, merge_base)
     except Exception as exc:
         return _short_validation_error(exc)
     return None
@@ -76,6 +87,7 @@ def _variant_error(
 def _raise_variant_errors(
     dimensions: Mapping[str, Mapping[str, Any]],
     classes: Mapping[str, type[BaseModel]],
+    merge_base: Path | None = None,
 ) -> None:
     """Raise ``ValueError`` on the first invalid variant — the throwing form.
 
@@ -84,7 +96,7 @@ def _raise_variant_errors(
     """
     for dim, variants in dimensions.items():
         for name, payload in variants.items():
-            msg = _variant_error(dim, payload, classes)
+            msg = _variant_error(dim, payload, classes, merge_base)
             if msg is not None:
                 raise ValueError(f"variant '{dim}.{name}' failed validation: {msg}")
 
@@ -92,34 +104,41 @@ def _raise_variant_errors(
 def validate_dimensions(
     dimensions: Mapping[str, Mapping[str, Mapping[str, Any]]],
     classes: Mapping[str, type[BaseModel]],
+    *,
+    merge_base: Path | None = None,
 ) -> None:
     """Validate every variant payload against its dimension's config class.
 
     Payloads are validated, not round-tripped: several configs materialize their
     content in a wrap serializer (``model_dump()`` of the defaults is ``{}``), so
     dumping the validated instance would lose the form values. The runner re-validates
-    (and thereby coerces) payloads at apply time.
+    (and thereby coerces) payloads at apply time. With ``merge_base`` (a merge sweep's
+    base case) each payload is validated laid over that case's config, so a partial
+    payload passes.
 
     Raises:
         ValueError: On an unknown dimension or a failing variant, naming ``dim.variant``.
     """
-    _raise_variant_errors(dimensions, classes)
+    _raise_variant_errors(dimensions, classes, merge_base)
 
 
 def validate_mesh_dimension(
     variants: Mapping[str, Mapping[str, Any]],
     classes: Mapping[str, type[BaseModel]],
+    *,
+    merge_base: Path | None = None,
 ) -> None:
     """Validate the ``mesh`` dimension's config-name-keyed variant payloads.
 
     Each mesh variant holds ``{config_name: payload}`` (e.g.
     ``{"block_mesh_dict_config": {...}}``); every inner payload is validated against
-    its config class. Empty variants are allowed (the base dicts run unchanged).
+    its config class (laid over ``merge_base``'s, as :func:`validate_dimensions`).
+    Empty variants are allowed (the base dicts run unchanged).
 
     Raises:
         ValueError: Naming the offending ``mesh.variant`` (and inner config).
     """
-    _raise_variant_errors({MESH_DIM: variants}, classes)
+    _raise_variant_errors({MESH_DIM: variants}, classes, merge_base)
 
 
 def variant_errors(
