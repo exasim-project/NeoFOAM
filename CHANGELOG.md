@@ -1,3 +1,7 @@
+# Version 0.4.0 (unreleased)
+- Add the script-driven `setAlphaField` preprocessing tool: the case's `system/setAlphaField.py` sets volume fractions with `iso_volume_fractions`, an iso-surface cut of cells and patch faces by OpenFOAM's `cutCellIso`/`cutFaceIso`
+- Read the face velocity `Uf` of a dynamic-mesh restart from `<time>/Uf` in incompressibleFluid and incompressibleVoF, and write `Uf` at every write time, as OpenFOAM's `createUfIfPresent.H` does; incompressibleVoF's pressure reference uses pybFoam's `setRefCellInfo`/`getRefCellValue`
+
 # Version 0.3.0 (unreleased)
 - Bundle pybFoam 0.8.1, whose modules are compiled with `-O3`; writing a dictionary no longer changes the number of digits OpenFOAM writes afterwards [#577](https://github.com/exasim-project/NeoFOAM/pull/577)
 - NeoN bindings: `nfb.evaluate(expr, mesh, schemes)` returns the sum of explicit operators and `nfb.residual(system, x)` the residual `A·x - b` of an assembled system, each as a new vector [#577](https://github.com/exasim-project/NeoFOAM/pull/577)

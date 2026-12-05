@@ -97,6 +97,8 @@ importoflibrary(
   $ENV{FOAM_LIBBIN}/$ENV{FOAM_MPI}
   EXTRA_LINK_TARGET
   ${_NF_PSTREAM_EXTRA})
+# cutCellIso / cutFaceIso: the iso-surface cut behind the setAlphaField tool.
+importoflibrary(geometricVoF INCLUDE_LN transportModels/geometricVoF)
 
 # pybFoam compatibility.
 #
