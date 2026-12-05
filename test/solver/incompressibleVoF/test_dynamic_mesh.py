@@ -51,6 +51,9 @@ _GRAVITY_Y = -9.81
 #: the offset at the 1 s endTime is a full 0.05 m.
 _END_OFFSET_Y = 0.05
 
+#: ``cases/vofRow4/restartUf/0/Uf``: the stored face velocity.
+_STORED_UF = [7.0, 0.0, 0.0]
+
 #: Undisplaced cell-centre height of the unit-cube row (``system/blockMeshDict``).
 _CENTRE_Y0 = 0.5
 
@@ -76,6 +79,31 @@ def test_the_dynamicMeshDict_decides_the_mesh_class_and_the_face_velocity(
     assert built.result["mesh_type"] == expected_type
     assert built.result["mesh_dynamic"] is expected_dynamic
     assert built.result["Uf"] == expected_Uf
+
+
+def test_the_face_velocity_is_read_from_the_start_time(vof_row4_restart_uf: BuiltCase) -> None:
+    # ``restartUf`` stores Uf = (7 0 0), which no fvc::interpolate(U) of the moving
+    # case's still fluid gives.
+    built = vof_row4_restart_uf
+
+    faces = np.asarray(built.result["Uf_internal"])
+
+    np.testing.assert_allclose(
+        faces,
+        np.tile(_STORED_UF, (built.result["n_internal_faces"], 1)),
+        rtol=0,
+        atol=0,
+        err_msg="vofRow4 moving + restartUf: Uf was not read from 0/Uf",
+    )
+
+
+def test_the_face_velocity_is_written_with_the_fields(vof_row4_restart_uf: BuiltCase) -> None:
+    # The worker writes the AUTO_WRITE fields one step on, into a time directory of its own.
+    built = vof_row4_restart_uf
+
+    written = built.case / built.result["written_time"] / "Uf"
+
+    assert written.is_file()
 
 
 # --- createDyMControls.H defaults -----------------------------------------

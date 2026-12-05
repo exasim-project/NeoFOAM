@@ -17,10 +17,6 @@ the neon workers can reload exactly the same values. ``flux.update``
 re-derives ``phi = fvc::flux(U)`` from the current ``U``.
 
 Operator notes:
-- ``fvc.div(phi, T)``: pybFoam has no scalar convection overload, so the
-  Gauss identity ``fvc.div(fvc.flux(phi, T, key="divT_<scheme>"))`` is used;
-  the named keys are staged in ``system/fvSchemes`` (``fvc.flux`` only takes
-  a lookup key, not a scheme string).
 - ``fvc.gradTensor(U)``: the tensor gradient under the requested grad scheme,
   returned as the flat 9 components per cell.
 - ``fvc.simplecFluxCorrection(rAU, rAtU, T)``: the SIMPLEC flux correction as
@@ -192,7 +188,7 @@ def run(case_dir: Path) -> None:
         ("fvc.gradTensor", ("U",)): lambda s, d: _internal(fvc.grad(u, scheme=grad_scheme(s))),
         ("fvc.div", ("phi",)): lambda s, d: _internal(fvc.div(phi)),
         ("fvc.div", ("phi", "T")): lambda s, d: _internal(
-            fvc.div(fvc.flux(phi, t, key=f"divT_{s}"))
+            fvc.div(phi, t, scheme=div_scheme(s, "T"))
         ),
         ("fvc.div", ("phi", "U")): lambda s, d: _internal(
             fvc.div(phi, u, scheme=div_scheme(s, "U"))

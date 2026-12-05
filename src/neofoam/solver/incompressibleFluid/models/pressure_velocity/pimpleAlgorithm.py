@@ -189,12 +189,13 @@ def build(self: Any) -> list[Any]:
 
     def create_Uf(context: dict[str, Any]) -> Optional[surfaceVectorField]:
         """Face velocity ``Uf`` (createUfIfPresent.H); ``None`` selects the static ``ddtCorr``."""
-        # pybFoam has no READ_IF_PRESENT overload, so a restart cannot read
-        # ``<time>/Uf`` and always starts from ``fvc::interpolate(U)``.
-        if not context["mesh"].dynamic():
+        mesh = context["mesh"]
+        if not mesh.dynamic():
             return None
         pyf.Info("Constructing face velocity Uf")
-        return surfaceVectorField(pyf.Word("Uf"), fvc.interpolate(context["fields.U"]))
+        return surfaceVectorField.read_field(
+            mesh, "Uf", default=lambda: fvc.interpolate(context["fields.U"])
+        )
 
     def create_pressure_reference(context: dict[str, Any]) -> PressureReference:
         p = context["fields.p"]

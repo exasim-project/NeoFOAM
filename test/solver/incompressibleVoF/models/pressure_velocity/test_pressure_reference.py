@@ -16,11 +16,10 @@ undetermined, so interFoam's ``pEqn.H`` pins it::
         p_rgh = p - rho*gh;
     }
 
-``pressure_reference.py`` is the Python composition of that block plus the two
-OpenFOAM primitives pybFoam does not bind: ``getRefCellValue``, and the
-``needReference()`` answer, which ``setRefCell`` computes but whose ``bool``
-return the binding drops — it survives as the sign of the cell index. This
-module pins all three.
+``pressure_reference.py`` is the Python composition of that block from two
+OpenFOAM primitives pybFoam binds: ``getRefCellValue``, and the
+``needReference()`` answer, the ``bool`` ``setRefCell`` returns and
+``setRefCellInfo`` hands back. This module pins all three.
 
 ``createFields.H`` runs the *same* block once at start-up, immediately after
 ``setRefCell``, so a case whose pressure corrector never runs (``frozenFlow
@@ -144,7 +143,7 @@ def open_domain(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 
 # --------------------------------------------------------------------------- #
-# need_reference / the pressure_reference init step                            #
+# setRefCellInfo's needReference / the pressure_reference init step            #
 # --------------------------------------------------------------------------- #
 
 
@@ -178,7 +177,7 @@ def test_the_pressure_reference_follows_the_p_rgh_boundary_conditions(
 
 
 # --------------------------------------------------------------------------- #
-# get_ref_cell_value                                                           #
+# getRefCellValue                                                              #
 # --------------------------------------------------------------------------- #
 
 

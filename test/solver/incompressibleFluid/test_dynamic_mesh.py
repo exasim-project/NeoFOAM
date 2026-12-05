@@ -51,8 +51,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from neofoam.tooling.casebuild import CaseDir, patch
+
 _HERE = Path(__file__).parent
 _CASE = _HERE / "cases" / "movingRow4"
+#: Overlay: a ``1/Uf`` holding the face velocity ``(7 0 0)``.
+_RESTART_UF = _HERE / "cases" / "restartUf"
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
 
 #: ``constant/dynamicMeshDict``: ``linearMotion`` at 0.25 m/s along x.
@@ -63,6 +67,9 @@ _END_TIME = 1.0
 
 #: ``0/U``: the uniform inflow the whole solution stays at.
 _FLOW_VELOCITY_X = 1.0
+
+#: ``cases/restartUf/1/Uf``: what no ``fvc::interpolate(U)`` of the inflow gives.
+_STORED_UF_X = 7.0
 
 #: Undisplaced cell-centre x of the four unit cells (``system/blockMeshDict``).
 _CENTRES_X0 = np.array([0.5, 1.5, 2.5, 3.5])
@@ -121,6 +128,26 @@ def test_the_face_velocity_is_built_only_on_a_dynamic_mesh(
         err_msg="movingRow4: Uf is not the face velocity fvc::correctUf should leave",
     )
     assert static_row4["Uf"] is None
+
+
+def test_a_restart_reads_the_face_velocity_stored_at_its_start_time(tmp_path: Path) -> None:
+    # A restart at the end time: no corrector runs, so Uf is still what the start-up
+    # built (correctUf would recompute it from U and phi in the first step).
+    case = tmp_path / "case"
+    shutil.copytree(_CASE, case)
+    shutil.copytree(case / "0", case / "1")
+    shutil.copytree(_RESTART_UF, case, dirs_exist_ok=True)
+    patch("system/controlDict", startTime=_END_TIME)(CaseDir(case))
+
+    faces = np.asarray(_run(case)["Uf"])
+
+    np.testing.assert_allclose(
+        faces,
+        np.tile([_STORED_UF_X, 0.0, 0.0], (len(faces), 1)),
+        rtol=0,
+        atol=_ATOL,
+        err_msg="movingRow4 + restartUf: Uf was not read from 1/Uf",
+    )
 
 
 # --- createDyMControls.H defaults -----------------------------------------
