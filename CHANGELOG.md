@@ -1,3 +1,7 @@
+# Version 0.4.0 (unreleased)
+- Add the script-driven `setAlphaField` preprocessing tool: the case's `system/setAlphaField.py` sets volume fractions with `iso_volume_fractions`, an iso-surface cut of cells and patch faces by OpenFOAM's `cutCellIso`/`cutFaceIso`
+- Read the face velocity `Uf` of a dynamic-mesh restart from `<time>/Uf` in incompressibleFluid and incompressibleVoF, and write `Uf` at every write time, as OpenFOAM's `createUfIfPresent.H` does; incompressibleVoF's pressure reference uses pybFoam's `setRefCellInfo`/`getRefCellValue`
+
 # Version 0.3.0 (unreleased)
 - The NeoN solvers take the pressure field relaxation factor from the typed fvSolution slice (`fvSolution.load_relaxation_factors()`, `RelaxationFactors.field_factor`); the `lookup_field_relaxation` binding is removed
 - Relaxation factors on the final iteration come from `<name>Final` only, as in OpenFOAM: without one the field or equation is not relaxed, where it fell back to `<name>`; relaxation stays optional, a `default` entry and the flat layout are ignored

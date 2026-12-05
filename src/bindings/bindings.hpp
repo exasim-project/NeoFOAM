@@ -22,5 +22,6 @@ void registerMRF(nanobind::module_& m);
 void registerPostProcess(nanobind::module_& m);
 void registerBuoyancy(nanobind::module_& m);
 void registerExplicitNamespace(nanobind::module_& m);
+void registerVofOperators(nanobind::module_& m);
 
 } // namespace NeoFOAM::bindings
