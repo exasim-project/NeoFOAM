@@ -380,7 +380,7 @@ def continuity(
 
     # Explicit pressure under-relaxation (relaxationFactors.fields), then the
     # velocity correction — the simpleFoam ordering.
-    nfb.apply_field_relaxation(
+    nfb.relax(
         p,
         prev_p,
         nfb.lookup_field_relaxation(rt.fv_solution_dict, p.name, False),

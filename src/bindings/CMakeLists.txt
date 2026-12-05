@@ -36,7 +36,7 @@ nanobind_add_module(
   explicitOperators.cpp
   turbulenceModel.cpp
   wallFunctions.cpp
-  fieldRelaxation.cpp
+  relaxation.cpp
   mrf.cpp
   postprocess.cpp
   buoyancy.cpp)

@@ -100,8 +100,8 @@ void updatePreconditioner(NeoN::Dictionary& solverDict);
  * `<field>` key. Returns std::nullopt when no entry exists -> the caller uses 1.0 ->
  * the kernel is a no-op (matches OpenFOAM's "no entry, no relax" semantics).
  *
- * Keeping this parsing in NeoFOAM means NeoN's applyMatrixRelaxation only ever
- * sees a plain scalar; NeoN stays OpenFOAM-dictionary-agnostic.
+ * Keeping this parsing separate means NeoFOAM::relax only ever
+ * sees a plain scalar and stays OpenFOAM-dictionary-agnostic.
  *
  * @param fvSolution  The parsed fvSolution dictionary (e.g. RunTime::fvSolutionDict).
  * @param field       The field name (e.g. "U").

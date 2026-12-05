@@ -295,6 +295,15 @@ def serve(case_dir: Path, executor: str) -> None:
         rau, _ = nfb.compute_rau_and_hbya(eqn)
         return _to_numpy(rau.internal_vector())
 
+    def relaxed_convection_diagonal(alpha: float) -> np.ndarray:
+        """1/rAU of the div(phi, U) equation after ``nfb.relax(system, U, alpha)``."""
+        div = nn.ExpressionVector(rt.executor) + nn.imp.div(fields["phi"], fields["U"])
+        eqn = nfb.PDESolverVec3(div, fields["U"], rt)
+        eqn.assemble()
+        nfb.relax(eqn.linear_system(), fields["U"], alpha)
+        rau, _ = nfb.compute_rau_and_hbya(eqn)
+        return 1.0 / _to_numpy(rau.internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -343,6 +352,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ("imp.div.flux", ("phi", "T")): lambda s, d: div_flux(),
         ("exp.ddtCorr", ("U", "phi")): lambda s, d: ddt_corr(s),
         ("imp.div.rAU", ("phi", "U")): lambda s, d: convection_rau(s),
+        ("imp.div.relax.A", ("phi", "U")): lambda s, d: relaxed_convection_diagonal(float(s)),
         ("refcounts", ()): lambda s, d: input_refcounts(s),
         ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
             nfb.exp.grad(fields["T"], fv_schemes).internal_vector()

@@ -196,7 +196,7 @@ TEST_CASE("PressureVelocityCoupling")
             const auto expectedDiag = relaxedAugmentedDiag(ofUEqn, 1.0);
             auto valuesBefore = nfUEqn.linearSystem().matrix().values().copyToHost();
             auto diagBefore = nfUEqn.linearSystem().matrix().diag().copyToHost();
-            NeoN::dsl::applyMatrixRelaxation(nfUEqn.linearSystem(), nfU, 1.0);
+            NeoFOAM::relax(nfUEqn.linearSystem(), nfU, 1.0);
             auto valuesAfter = nfUEqn.linearSystem().matrix().values().copyToHost();
             auto diagAfter = nfUEqn.linearSystem().matrix().diag().copyToHost();
             auto vB = valuesBefore.view();
@@ -224,7 +224,7 @@ TEST_CASE("PressureVelocityCoupling")
         const auto ofRelaxed = relaxedAugmentedDiag(ofUEqn, alpha);
 
         // psi_ (nfU) supplies psi_prev (internalVector) AND the mesh (faceOwners()).
-        NeoN::dsl::applyMatrixRelaxation(nfUEqn.linearSystem(), nfU, alpha);
+        NeoFOAM::relax(nfUEqn.linearSystem(), nfU, alpha);
 
         auto dRelaxedH = nfUEqn.linearSystem().matrix().diag().copyToHost();
         auto dRel = dRelaxedH.view();
@@ -240,7 +240,7 @@ TEST_CASE("PressureVelocityCoupling")
         // Ordering harness (relax placement + snapshot timing).
         //
         // Proves the `snapshot -> solve/mutate -> relax` lifecycle on the pressure field by
-        // driving BOTH the NeoFOAM kernel (`fieldRelaxationSnapshot` + `applyFieldRelaxation`
+        // driving BOTH the NeoFOAM kernel (previous-iterate copy + `NeoFOAM::relax`
         // + `correctBoundaryConditions`, internal-only blend) and OpenFOAM's two-step
         // `storePrevIter()` + `relax(alpha)` with the SAME alpha, then comparing the result.
         //
@@ -278,8 +278,9 @@ TEST_CASE("PressureVelocityCoupling")
         //     even when prev != current would not round-trip the algebraic blend).
         {
             auto before = nfP.internalVector().copyToHost();
-            auto prev = NeoN::dsl::fieldRelaxationSnapshot(nfP); // prev == current here is fine
-            NeoN::dsl::applyFieldRelaxation(nfP, prev, 1.0);
+            auto prev =
+                NeoN::Vector<NeoN::scalar>(nfP.internalVector()); // prev == current here is fine
+            NeoFOAM::relax(nfP, prev, 1.0);
             NeoN::fence(exec);
             auto after = nfP.internalVector().copyToHost();
             auto b = before.view();
@@ -294,7 +295,7 @@ TEST_CASE("PressureVelocityCoupling")
         // (B) The ordering proof at alpha = 0.3.
         //
         // 1. SNAPSHOT AT THE TOP, BEFORE any mutation — on both sides.
-        auto prevP = NeoN::dsl::fieldRelaxationSnapshot(nfP); // NeoFOAM prevIter snapshot
+        auto prevP = NeoN::Vector<NeoN::scalar>(nfP.internalVector()); // NeoFOAM prevIter snapshot
         ofp.storePrevIter(); // OpenFOAM snapshot (internal+boundary)
 
         // 2. MUTATE BOTH to the SAME deterministic "solved" state (synthetic delta, A1).
@@ -320,14 +321,14 @@ TEST_CASE("PressureVelocityCoupling")
 
         // 3. RELAX BOTH with the same alpha.
         //    NeoFOAM: internal-only blend, then re-derive boundaries.
-        NeoN::dsl::applyFieldRelaxation(nfP, prevP, alpha);
+        NeoFOAM::relax(nfP, prevP, alpha);
         nfP.correctBoundaryConditions();
         NeoN::fence(exec);
         //    OpenFOAM: blends internal+boundary toward prevIter (boundary written directly).
         ofp.relax(alpha);
 
         // 4. COMPARE THE INTERNAL FIELD ONLY at ~1e-10. The expected blended internal field
-        //    comes from OF relax() (the independent reference), NOT a second applyFieldRelaxation
+        //    comes from OF relax() (the independent reference), NOT a second NeoFOAM::relax
         //    call (independent-recompute oracle).
         //
         //    Boundary divergence on zeroGradient patches is expected (OF blends boundary values
@@ -421,9 +422,9 @@ TEST_CASE("PressureVelocityCoupling")
         // This section drives the LITERAL production momentum-predictor path the neoPimpleFoam app
         // runs: nfUEqn.solve(-1.0 * dsl::exp::grad(nfP)) THEN nf::computeRAUandHByA(nfUEqn). The
         // read-path fix means solve(rhs) relaxes the OWNED ls_ in place
-        // (applyMatrixRelaxation(ls_, psi_, alpha), alpha from lookupEqnRelaxation), so
+        // (NeoFOAM::relax(ls_, psi_, alpha), alpha from lookupEqnRelaxation), so
         // computeRAUandHByA — which reads expr.linearSystem() == ls_ — sees the relaxed augmented
-        // diagonal. We do NOT call applyMatrixRelaxation directly here (the rejected direct-hook
+        // diagonal. We do NOT call NeoFOAM::relax directly here (the rejected direct-hook
         // shortcut stays rejected; the relaxation lives inside solve(rhs)). The section would
         // FAIL if a regression wired the read to the internal-only diagonal or left ls_
         // unrelaxed.
