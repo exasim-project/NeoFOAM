@@ -27,6 +27,7 @@ from __future__ import annotations
 import functools
 import warnings
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any, Callable, ClassVar, Iterable, Literal, Optional, Union
 
 from pydantic import (
@@ -478,6 +479,22 @@ class RelaxationFactors(BaseModel):
     fields: Optional[dict[str, float]] = None
     equations: Optional[dict[str, float]] = None
 
+    def field_factor(self, name: str, final_iter: bool) -> float:
+        """The ``fields`` factor of ``name``, 1.0 (no relaxation) without one.
+
+        Use it for a field's explicit relaxation (``psi = prev + alpha * (psi - prev)``).
+        On the final iteration ``<name>Final`` wins and ``name`` is the fallback, as in
+        OpenFOAM. ``equations`` factors never count: they relax the matrix.
+
+        Example::
+
+            RelaxationFactors(fields={"p": 0.3, "pFinal": 1}).field_factor("p", True)  # 1.0
+        """
+        factors = self.fields or {}
+        if final_iter and f"{name}Final" in factors:
+            return factors[f"{name}Final"]
+        return factors.get(name, 1.0)
+
 
 #: The ``relaxationFactors`` sub-dicts: explicit field and implicit equation relaxation.
 RelaxationKind = Literal["fields", "equations"]
@@ -629,6 +646,26 @@ class fvSolution(BaseConfig):
                     stacklevel=2,
                 )
         return self
+
+    @classmethod
+    def load_relaxation_factors(cls, case_dir: Union[Path, str] = ".") -> RelaxationFactors:
+        """The case's ``relaxationFactors``, validated as this slice declares them.
+
+        Use it where a solver reads its factors at run time without loading the whole
+        slice. Only this section is validated, so a ``solvers`` block the slice would
+        reject does not stop a run. Without the section, or with one that is no
+        dictionary, every factor is 1.0.
+
+        Example::
+
+            PimpleFvSolution.load_relaxation_factors().field_factor("p", final_iter)
+        """
+        raw = cls.load(case_dir=case_dir, validate=False).relaxationFactors
+        if raw is not None and not isinstance(raw, dict):
+            return RelaxationFactors()  # OpenFOAM ignores a relaxationFactors that is no dictionary
+        annotation: Any = cls.model_fields["relaxationFactors"].annotation
+        factors = TypeAdapter(annotation).validate_python(raw)
+        return factors if factors is not None else RelaxationFactors()
 
     @classmethod
     def required_solvers(cls) -> list[str]:

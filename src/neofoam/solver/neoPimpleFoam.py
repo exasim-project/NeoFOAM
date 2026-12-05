@@ -27,6 +27,9 @@ import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
+    PimpleFvSolution,
+)
 
 # Compatibility re-export: the process-wide Kokkos init guard lives in
 # neofoam.solver.neon_runtime under its public name.
@@ -109,6 +112,7 @@ class NeoPimpleFoam:
 
         cumulative_cont_err = 0.0
         pimple_loop = nfb.PimpleControl(rt.fv_solution_dict)
+        field_relaxation = PimpleFvSolution.load_relaxation_factors()
 
         def reduce_u(stats: Any) -> tuple[float, float]:
             # Max-component reduction: Ux/Uy/Uz entries -> one {init, final} pair.
@@ -213,7 +217,7 @@ class NeoPimpleFoam:
                     nfb.relax(
                         p,
                         prev_p,
-                        nfb.lookup_field_relaxation(rt.fv_solution_dict, p.name, final_iter),
+                        field_relaxation.field_factor(p.name, final_iter),
                     )
                     p.correct_boundary_conditions()
 

@@ -2,20 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Under-relaxation used by the Python PIMPLE/SIMPLE loop: relax an assembled system or blend a
-// field toward its previous iterate, and look up the per-field relaxation factor from fvSolution.
+// field toward its previous iterate.
 
 #include <nanobind/nanobind.h>
-#include <nanobind/stl/string.h>
 
 // NeoN headers
-#include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 #include "NeoN/linearAlgebra/linearSystem.hpp"
 
 // NeoFOAM headers
-#include "NeoFOAM/compatibility/fvSolution.hpp"
 #include "NeoFOAM/relaxation.hpp"
 
 #include "bindings.hpp"
@@ -87,16 +84,6 @@ void registerRelaxation(nb::module_& m)
         { return NeoN::Vector<NeoN::scalar>(field.internalVector()); },
         "field"_a,
         "Deep-copy a field's internal vector, on its executor, as the previous iterate for relax()"
-    );
-
-    m.def(
-        "lookup_field_relaxation",
-        [](const NeoN::Dictionary& fvSolution, const std::string& field, bool finalIter) -> double
-        { return nf::lookupFieldRelaxation(fvSolution, field, finalIter).value_or(1.0); },
-        "fv_solution"_a,
-        "field"_a,
-        "final_iter"_a,
-        "Field under-relaxation factor from relaxationFactors.fields (1.0 if unset)"
     );
 }
 
