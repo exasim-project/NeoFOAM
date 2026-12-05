@@ -1,4 +1,5 @@
 # Version 0.3.0 (unreleased)
+- Add two-phase mixture building blocks on NeoN (transport properties, interFoam's mixture density and viscosity, field products, linear interpolation with OpenFOAM's weights) with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU
 - Add device-safe VoF alpha flux operators (upwind, vanLeer, interface compression, `nHatf`, in-place `linear_combination`) and Courant numbers with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU (vanLeer and `nHatf` within tolerance on CPU and GPU: their gradient is summed atomically, not reproducible run to run); processor patches throw
 - Add the device-safe MULES limiter for VoF (`explicitSolve`, `correct`, flux-aware boundary correction) with Python bindings, tested for parity with OpenFOAM's MULES on Serial, CPU and GPU within tolerance (CPU and GPU are not reproducible run to run: atomic per-cell sums)
 - Refactor solver tests around common case setup and execution helpers, with typed Python results, explicit MPI steps, and `CaseDir.log()` for saved run output [#587](https://github.com/exasim-project/NeoFOAM/pull/587)
