@@ -20,6 +20,7 @@ target_sources(
           "algorithms/vof/fluxes.cpp"
           "algorithms/vof/foamGeometry.cpp"
           "algorithms/vof/mules.cpp"
+          "algorithms/vof/twoPhaseMixture.cpp"
           "auxiliary/convert.cpp"
           "auxiliary/foamDictionary.cpp"
           "auxiliary/setup.cpp"

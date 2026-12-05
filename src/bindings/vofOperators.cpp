@@ -14,6 +14,7 @@
 #include "NeoFOAM/algorithms/vof/courant.hpp"
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
 #include "NeoFOAM/algorithms/vof/mules.hpp"
+#include "NeoFOAM/algorithms/vof/twoPhaseMixture.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
 #include "bindings.hpp"
 
@@ -34,6 +35,7 @@ namespace
 {
 
 using SurfaceScalar = fvcc::SurfaceField<NeoN::scalar>;
+using VolumeScalar = fvcc::VolumeField<NeoN::scalar>;
 
 // The return-new / write-into-out convention of the per-step VoF bindings: without @p out the
 // result is a new field on @p like's mesh, with it the result goes into @p out (reused buffers)
@@ -171,6 +173,91 @@ void registerIsoVolumeFractions(nb::module_& m)
         "cells"_a,
         "patches"_a,
         "Assign cell and patch values to a volScalarField and write it"
+    );
+}
+
+// The two-phase mixture properties and field products of interFoam's createFields.H /
+// UEqn.H / pEqn.H.
+void registerTwoPhaseMixture(nb::module_& m)
+{
+    nb::class_<nf::TwoPhaseTransportProperties>(
+        m,
+        "TwoPhaseTransportProperties",
+        "constant/transportProperties of a two-phase case (read_two_phase_transport_properties)"
+    )
+        .def_ro("phase1", &nf::TwoPhaseTransportProperties::phase1)
+        .def_ro("phase2", &nf::TwoPhaseTransportProperties::phase2)
+        .def_ro("rho1", &nf::TwoPhaseTransportProperties::rho1)
+        .def_ro("nu1", &nf::TwoPhaseTransportProperties::nu1)
+        .def_ro("rho2", &nf::TwoPhaseTransportProperties::rho2)
+        .def_ro("nu2", &nf::TwoPhaseTransportProperties::nu2)
+        .def_ro("sigma", &nf::TwoPhaseTransportProperties::sigma);
+
+    m.def(
+        "read_two_phase_transport_properties",
+        &nf::readTwoPhaseTransportProperties,
+        "runtime"_a,
+        "constant/transportProperties of a two-phase case (phase1, phase2, rho1, nu1, rho2, nu2, "
+        "sigma); Newtonian phases and a constant sigma only"
+    );
+
+    m.def(
+        "update_mixture_density",
+        [](const VolumeScalar& alpha1, double rho1, double rho2, VolumeScalar& rho)
+        { nf::updateMixtureDensity(alpha1, rho1, rho2, rho); },
+        "alpha1"_a,
+        "rho1"_a,
+        "rho2"_a,
+        "rho"_a,
+        "rho = alpha1*rho1 + (1 - alpha1)*rho2 on internal and boundary values (alphaEqnSubCycle.H)"
+    );
+
+    m.def(
+        "update_mixture_viscosity",
+        &nf::updateMixtureViscosity,
+        "alpha1"_a,
+        "properties"_a,
+        "nu"_a,
+        "Mixture kinematic viscosity of incompressibleTwoPhaseMixture::calcNu (Newtonian phases, "
+        "alpha1 clamped to [0, 1]) on internal and boundary values"
+    );
+
+    m.def(
+        "multiply",
+        [](const VolumeScalar& x, const VolumeScalar& y, VolumeScalar& out)
+        { nf::multiply(x, y, out); },
+        "x"_a,
+        "y"_a,
+        "out"_a,
+        "out = x*y on internal and boundary values, without a temporary field; out may be x or y"
+    );
+
+    m.def(
+        "multiply",
+        [](const SurfaceScalar& x, const SurfaceScalar& y, SurfaceScalar& out)
+        { nf::multiply(x, y, out); },
+        "x"_a,
+        "y"_a,
+        "out"_a,
+        "out = x*y on internal and boundary values, without a temporary field; out may be x or y"
+    );
+
+    m.def(
+        "linear_interpolate",
+        [](nf::RunTime& rt, const VolumeScalar& field, SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                field,
+                field.name + "f",
+                [&](SurfaceScalar& faces) { nf::linearInterpolate(rt, field, faces); }
+            );
+        },
+        "runtime"_a,
+        "field"_a,
+        "out"_a.none() = nb::none(),
+        "fvc::interpolate(field) under linear with OpenFOAM's weights, boundary = patch values; "
+        "with out, written into out and None returned"
     );
 }
 
@@ -364,6 +451,8 @@ void registerVofOperators(nb::module_& m)
         "phi"_a,
         "Correct alpha's boundary values with phi as the BoundaryContext flux (inletOutlet)"
     );
+
+    registerTwoPhaseMixture(m);
 }
 
 } // namespace NeoFOAM::bindings

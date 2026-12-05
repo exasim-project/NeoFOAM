@@ -1,4 +1,5 @@
 # Version 0.4.0 (unreleased)
+- Add two-phase mixture building blocks on NeoN (transport properties, interFoam's mixture density and viscosity, field products, linear interpolation with OpenFOAM's weights) with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU
 - Add device-safe VoF alpha flux operators (upwind, vanLeer, interface compression, `nHatf`, in-place `linear_combination`) and Courant numbers with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU (vanLeer and `nHatf` within tolerance on CPU and GPU: their gradient is summed atomically, not reproducible run to run); processor patches throw
 - Add the device-safe MULES limiter for VoF (`explicitSolve`, `correct`, flux-aware boundary correction) with Python bindings, tested for parity with OpenFOAM's MULES on Serial, CPU and GPU within tolerance (CPU and GPU are not reproducible run to run: atomic per-cell sums)
 - Add the script-driven `setAlphaField` preprocessing tool: the case's `system/setAlphaField.py` sets volume fractions with `iso_volume_fractions`, an iso-surface cut of cells and patch faces by OpenFOAM's `cutCellIso`/`cutFaceIso`

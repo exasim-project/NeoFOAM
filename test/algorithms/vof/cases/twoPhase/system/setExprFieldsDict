@@ -1,0 +1,62 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      setExprFieldsDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// Smooth inputs over the cell centres in a frame about their mean, scaled by their largest
+// extent, so every mesh sees the same shapes.
+_frame
+{
+    variables
+    (
+        "centre = average(pos())"
+        "extent = max(max(pos().x()) - min(pos().x()), max(max(pos().y()) - min(pos().y()), max(pos().z()) - min(pos().z())))"
+        "x = (pos().x() - centre.x())/extent"
+        "y = (pos().y() - centre.y())/extent"
+    );
+}
+
+expressions
+(
+    // a tilted water/air interface over- and undershooting [0, 1] by 0.05, so the clamp of
+    // the mixture viscosity acts on cells
+    alpha.water
+    {
+        field       alpha.water;
+        $_frame;
+        expression  #{ 1.1*0.5*(1 - tanh((y + 0.3*x)/0.1)) - 0.05 #};
+    }
+    T
+    {
+        field       T;
+        $_frame;
+        expression  #{ 300 + 10*sin(3*x)*cos(2*y) #};
+    }
+    // a smooth positive rAU
+    rAU
+    {
+        field       rAU;
+        $_frame;
+        expression  #{ 1e-3*(1 + 0.5*sin(3*x + 1)*cos(2*y)) #};
+    }
+    // a solid-body rotation with a drift: face fluxes of every sign
+    U
+    {
+        field       U;
+        $_frame;
+        expression  #{ vector(-y, x, 0.2) #};
+    }
+);
+
+// ************************************************************************* //
