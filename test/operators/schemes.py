@@ -4,10 +4,10 @@
 """Divergence- and gradient-scheme variants shared by both workers.
 
 Div schemes are selected per call in the tests (``scheme="upwind"``): the
-pybFoam workers pass the expanded scheme string to ``fvc.div``/``fvm.div``
-(with named ``divT_<scheme>`` fvSchemes entries for the scalar-convection
-flux, whose ``fvc.flux`` overload only takes a lookup key), and the neon
-workers hand the tokens straight to the operator's ``read``.
+pybFoam workers pass the expanded scheme string to ``fvc.div``/``fvm.div``,
+and the neon workers hand the tokens straight to the operator's ``read`` (a
+scheme with a limiter coefficient through its staged ``divT_<scheme>`` entry,
+for the same numeric-token reason as the grad schemes below).
 
 Grad schemes are selected per call too, but only through fvSchemes on the
 neon side: ``nfb.GradScheme`` takes a field *name* and resolves
@@ -15,7 +15,7 @@ neon side: ``nfb.GradScheme`` takes a field *name* and resolves
 as a numeric token when it comes from there (a hand-built TokenList carries
 its words as strings, so ``cellLimited Gauss linear 0`` would silently fall
 back to the default k=1). Each variant is therefore staged under its own
-``grad(U_<scheme>)`` key, like ``divT_<scheme>`` above.
+``grad(U_<scheme>)`` key.
 
 Everything else (laplacian, interpolation, snGrad) has a single variant and
 comes from the checked-in ``cases/common/system/fvSchemes``, which both
