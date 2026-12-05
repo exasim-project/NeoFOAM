@@ -11,8 +11,10 @@
 
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 
+#include "NeoFOAM/algorithms/vof/buoyancy.hpp"
 #include "NeoFOAM/algorithms/vof/courant.hpp"
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
+#include "NeoFOAM/algorithms/vof/interface.hpp"
 #include "NeoFOAM/algorithms/vof/mules.hpp"
 #include "NeoFOAM/algorithms/vof/twoPhaseMixture.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
@@ -36,6 +38,7 @@ namespace
 
 using SurfaceScalar = fvcc::SurfaceField<NeoN::scalar>;
 using VolumeScalar = fvcc::VolumeField<NeoN::scalar>;
+using VolumeVector = fvcc::VolumeField<NeoN::Vec3>;
 
 // The return-new / write-into-out convention of the per-step VoF bindings: without @p out the
 // result is a new field on @p like's mesh, with it the result goes into @p out (reused buffers)
@@ -261,6 +264,150 @@ void registerTwoPhaseMixture(nb::module_& m)
     );
 }
 
+// interFoam's interface curvature, face forces and buoyant pressure-velocity terms.
+void registerForces(nb::module_& m)
+{
+    m.def(
+        "interface_curvature",
+        [](const SurfaceScalar& nHatf, VolumeScalar& out) { nf::interfaceCurvature(nHatf, out); },
+        "nhatf"_a,
+        "out"_a,
+        "Interface curvature K = -fvc::div(nhatf) (interfaceProperties::calculateK) into out; "
+        "boundary values = owner-cell values. Use it on interface_nhatf's result; sigma*K feeds "
+        "surface_tension_face_force. Example: interface_curvature(interface_nhatf(rt, alpha1), K)"
+    );
+
+    m.def(
+        "gravity_face_force",
+        [](nf::RunTime& rt, const SurfaceScalar& ghf, const VolumeScalar& rho, SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                ghf,
+                "gravityFaceForce",
+                [&](SurfaceScalar& force) { nf::gravityFaceForce(rt, ghf, rho, force); }
+            );
+        },
+        "runtime"_a,
+        "ghf"_a,
+        "rho"_a,
+        "out"_a.none() = nb::none(),
+        "-ghf*snGrad(rho), the gravity face force of interFoam's UEqn.H/pEqn.H; with out (not "
+        "ghf), written into out and None returned. Use it (plus surface_tension_face_force with "
+        "surface tension) as the face force of buoyancy_flux and buoyant_momentum_flux. "
+        "Example: force = gravity_face_force(rt, ghf, rho)"
+    );
+
+    m.def(
+        "surface_tension_face_force",
+        [](nf::RunTime& rt,
+           const VolumeScalar& sigmaK,
+           const VolumeScalar& alpha1,
+           SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                alpha1,
+                "surfaceTensionForce",
+                [&](SurfaceScalar& force)
+                { nf::surfaceTensionFaceForce(rt, sigmaK, alpha1, force); }
+            );
+        },
+        "runtime"_a,
+        "sigma_k"_a,
+        "alpha1"_a,
+        "out"_a.none() = nb::none(),
+        "interpolate(sigma_k)*snGrad(alpha1), interfaceProperties::surfaceTensionForce (sigma_k's "
+        "interpolation scheme must be linear); with out, written into out and None returned. "
+        "Use it for the surface tension part of the face force, sigma_k = sigma*K from "
+        "interface_curvature. Example: force = surface_tension_face_force(rt, sigma_k, alpha1)"
+    );
+
+    m.def(
+        "buoyancy_flux",
+        [](const SurfaceScalar& force, const SurfaceScalar& rAUf, SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                force,
+                "phig",
+                [&](SurfaceScalar& phig) { nf::buoyancyFlux(force, rAUf, phig); }
+            );
+        },
+        "force"_a,
+        "rAUf"_a,
+        "out"_a.none() = nb::none(),
+        "phig = force*rAUf*magSf (pEqn.H); with out, written into out and None returned. Use it "
+        "once per pressure corrector: phig enters phiHbyA, constrain_pressure and "
+        "update_velocity_buoyant_split. Example: buoyancy_flux(force, rAUf, out=phig); "
+        "linear_combination(1.0, phi_hbya, 1.0, phig, phi_hbya)"
+    );
+
+    m.def(
+        "buoyant_momentum_flux",
+        [](nf::RunTime& rt,
+           const SurfaceScalar& force,
+           const VolumeScalar& p_rgh,
+           SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                force,
+                "momentumFlux",
+                [&](SurfaceScalar& flux) { nf::buoyantMomentumFlux(rt, force, p_rgh, flux); }
+            );
+        },
+        "runtime"_a,
+        "force"_a,
+        "p_rgh"_a,
+        "out"_a.none() = nb::none(),
+        "(force - snGrad(p_rgh))*magSf, whose reconstruct is UEqn.H's momentum source; with out "
+        "(not force), written into out and None returned. Use it for the momentum predictor's "
+        "right-hand side. Example: reconstruct(buoyant_momentum_flux(rt, force, p_rgh), source)"
+    );
+
+    m.def(
+        "reconstruct",
+        [](const SurfaceScalar& ssf, VolumeVector& out) { nf::reconstruct(ssf, out); },
+        "ssf"_a,
+        "out"_a,
+        "fvc::reconstruct(ssf) into out as OpenFOAM evaluates it (face order, Tensor::safeInv); "
+        "boundary values = owner-cell values. Use it to match interFoam's rounding on a mesh "
+        "without processor patches. Example: reconstruct(phi, U)"
+    );
+
+    m.def(
+        "update_velocity_buoyant_split",
+        &nf::updateVelocityBuoyantSplit,
+        "hByA"_a,
+        "rAU"_a,
+        "numerator_flux"_a,
+        "rAUf"_a,
+        "U"_a,
+        "U = HbyA + rAU*reconstruct(numerator_flux/rAUf) (pEqn.H) with OpenFOAM's reconstruct, "
+        "internal values; numerator_flux = phig - p_rghEqn.flux(). Use it to match interFoam's "
+        "rounding without processor patches; update_velocity_buoyant takes the same operands "
+        "and reconstructs with NeoN's operator (processor patches too). Call "
+        "U.correct_boundary_conditions() afterwards. Example: linear_combination(1.0, phig, "
+        "-1.0, p_flux, numerator); update_velocity_buoyant_split(hbya, rAU, numerator, rAUf, U)"
+    );
+
+    m.def(
+        "update_static_pressure",
+        [](const VolumeScalar& p_rgh,
+           const VolumeScalar& rho,
+           const VolumeScalar& gh,
+           VolumeScalar& p) { nf::updateStaticPressure(p_rgh, rho, gh, p); },
+        "p_rgh"_a,
+        "rho"_a,
+        "gh"_a,
+        "p"_a,
+        "p = p_rgh + rho*gh on internal and boundary values (pEqn.H, without reference "
+        "levelling). Use it after the last pressure corrector; on a closed domain level p and "
+        "p_rgh afterwards. Example: update_static_pressure(p_rgh, rho, gh, p)"
+    );
+}
+
 } // namespace
 
 void registerVofOperators(nb::module_& m)
@@ -453,6 +600,7 @@ void registerVofOperators(nb::module_& m)
     );
 
     registerTwoPhaseMixture(m);
+    registerForces(m);
 }
 
 } // namespace NeoFOAM::bindings
