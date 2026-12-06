@@ -7,8 +7,8 @@ The base case is ``tutorials/damBreak`` (laminar, Euler, ``momentumPredictor no`
 and three pressure correctors, no field relaxation), which the solver runs. Each refused
 variant changes one entry of a copy through ``DictFile``, OpenFOAM's own reader/writer (an
 entry set to ``None`` is removed), and must fail naming the setting. ``_read_controls`` is what
-the build calls. Only dictionaries are read, so no mesh or NeoN runtime is needed; the refusal
-that needs the mesh (a pressure reference) is ``test_closed_domain_is_refused``'s.
+the build calls. Only dictionaries are read, so no mesh or NeoN runtime is needed; the
+pressure reference, which needs the mesh, is ``test_closedTank_frame_acceleration``'s.
 
 The p_rgh relaxation factor is resolved once at build for the only, final, outer pass, on
 damBreak's ``system/fvSolution`` staged alone with its ``relaxationFactors`` edited. Only
