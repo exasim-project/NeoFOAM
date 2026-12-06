@@ -12,11 +12,22 @@ import neon._neon as nn
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.io import DictFile
 from neofoam.io.strategies.openfoam_strategy import foam_key
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 
 from .controls import MulesAlphaControls
 from .equation import PhaseFractions
+
+# The schemes the NeoN kernels hard-code, keyed by their fvSchemes entry.
+_KERNEL_SCHEMES = {
+    ("divSchemes", "div(phi,alpha)"): "Gauss vanLeer",
+    ("divSchemes", "div(phirb,alpha)"): "Gauss linear",
+    ("gradSchemes", "default"): "Gauss linear",
+}
+# MULES limiter controls OpenFOAM reads from the alpha solver dict and the NeoN
+# kernels do not implement; 0 is their OpenFOAM default.
+_UNSUPPORTED_LIMITER_CONTROLS = ("extremaCoeff", "boundaryExtremaCoeff", "smoothLimiter")
 
 
 class NeoNMulesControls(NamedTuple):
@@ -32,16 +43,78 @@ class NeoNMulesControls(NamedTuple):
     n_limiter_iter: int
 
 
+def read_neon_mules_controls(alpha_name: str, controls: MulesAlphaControls) -> NeoNMulesControls:
+    """The alpha controls the NeoN kernels take; refuse a case they do not implement.
+
+    Use it before building :class:`NeoNMulesOps`, with ``controls`` from
+    :func:`~neofoam.algorithms.mules.read_mules_alpha_controls`; it reads
+    ``system/fvSchemes`` from the working directory. It raises ``NotImplementedError`` for a
+    nonzero ``extremaCoeff``/``boundaryExtremaCoeff``/``smoothLimiter``, a ``localEuler``
+    ``ddt(alpha)``, and alpha schemes other than the kernels' (``div(phi,alpha)`` Gauss
+    vanLeer, the ``nHat`` or default gradient Gauss linear, and ``div(phirb,alpha)``
+    Gauss linear unless ``cAlpha`` is 0). The ``ddt(alpha)`` off-centring is read by
+    ``read_alpha_ddt_off_centring`` on every alpha solve.
+
+    Example::
+
+        controls = read_neon_mules_controls("alpha.water", read_mules_alpha_controls("alpha.water"))
+    """
+    for key in _UNSUPPORTED_LIMITER_CONTROLS:
+        if getattr(controls, key) != 0.0:
+            raise NotImplementedError(
+                f"solvers/{alpha_name}/{key} is nonzero, but the NeoN MULES limiter does "
+                "not implement it"
+            )
+    schemes = DictFile("system/fvSchemes")
+    _check_ddt_scheme(schemes)
+    _check_kernel_schemes(schemes, controls.cAlpha)
+    return NeoNMulesControls(controls.cAlpha, controls.nLimiterIter)
+
+
+def _selected_scheme_key(schemes: DictFile, key: tuple[str, str]) -> tuple[str, str]:
+    """The entry OpenFOAM reads for ``key``: ``nHat`` overrides the default gradient."""
+    if key == ("gradSchemes", "default") and schemes.found(("gradSchemes", "nHat")):
+        return ("gradSchemes", "nHat")
+    return key
+
+
+def _check_ddt_scheme(schemes: DictFile) -> None:
+    """Refuse local time stepping, which the NeoN MULES kernels do not implement."""
+    key = ("ddtSchemes", "ddt(alpha)")
+    if not schemes.found(key):
+        key = ("ddtSchemes", "default")
+    if schemes.found(key) and schemes.get[str](key).split()[0] == "localEuler":
+        raise NotImplementedError(
+            "ddtSchemes/ddt(alpha) is localEuler, but the NeoN MULES kernels have no "
+            "local time stepping; use Euler or CrankNicolson"
+        )
+
+
+def _check_kernel_schemes(schemes: DictFile, c_alpha: float) -> None:
+    """Refuse alpha schemes that differ from the ones the NeoN kernels implement."""
+    for key, supported in _KERNEL_SCHEMES.items():
+        # Without compression the div(phirb,alpha) flux is never formed.
+        if key == ("divSchemes", "div(phirb,alpha)") and c_alpha == 0:
+            continue
+        key = _selected_scheme_key(schemes, key)
+        found = schemes.get[str](key) if schemes.found(key) else None
+        if found != supported:
+            raise NotImplementedError(
+                f"{'/'.join(key)} is {found!r}, but the NeoN MULES kernels implement "
+                f"only {supported!r}"
+            )
+
+
 class NeoNMulesOps:
     """:class:`~neofoam.algorithms.mules.MulesOps` on NeoN fields.
 
     MULESCorr yes/no, Euler or CrankNicolson, sub-cycled or not, on the executor of
     ``neon_runtime``; use :class:`~neofoam.algorithms.mules.OpenFOAMMulesOps` for pybFoam
     fields. It does not implement LTS (``localEuler``) or MULES' ``extremaCoeff``,
-    ``boundaryExtremaCoeff`` and ``smoothLimiter``: the caller rejects them. The methods
-    are ``MulesOps``' and documented there. It caches face fields and solvers across steps
-    for one ``alpha``/``phi`` pair, so create one per run and drop it before
-    ``nn.finalize()``.
+    ``boundaryExtremaCoeff`` and ``smoothLimiter``: :func:`read_neon_mules_controls`
+    rejects them. The methods are ``MulesOps``' and documented there. It caches face
+    fields and solvers across steps for one ``alpha``/``phi`` pair, so create one per run
+    and drop it before ``nn.finalize()``.
 
     Old times as OpenFOAM's ``storeOldTimes`` keeps them: ``alpha.oldTime()`` and
     ``phi.oldTime()`` are the fields as the first ``sub_steps``/``crank_nicolson_flux``

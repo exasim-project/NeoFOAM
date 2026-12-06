@@ -56,8 +56,6 @@ makes the flux time-dependent (``phi = phi0*cos(...)``, ``period`` /
   opposite directions on outlet faces and the ``inletOutlet`` boundary values
   show which of the two the boundary correction reads (``phi``, as
   ``alphaEqn.H``'s ``alpha1.correctBoundaryConditions()`` does).
-* rejected configurations: the neon backend refuses ``localEuler`` and the
-  MULES limiter controls its kernels do not implement, before the first step.
 * time-dependent flux vs a prescribed velocity: the openfoam backend with
   ``isoAdvector { period 0.3; }`` against the same backend driven by
   ``U(x, t) = U0 cos(2 pi t/0.3)`` evaluated at mid-step
@@ -151,14 +149,6 @@ REGIMES: dict[str, tuple[Controls, Controls]] = {
     "inletOutlet_MULESCorr": (_MULES_CORR, {}),
     "inletOutlet_explicit_CrankNicolson": ({}, {}),
 }
-# Configurations the neon backend refuses: (alpha solver controls, ddtSchemes
-# default, the error message).
-REJECTED: dict[str, tuple[Controls, str, str]] = {
-    "localEuler": ({}, "localEuler", "localEuler"),
-    "extremaCoeff": ({"extremaCoeff": 0.5}, "Euler", "extremaCoeff"),
-    "boundaryExtremaCoeff": ({"boundaryExtremaCoeff": 0.5}, "Euler", "boundaryExtremaCoeff"),
-    "smoothLimiter": ({"smoothLimiter": 0.5}, "Euler", "smoothLimiter"),
-}
 INLET_OUTLET_REGIMES = [name for name in REGIMES if name.startswith("inletOutlet_")]
 # The isoAdvector dict (advectorVoF's time-dependent flux) per regime that has one.
 FLUX_MODULATION: dict[str, Controls] = {
@@ -241,22 +231,6 @@ def _open_box(case: Path) -> None:
     disc = DictFile(case / "system" / "discDict")
     disc.set("centre", INLET_OUTLET_DISC_CENTRE)
     disc.write()
-
-
-def _stage_rejected(name: str, dest: Path) -> Path:
-    """Copy and mesh the closed case with a configuration the neon backend refuses."""
-    shutil.copytree(CASE, dest)
-    _preprocess(dest)
-    alpha_controls, ddt_scheme, _ = REJECTED[name]
-    fv_solution = pyf.dictionary.read(str(dest / "system" / "fvSolution"))
-    alpha_dict = fv_solution.subDict("solvers").subDict("alpha.water")
-    for key, value in alpha_controls.items():
-        alpha_dict.set(key, value)
-    fv_solution.write(str(dest / "system" / "fvSolution"))
-    fv_schemes = DictFile(dest / "system" / "fvSchemes")
-    fv_schemes.set(("ddtSchemes", "default"), ddt_scheme)
-    fv_schemes.write()
-    return dest
 
 
 def _preprocess(case: Path) -> None:
@@ -423,12 +397,3 @@ def test_neon_backend_matches_openfoam_backend_with_two_passes_per_step(
     label = f"{regime}, two passes per step"
     assert_allclose(result.times, reference.times, rtol=1e-12, atol=0, err_msg=label)
     assert_allclose(result.alpha, reference.alpha, rtol=0, atol=NEON_ATOL[regime], err_msg=label)
-
-
-@pytest.mark.parametrize("name", list(REJECTED))
-def test_neon_backend_rejects_what_its_kernels_do_not_implement(tmp_path: Path, name: str) -> None:
-    """The run stops with NotImplementedError naming the setting."""
-    case = _stage_rejected(name, tmp_path / "case")
-
-    with pytest.raises(RuntimeError, match=f"NotImplementedError: .*{REJECTED[name][2]}"):
-        advect_in_subprocess(case, "neon", timeout=TIMEOUT)

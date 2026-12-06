@@ -32,6 +32,7 @@ from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import (
     incompressibleFluidNeoN,
 )
 from neofoam.solver.incompressibleVoF.incompressibleVoF import incompressibleVoF
+from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import incompressibleVoFNeoN
 
 pytest.importorskip("pybFoam")  # resolving a solver spec imports pybFoam
 
@@ -105,12 +106,27 @@ _EXPECTED: dict[str, set[str]] = {
         "UFieldConfig",
         "pFieldConfig",
     },
+    "incompressibleVoFNeoN": {
+        "ControlDictConfig",
+        "NeoNControlConfig",
+        "TransportPropertiesConfig",
+        "GravityConfig",
+        "TurbulencePropertiesConfig",
+        "MULESNeoN_fvSchemes",
+        "MULESNeoN_fvSolution",
+        "PimpleVoFNeoN_fvSchemes",
+        "PimpleVoFNeoN_fvSolution",
+        "UFieldConfig",
+        "p_rghFieldConfig",
+        "alpha.waterFieldConfig",
+    },
 }
 
 _SOLVERS: dict[str, Any] = {
     "incompressibleFluid": incompressibleFluid,
     "incompressibleVoF": incompressibleVoF,
     "incompressibleFluidNeoN": incompressibleFluidNeoN,
+    "incompressibleVoFNeoN": incompressibleVoFNeoN,
 }
 
 

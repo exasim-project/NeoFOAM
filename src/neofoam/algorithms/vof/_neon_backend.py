@@ -14,27 +14,14 @@ import pybFoam as pyf
 from neofoam import neofoam_bindings as nfb
 from neofoam.algorithms.mules import (
     AlphaFluxes,
-    MulesAlphaControls,
     PhaseFractions,
     VolumetricFlux,
     read_alpha_ddt_off_centring,
     read_mules_alpha_controls,
     sub_cycled_alpha_eqn,
 )
-from neofoam.algorithms.mules.neon import NeoNMulesControls, NeoNMulesOps
-from neofoam.io import DictFile
+from neofoam.algorithms.mules.neon import NeoNMulesOps, read_neon_mules_controls
 from neofoam.solver.neon_runtime import ensure_neon_initialized
-
-# The schemes the NeoN kernels hard-code, keyed by their fvSchemes entry. ddt(alpha)
-# is checked every solve, by read_alpha_ddt_off_centring as on the openfoam backend.
-_SUPPORTED_SCHEMES = {
-    ("divSchemes", "div(phi,alpha)"): "Gauss vanLeer",
-    ("divSchemes", "div(phirb,alpha)"): "Gauss linear",
-    ("gradSchemes", "default"): "Gauss linear",
-}
-# MULES limiter controls OpenFOAM reads from the alpha solver dict and the NeoN
-# kernels do not implement; 0 is their OpenFOAM default.
-_UNSUPPORTED_LIMITER_CONTROLS = ("extremaCoeff", "boundaryExtremaCoeff", "smoothLimiter")
 
 
 class _NeoNBackend:
@@ -45,10 +32,8 @@ class _NeoNBackend:
         self._runtime = runtime
         alpha_controls = read_mules_alpha_controls(alpha_name)
         self._controls = alpha_controls.loop_controls()
-        controls = _neon_controls(alpha_name, alpha_controls)
-        _check_schemes(controls.c_alpha)
+        controls = read_neon_mules_controls(alpha_name, alpha_controls)
         self._neon_runtime = nfb.create_adapter_run_time(runtime, executor)
-        _check_ddt_scheme(self._neon_runtime.mesh)
         self._alpha: Any = nfb.read_scalar_volume_field(self._neon_runtime, alpha_name)
         # The kernels derive alpha2 = 1 - alpha itself, so no alpha2 field is kept.
         self._phases = PhaseFractions(self._alpha)
@@ -87,46 +72,3 @@ class _NeoNBackend:
         with closing(passes):
             for _ in passes:
                 pass
-
-
-def _neon_controls(alpha_name: str, controls: MulesAlphaControls) -> NeoNMulesControls:
-    """``cAlpha`` and ``nLimiterIter`` of ``controls``; refuses the ones the kernels lack."""
-    for key in _UNSUPPORTED_LIMITER_CONTROLS:
-        if getattr(controls, key) != 0.0:
-            raise NotImplementedError(
-                f"neon backend: solvers/{alpha_name}/{key} is nonzero, but the NeoN MULES "
-                "limiter does not implement it; use backend='openfoam'"
-            )
-    return NeoNMulesControls(controls.cAlpha, controls.nLimiterIter)
-
-
-def _check_ddt_scheme(mesh: pyf.fvMesh) -> None:
-    """Refuse local time stepping, which the NeoN MULES kernels do not implement."""
-    scheme_name, _ = mesh.ddtSchemeInfo(pyf.Word("ddt(alpha)"))
-    if scheme_name == "localEuler":
-        raise NotImplementedError(
-            "neon backend: ddt(alpha) is localEuler, but the NeoN MULES kernels have no "
-            "local time stepping; use Euler or CrankNicolson"
-        )
-
-
-def _selected_scheme_key(schemes: DictFile, key: tuple[str, str]) -> tuple[str, str]:
-    """The entry OpenFOAM reads for ``key``: ``nHat`` overrides the default gradient."""
-    if key == ("gradSchemes", "default") and schemes.found(("gradSchemes", "nHat")):
-        return ("gradSchemes", "nHat")
-    return key
-
-
-def _check_schemes(c_alpha: float) -> None:
-    """Refuse a case whose schemes differ from the ones the NeoN kernels implement."""
-    schemes = DictFile("system/fvSchemes")
-    for key, supported in _SUPPORTED_SCHEMES.items():
-        if key == ("divSchemes", "div(phirb,alpha)") and c_alpha == 0:
-            continue
-        key = _selected_scheme_key(schemes, key)
-        found = schemes.get[str](key) if schemes.found(key) else None
-        if found != supported:
-            raise NotImplementedError(
-                f"neon backend: {'/'.join(key)} is {found!r}, but the NeoN MULES kernels "
-                f"implement only {supported!r}; use backend='openfoam' for other schemes"
-            )
