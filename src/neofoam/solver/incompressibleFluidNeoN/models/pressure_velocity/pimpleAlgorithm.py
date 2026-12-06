@@ -395,7 +395,7 @@ def continuity(
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p: nn.ScalarVector,
+    prev_p: nfb.ScalarFieldRelaxationSnapshot,
     field_relaxation: Model[RelaxationFactors],
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
@@ -459,7 +459,6 @@ def continuity(
             prev_p,
             field_relaxation.field_factor(p.name, final_iter),
         )
-        p.correct_boundary_conditions()
 
         sum_local, global_err = nfb.compute_continuity_error(phi, rt)
         state.cumulative_cont_err += global_err
@@ -587,7 +586,7 @@ def continuity_boussinesq(
     gh: nn.ScalarVolumeField,
     ghf: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p_rgh: nn.ScalarVector,
+    prev_p_rgh: nfb.ScalarFieldRelaxationSnapshot,
     field_relaxation: Model[RelaxationFactors],
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
@@ -634,7 +633,6 @@ def continuity_boussinesq(
                     prev_p_rgh,
                     field_relaxation.field_factor(p_rgh.name, final_iter),
                 )
-                p_rgh.correct_boundary_conditions()
                 # as pEqn.H: the momentum corrector takes the flux of the relaxed p_rgh
                 nfb.update_velocity_buoyant(hByA, rAU, phig - nfb.flux(pEqn), rAUf, U)
                 U.correct_boundary_conditions()

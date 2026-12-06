@@ -240,8 +240,8 @@ TEST_CASE("PressureVelocityCoupling")
         // Ordering harness (relax placement + snapshot timing).
         //
         // Proves the `snapshot -> solve/mutate -> relax` lifecycle on the pressure field by
-        // driving BOTH the NeoFOAM kernel (previous-iterate copy + `NeoFOAM::relax`
-        // + `correctBoundaryConditions`, internal-only blend) and OpenFOAM's two-step
+        // driving BOTH the NeoFOAM kernel (`fieldRelaxationSnapshot` + `NeoFOAM::relax`,
+        // internal and boundary blend) and OpenFOAM's two-step
         // `storePrevIter()` + `relax(alpha)` with the SAME alpha, then comparing the result.
         //
         // This harness does NOT touch the production pressureVelocityCoupling helpers — the
@@ -259,11 +259,8 @@ TEST_CASE("PressureVelocityCoupling")
         //
         // The setup_pressureVelocityCoupling/0/p fixture has NON-fixedValue
         // pressure patches (fixedWalls -> zeroGradient, inlet -> zeroGradient; only outlet is
-        // fixedValue). OpenFOAM relax() blends boundary values DIRECTLY (no BC re-eval), while
-        // the kernel blends internal-only then re-derives boundaries via
-        // correctBoundaryConditions(). These diverge mid-transient on the zeroGradient patches
-        // (both converge to the same fixed point). Therefore this harness asserts ONLY the INTERNAL
-        // field at ~1e-10 and does NOT assert the boundary at a tight margin.
+        // fixedValue), whose values change between snapshot and relax. Both sides blend the
+        // boundary values directly (no BC re-evaluation), so internal and boundary must agree.
 
         // Drive BOTH sides with the same alpha. Fetch it via the production lookup wiring to
         // exercise the lookup end-to-end (fields { p 0.3; } in the fixture; .value_or(1.0)
@@ -278,8 +275,7 @@ TEST_CASE("PressureVelocityCoupling")
         //     even when prev != current would not round-trip the algebraic blend).
         {
             auto before = nfP.internalVector().copyToHost();
-            auto prev =
-                NeoN::Vector<NeoN::scalar>(nfP.internalVector()); // prev == current here is fine
+            auto prev = NeoFOAM::fieldRelaxationSnapshot(nfP); // prev == current here is fine
             NeoFOAM::relax(nfP, prev, 1.0);
             NeoN::fence(exec);
             auto after = nfP.internalVector().copyToHost();
@@ -295,14 +291,14 @@ TEST_CASE("PressureVelocityCoupling")
         // (B) The ordering proof at alpha = 0.3.
         //
         // 1. SNAPSHOT AT THE TOP, BEFORE any mutation — on both sides.
-        auto prevP = NeoN::Vector<NeoN::scalar>(nfP.internalVector()); // NeoFOAM prevIter snapshot
-        ofp.storePrevIter(); // OpenFOAM snapshot (internal+boundary)
+        auto prevP = NeoFOAM::fieldRelaxationSnapshot(nfP); // NeoFOAM prevIter snapshot
+        ofp.storePrevIter();                                // OpenFOAM snapshot (internal+boundary)
 
         // 2. MUTATE BOTH to the SAME deterministic "solved" state (synthetic delta, A1).
         //    Apply an identical per-cell delta to ofp and to nfP.internalVector() so the two
         //    enter the relax step from the same numbers. ofp/nfP are byte-equal pre-mutation
-        //    (nfP was constructed from ofp). Then mirror the post-solve BC update on the NeoN
-        //    side with correctBoundaryConditions().
+        //    (nfP was constructed from ofp). Then mirror the post-solve BC update
+        //    (fvMatrix::solve ends with correctBoundaryConditions()) on both sides.
         {
             Foam::scalarField& ofInternal = ofp.primitiveFieldRef();
             auto nfHost = nfP.internalVector().copyToHost();
@@ -318,24 +314,19 @@ TEST_CASE("PressureVelocityCoupling")
             NeoN::fence(exec);
         }
         nfP.correctBoundaryConditions(); // post-solve BC update (mirrors the real loop)
+        ofp.correctBoundaryConditions();
 
         // 3. RELAX BOTH with the same alpha.
-        //    NeoFOAM: internal-only blend, then re-derive boundaries.
+        //    NeoFOAM: internal and boundary blend, no BC re-evaluation.
         NeoFOAM::relax(nfP, prevP, alpha);
-        nfP.correctBoundaryConditions();
         NeoN::fence(exec);
         //    OpenFOAM: blends internal+boundary toward prevIter (boundary written directly).
         ofp.relax(alpha);
 
-        // 4. COMPARE THE INTERNAL FIELD ONLY at ~1e-10. The expected blended internal field
-        //    comes from OF relax() (the independent reference), NOT a second NeoFOAM::relax
-        //    call (independent-recompute oracle).
-        //
-        //    Boundary divergence on zeroGradient patches is expected (OF blends boundary values
-        //    directly; the kernel re-derives them via correctBoundaryConditions); both converge to
-        //    the same fixed point — assert internal only here. The boundary is intentionally NOT
-        //    asserted at a tight margin.
+        // 4. COMPARE internal and boundary at ~1e-10. The expected blended field comes from
+        //    OF relax() (the independent reference), NOT a second NeoFOAM::relax call.
         REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar {1e-10}));
+        REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar {1e-10}));
     }
 
     SECTION("relaxationLookup" + execName)

@@ -314,7 +314,7 @@ def continuity(
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p: nn.ScalarVector,
+    prev_p: nfb.ScalarFieldRelaxationSnapshot,
     field_relaxation: Model[RelaxationFactors],
     simple_state: Model[SimpleState],
     schemes: Model[nn.Dictionary],
@@ -391,7 +391,6 @@ def continuity(
         prev_p,
         field_relaxation.field_factor(p.name, False),
     )
-    p.correct_boundary_conditions()
 
     U[:] = hByA - rAtU * nfb.exp.grad(p, schemes)
     U.correct_boundary_conditions()

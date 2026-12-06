@@ -245,7 +245,7 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
         {
             const bool finalIter = pimpleLoop.finalIter();
 
-            auto prevP = NeoN::Vector<NeoN::scalar>(p.internalVector());
+            auto prevP = NeoFOAM::fieldRelaxationSnapshot(p);
 
             auto gradU = gradOp.gradTensor(U);
             nf::PDE<NeoN::Vec3> UEqn(
@@ -325,7 +325,6 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
                     prevP,
                     nf::lookupFieldRelaxation(rt.fvSolutionDict, p.name, finalIter).value_or(1.0)
                 );
-                p.correctBoundaryConditions();
 
                 nf::reportContinuityError(phi, rt, cumulativeContErr);
 

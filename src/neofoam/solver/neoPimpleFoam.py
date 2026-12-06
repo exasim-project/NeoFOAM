@@ -219,7 +219,6 @@ class NeoPimpleFoam:
                         prev_p,
                         field_relaxation.field_factor(p.name, final_iter),
                     )
-                    p.correct_boundary_conditions()
 
                     sum_local, global_err = nfb.compute_continuity_error(phi, rt)
                     cumulative_cont_err += global_err
