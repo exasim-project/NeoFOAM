@@ -466,8 +466,9 @@ class RelaxationFactors(BaseModel):
     """``relaxationFactors`` of ``system/fvSolution``: a factor per field name.
 
     A regex entry such as ``"(U|k|epsilon)"`` is no key of it and stays in the file on
-    save. Entries in OpenFOAM's older flat layout stay in the model as read. Plain data,
-    thread-safe.
+    save. Relaxation is optional: a field relaxes only by its own entry. A ``default``
+    entry and the entries of OpenFOAM's older flat layout stay in the model as read but
+    relax nothing, unlike in OpenFOAM. Plain data, thread-safe.
 
     Example::
 
@@ -483,17 +484,18 @@ class RelaxationFactors(BaseModel):
         """The ``fields`` factor of ``name``, 1.0 (no relaxation) without one.
 
         Use it for a field's explicit relaxation (``psi = prev + alpha * (psi - prev)``).
-        On the final iteration ``<name>Final`` wins and ``name`` is the fallback, as in
-        OpenFOAM. ``equations`` factors never count: they relax the matrix.
+        Relaxation is optional: only an explicit entry counts. On the final iteration only
+        ``<name>Final`` does, with no fallback to ``name``, as OpenFOAM's
+        ``GeometricField::relax()``. Unlike OpenFOAM, a ``default`` entry and the flat
+        layout without a ``fields`` sub-dict are ignored. ``equations`` factors never count:
+        they relax the matrix.
 
         Example::
 
-            RelaxationFactors(fields={"p": 0.3, "pFinal": 1}).field_factor("p", True)  # 1.0
+            RelaxationFactors(fields={"p": 0.3}).field_factor("p", True)  # 1.0
         """
-        factors = self.fields or {}
-        if final_iter and f"{name}Final" in factors:
-            return factors[f"{name}Final"]
-        return factors.get(name, 1.0)
+        key = f"{name}Final" if final_iter else name
+        return (self.fields or {}).get(key, 1.0)
 
 
 #: The ``relaxationFactors`` sub-dicts: explicit field and implicit equation relaxation.
