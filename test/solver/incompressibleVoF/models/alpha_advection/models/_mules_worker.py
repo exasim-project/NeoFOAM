@@ -21,6 +21,8 @@ from typing import Any, Optional
 
 from _worker import emit, internal
 
+from neofoam.algorithms.mules import equation
+from neofoam.algorithms.mules import openfoam as openfoam_mules
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models import mules
 
@@ -71,26 +73,26 @@ def alpha_phi_un(ctx: Any) -> dict[str, Any]:
 def sub_cycle(ctx: Any) -> dict[str, Any]:
     """The ``Foam::Time`` state every alpha sub-cycle pass sees.
 
-    ``mules.alpha_eqn`` is wrapped with a recorder: it is the one place per sub-step where
-    the time-dependent boundary conditions are evaluated, so what it sees is exactly what a
-    ``waveAlpha``/``waveVelocity`` patch would.
+    ``neofoam.algorithms.mules.equation.alpha_eqn`` (one pass) is wrapped with a recorder:
+    it is the one place per sub-step where the time-dependent boundary conditions are
+    evaluated, so what it sees is exactly what a ``waveAlpha``/``waveVelocity`` patch would.
     """
     runtime = ctx.models["runtime"]
     runtime.increment()  # one real time step, as the solver's time loop does
 
     seen: list[dict[str, Any]] = []
-    real_alpha_eqn = mules.alpha_eqn
+    real_alpha_eqn = equation.alpha_eqn
 
     def recording_alpha_eqn(*args: Any, **kwargs: Any) -> Any:
         seen.append(_time_state(runtime))
         return real_alpha_eqn(*args, **kwargs)
 
     before = _time_state(runtime)
-    mules.alpha_eqn = recording_alpha_eqn
+    equation.alpha_eqn = recording_alpha_eqn
     try:
         _advect(ctx)
     finally:
-        mules.alpha_eqn = real_alpha_eqn
+        equation.alpha_eqn = real_alpha_eqn
     return {"before": before, "sub_steps": seen, "after": _time_state(runtime)}
 
 
@@ -137,22 +139,22 @@ def prev_corr(ctx: Any) -> dict[str, Any]:
     not two: this case's first pass is Courant-limited to a zero correction, so a cached
     correction only becomes non-zero, and only starts changing anything, from the third.
 
-    ``mules_implicit_predictor`` is wrapped so each pass's pure upwind flux is captured as
-    well: it is the base ``alphaEqn.H:230`` measures the cached correction against, and the
-    only way to check that identity from outside.
+    ``neofoam.algorithms.mules.openfoam.mules_implicit_predictor`` is wrapped so each
+    pass's pure upwind flux is captured as well: it is the base ``alphaEqn.H:230`` measures
+    the cached correction against, and the only way to check that identity from outside.
     """
     runtime = ctx.models["runtime"]
     slot = ctx.models["alphaPhi1Corr0"]
 
     upwind: list[list[float]] = []
-    real_predictor = mules.mules_implicit_predictor
+    real_predictor = openfoam_mules.mules_implicit_predictor
 
     def recording_predictor(*args: Any, **kwargs: Any) -> Any:
         flux = real_predictor(*args, **kwargs)
         upwind.append(internal(flux))
         return flux
 
-    mules.mules_implicit_predictor = recording_predictor
+    openfoam_mules.mules_implicit_predictor = recording_predictor
     passes: list[dict[str, Any]] = []
     try:
         for _ in range(3):
@@ -168,7 +170,7 @@ def prev_corr(ctx: Any) -> dict[str, Any]:
                 }
             )
     finally:
-        mules.mules_implicit_predictor = real_predictor
+        openfoam_mules.mules_implicit_predictor = real_predictor
     return {"passes": passes}
 
 
@@ -181,7 +183,7 @@ def crank_nicolson(ctx: Any) -> dict[str, Any]:
     """
     runtime = ctx.models["runtime"]
     alpha1 = ctx.fields["alpha1"]
-    _, n_alpha_sub_cycles, _, _ = mules.read_alpha_controls(alpha1.name())
+    n_alpha_sub_cycles = mules.read_alpha_controls(alpha1.name()).n_alpha_sub_cycles
 
     oc_coeffs: list[float] = []
     for _ in range(2):

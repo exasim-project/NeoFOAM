@@ -37,6 +37,13 @@ the linked reference pages for the full API.
     The pure-Python time loop, with an injectable constraint list and a named
     measurement registry; time-step rules are opt-in models.
 
+``algorithms/mules/``
+    interFoam's MULES alpha equation written once: ``alpha_eqn`` (the
+    ``alphaEqn.H`` corrector loop) and ``sub_cycled_alpha_eqn``
+    (``alphaEqnSubCycle.H``) run over a ``MulesOps`` backend. ``openfoam.py``
+    holds the pybFoam primitives, controls and ``OpenFOAMMulesOps`` (every
+    branch). Used by incompressibleVoF.
+
 ``solver/incompressibleFluid/``
     The reference solver: its ``SolverSpec``, field wiring, and the
     PIMPLE/viscosity/turbulence/boussinesq/adaptiveTimeStep models.

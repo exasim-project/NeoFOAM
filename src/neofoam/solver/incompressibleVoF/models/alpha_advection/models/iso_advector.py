@@ -36,6 +36,7 @@ from pybFoam import (
     volVectorField,
 )
 
+from neofoam.algorithms.mules import alpha_sub_cycle
 from neofoam.foam.initialization import read_vol_field
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import model
@@ -48,7 +49,7 @@ from neofoam.framework.types import OperationMetadata
 from neofoam.io import OF, BaseConfig, IOStrategy, Label, mentions
 
 from ..advectionModel import Model, advectionModel
-from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
+from ..shared import MixtureProtocol, shared_field_build_steps
 
 __all__ = ["AlphaSubCyclesConfig", "PorosityPropertiesConfig", "iso_advector"]
 
@@ -61,7 +62,8 @@ class AlphaSubCyclesConfig(BaseConfig):
 
     Load it per alpha field with ``subdict=("solvers", alpha_name)``: the block is named
     after the phase and usually matched by a regex key (``"alpha.water.*"``). Carries
-    none of MULES' controls (``AlphaControlsConfig``), which isoAdvector does not read.
+    none of MULES' controls (``neofoam.algorithms.mules.AlphaControlsConfig``), which
+    isoAdvector does not read.
     Not declared on a model: the per-spec ``fvSolution`` slice round-trips the block.
     """
 

@@ -18,10 +18,10 @@ from pathlib import Path
 import pybFoam as pyf
 import pytest
 
+from neofoam.algorithms.mules import AlphaControlsConfig
 from neofoam.foam.algorithm_configs import PisoAlgorithmConfig
 from neofoam.framework.solver.configurations import configurations
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
-from neofoam.solver.incompressibleVoF.models.alpha_advection.shared import AlphaControlsConfig
 
 _CASES = Path(__file__).parent / "cases"
 _PITZ_DAILY = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "val_pitzDaily"
