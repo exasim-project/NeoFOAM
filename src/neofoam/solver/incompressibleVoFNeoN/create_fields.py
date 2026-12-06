@@ -20,6 +20,7 @@ from neofoam.framework.initialization import model as init_model
 from neofoam.framework.model import ModelRuntime
 from neofoam.io import DictFile
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
+from neofoam.postprocess import postProcess
 from neofoam.solver.incompressibleFluidNeoN.create_fields import neon_runtime_steps
 from neofoam.solver.incompressibleFluidNeoN.models.field_writer import fieldWriter
 from neofoam.solver.incompressibleFluidNeoN.models.max_delta_t import maxDeltaT
@@ -99,6 +100,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             SurfaceForcesVoFNeoN.detect_and_create(),
             solutionLoop.instantiate(resolved_case_dir, "main"),
             fieldWriter.instantiate(resolved_case_dir, "main"),
+            postProcess.instantiate(resolved_case_dir, "main"),
         ]
         return LoadResult(
             core_models=core_models, optional_models=_time_step_models(resolved_case_dir)
@@ -120,6 +122,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             [
                 ("solution_loop_model", solution_loop_model),
                 ("field_writer_model", _core_model(core_models, [fieldWriter])),
+                ("post_process_model", _core_model(core_models, [postProcess])),
             ]
         )
         builder.extend(loop_backend_steps())
