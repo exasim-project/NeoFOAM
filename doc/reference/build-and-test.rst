@@ -26,6 +26,12 @@ square brackets as a glob pattern. Instead of ``all`` you can pick just the
 optional features you need: ``dev``, ``docs``, ``agent``, ``mcp``,
 ``telemetry``, ``ui`` — e.g. ``pip install -e ".[dev,mcp]" -v``.
 
+The VTKHDF output (:doc:`vtkhdf-output`) writes through NeoN's ``neon.vtkhdf``, so
+NeoN must be built with ``NeoN_WITH_HDF5=ON`` (its default; ``neon.__has_hdf5__``),
+which fetches a private static HDF5. Without it a case with a ``vtkhdf:`` block
+stops at the start with an error. ``h5py`` (the ``vtkhdf`` extra) writes the case
+index.
+
 The editable install uses scikit-build's ``redirect`` mode: edits to
 ``src/neofoam/*.py`` take effect on the next Python start without
 reinstalling. Automatic rebuilds are off (``editable.rebuild = false``), so

@@ -37,6 +37,7 @@ from neofoam.preprocess import SetFieldsConfig
 from neofoam.solver.incompressibleFluid.configs import TelemetryDictConfig
 from neofoam.solver.incompressibleFluid.incompressibleFluid import maybe_configure_telemetry
 from neofoam.solver.neon_runtime import NeoNControlConfig, ensure_neon_initialized
+from neofoam.solver.vtkhdf_output import add_vtkhdf_output
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 from neofoam.turbulence import momentumTransportModel
@@ -99,7 +100,11 @@ def initialize(
     self: SolverRuntime, init: Annotated[StagedInitRunner, Depends(create_init)]
 ) -> Context:
     """Initialize using the create_init factory with dependency injection."""
-    return init.run()
+    ctx = init.run()
+    turbulence = ctx.models.get("turbulence")
+    extra = {} if turbulence is None else {"nut": turbulence.nut}
+    add_vtkhdf_output(ctx, extra_fields=extra, case_dir=init.case_dir)
+    return ctx
 
 
 @incompressibleFluidNeoN.execution_graph_step
