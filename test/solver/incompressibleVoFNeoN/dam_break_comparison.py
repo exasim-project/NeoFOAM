@@ -12,7 +12,7 @@ directory: Kokkos and ``Foam::Time`` initialise once per process.
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Optional
 
 import numpy as np
 
@@ -36,13 +36,15 @@ class SubjectSolver:
     ``Foam::Time`` and Kokkos runtime each); ``prepare_case`` edits each staged
     case before either solver runs; ``rel_l2_ceilings`` maps a compared field
     name to the largest relative L2 difference ``|subject - native|/|native|``
-    accepted at any write time.
+    accepted at any write time; ``inspect_cases``, if set, is called with the subject
+    and the native case after both runs (logs in ``log.<solver>``).
     """
 
     name: str
     command: list[str]
     prepare_case: Callable[[Path], None]
     rel_l2_ceilings: Mapping[str, float]
+    inspect_cases: Optional[Callable[[Path, Path], None]] = None
 
 
 def _run(command: list[str], case: Path, name: str) -> None:
@@ -118,6 +120,8 @@ def run_dambreak_comparison(
 
     _run(subject.command, subject_case, subject.name)
     _run([native_solver, "-case", str(native_case)], native_case, native_solver)
+    if subject.inspect_cases is not None:
+        subject.inspect_cases(subject_case, native_case)
     return _assert_rel_l2(subject_case, native_case, subject, end_time)
 
 
