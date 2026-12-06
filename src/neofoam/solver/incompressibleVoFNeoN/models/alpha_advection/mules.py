@@ -8,15 +8,15 @@
 
 from contextlib import closing
 from dataclasses import dataclass
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, ClassVar, Optional
 
 import neon._neon as nn
-import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.algorithms.mules import (
     AlphaControls,
     AlphaFluxes,
+    MulesAlphaControlsConfig,
     PhaseFractions,
     VolumetricFlux,
     read_alpha_ddt_off_centring,
@@ -36,19 +36,44 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.schemes import GaussDiv, Linear, VanLeer
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import Model
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata
 
+from .._schemes import _check_linear_interpolation, _load_schemes
+
 __all__ = ["MixtureFields", "MulesNeoNState", "mulesNeoN"]
 
 mulesNeoN = Model("MULESNeoN").labeled("MULES")
 
-# Schema-only, as on the pybFoam MULES spec: surfaced through configurations(solver).
-MulesFvSchemes = mulesNeoN.config(fvSchemes)
+
+class _KernelFvSchemes(fvSchemes):
+    """fvSchemes whose starter holds the alpha schemes the NeoN MULES kernels implement."""
+
+    config_name: ClassVar[str] = "fvSchemes"
+
+    @classmethod
+    def form_defaults(cls) -> Optional[dict[str, object]]:
+        """The canonical starter with div(phi,alpha) Gauss vanLeer and div(phirb,alpha) linear."""
+        defaults: dict[str, Any] = dict(super().form_defaults() or {})
+        defaults["divSchemes"] = {
+            **defaults.get("divSchemes", {}),
+            "div(phi,alpha)": GaussDiv(interpolation=VanLeer()).model_dump(by_alias=True),
+            "div(phirb,alpha)": GaussDiv(interpolation=Linear()).model_dump(by_alias=True),
+        }
+        return defaults
+
+
+# Surfaced through configurations(solver); the build loads the schemes to refuse what is
+# not implemented.
+MulesFvSchemes = mulesNeoN.config(_KernelFvSchemes)
 MulesFvSolution = mulesNeoN.config(fvSolution)
+mulesNeoN.config(MulesAlphaControlsConfig)
+# createFields.H's rhoPhi, which the build interpolates linearly.
+MulesFvSchemes.add(interpolation="interpolate(rho)")
 
 mulesNeoN.field(
     "alpha.water",
@@ -112,21 +137,6 @@ class MulesNeoNState:
     rho_phi_sum: Optional[Any] = None
 
 
-def _check_no_surface_tension() -> None:
-    """Refuse a nonzero ``sigma``: the face force is gravity alone (no interface model yet)."""
-    transport = pyf.dictionary.read("constant/transportProperties")
-    if transport.get[float]("sigma") != 0.0:
-        raise NotImplementedError(
-            "incompressibleVoFNeoN: surface tension (sigma != 0) is not implemented; set sigma 0"
-        )
-
-
-def _read_phase_properties(runtime: Any) -> Any:
-    """The two phases' rho and nu of constant/transportProperties."""
-    _check_no_surface_tension()
-    return nfb.read_two_phase_transport_properties(runtime)
-
-
 @mulesNeoN.build
 def build(self: Any) -> list[Any]:
     """alpha1, phi, rho, the mixture nu and rhoPhi of createFields.H, and the MULES state."""
@@ -152,6 +162,7 @@ def build(self: Any) -> list[Any]:
 
     def create_rho_phi(ctx: dict[str, Any]) -> Any:
         # createFields.H: interpolate(rho)*phi of the flux as read, before any projection.
+        _check_linear_interpolation(_load_schemes(MulesFvSchemes), ["interpolate(rho)"])
         # The name is the div(rhoPhi,U) scheme key of the momentum equation.
         rho_phi = nfb.linear_interpolate(ctx["_neon_runtime"], ctx["fields.rho"])
         nfb.multiply(rho_phi, ctx["fields.phi"], rho_phi)
@@ -174,7 +185,7 @@ def build(self: Any) -> list[Any]:
         # The sub-cycle passes' rhoPhi sum, which a single pass does not need.
         sub_cycled = controls.n_alpha_sub_cycles > 1
         return MulesNeoNState(
-            # No surface tension: the ops' own nHatf stands in for the interface.
+            # The compression reads the ops' own nHatf; surface tension reads models.interface.
             ops=NeoNMulesOps(ctx["_foam_time"], runtime, alpha1, phi, kernel_controls),
             controls=controls,
             mesh=runtime.mesh,
@@ -187,7 +198,7 @@ def build(self: Any) -> list[Any]:
     return [
         model(
             "phase_properties",
-            lambda ctx: _read_phase_properties(ctx["_neon_runtime"]),
+            lambda ctx: nfb.read_two_phase_transport_properties(ctx["_neon_runtime"]),
             depends_on=["_neon_runtime"],
         ),
         field(
@@ -251,8 +262,8 @@ def _advance_alpha(state: MulesNeoNState, mixture: MixtureFields) -> None:
 
 
 @mulesNeoN.operation(operation_number="2.0")
-@MulesFvSchemes.add(ddt="ddt(alpha)", div=["div(phi,alpha)", "div(phirb,alpha)"])
-@MulesFvSolution.add("alpha.water")
+@MulesFvSchemes.add(ddt="ddt(alpha)", div=["div(phi,alpha)", "div(phirb,alpha)"], grad="nHat")
+@MulesFvSolution.add("alpha.water", backend="ginkgo")
 def alpha_advection(
     mixture: Annotated[MixtureFields, "models"],
     mules_state: Annotated[MulesNeoNState, "models"],

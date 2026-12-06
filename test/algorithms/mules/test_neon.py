@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""``read_neon_mules_controls``: the alpha controls, and the settings the NeoN kernels refuse.
+"""``read_neon_mules_controls``: the kernel controls, and the settings the NeoN kernels refuse.
 
 ``cases/damBreak_mules`` holds the interFoam damBreak ``fvSolution`` and ``fvSchemes``
 (``cAlpha 1``, ``nLimiterIter 5``, vanLeer/linear alpha schemes, a Gauss linear gradient),
@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from neofoam.algorithms.mules import read_mules_alpha_controls
 from neofoam.algorithms.mules.neon import NeoNMulesControls, read_neon_mules_controls
 from neofoam.io import DictFile
 
@@ -99,9 +100,10 @@ def test_read_neon_mules_controls_refuses_what_the_kernels_do_not_implement(
 ) -> None:
     edits, entry = REFUSED[name]
     monkeypatch.chdir(_case_with(edits, tmp_path))
+    controls = read_mules_alpha_controls("alpha.water")
 
     with pytest.raises(NotImplementedError, match=entry):
-        read_neon_mules_controls("alpha.water")
+        read_neon_mules_controls("alpha.water", controls)
 
 
 @pytest.mark.parametrize("name", list(ACCEPTED))
@@ -111,4 +113,6 @@ def test_read_neon_mules_controls_returns_the_kernel_controls(
     edits, expected = ACCEPTED[name]
     monkeypatch.chdir(_case_with(edits, tmp_path))
 
-    assert read_neon_mules_controls("alpha.water") == expected
+    controls = read_mules_alpha_controls("alpha.water")
+
+    assert read_neon_mules_controls("alpha.water", controls) == expected

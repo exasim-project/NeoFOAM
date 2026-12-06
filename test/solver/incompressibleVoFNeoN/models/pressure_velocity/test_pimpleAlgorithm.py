@@ -5,10 +5,10 @@
 
 The base case is ``tutorials/damBreak`` (laminar, Euler, ``momentumPredictor no``, one outer
 and three pressure correctors, no field relaxation), which the solver runs. Each refused
-variant changes one entry of a copy through ``DictFile``, OpenFOAM's own reader/writer, and
-must fail naming the setting. Only dictionaries are read, so no mesh or NeoN runtime is
-needed; the refusal that needs the mesh (a pressure reference) is
-``test_closed_domain_is_refused``'s.
+variant changes one entry of a copy through ``DictFile``, OpenFOAM's own reader/writer (an
+entry set to ``None`` is removed), and must fail naming the setting. ``_read_controls`` is what
+the build calls. Only dictionaries are read, so no mesh or NeoN runtime is needed; the refusal
+that needs the mesh (a pressure reference) is ``test_closed_domain_is_refused``'s.
 
 The p_rgh relaxation factor is resolved once at build for the only, final, outer pass, on
 damBreak's ``system/fvSolution`` staged alone with its ``relaxationFactors`` edited. Only
@@ -32,7 +32,7 @@ from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorit
 
 _CASE = Path(__file__).parents[5] / "tutorials" / "damBreak"
 
-# (file under the case, entry, value) edits per variant.
+# (file under the case, entry, value) edits per variant; None removes the entry.
 _Edits = list[tuple[str, tuple[str, ...], Any]]
 
 REFUSED: dict[str, tuple[_Edits, str]] = {
@@ -44,6 +44,12 @@ REFUSED: dict[str, tuple[_Edits, str]] = {
         [("system/fvSolution", ("PIMPLE", "nOuterCorrectors"), 2)],
         "nOuterCorrectors",
     ),
+    # OpenFOAM's default is yes, which the solver does not run.
+    "momentumPredictor_absent": (
+        [("system/fvSolution", ("PIMPLE", "momentumPredictor"), None)],
+        "momentumPredictor",
+    ),
+    "frozenFlow": ([("system/fvSolution", ("PIMPLE", "frozenFlow"), "yes")], "frozenFlow"),
     "RAS": (
         [("constant/turbulenceProperties", ("simulationType",), "RAS")],
         "laminar only \\(simulationType RAS\\)",
@@ -56,14 +62,55 @@ REFUSED: dict[str, tuple[_Edits, str]] = {
         [("system/fvSchemes", ("ddtSchemes", "default"), "backward")],
         "ddtSchemes/default",
     ),
+    # nfb.linear_interpolate and nfb.flux evaluate these linearly.
+    "limitedLinear_rAU": (
+        [("system/fvSchemes", ("interpolationSchemes", "interpolate(rAU)"), "limitedLinear 1")],
+        "interpolate\\(rAU\\)",
+    ),
+    "limitedLinear_default": (
+        [("system/fvSchemes", ("interpolationSchemes", "default"), "limitedLinear 1")],
+        "interpolationSchemes",
+    ),
+    # A scheme the typed schemes cannot parse is refused, not a validation error.
+    "limitedLinearV_momentum": (
+        [("system/fvSchemes", ("divSchemes", "div(rhoPhi,U)"), "Gauss limitedLinearV 1")],
+        "fvSchemes .*divSchemes/div\\(rhoPhi,U\\)",
+    ),
 }
 
 ACCEPTED: dict[str, tuple[_Edits, PimpleVoFControls]] = {
     "damBreak": ([], PimpleVoFControls(n_correctors=3, n_non_orthogonal_correctors=0)),
+    # pimpleControl's default, not the single-phase solvers' 2.
+    "nCorrectors_absent": (
+        [("system/fvSolution", ("PIMPLE", "nCorrectors"), None)],
+        PimpleVoFControls(n_correctors=1, n_non_orthogonal_correctors=0),
+    ),
+    # Only flux(HbyA), interpolate(rAU) and interpolate((rho*rAU)) are linear in the port.
+    "limitedLinear_flux_U": (
+        [("system/fvSchemes", ("interpolationSchemes", "flux(U)"), "limitedLinear 1")],
+        PimpleVoFControls(n_correctors=3, n_non_orthogonal_correctors=0),
+    ),
     "Euler_momentum_over_another_default": (
         [
             ("system/fvSchemes", ("ddtSchemes", "default"), "backward"),
             ("system/fvSchemes", ("ddtSchemes", "ddt(rho,U)"), "Euler"),
+        ],
+        PimpleVoFControls(n_correctors=3, n_non_orthogonal_correctors=0),
+    ),
+    # interFoam's own keys cover the laplacians without a default.
+    "explicit_laplacians_default_none": (
+        [
+            ("system/fvSchemes", ("laplacianSchemes", "default"), "none"),
+            (
+                "system/fvSchemes",
+                ("laplacianSchemes", "laplacian((rho*nuEff),U)"),
+                "Gauss linear corrected",
+            ),
+            (
+                "system/fvSchemes",
+                ("laplacianSchemes", "laplacian(rAUf,p_rgh)"),
+                "Gauss linear corrected",
+            ),
         ],
         PimpleVoFControls(n_correctors=3, n_non_orthogonal_correctors=0),
     ),
@@ -75,7 +122,10 @@ def _case_with(edits: _Edits, tmp_path: Path) -> Path:
     shutil.copytree(_CASE, case)
     for file_name, entry, value in edits:
         dict_file = DictFile(case / file_name)
-        dict_file.set(entry, value)
+        if value is None:
+            dict_file.remove(entry)
+        else:
+            dict_file.set(entry, value)
         dict_file.write()
     return case
 

@@ -4,13 +4,12 @@
 # NB: no ``from __future__ import annotations`` — the dependency_resolver
 # matches ``Annotated[..., "models"]`` live.
 
-"""interFoam's UEqn.H and pEqn.H on NeoN, laminar and without surface tension."""
+"""interFoam's UEqn.H and pEqn.H on NeoN, laminar, with the summed face forces."""
 
 from dataclasses import dataclass
 from typing import Annotated, Any, Callable, Optional
 
 import neon._neon as nn
-import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.fields import (
@@ -31,32 +30,66 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.schemes import Euler
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import Model
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import DictFile
+from neofoam.io import OF, IOStrategy
 from neofoam.solver.incompressibleVoF.configs import TurbulencePropertiesConfig
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory import (
+    VofPimpleAlgorithmConfig,
+)
 
+from .._schemes import _check_linear_interpolation, _declared_schemes, _load_schemes
 from ..alpha_advection.mules import MixtureFields
 
 __all__ = [
     "PimpleVoFControls",
     "PimpleVoFState",
     "PressureFields",
+    "VofNeoNPimpleAlgorithmConfig",
     "pimpleVoFNeoN",
 ]
 
 pimpleVoFNeoN = Model("PimpleVoFNeoN")
 
-# Schema-only, as on the pybFoam VoF pimple spec: surfaced through configurations(solver).
+# Surfaced through configurations(solver); the build loads the schemes to refuse what is
+# not implemented.
 PimpleFvSchemes = pimpleVoFNeoN.config(fvSchemes)
 PimpleFvSolution = pimpleVoFNeoN.config(fvSolution)
-# The corrector counts _read_pimple_controls reads (only nOuterCorrectors 1 runs).
-PimpleFvSolution.add_controls(
-    "PIMPLE", nOuterCorrectors=int, nCorrectors=int, nNonOrthogonalCorrectors=int
-)
+
+# The interpolationSchemes entries of pEqn.H that nfb.linear_interpolate / nfb.flux evaluate
+# linearly; flux(U) is OpenFOAM's own createPhi.
+_LINEAR_INTERPOLATIONS = ("interpolate(rAU)", "flux(HbyA)", "interpolate((rho*rAU))")
+
+
+@IOStrategy(OF("system/fvSolution", subdict="PIMPLE"))
+class VofNeoNPimpleAlgorithmConfig(VofPimpleAlgorithmConfig):
+    """The ``PIMPLE`` block as incompressibleVoFNeoN reads it, with ``pimpleControl``'s defaults.
+
+    ``nCorrectors`` defaults to OpenFOAM's 1; the shared config's 2 serves the single-phase
+    solvers. The solver runs ``momentumPredictor no``, ``nOuterCorrectors 1`` and
+    ``frozenFlow no`` only, and refuses the rest at build; the starter block is such a block.
+    Load it with ``VofNeoNPimpleAlgorithmConfig.load(validate=False)``; plain data.
+
+    Example::
+
+        controls = VofNeoNPimpleAlgorithmConfig.load(validate=False)
+        controls.nCorrectors
+    """
+
+    nCorrectors: int = 1
+
+    @classmethod
+    def form_defaults(cls) -> Optional[dict[str, object]]:
+        """The OpenFOAM defaults with ``momentumPredictor no``, the predictor not being ported."""
+        defaults = cls.model_construct().model_dump(by_alias=True, exclude_none=True)
+        return {**defaults, "momentumPredictor": False}
+
+
+pimpleVoFNeoN.config(VofNeoNPimpleAlgorithmConfig)
 
 pimpleVoFNeoN.field(
     "U",
@@ -115,12 +148,13 @@ class PimpleVoFControls:
 
 @dataclass(frozen=True)
 class PimpleVoFState:
-    """What the PIMPLE operations share for the run: controls, nut, grad(U), runtime.
+    """What the PIMPLE operations share for the run: controls, nut, face force, grad(U), runtime.
 
     Use it through the ``pimple_state`` model; built once, after the fields. Not
     thread-safe: the continuity step updates ``controls``. ``nut`` is the laminar
-    stress's turbulent viscosity, zero and never written. ``p_rgh_relaxation_factor`` is 1
-    when p_rgh is not relaxed.
+    stress's turbulent viscosity, zero and never written. ``face_force`` is
+    ``surfaceForces.face_force``, which the surface_forces operation writes before
+    continuity reads it. ``p_rgh_relaxation_factor`` is 1 when p_rgh is not relaxed.
 
     Example::
 
@@ -129,6 +163,7 @@ class PimpleVoFState:
 
     controls: PimpleVoFControls
     nut: Any
+    face_force: Any
     grad_op: Any
     runtime: Any
     p_rgh_relaxation_factor: float
@@ -154,16 +189,18 @@ class PressureFields:
 
 def _read_pimple_controls() -> PimpleVoFControls:
     """The ``PIMPLE`` dict of ``system/fvSolution``, refusing what this solver does not run."""
-    pimple = pyf.dictionary.read("system/fvSolution").subDict("PIMPLE")
-    if pimple.getOrDefault[bool]("momentumPredictor", True):
+    pimple = VofNeoNPimpleAlgorithmConfig.load(validate=False)
+    if pimple.momentumPredictor:
         raise NotImplementedError(
             "incompressibleVoFNeoN: momentumPredictor yes is not implemented; set it to no"
         )
-    if pimple.getOrDefault[int]("nOuterCorrectors", 1) != 1:
+    if pimple.nOuterCorrectors != 1:
         raise NotImplementedError("incompressibleVoFNeoN: only nOuterCorrectors 1 is implemented")
+    if pimple.frozenFlow:
+        raise NotImplementedError("incompressibleVoFNeoN: frozenFlow yes is not implemented")
     return PimpleVoFControls(
-        n_correctors=pimple.getOrDefault[int]("nCorrectors", 1),
-        n_non_orthogonal_correctors=pimple.getOrDefault[int]("nNonOrthogonalCorrectors", 0),
+        n_correctors=pimple.nCorrectors,
+        n_non_orthogonal_correctors=pimple.nNonOrthogonalCorrectors,
     )
 
 
@@ -177,17 +214,20 @@ def _check_laminar() -> None:
         )
 
 
-def _check_euler_momentum_ddt() -> None:
-    """Refuse a ddt(rho,U) other than Euler: rhoPhi is alphaEqn.H's Euler branch."""
-    schemes = DictFile("system/fvSchemes")
-    key = ("ddtSchemes", "ddt(rho,U)")
-    if not schemes.found(key):
-        key = ("ddtSchemes", "default")
-    scheme = schemes.get[str](key) if schemes.found(key) else None
-    if scheme != "Euler":
+def _check_schemes() -> None:
+    """Refuse a ddt(rho,U) other than Euler and a non-linear interpolation this port evaluates.
+
+    rhoPhi is alphaEqn.H's Euler branch. The schemes are the declared entries of the case,
+    a regex key or the section ``default`` filling one the case does not spell.
+    """
+    schemes = _load_schemes(PimpleFvSchemes)
+    ddt = _declared_schemes(schemes, "ddtSchemes")["ddt(rho,U)"]
+    if not isinstance(ddt, Euler):
         raise NotImplementedError(
-            f"incompressibleVoFNeoN: {'/'.join(key)} is {scheme!r}; only Euler is implemented"
+            f"incompressibleVoFNeoN: ddtSchemes/ddt(rho,U) (else ddtSchemes/default) is "
+            f"{ddt.openfoam_str()!r}; only Euler is implemented"
         )
+    _check_linear_interpolation(schemes, _LINEAR_INTERPOLATIONS)
 
 
 def _check_no_pressure_reference(runtime: Any) -> None:
@@ -203,7 +243,7 @@ def _check_no_pressure_reference(runtime: Any) -> None:
 def _read_controls() -> PimpleVoFControls:
     """The corrector counts, after refusing the case settings this solver does not run."""
     _check_laminar()
-    _check_euler_momentum_ddt()
+    _check_schemes()
     return _read_pimple_controls()
 
 
@@ -230,6 +270,7 @@ def build(self: Any) -> list[Any]:
         return PimpleVoFState(
             controls=_read_controls(),
             nut=nfb.create_uniform_volume_field(runtime, "nut", 0.0),
+            face_force=ctx["models.surface_forces"].face_force,
             # gradSchemes/grad(U) as the case writes it (default when absent).
             grad_op=nfb.GradScheme(runtime, "U"),
             runtime=runtime,
@@ -258,7 +299,11 @@ def build(self: Any) -> list[Any]:
             create_pressure_fields,
             depends_on=["fields.p_rgh", "fields.p", "fields.gh", "fields.ghf"],
         ),
-        model("pimple_state", create_state, depends_on=["_neon_runtime"]),
+        model(
+            "pimple_state",
+            create_state,
+            depends_on=["_neon_runtime", "models.surface_forces"],
+        ),
     ]
 
 
@@ -290,7 +335,9 @@ def rotate_old_times(
     grad="grad(U)",
     laplacian="laplacian((rho*nuEff),U)",
 )
-@PimpleFvSolution.add("U")
+# U is assembled, never solved (momentumPredictor no): no UFinal is needed.
+@PimpleFvSolution.add("U", backend="ginkgo", final_required=False)
+@PimpleFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     mixture: Annotated[MixtureFields, "models"],
@@ -349,10 +396,10 @@ def _report_continuity_errors(phi: Any, pimple_state: PimpleVoFState) -> None:
 @pimpleVoFNeoN.operation(operation_number="2.2", depends_on=["momentum"])
 @PimpleFvSchemes.add(
     laplacian="laplacian(rAUf,p_rgh)",
-    interpolation=["flux(U)", "flux(HbyA)", "interpolate(rho*rAU)"],
+    interpolation=["flux(U)", *_LINEAR_INTERPOLATIONS],
     snGrad=["snGrad(p_rgh)", "snGrad(rho)"],
 )
-@PimpleFvSolution.add("p_rgh")
+@PimpleFvSolution.add("p_rgh", backend="ginkgo")
 @PimpleFvSolution.relax("p_rgh", kind="fields")
 def continuity(
     U: Any,
@@ -364,8 +411,6 @@ def continuity(
     """The p_rgh correctors of pEqn.H, then ``p = p_rgh + rho*gh``."""
     runtime, rho, phi = pimple_state.runtime, mixture.rho, mixture.phi
     p_rgh = pressure_fields.p_rgh
-    # -ghf*snGrad(rho): rho is fixed across the correctors, so once per step.
-    face_force = nfb.gravity_face_force(runtime, pressure_fields.ghf, rho)
     n_correctors = pimple_state.controls.n_correctors
     n_non_orthogonal = pimple_state.controls.n_non_orthogonal_correctors
     relaxation_factor = pimple_state.p_rgh_relaxation_factor
@@ -375,7 +420,7 @@ def continuity(
         rAU, hByA = nfb.compute_rau_and_hbya(UEqn)
         rAUf = nfb.linear_interpolate(runtime, rAU)
         nfb.constrain_hbya(U, p_rgh, hByA)
-        phig = nfb.buoyancy_flux(face_force, rAUf)
+        phig = nfb.buoyancy_flux(pimple_state.face_force, rAUf)
         # The ddtCorr weight is interpolate(rho*rAU); phig and the laplacian take plain rAUf.
         phiHbyA = (
             nfb.exp.flux(hByA)
@@ -383,7 +428,7 @@ def continuity(
             * nfb.ddt_flux_corr(U, phi, runtime.dt, UEqn.ddt_scheme())
             + phig
         )
-        # After phig: the fixedFluxPressure gradient balances the buoyancy flux at the walls.
+        # After phig: the fixedFluxPressure gradient balances the face-force flux at the walls.
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
         for non_orthogonal in range(n_non_orthogonal + 1):
             p_rghEqn = nfb.PDESolverScalar(
