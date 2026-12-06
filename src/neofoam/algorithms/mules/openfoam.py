@@ -41,8 +41,8 @@ _UNSUPPORTED_COMPRESSION = ("icAlpha", "scAlpha")
 class InterfaceProtocol(Protocol):
     """The slice of the mixture the MULES alpha equation reads.
 
-    ``immiscibleIncompressibleTwoPhaseMixture`` satisfies it; a stand-in with
-    ``cAlpha``/``nHatf``/``correct`` does too.
+    ``immiscibleIncompressibleTwoPhaseMixture`` satisfies it; advection-only VoF
+    (:mod:`neofoam.algorithms.vof`) passes a stand-in with no mixture behind it.
 
     Example::
 
@@ -304,7 +304,8 @@ class OpenFOAMMulesOps:
     ``cAlpha``/``nHatf``. Sub-steps run on the case's ``Foam::Time``
     (:func:`alpha_sub_cycle`); one sub-cycle uses the time step
     as it is, with OpenFOAM's own old-time handling. The methods are
-    :class:`~neofoam.algorithms.mules.MulesOps`' and documented there.
+    :class:`~neofoam.algorithms.mules.MulesOps`' and documented there; use
+    ``NeoNMulesOps`` (:mod:`neofoam.algorithms.mules.neon`) for NeoN fields.
 
     Example::
 
