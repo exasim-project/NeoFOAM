@@ -10,6 +10,7 @@ runtime so multiple solver runs never share mutable state.
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -20,6 +21,26 @@ if TYPE_CHECKING:
     from neofoam.framework.operations import OperationCollection, Operations, StepBuilder
 
     from .spec import SolverSpec
+
+
+class Finalizer(ABC):
+    """A model of ``ctx.models`` that releases what it holds once the time loop has ended.
+
+    Subclass it for a model that keeps a resource across steps (a session, an open
+    file); a model with nothing to release needs nothing. Only subclasses are
+    called: a ``finalize`` attribute alone (NeoN's module-level ``Kokkos::finalize``)
+    never is. ``SolverRuntime.finalize`` calls it once per run, on every rank, and
+    only after a time loop that ended normally: a solver that raises skips it,
+    because a collective finalize after a one-rank error could hang. Example::
+
+        class Session(Finalizer):
+            def finalize(self) -> None:
+                self.connection.close()
+    """
+
+    @abstractmethod
+    def finalize(self) -> None:
+        """Release it (collective under MPI: every rank calls it)."""
 
 
 @dataclass
@@ -124,6 +145,18 @@ class SolverRuntime:
         if observer is not None:
             observer.operations(operations, ctx)
         return operations
+
+    def finalize(self, ctx: "Context") -> None:
+        """Call ``finalize()`` on every :class:`Finalizer` of ``ctx.models``.
+
+        A solver calls it right after the time loop::
+
+            solver.resolve_operations(ctx).run(ctx)
+            solver.finalize(ctx)
+        """
+        for model in ctx.models.values():
+            if isinstance(model, Finalizer):
+                model.finalize()
 
     @property
     def operations(self) -> "OperationCollection":

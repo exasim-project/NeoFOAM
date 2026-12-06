@@ -184,9 +184,10 @@ def execution_graph(
             inner_builder.step(ops["turbulence_correction"])
 
         time_builder.step(ops["write_output"])
-        # Last in the loop: a pure reader, so a CSV row and the time directory
+        # Last in the loop: pure readers, so a CSV row and the time directory
         # just written describe the same state.
-        time_builder.step(post_ops["post_process"])
+        for op in post_ops:
+            time_builder.step(op)
 
     # Optional-model operations are merged by the resolver (placed by their own
     # depends_on / operation_number).
@@ -223,6 +224,7 @@ def run(
         Info("Starting time loop")
 
         solver.resolve_operations(ctx).run(ctx)
+        solver.finalize(ctx)
 
         Info("End")
         return ctx
