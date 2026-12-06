@@ -111,6 +111,12 @@ def _matrix_apply(matrix: Any, psi: Any) -> np.ndarray:
     return a[:, None] * x - h if x.ndim == 2 else a * x - h
 
 
+def _relaxed_diagonal(matrix: Any, alpha: float) -> np.ndarray:
+    """A() of the matrix after fvMatrix::relax(alpha): the relaxed diagonal per unit volume."""
+    matrix.relax(alpha)
+    return _internal(matrix.A())
+
+
 def _generate_mesh(case_dir: Path, runtime: Any) -> None:
     """Generate constant/polyMesh from system/blockMeshDict, in process."""
     block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
@@ -202,6 +208,9 @@ def run(case_dir: Path) -> None:
         ),
         ("fvm.div", ("phi", "U")): lambda s, d: _matrix_apply(
             fvVectorMatrix(fvm.div(phi, u, scheme=div_scheme(s, "U"))), u
+        ),
+        ("fvm.div.relax.A", ("phi", "U")): lambda s, d: _relaxed_diagonal(
+            fvVectorMatrix(fvm.div(phi, u)), float(s)
         ),
         ("fvm.div.flux", ("phi", "T")): lambda s, d: _internal(
             fvScalarMatrix(fvm.div(phi, t)).flux()

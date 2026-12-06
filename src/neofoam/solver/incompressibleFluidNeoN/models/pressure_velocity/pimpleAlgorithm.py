@@ -49,6 +49,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import InitStep, field, model
@@ -235,6 +236,9 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
         return nfb.create_phi(context["_neon_runtime"], "U")
 
+    def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
+        return PimpleFvSolution.load_relaxation_factors()
+
     def create_pimple_state(context: dict[str, object]) -> PimpleState:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
         # momentumPredictor defaults to true (OpenFOAM solutionControl); the outer
@@ -264,6 +268,7 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         field("U", create_u, depends_on=["_neon_runtime"], write=True),
         field("phi", create_phi, depends_on=["_neon_runtime", "fields.U"]),
         model("pimple_state", create_pimple_state, depends_on=["_neon_runtime"]),
+        model("field_relaxation", create_field_relaxation),
         model(
             "pressure_reference",
             create_pressure_reference,
@@ -390,7 +395,8 @@ def continuity(
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p: nn.ScalarVector,
+    prev_p: nfb.ScalarFieldRelaxationSnapshot,
+    field_relaxation: Model[RelaxationFactors],
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
     pressure_reference: Model[PressureReference],
@@ -448,12 +454,11 @@ def continuity(
             if state.piso.final_non_orthogonal_iter():
                 phi[:] = phiHbyA - nfb.flux(pEqn)
 
-        nfb.apply_field_relaxation(
+        nfb.relax(
             p,
             prev_p,
-            nfb.lookup_field_relaxation(rt.fv_solution_dict, p.name, final_iter),
+            field_relaxation.field_factor(p.name, final_iter),
         )
-        p.correct_boundary_conditions()
 
         sum_local, global_err = nfb.compute_continuity_error(phi, rt)
         state.cumulative_cont_err += global_err
@@ -571,6 +576,7 @@ def momentum_boussinesq(
     snGrad=["snGrad(rhok)", "snGrad(p_rgh)"],
 )
 @BoussinesqFvSolution.add("p_rgh")
+@PimpleFvSolution.relax("p_rgh", kind="fields")
 def continuity_boussinesq(
     U: nn.VectorVolumeField,
     p: nn.ScalarVolumeField,
@@ -580,7 +586,8 @@ def continuity_boussinesq(
     gh: nn.ScalarVolumeField,
     ghf: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p_rgh: nn.ScalarVector,
+    prev_p_rgh: nfb.ScalarFieldRelaxationSnapshot,
+    field_relaxation: Model[RelaxationFactors],
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
     mag_sf: Model[nn.ScalarSurfaceField],
@@ -621,12 +628,11 @@ def continuity_boussinesq(
 
             if state.piso.final_non_orthogonal_iter():
                 phi[:] = phiHbyA - nfb.flux(pEqn)
-                nfb.apply_field_relaxation(
+                nfb.relax(
                     p_rgh,
                     prev_p_rgh,
-                    nfb.lookup_field_relaxation(rt.fv_solution_dict, p_rgh.name, final_iter),
+                    field_relaxation.field_factor(p_rgh.name, final_iter),
                 )
-                p_rgh.correct_boundary_conditions()
                 # as pEqn.H: the momentum corrector takes the flux of the relaxed p_rgh
                 nfb.update_velocity_buoyant(hByA, rAU, phig - nfb.flux(pEqn), rAUf, U)
                 U.correct_boundary_conditions()

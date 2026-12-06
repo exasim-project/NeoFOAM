@@ -141,9 +141,9 @@ int main(int argc, char* argv[])
                 NeoN::Logging::info("PIMPLE outer corrector");
                 const bool finalIter = pimpleLoop.finalIter();
 
-                // Snapshot p at the TOP of each outer corrector (deep copy of
-                // the internal vector) so we can blend against it after the pressure solve.
-                auto prevP = NeoN::dsl::fieldRelaxationSnapshot(p);
+                // Snapshot p at the TOP of each outer corrector (internal and boundary
+                // values) so we can blend against it after the pressure solve.
+                auto prevP = NeoFOAM::fieldRelaxationSnapshot(p);
 
                 // On the first outer corrector reuse turb->gradU() (already at U^n) to avoid
                 // an extra grad(U) allocation; later correctors update localGradU in place.
@@ -242,13 +242,12 @@ int main(int argc, char* argv[])
                         }
                     }
 
-                    NeoN::dsl::applyFieldRelaxation(
+                    NeoFOAM::relax(
                         p,
                         prevP,
                         nf::lookupFieldRelaxation(rt.fvSolutionDict, p.name, finalIter)
                             .value_or(1.0)
                     );
-                    p.correctBoundaryConditions();
 
                     nf::reportContinuityError(phi, rt, cumulativeContErr);
 

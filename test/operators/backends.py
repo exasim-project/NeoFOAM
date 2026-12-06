@@ -213,6 +213,10 @@ class PybFvm:
         """``fvMatrix::flux()`` of the ``fvm.div`` matrix under the case's ``div(phi,<field>)``."""
         return _of_worker(field).evaluate("fvm.div.flux", (phi.name, field.name))
 
+    def div_relaxed_diagonal(self, phi: "Field", U: "Field", alpha: float) -> np.ndarray:
+        """``A()`` of the ``fvm.div(phi, U)`` matrix after ``relax(alpha)``."""
+        return _of_worker(U).evaluate("fvm.div.relax.A", (phi.name, U.name), str(alpha))
+
     def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
         """``fvMatrix::flux()`` of the ``fvm.laplacian`` matrix: the face flux it implies."""
         return _of_worker(field).evaluate("fvm.laplacian.flux", (gamma.name, field.name))
@@ -283,6 +287,11 @@ class NeonImp:
         """``rAU`` of the assembled ``nn.imp.div(phi, U)`` equation; ``relax`` is ``relaxed``
         (``eqn.relax()`` called) or ``unrelaxed``."""
         return _neon_worker(U).evaluate("imp.div.rAU", (phi.name, U.name), relax)
+
+    def div_relaxed_diagonal(self, phi: "Field", U: "Field", alpha: float) -> np.ndarray:
+        """``1/rAU`` of the assembled ``nn.imp.div(phi, U)`` equation after
+        ``nfb.relax(eqn.linear_system(), U, alpha)``."""
+        return _neon_worker(U).evaluate("imp.div.relax.A", (phi.name, U.name), str(alpha))
 
     def laplacian_flux(self, gamma: "Field", field: "Field") -> np.ndarray:
         """``nfb.flux(eqn)`` of the assembled ``nn.imp.laplacian`` equation."""

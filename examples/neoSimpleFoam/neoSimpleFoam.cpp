@@ -243,7 +243,7 @@ int main(int argc, char* argv[])
                     nf::subtractConsistentHbyA(hByA, crAU, crAtU, p);
                 }
 
-                auto pPrev = NeoN::dsl::fieldRelaxationSnapshot(p);
+                auto pPrev = NeoFOAM::fieldRelaxationSnapshot(p);
 
                 // totalPressure needs phi and U to subtract the dynamic head on inflow
                 // faces; without them it degenerates to a fixedValue at p0.
@@ -287,13 +287,12 @@ int main(int argc, char* argv[])
                 }
                 nf::reportContinuityError(phi, rt, cumulativeContErr);
 
-                NeoN::dsl::applyFieldRelaxation(
+                NeoFOAM::relax(
                     p,
                     pPrev,
                     nf::lookupFieldRelaxation(rt.fvSolutionDict, "p", false)
                         .value_or(NeoN::scalar(1))
                 );
-                p.correctBoundaryConditions(pCtx);
 
                 nf::updateVelocity(hByA, crAtU, p, U, rt);
                 U.correctBoundaryConditions();

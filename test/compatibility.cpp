@@ -322,16 +322,31 @@ TEST_CASE("fvSolution relaxation lookup")
         REQUIRE(NeoFOAM::lookupEqnRelaxation(fvSolution, "U", false) == NeoN::scalar(0.7));
     }
 
-    SECTION("the final iteration falls back to the base key")
+    SECTION("the final iteration does not fall back to the base key")
     {
         NeoN::Dictionary fvSolution(
             {{std::string("relaxationFactors"),
               NeoN::Dictionary(
                   {{std::string("equations"),
-                    NeoN::Dictionary({{std::string("U"), NeoN::scalar(0.7)}})}}
+                    NeoN::Dictionary({{std::string("U"), NeoN::scalar(0.7)}})},
+                   {std::string("fields"), NeoN::Dictionary({{std::string("p"), NeoN::scalar(0.3)}})
+                   }}
               )}}
         );
-        REQUIRE(NeoFOAM::lookupEqnRelaxation(fvSolution, "U", true) == NeoN::scalar(0.7));
+        REQUIRE_FALSE(NeoFOAM::lookupEqnRelaxation(fvSolution, "U", true).has_value());
+        REQUIRE_FALSE(NeoFOAM::lookupFieldRelaxation(fvSolution, "p", true).has_value());
+    }
+
+    SECTION("a default entry is ignored")
+    {
+        NeoN::Dictionary fvSolution(
+            {{std::string("relaxationFactors"),
+              NeoN::Dictionary(
+                  {{std::string("equations"),
+                    NeoN::Dictionary({{std::string("default"), NeoN::scalar(0.7)}})}}
+              )}}
+        );
+        REQUIRE_FALSE(NeoFOAM::lookupEqnRelaxation(fvSolution, "U", false).has_value());
     }
 
     SECTION("an int entry is coerced to scalar")
