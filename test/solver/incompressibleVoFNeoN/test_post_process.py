@@ -181,7 +181,9 @@ def _solver_with_core_models() -> SimpleNamespace:
     state = SimpleNamespace(
         core_models=[
             _core_model("MULESNeoN", ["alpha_advection"]),
-            _core_model("PimpleVoFNeoN", ["rotate_old_times", "momentum", "continuity"]),
+            _core_model(
+                "PimpleVoFNeoN", ["frame_gravity", "rotate_old_times", "momentum", "continuity"]
+            ),
             _core_model("SurfaceForcesNeoN", ["surface_forces"]),
             _core_model("solutionLoop", ["set_time_step", "increment_time"]),
             _core_model("fieldWriter", ["write_output"]),

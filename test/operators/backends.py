@@ -363,6 +363,14 @@ class NeonBuoyancy:
         """``create_ghf``."""
         return POOL.neon_worker(case, executor).evaluate("ghf", ())
 
+    def frame_gh(self, case: str, executor: str, t: float) -> np.ndarray:
+        """``FrameGravity.update`` at ``t``: its gh, the cells then the boundary faces."""
+        return POOL.neon_worker(case, executor).evaluate("frameGravity.gh", (), repr(t))
+
+    def frame_ghf(self, case: str, executor: str, t: float) -> np.ndarray:
+        """``FrameGravity.update`` at ``t``: its ghf."""
+        return POOL.neon_worker(case, executor).evaluate("frameGravity.ghf", (), repr(t))
+
     def constrain_pressure(
         self, p_rgh: "Field", u: "Field", rau: "Field", t: "Field"
     ) -> np.ndarray:

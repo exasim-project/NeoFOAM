@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
@@ -15,6 +17,40 @@ namespace NeoFOAM
 {
 
 namespace nnfvcc = NeoN::finiteVolume::cellCentred;
+
+/* @brief gh/ghf of a domain in an accelerating frame, e.g. a braking road tanker.
+ *
+ * @detail The fluid sees g_eff(t) = g - a(t), with a(t) the Function1<vector> `acceleration` of
+ * constant/frameAcceleration (the frame's acceleration in the inertial frame); g and hRef as gh.H
+ * reads them. update sets gh = (g_eff(t) & C) - ghRef(g_eff(t)) and ghf likewise on the face
+ * centres, internal and boundary values (the cell and internal face centres copied to the
+ * executor once). Without that file the head
+ * is gh.H's constant one, timeVarying() is false and update does nothing; a file that is there
+ * must read as a dictionary with `acceleration`, else construction fails. Processor patches
+ * throw.
+ */
+class FrameGravity
+{
+public:
+
+    explicit FrameGravity(RunTime& rt);
+    ~FrameGravity();
+
+    /* @brief Whether constant/frameAcceleration exists, i.e. update changes gh/ghf. */
+    bool timeVarying() const;
+
+    /* @brief gh and ghf for g_eff(@p t), in place; fields of the runtime's mesh. */
+    void update(
+        NeoN::scalar t,
+        nnfvcc::VolumeField<NeoN::scalar>& gh,
+        nnfvcc::SurfaceField<NeoN::scalar>& ghf
+    ) const;
+
+private:
+
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 /* @brief The gravity face force -ghf*snGrad(rho) of interFoam's UEqn.H / pEqn.H, into @p force.
  *

@@ -406,6 +406,29 @@ void registerForces(nb::module_& m)
         "levelling). Use it after the last pressure corrector; on a closed domain level p and "
         "p_rgh afterwards. Example: update_static_pressure(p_rgh, rho, gh, p)"
     );
+
+    // No keep_alive on the runtime: it borrows the runtime's NeoN mesh, and by convention the
+    // runtime outlives every field and object built on it.
+    nb::class_<nf::FrameGravity>(
+        m,
+        "FrameGravity",
+        "gh/ghf for g - a(t), a(t) the Function1 'acceleration' of constant/frameAcceleration"
+    )
+        .def(nb::init<nf::RunTime&>(), "runtime"_a)
+        .def_prop_ro(
+            "time_varying",
+            &nf::FrameGravity::timeVarying,
+            "Whether constant/frameAcceleration exists"
+        )
+        .def(
+            "update",
+            &nf::FrameGravity::update,
+            "t"_a,
+            "gh"_a,
+            "ghf"_a,
+            "gh = (g_eff(t) & C) - ghRef and ghf likewise on the faces, in place, with "
+            "g_eff = g - a(t); a no-op without constant/frameAcceleration"
+        );
 }
 
 } // namespace

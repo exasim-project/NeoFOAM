@@ -13,7 +13,7 @@ from typing import Annotated, Any, Callable, Optional
 import neon._neon as nn
 from pydantic import field_validator
 
-from neofoam import neofoam_bindings as nfb
+import neofoam.neofoam_bindings as nfb
 from neofoam.algorithms import PressureReference
 from neofoam.fields import (
     CalculatedBC,
@@ -193,11 +193,12 @@ class PimpleVoFState:
 
 @dataclass(frozen=True)
 class PressureFields:
-    """``p_rgh``, the static pressure ``p``, the gravity heads ``gh``/``ghf`` and p's level.
+    """``p_rgh``, the static pressure ``p``, the gravity heads ``gh``/``ghf`` and their levels.
 
     Use it through the ``pressure_fields`` model; the same field objects are in
     ``Context.fields`` and the continuity step overwrites ``p_rgh`` and ``p`` in place.
-    ``reference`` levels p and p_rgh on a closed domain.
+    ``reference`` levels them on a closed domain; ``frame_gravity`` moves ``gh``/``ghf``
+    with the frame acceleration, a no-op without ``constant/frameAcceleration``.
 
     Example::
 
@@ -209,6 +210,7 @@ class PressureFields:
     gh: Any
     ghf: Any
     reference: PressureReference
+    frame_gravity: nfb.FrameGravity
 
 
 def _read_pimple_controls() -> PimpleVoFControls:
@@ -323,6 +325,13 @@ def _read_controls() -> PimpleVoFControls:
 def build(self: Any) -> list[Any]:
     """U, p_rgh, gh/ghf, the static pressure p and the PIMPLE state."""
 
+    def create_frame_gravity(ctx: dict[str, Any]) -> Any:
+        """gh/ghf at the start time: g - a(t) when constant/frameAcceleration exists."""
+        runtime = ctx["_neon_runtime"]
+        frame_gravity = nfb.FrameGravity(runtime)
+        frame_gravity.update(runtime.t, ctx["fields.gh"], ctx["fields.ghf"])
+        return frame_gravity
+
     def create_p(ctx: dict[str, Any]) -> Any:
         # createFields.H levels p and p_rgh at once on a closed domain.
         p = nfb.create_uniform_volume_field(ctx["_neon_runtime"], "p", 0.0)
@@ -342,6 +351,7 @@ def build(self: Any) -> list[Any]:
             gh=ctx["fields.gh"],
             ghf=ctx["fields.ghf"],
             reference=ctx["models.pressure_reference"],
+            frame_gravity=ctx["models.frame_gravity"],
         )
 
     def create_state(ctx: dict[str, Any]) -> PimpleVoFState:
@@ -378,6 +388,11 @@ def build(self: Any) -> list[Any]:
             "ghf", lambda ctx: nfb.create_ghf(ctx["_neon_runtime"]), depends_on=["_neon_runtime"]
         ),
         model(
+            "frame_gravity",
+            create_frame_gravity,
+            depends_on=["_neon_runtime", "fields.gh", "fields.ghf"],
+        ),
+        model(
             "pressure_reference",
             lambda ctx: _read_pressure_reference(ctx["_neon_runtime"]),
             depends_on=["_neon_runtime", "fields.p_rgh"],
@@ -388,7 +403,7 @@ def build(self: Any) -> list[Any]:
             depends_on=[
                 "fields.p_rgh",
                 "fields.rho",
-                "fields.gh",
+                "models.frame_gravity",
                 "models.pressure_reference",
             ],
             write=True,
@@ -402,6 +417,7 @@ def build(self: Any) -> list[Any]:
                 "fields.gh",
                 "fields.ghf",
                 "models.pressure_reference",
+                "models.frame_gravity",
             ],
         ),
         model(
@@ -572,6 +588,18 @@ def continuity(
     return FieldUpdates({"U": U, "phi": phi, "p_rgh": p_rgh, "p": pressure_fields.p})
 
 
+@pimpleVoFNeoN.operation(operation_number="1.9")
+def frame_gravity(
+    pressure_fields: Annotated[PressureFields, "models"],
+    pimple_state: Annotated[PimpleVoFState, "models"],
+) -> FieldUpdates:
+    """gh/ghf for g - a(t) at the new time; a no-op without ``constant/frameAcceleration``."""
+    pressure_fields.frame_gravity.update(
+        pimple_state.runtime.t, pressure_fields.gh, pressure_fields.ghf
+    )
+    return FieldUpdates({})
+
+
 def _sequential(func: Callable[..., Any], name: str, depends_on: list[str]) -> Operation:
     return Operation(
         func=SequentialOp(func),
@@ -583,8 +611,11 @@ def _sequential(func: Callable[..., Any], name: str, depends_on: list[str]) -> O
 
 @pimpleVoFNeoN.operation_collection
 def collected_operations(self: Any) -> Operations:
-    """Expose ``rotate_old_times``, ``momentum`` and ``continuity`` (one outer corrector)."""
+    """Expose ``frame_gravity``, ``rotate_old_times``, ``momentum`` and ``continuity``."""
     model_ops = Operations()
+    model_ops.add(
+        _sequential(pimpleVoFNeoN.wrap_operation(frame_gravity, self), "frame_gravity", [])
+    )
     model_ops.add(
         _sequential(pimpleVoFNeoN.wrap_operation(rotate_old_times, self), "rotate_old_times", [])
     )

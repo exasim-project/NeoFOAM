@@ -16,12 +16,12 @@
 
 // NeoFOAM headers
 #include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
+#include "NeoFOAM/auxiliary/gravity.hpp"
 #include "NeoFOAM/auxiliary/readers.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
 
 // OpenFOAM headers
 #include "fvCFD.H"
-#include "uniformDimensionedFields.H"
 
 #include "bindings.hpp"
 
@@ -37,40 +37,15 @@ namespace NeoFOAM::bindings
 namespace
 {
 
-// constant/g, as readGravitationalAcceleration.H reads it: a missing file is a FatalError there
-// too, so a case with buoyancy must carry one.
-Foam::uniformDimensionedVectorField readGravity(const nf::RunTime& rt)
-{
-    return Foam::uniformDimensionedVectorField(Foam::IOobject(
-        "g",
-        rt.mesh.time().constant(),
-        rt.mesh,
-        Foam::IOobject::MUST_READ,
-        Foam::IOobject::NO_WRITE,
-        Foam::IOobject::NO_REGISTER
-    ));
-}
-
-// ghRef of readhRef.H + gh.H: constant/hRef (optional, default 0) projected on g's direction.
+// gh.H's ghRef as the dimensioned scalar its gh/ghf expressions subtract.
 Foam::dimensionedScalar
 readGhRef(const nf::RunTime& rt, const Foam::uniformDimensionedVectorField& g)
 {
-    Foam::uniformDimensionedScalarField hRef(
-        Foam::IOobject(
-            "hRef",
-            rt.mesh.time().constant(),
-            rt.mesh,
-            Foam::IOobject::READ_IF_PRESENT,
-            Foam::IOobject::NO_WRITE,
-            Foam::IOobject::NO_REGISTER
-        ),
-        Foam::dimensionedScalar(Foam::word::null, Foam::dimLength, Foam::Zero)
+    return Foam::dimensionedScalar(
+        "ghRef",
+        g.dimensions() * Foam::dimLength,
+        nf::ghRef(g.value(), nf::readHRef(rt))
     );
-    if (Foam::mag(g.value()) > Foam::SMALL)
-    {
-        return g & (Foam::cmptMag(g.value()) / Foam::mag(g.value())) * hRef;
-    }
-    return Foam::dimensionedScalar("ghRef", g.dimensions() * Foam::dimLength, 0);
 }
 
 } // namespace
@@ -81,7 +56,7 @@ void registerBuoyancy(nb::module_& m)
         "create_gh",
         [](nf::RunTime& rt)
         {
-            const auto g = readGravity(rt);
+            const auto g = nf::readGravity(rt);
             const Foam::volScalarField gh("gh", (g & rt.mesh.C()) - readGhRef(rt, g));
             return nf::constructFrom(rt.exec, rt.nfMesh, gh);
         },
@@ -94,7 +69,7 @@ void registerBuoyancy(nb::module_& m)
         "create_ghf",
         [](nf::RunTime& rt)
         {
-            const auto g = readGravity(rt);
+            const auto g = nf::readGravity(rt);
             const Foam::surfaceScalarField ghf("ghf", (g & rt.mesh.Cf()) - readGhRef(rt, g));
             return nf::constructFrom(rt.exec, rt.nfMesh, ghf);
         },
