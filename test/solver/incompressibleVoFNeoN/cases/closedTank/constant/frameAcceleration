@@ -1,0 +1,29 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      frameAcceleration;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// The tank starts braking at 3 m/s^2 in -x half a time step after t = 0, so from the first
+// step on interFoam runs the same with g - a in constant/g, and a frame that is not moved on
+// in time keeps the start's a = 0.
+acceleration    table
+(
+    (0      (0 0 0))
+    (0.0005 (-3 0 0))
+    (1      (-3 0 0))
+);
+
+
+// ************************************************************************* //
