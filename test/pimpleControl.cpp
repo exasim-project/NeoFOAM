@@ -356,12 +356,12 @@ TEST_CASE("PDE finalIter selects field-Final solver subdict", "[pimpleControl][f
     }
 }
 
-// The setReference rank-0 guard, re-applied on every pressure solve, must pin the
+// setReference, re-applied on every pressure solve, must pin the
 // reference cell so a closed-domain (all-Neumann) pressure system has a unique solution. This
 // mirrors test_setReference.cpp's construction but resolves the reference cell from the PIMPLE
 // subdict (neoPimpleFoam reads PIMPLE, not PISO) and gates on the pinned cell holding
 // pRefValue after the solve. setup_pimple is the all-Neumann lid-driven cavity (p.needReference()
-// == true). The rank-0 guard in PDE::setReference is PRESERVED (not refactored).
+// == true).
 TEST_CASE("neoPimpleFoam closed-domain setReference pin", "[pimpleControl][setref]")
 {
     Foam::Time& runTime = *timePtr;

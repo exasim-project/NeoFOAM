@@ -24,6 +24,7 @@
 // NeoFOAM headers
 #include "NeoFOAM/datastructures/runTime.hpp"
 #include "NeoFOAM/auxiliary/readers.hpp"
+#include "NeoFOAM/compatibility/setRefCell.hpp"
 #include "NeoFOAM/fvcc/boundary/volume/epsilonWallFunction.hpp"
 #include "NeoFOAM/fvcc/boundary/volume/kqRWallFunction.hpp"
 #include "NeoFOAM/fvcc/boundary/volume/nutkWallFunction.hpp"
@@ -226,7 +227,12 @@ void registerFieldFactories(nb::module_& m)
             );
             Foam::label refCell = 0;
             Foam::scalar refValue = 0.0;
-            Foam::setRefCell(ofField, rt.mesh.solutionDict().subDict(pisoDict), refCell, refValue);
+            NeoFOAM::setRefCell(
+                ofField,
+                rt.mesh.solutionDict().subDict(pisoDict),
+                refCell,
+                refValue
+            );
             bool needs = ofField.needReference() && refCell >= 0;
             return {static_cast<int>(refCell), refValue, needs};
         },

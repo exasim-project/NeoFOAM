@@ -48,43 +48,42 @@ TEST_CASE("PressureSetReference")
     auto& solverDict = rt.fvSolutionDict.subDict("solvers");
     solverDict.subDict("p") = nf::mapFvSolution(solverDict.subDict("p"));
 
+    REQUIRE(ofp.needReference());
+
+    // Build a physically meaningful, divergence-free phi from a uniform
+    // velocity U=(1,0,0). The discrete divergence of this flux sums to
+    // zero per cell on the Cartesian setup_ddtCorr mesh, so div(phi) is
+    // compatible with the all-Neumann pressure system and the pinned
+    // solution is unique modulo the soft-pin null mode.
+    ofU.primitiveFieldRef() = Foam::vector(1.0, 0.0, 0.0);
+    ofU.correctBoundaryConditions();
+    Foam::surfaceScalarField ofPhi(
+        Foam::IOobject(
+            "phi",
+            runTime.timeName(),
+            mesh,
+            Foam::IOobject::NO_READ,
+            Foam::IOobject::NO_WRITE
+        ),
+        fvc::flux(ofU)
+    );
+    auto nfPhi = NeoFOAM::constructFrom(rt.exec, rt.nfMesh, ofPhi);
+
+    // A random positive rAUf (laplacian coefficient). The field name
+    // must match an entry in setup_ddtCorr's fvSchemes laplacianSchemes
+    // — that entry is "laplacian(rAUfNF,p)".
+    auto forAUf = NeoFOAM::randDimField<Foam::surfaceScalarField>(mesh, {0, 0, 1, 0, 0}, "rAUfNF");
+    auto nfrAUf = NeoFOAM::constructFrom(rt.exec, rt.nfMesh, forAUf);
+
+    // Resolve the global reference cell exactly the way neoIcoFoam does;
+    // setRefCell makes pRefCell >= 0 only on the rank that owns the
+    // global reference cell (rank 0 in this serial setup).
+    Foam::label pRefCell = 0;
+    Foam::scalar pRefValue = 0.0;
+    Foam::setRefCell(ofp, ofp.mesh().solutionDict().subDict("PISO"), pRefCell, pRefValue);
+
     SECTION("setReference for all-Neumann pressure on " + execName)
     {
-        REQUIRE(ofp.needReference());
-
-        // Build a physically meaningful, divergence-free phi from a uniform
-        // velocity U=(1,0,0). The discrete divergence of this flux sums to
-        // zero per cell on the Cartesian setup_ddtCorr mesh, so div(phi) is
-        // compatible with the all-Neumann pressure system and the pinned
-        // solution is unique modulo the soft-pin null mode.
-        ofU.primitiveFieldRef() = Foam::vector(1.0, 0.0, 0.0);
-        ofU.correctBoundaryConditions();
-        Foam::surfaceScalarField ofPhi(
-            Foam::IOobject(
-                "phi",
-                runTime.timeName(),
-                mesh,
-                Foam::IOobject::NO_READ,
-                Foam::IOobject::NO_WRITE
-            ),
-            fvc::flux(ofU)
-        );
-        auto nfPhi = NeoFOAM::constructFrom(rt.exec, rt.nfMesh, ofPhi);
-
-        // A random positive rAUf (laplacian coefficient). The field name
-        // must match an entry in setup_ddtCorr's fvSchemes laplacianSchemes
-        // — that entry is "laplacian(rAUfNF,p)".
-        auto forAUf =
-            NeoFOAM::randDimField<Foam::surfaceScalarField>(mesh, {0, 0, 1, 0, 0}, "rAUfNF");
-        auto nfrAUf = NeoFOAM::constructFrom(rt.exec, rt.nfMesh, forAUf);
-
-        // Resolve the global reference cell exactly the way neoIcoFoam does;
-        // setRefCell makes pRefCell >= 0 only on the rank that owns the
-        // global reference cell (rank 0 in this serial setup).
-        Foam::label pRefCell = 0;
-        Foam::scalar pRefValue = 0.0;
-        Foam::setRefCell(ofp, ofp.mesh().solutionDict().subDict("PISO"), pRefCell, pRefValue);
-
         Foam::fvScalarMatrix ofpEqn(fvm::laplacian(forAUf, ofp) == fvc::div(ofPhi));
         if (ofp.needReference() && pRefCell >= 0)
         {
@@ -126,5 +125,28 @@ TEST_CASE("PressureSetReference")
         REQUIRE(finalResNorm < initResNorm);
 
         REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(1e-12)));
+    }
+
+    SECTION("negative reference cell leaves the system unpinned on " + execName)
+    {
+        // ranks that do not own the reference cell pass a negative index
+        Foam::fvScalarMatrix ofpEqn(fvm::laplacian(forAUf, ofp) == fvc::div(ofPhi));
+        nf::PDE<NeoN::scalar> pEqn(
+            dsl::imp::laplacian(nfrAUf, nfP) - dsl::exp::div(nfPhi),
+            nfP,
+            rt
+        );
+        pEqn.setReference(-1, pRefValue);
+
+        pEqn.solve();
+
+        REQUIRE_THAT(
+            pEqn.linearSystem().matrix().diag(),
+            EqualsInternal(ofpEqn.diag(), ApproxScalar(epsilon))
+        );
+        REQUIRE_THAT(
+            pEqn.linearSystem().rhs(),
+            EqualsInternal(ofpEqn.source(), ApproxScalar(epsilon))
+        );
     }
 }

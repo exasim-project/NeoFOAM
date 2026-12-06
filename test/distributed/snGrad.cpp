@@ -130,3 +130,79 @@ TEST_CASE("Distributed snGrad schemes")
         );
     }
 }
+
+TEST_CASE("Distributed corrected laplacian")
+{
+    Foam::Time& runTime = *timePtr;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+
+    auto rt = nf::createAdapterRunTime(runTime, exec);
+    auto& mesh = rt.mesh;
+    auto& nfMesh = rt.nfMesh;
+    rt.fvSchemesDict = nf::mapFvSchemes(rt.fvSchemesDict);
+
+    auto ofT = nf::randomScalarField(runTime, mesh, "T");
+    mesh.setFluxRequired(ofT.name());
+    auto nfT = nf::constructFrom(rt.exec, nfMesh, ofT);
+
+    // gamma = 1: the explicit laplacian does not apply gamma yet
+    Foam::surfaceScalarField gamma(
+        Foam::IOobject("gamma", runTime.timeName(), mesh),
+        mesh,
+        Foam::dimensionedScalar("gamma", Foam::dimless, 1.0)
+    );
+    auto nfGamma = nf::constructFrom(rt.exec, nfMesh, gamma);
+
+    SECTION("reconstructed flux matches OpenFOAM across processor boundaries on " + execName)
+    {
+        Foam::surfaceScalarField zeroFlux(
+            Foam::IOobject("zeroFlux", runTime.timeName(), mesh),
+            mesh,
+            Foam::dimensionedScalar("zeroFlux", Foam::dimless, 0.0)
+        );
+        auto nfPredictedPhi = nf::constructFrom(rt.exec, nfMesh, zeroFlux);
+        auto nfPhi = nf::constructFrom(rt.exec, nfMesh, zeroFlux);
+
+        Foam::fvScalarMatrix ofLaplacian(Foam::fvm::laplacian(gamma, ofT));
+        Foam::surfaceScalarField expectedPhi("expectedPhi", -ofLaplacian.flux());
+
+        nf::PDE<NeoN::scalar> eqn(NeoN::dsl::imp::laplacian(nfGamma, nfT), nfT, rt);
+        eqn.linearSystem().keepFaceFluxCorrection(true);
+        eqn.assemble();
+        REQUIRE_THAT(
+            eqn.linearSystem().rhs(),
+            EqualsInternal(ofLaplacian.source(), ApproxScalar(1e-12))
+        );
+
+        // with a zero processor-face correction the flux check below would pass trivially
+        const auto& ffc = eqn.linearSystem().faceFluxCorrection();
+        REQUIRE(ffc != nullptr);
+        REQUIRE(ffc->size() == nfMesh.nInternalFaces() + nfMesh.nProcBoundaryFaces());
+        const auto ffcH = ffc->copyToHost();
+        NeoN::scalar maxProcCorrection = 0;
+        for (NeoN::localIdx i = nfMesh.nInternalFaces(); i < ffc->size(); ++i)
+        {
+            maxProcCorrection = std::max(maxProcCorrection, std::abs(ffcH.view()[i]));
+        }
+        REQUIRE(maxProcCorrection > 1e-8);
+
+        nf::updateFaceVelocity(nfPredictedPhi, eqn, nfPhi);
+
+        REQUIRE_THAT(nfPhi, EqualsInternal(expectedPhi, ApproxScalar(1e-12)));
+        REQUIRE_THAT(nfPhi.boundaryData(), EqualsBoundary(expectedPhi, ApproxScalar(1e-12)));
+    }
+
+    SECTION("explicit laplacian matches OpenFOAM next to processor boundaries on " + execName)
+    {
+        Foam::volScalarField expected("expected", Foam::fvc::laplacian(gamma, ofT));
+
+        auto laplacian = fvcc::LaplacianOperatorFactory<NeoN::scalar>::create(
+            exec,
+            nfMesh,
+            NeoN::TokenList({std::string("Gauss"), std::string("linear"), std::string("corrected")})
+        );
+        auto nfLaplacian = laplacian->laplacian(nfGamma, nfT, NeoN::dsl::Coeff {});
+
+        REQUIRE_THAT(nfLaplacian, EqualsInternal(expected, ApproxScalar(1e-10)));
+    }
+}

@@ -131,6 +131,8 @@ public:
         auto bcs = fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<NeoN::Tensor>>(u.mesh());
         fvcc::VolumeField<NeoN::Tensor> gradU(u.exec(), "gradU", u.mesh(), bcs);
         grad_->gradTensor(u, gradU, NeoN::dsl::Coeff {});
+        // update the processor values with the neighbour cell gradient
+        gradU.correctBoundaryConditions();
         return gradU;
     }
 

@@ -40,7 +40,11 @@ void assignFixedValues(
     );
 }
 
-void applySetReference(ScalarLinearSystem& ls, NeoN::localIdx refCell, NeoN::scalar refValue)
+void applySetReference(
+    ScalarLinearSystem& ls,
+    std::optional<NeoN::localIdx> refCell,
+    NeoN::scalar refValue
+)
 {
     NeoN::dsl::SetReference<NeoN::scalar> refFunct(refCell, refValue);
     refFunct(ls);

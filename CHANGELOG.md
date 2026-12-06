@@ -75,6 +75,8 @@
 - Allow auto grabbing version from submodule without initialization and update the documentation [#210](https://github.com/exasim-project/NeoFOAM/pull/210)
 
 ## Fixes
+- Refresh the processor boundary values after every solve of a `PDE`, exchange the processor values of `grad_tensor`, and include the deferred non-orthogonal correction in the processor-face flux that `updateFaceVelocity` rebuilds [#551](https://github.com/exasim-project/NeoFOAM/pull/551)
+- Read `pRefCell` in parallel as a cell of the undecomposed mesh, as in serial runs; OpenFOAM's `setRefCell` takes it as a cell of the master processor, so use `pRefPoint` instead of `pRefCell` where NeoFOAM and OpenFOAM have to select the same cell [#551](https://github.com/exasim-project/NeoFOAM/pull/551)
 - Initialize NeoN/Kokkos before the post-processing kernels run and before NeoN cell geometry is built, so post-processing on a host solver such as `incompressibleFluid` no longer aborts with Kokkos >= 5.1 ("execution space is being constructed before initialize()") [#528](https://github.com/exasim-project/NeoFOAM/pull/528)
 - Fix spurious bad_any_cast errors when reading fixedValue boundaries [#194](https://github.com/exasim-project/NeoFOAM/pull/194)
 - Distributed/restart robustness: preserve OpenFOAM BC types and promote vector BC components on read for restart; default the smoothSolver preconditioner to diagonal (avoids a ParIc FPE on the non-symmetric momentum matrix) [#310](https://github.com/exasim-project/NeoFOAM/pull/310)

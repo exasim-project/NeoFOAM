@@ -45,5 +45,5 @@ auto tnu = laminarTransport.nu();
 
 Foam::label pRefCell = 0;
 Foam::scalar pRefValue = 0.0;
-setRefCell(ofP, mesh.solutionDict().subDict("SIMPLE"), pRefCell, pRefValue);
+NeoFOAM::setRefCell(ofP, mesh.solutionDict().subDict("SIMPLE"), pRefCell, pRefValue);
 // mesh.setFluxRequired(p.name());
