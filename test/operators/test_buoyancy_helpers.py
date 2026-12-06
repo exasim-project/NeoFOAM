@@ -16,10 +16,17 @@ gh.H reference ``ghRef = g & (cmptMag(g)/|g|) * hRef`` is not just ``g_y * hRef`
 expected ``gh`` is written out from them. The constrainPressure flux ``flux(U) +
 flux(U)*interpolate(T)`` stands in for the buoyancy flux; with a seeded ``U`` that crosses
 every wall it differs from ``Sf & U`` there, so the gradient it sets is nonzero on every
-wall face. The tolerances are those of the other
-operator parities: a few ULP per face for the purely geometric results, ``1e-9``
-relative for results through a gradient reconstruction (``rtol 1e-8`` on the GPU,
-whose reductions reorder the sums).
+wall face.
+
+``nfb.FrameGravity`` (VoF's accelerating frame) is the same head for g - a(t), with a(t) the
+``table`` of ``cases/common/constant/frameAcceleration``. One object updates its gh/ghf in
+turn at times where g - a is constant/g, half of it, zero (no ghRef either) and ``(-2 0 0)``,
+whose ghRef ``-1`` differs from g's; the effective g and ghRef per time are written out.
+``box2D_emptyFirst`` checks that the boundary values skip its leading empty patch.
+
+The tolerances are those of the other operator parities: a few ULP per face for the purely
+geometric results, ``1e-9`` relative for results through a gradient reconstruction
+(``rtol 1e-8`` on the GPU, whose reductions reorder the sums).
 """
 
 from __future__ import annotations
@@ -35,6 +42,15 @@ H_REF = 0.5
 GH_REF = G @ (np.abs(G) / np.linalg.norm(G)) * H_REF
 
 SCHEMES = ["corrected", "uncorrected"]
+
+# t -> (g - a(t), its ghRef with hRef = 0.5), from the frameAcceleration table.
+FRAME_GRAVITY = {
+    0.0: ((0.0, -9.81, -2.0), -5.00589902015612),
+    0.5: ((0.0, -4.905, -1.0), -2.50294951007806),
+    1.0: ((0.0, 0.0, 0.0), 0.0),
+    2.0: ((-2.0, 0.0, 0.0), -1.0),
+}
+FRAME_GRAVITY_MESHES = [*MESH_NAMES, "box2D_emptyFirst"]
 
 
 def _rtol(executor: str) -> float:
@@ -172,3 +188,35 @@ def test_update_velocity_buoyant_matches_openfoam(mesh: str, executor: str) -> N
         atol=1e-12 * np.abs(expected).max(),
         err_msg=f"{mesh}: U + rAU*reconstruct(phi/rAUf)",
     )
+
+
+@pytest.mark.parametrize("executor", EXECUTORS)
+@pytest.mark.parametrize("mesh", FRAME_GRAVITY_MESHES)
+@pytest.mark.parametrize("t", list(FRAME_GRAVITY))
+def test_frame_gravity_gh_is_the_geopotential_of_g_minus_a(
+    t: float, mesh: str, executor: str
+) -> None:
+    sim = simulation(mesh, executor)
+    g_eff, gh_ref = FRAME_GRAVITY[t]
+
+    result = nb.buoyancy.frame_gh(mesh, executor, t)
+
+    n_boundary = len(result) - len(sim.mesh.cell_centres)
+    boundary_centres = pyb.buoyancy.face_centres(mesh)[-n_boundary:]
+    expected = np.concatenate([sim.mesh.cell_centres, boundary_centres]) @ g_eff - gh_ref
+    np.testing.assert_allclose(result, expected, rtol=1e-13, atol=1e-13, err_msg=f"{mesh} t={t}")
+
+
+@pytest.mark.parametrize("executor", EXECUTORS)
+@pytest.mark.parametrize("mesh", FRAME_GRAVITY_MESHES)
+@pytest.mark.parametrize("t", list(FRAME_GRAVITY))
+def test_frame_gravity_ghf_is_the_geopotential_of_g_minus_a(
+    t: float, mesh: str, executor: str
+) -> None:
+    simulation(mesh, executor)
+    g_eff, gh_ref = FRAME_GRAVITY[t]
+
+    result = nb.buoyancy.frame_ghf(mesh, executor, t)
+
+    expected = pyb.buoyancy.face_centres(mesh) @ g_eff - gh_ref
+    np.testing.assert_allclose(result, expected, rtol=1e-13, atol=1e-13, err_msg=f"{mesh} t={t}")

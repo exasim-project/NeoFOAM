@@ -40,6 +40,7 @@ from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 
 from .create_fields import _core_model, create_init
 from .models.alpha_advection import advectionModelNeoN
+from .models.frame_acceleration import FrameAccelerationConfig
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
 from .models.surface_forces import SurfaceForcesVoFNeoN
 from .models.time_step import adaptiveTimeStepNeoN
@@ -59,6 +60,8 @@ incompressibleVoFNeoN.config(SetFieldsConfig)
 # In-situ tables (system/postProcess.yaml); only the ``internal`` source works on NeoN
 # fields (see doc/reference/postprocessing.rst).
 incompressibleVoFNeoN.config(PostProcessConfig)
+# Optional: the PIMPLE model's nfb.FrameGravity reads it when the file is there.
+incompressibleVoFNeoN.config(FrameAccelerationConfig)
 
 incompressibleVoFNeoN.models(advectionModelNeoN, required=True)
 incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
@@ -80,7 +83,10 @@ def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)
 def execution_graph(
     self: Any, ctx: Context, domain_name: Optional[str] = None
 ) -> tuple[StepBuilder, Operations]:
-    """The time loop: old times, alpha, forces, momentum, continuity, write, post-process."""
+    """The time loop of incompressibleVoFNeoN.
+
+    Per step: old times, frame gravity, alpha, forces, momentum, continuity, write, post-process.
+    """
     _ = domain_name
     core_models = self.state.core_models
 
@@ -113,6 +119,8 @@ def execution_graph(
         # The start of the step, as in the single-phase solvers: up to momentum nothing writes
         # U or phi or reads their old times.
         time_builder.step(pimple_ops["rotate_old_times"])
+        # gh/ghf at the new time, before alpha's rho and the face forces meet them.
+        time_builder.step(pimple_ops["frame_gravity"])
         time_builder.step(alpha_ops["alpha_advection"])
         time_builder.step(forces_ops["surface_forces"])
         time_builder.step(pimple_ops["momentum"])
@@ -128,8 +136,8 @@ def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Con
     """Run one incompressibleVoFNeoN simulation in the working directory; return the Context.
 
     Use it for laminar MULES cases with a fixed or adaptive deltaT and constant surface
-    tension on Serial, CPU or GPU; ``neofoam.solver.incompressibleVoF`` runs the other
-    cases on pybFoam.
+    tension, open or closed, optionally in an accelerating frame, on Serial, CPU or GPU;
+    ``neofoam.solver.incompressibleVoF`` runs the other cases on pybFoam.
 
     Kokkos can be initialized once per process, so run one case per process. With
     ``log_file``, fd 1 is redirected to it for the duration of the solve. Boundary conditions

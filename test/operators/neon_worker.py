@@ -37,9 +37,11 @@ Operator notes:
   ``phiHbyA``, so the result is the correction term alone.
 - the buoyancy helpers (``sn_grad``, ``mag_sf``, ``create_gh``/``create_ghf``,
   ``constrain_pressure``, ``update_velocity_buoyant``) answer with internal faces
-  followed by the boundary faces; ``snGrad`` swaps a copy of the mapped dictionary
-  with the requested ``snGradSchemes/default`` into the runtime for the one call,
-  since ``sn_grad`` reads the runtime's schemes as ``fvc::snGrad`` does.
+  followed by the boundary faces; ``frameGravity`` updates one ``nfb.FrameGravity``'s
+  gh/ghf, built once, at the request's time (its ``scheme``) and answers likewise;
+  ``snGrad`` swaps a copy of the mapped dictionary with the requested
+  ``snGradSchemes/default`` into the runtime for the one call, since ``sn_grad`` reads
+  the runtime's schemes as ``fvc::snGrad`` does.
 - all results are copied to host; every NeoN object stays local to
   ``serve`` so teardown happens before ``nn.finalize()``.
 """
@@ -110,6 +112,8 @@ def serve(executor: str) -> None:
         "phi": nfb.create_phi(rt, "U"),
     }
     n_cells = fields["T"].size()
+    frame_gravity = nfb.FrameGravity(rt)
+    frame_gh, frame_ghf = nfb.create_gh(rt), nfb.create_ghf(rt)
     volumes = _to_numpy(rt.nf_mesh.cell_volumes)
 
     def reload_field(name: str, reader: Callable[[], Any]) -> None:
@@ -325,6 +329,10 @@ def serve(executor: str) -> None:
         result = _to_numpy(nfb.residual(eqn.linear_system(), values))
         return (result.T / volumes).T
 
+    def frame_gravity_head(t: str, head: Any) -> np.ndarray:
+        frame_gravity.update(float(t), frame_gh, frame_ghf)
+        return _surface(head)
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -358,6 +366,8 @@ def serve(executor: str) -> None:
             ]
         ),
         ("ghf", ()): lambda s, d: _surface(nfb.create_ghf(rt)),
+        ("frameGravity.gh", ()): lambda s, d: frame_gravity_head(s, frame_gh),
+        ("frameGravity.ghf", ()): lambda s, d: frame_gravity_head(s, frame_ghf),
         ("constrainPressure", ("p_rgh", "U", "rAU", "T")): lambda s, d: constrain_pressure(),
         ("constrainPressure.foreignMesh", ("p_rgh", "U", "rAU")): lambda s, d: (
             constrain_pressure_foreign_mesh()
