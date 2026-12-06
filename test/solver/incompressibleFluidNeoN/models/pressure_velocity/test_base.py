@@ -4,12 +4,15 @@
 """Programmatic selection of a NeoN pressure-velocity algorithm.
 
 ``PressureVelocityAlgorithm.create`` is the case-free entry point;
-``detect_and_create`` is the on-disk one and needs a case, so only ``create`` is
-covered here. Each call returns a fresh runtime whose ``config`` carries the
-run's ``algorithm_type``; the module-level spec stays unchanged.
+``detect_and_create`` is the on-disk one: it reads the given case's
+``system/fvSolution``, never the cwd's. Each call returns a fresh runtime whose
+``config`` carries the run's ``algorithm_type``; the module-level spec stays
+unchanged.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +25,7 @@ from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgor
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgorithm import (
     simple,
 )
+from neofoam.tooling.casebuild import empty, write
 
 
 @pytest.mark.parametrize("algorithm_type", ["PIMPLE", "Pimple"])
@@ -62,3 +66,14 @@ def test_create_rejects_an_unsupported_algorithm(algorithm_type: str) -> None:
     """
     with pytest.raises(ValueError, match="only supports the PIMPLE and SIMPLE"):
         PressureVelocityAlgorithm.create(algorithm_type=algorithm_type)
+
+
+def test_detect_and_create_reads_the_case_dir_not_the_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = (empty() | write("system/fvSolution", {"SIMPLE": {}})).build_at(tmp_path / "case").path
+    monkeypatch.chdir(tmp_path)
+
+    runtime = PressureVelocityAlgorithm.detect_and_create(case)
+
+    assert runtime.spec is simple

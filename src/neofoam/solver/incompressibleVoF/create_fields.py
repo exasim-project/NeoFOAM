@@ -84,7 +84,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
     @spec_builder.load
     def load_config() -> LoadResult:
         # VoF always uses PIMPLE; detect (and warn on missing PIMPLE dict).
-        pressure_model = PressureVelocityAlgorithm.detect_and_create()
+        pressure_model = PressureVelocityAlgorithm.detect_and_create(resolved_case_dir)
         optional_models = incompressibleVoF.detect_optional_models(resolved_case_dir)
 
         # alpha-advection scheme is runtime-switchable (advectionScheme key in

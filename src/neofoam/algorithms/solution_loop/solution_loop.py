@@ -135,6 +135,11 @@ class SolutionLoop:
         self._backend = backend
         self._backend.update(self._state)
 
+    def start_at(self, time: float) -> None:
+        """Start the loop at the backend clock's start time (``startFrom latestTime``)."""
+        self._state.value = time
+        self._state.start_time = time
+
     def current_delta_t(self) -> float:
         return self._state.delta_t
 

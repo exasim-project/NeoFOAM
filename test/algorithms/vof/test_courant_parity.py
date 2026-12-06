@@ -13,8 +13,9 @@ from typing import Any
 
 import numpy as np
 import pytest
+from _compare import assert_close
 
-from ._assertions import ROUND_OFF, assert_close
+from ._assertions import ROUND_OFF
 from .conftest import EXECUTORS, Workers
 
 # (field, whether it has interface cells, 0.01 < alpha < 0.99)

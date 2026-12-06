@@ -135,7 +135,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
     @spec_builder.load
     def load_config() -> LoadResult:
-        pressure_model = PressureVelocityAlgorithm.detect_and_create()
+        pressure_model = PressureVelocityAlgorithm.detect_and_create(resolved_case_dir)
         optional_models = incompressibleFluid.detect_optional_models(resolved_case_dir)
 
         # Detect the mesh-preprocessing pipeline up front (config-only — no

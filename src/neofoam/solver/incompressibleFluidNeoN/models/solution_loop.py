@@ -94,7 +94,11 @@ def loop_backend_steps() -> list[InitStep]:
             cast(nfb.RunTime, ctx["_neon_runtime"]),
             cast(pyf.argList, ctx["_arg_list"]),
         )
-        cast(SolutionLoop, ctx["models.solution_loop"]).set_backend(backend)
+        loop = cast(SolutionLoop, ctx["models.solution_loop"])
+        # Foam::Time resolves startFrom (e.g. latestTime); the controlDict's
+        # startTime is only the start of a fresh run.
+        loop.start_at(float(cast(pyf.Time, ctx["_foam_time"]).value()))
+        loop.set_backend(backend)
         return backend
 
     def make_logger(ctx: dict[str, object]) -> Callable[[str], None]:

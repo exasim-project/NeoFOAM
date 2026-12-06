@@ -48,6 +48,25 @@ _BASE: tuple[Step, ...] = (
         },
     ),
 )
+# The tutorial's fvSchemes with a corrected laplacian, written as a whole: patch refuses the
+# tutorial's, which holds ``$turbulence``.
+_SKEWED_SCHEMES = {
+    "ddtSchemes": {"default": "Euler"},
+    "gradSchemes": {"default": "Gauss linear"},
+    "divSchemes": {
+        "default": "none",
+        "div(phi,U)": "Gauss upwind",
+        "div(phi,T)": "Gauss upwind",
+        "div(phi,k)": "Gauss upwind",
+        "div(phi,epsilon)": "Gauss upwind",
+        "div(phi,R)": "Gauss upwind",
+        "div(R)": "Gauss linear",
+        "div((nuEff*dev2(T(grad(U)))))": "Gauss linear",
+    },
+    "laplacianSchemes": {"default": "Gauss linear corrected"},
+    "interpolationSchemes": {"default": "linear"},
+    "snGradSchemes": {"default": "uncorrected"},
+}
 _K_EPSILON: tuple[Step, ...] = (
     *_BASE,
     patch("system/fvSolution", **{"PIMPLE.momentumPredictor": False}),
@@ -118,6 +137,21 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
                 "PIMPLE.residualControl": {"T": {"tolerance": 1, "relTol": 0}},
             },
         ),
+    ),
+    # The room sheared in x by half its height: the ceiling is shifted 2.5 m, so the faces
+    # between cell layers are 27 degrees off the cell-centre line. snGrad stays uncorrected:
+    # the corrected snGrad(rhok) of the predictor would start a flow along the heater on the
+    # first step, where OpenFOAM's alphatJayatillekeWallFunction gives the laminar air a wall
+    # alphat and NeoN's does not.
+    "hotRoomSkewed": (
+        *_LAMINAR,
+        patch(
+            "system/blockMeshDict",
+            vertices="((0 0 0) (10 0 0) (12.5 5 0) (2.5 5 0)"
+            " (0 0 10) (10 0 10) (12.5 5 10) (2.5 5 10))",
+        ),
+        write("system/fvSchemes", _SKEWED_SCHEMES),
+        patch("system/fvSolution", **{"PIMPLE.nNonOrthogonalCorrectors": 1}),
     ),
     # The heated air leaves through the ceiling instead of turning at it.
     "hotRoomOpenCeiling": (

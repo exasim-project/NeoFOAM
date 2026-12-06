@@ -32,6 +32,10 @@ def _read_leaf(settings: Any, key: str) -> Any:
             return getter(key)
         except (RuntimeError, TypeError, ValueError):
             continue
+    if key == "configFile":
+        # The OpenFOAM tokenizer splits a path at '/'; NeoN's Ginkgo reader joins it back so.
+        tokens = settings.get_token_list(key)
+        return "/".join(tokens.get_string(index) for index in range(tokens.size()))
     raise ValueError(f"linear-solver entry {key!r} cannot be read")
 
 

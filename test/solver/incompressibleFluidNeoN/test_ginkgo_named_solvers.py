@@ -16,7 +16,9 @@ reaches NeoN as a bool, which NeoN's Ginkgo parser passes on (NeoN #753).
 The runs are on
 ``CASES["setup_pimple"]`` with its ``solvers`` replaced. Every entry maps to a different
 pairing, so the residual report shows which entry each solve used; the OpenFOAM-named
-``pFinal`` shows that both spellings run side by side.
+``pFinal`` shows that both spellings run side by side. The pressure solves of
+``_CONFIG_FILE_CASE`` read their solver from a ``configFile`` under ``system/``: the
+OpenFOAM tokenizer splits its path at '/', so it reaches the conversion as a token list.
 """
 
 import os
@@ -52,7 +54,7 @@ from neofoam.linear_solvers.ginkgo.preconditioners import (
     ginkgo_config,
 )
 from neofoam.linear_solvers.ginkgo.solvers import solver_config
-from neofoam.tooling.casebuild import block_mesh, patch
+from neofoam.tooling.casebuild import block_mesh, patch, write
 
 _CONTROLS = {"tolerance": 1e-06, "relTol": 0.05, "maxIter": 250}
 
@@ -361,3 +363,41 @@ def test_named_solvers_run_with_their_ginkgo_pairing(
 
     for report in reports:
         assert report in neon.log()
+
+
+#: The pressure solves' Ginkgo solver, read from ``system/pressure.json``.
+_CONFIG_FILE_SOLVER = {
+    "solver": "Ginkgo",
+    "configFile": "system/pressure.json",
+    "tolerance": 1e-13,
+    "relTol": 1e-13,
+    "maxIter": 5000,
+    "l1ScaledResidual": True,
+}
+_CONFIG_FILE_CASE = (
+    CASES["setup_pimple"]
+    | patch(
+        "system/fvSolution",
+        {"solvers.p": _CONFIG_FILE_SOLVER, "solvers.pFinal": _CONFIG_FILE_SOLVER},
+    )
+    | write(
+        "system/pressure.json",
+        {
+            "type": "solver::Cg",
+            "preconditioner": {"type": "preconditioner::Jacobi", "max_block_size": 1},
+            "criteria": {"initial_residual_norm": 1e-05},
+        },
+    )
+)
+
+
+@pytest.mark.slow
+def test_config_file_under_system_runs_the_pressure_solves(tmp_path: Path) -> None:
+    """``configFile system/pressure.json;`` reaches NeoN as a token list split at '/'."""
+    case = (_CONFIG_FILE_CASE | patch("system/controlDict", endTime=0.01) | block_mesh()).build_at(
+        tmp_path / "case"
+    )
+
+    neon = run_case(case, solve_neon_case)
+
+    assert "configFile:  Solving for p" in neon.log()

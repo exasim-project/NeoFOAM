@@ -62,6 +62,10 @@ def _slice_entries(
     # Unvalidated: the backend judges a block, and a missing one raises below naming its keys.
     loaded = cls.load(case_dir=case_dir, validate=False)
     solvers = loaded.solvers or {}
+    for block in solvers.values():
+        # A path splits into tokens ("system / x.json"); NeoN reads configFile as one path.
+        if isinstance(block, dict) and isinstance(block.get("configFile"), str):
+            block["configFile"] = "".join(block["configFile"].split())
     _require_solvers(cls, solvers, case_dir, unsolved)
     entries: dict[str, Any] = {"solvers": solvers}
     if loaded.relaxationFactors:

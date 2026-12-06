@@ -68,3 +68,15 @@ def test_the_runtime_reads_the_algorithm_block_the_case_ships(
     assert type(controls) is config_type
     assert controls.nOuterCorrectors == n_outer_correctors
     assert controls.nCorrectors == n_correctors
+
+
+def test_detect_and_create_reads_the_case_dir_not_the_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The SIMPLE case's fvSolution decides, though the cwd holds no case."""
+    case = (empty() | write("system/fvSolution", {"SIMPLE": {}})).build_at(tmp_path / "case").path
+    monkeypatch.chdir(tmp_path)
+
+    runtime = PressureVelocityAlgorithm.detect_and_create(case)
+
+    assert runtime.spec is simple
