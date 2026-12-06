@@ -17,6 +17,7 @@ from neofoam.framework.operations import (
 from neofoam.framework.solver import Solver
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
+from neofoam.postprocess import PostProcessConfig, postProcess
 from neofoam.preprocess import SetFieldsConfig
 from neofoam.solver.incompressibleFluidNeoN.models.field_writer import fieldWriter
 from neofoam.solver.incompressibleFluidNeoN.models.solution_loop import (
@@ -55,6 +56,9 @@ incompressibleVoFNeoN.config(TransportPropertiesConfig)
 incompressibleVoFNeoN.config(GravityConfig)
 incompressibleVoFNeoN.config(TurbulencePropertiesConfig)
 incompressibleVoFNeoN.config(SetFieldsConfig)
+# In-situ tables (system/postProcess.yaml); only the ``internal`` source works on NeoN
+# fields (see doc/reference/postprocessing.rst).
+incompressibleVoFNeoN.config(PostProcessConfig)
 
 incompressibleVoFNeoN.models(advectionModelNeoN, required=True)
 incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
@@ -76,7 +80,7 @@ def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)
 def execution_graph(
     self: Any, ctx: Context, domain_name: Optional[str] = None
 ) -> tuple[StepBuilder, Operations]:
-    """The time loop: rotate old times, alpha, surface forces, momentum, continuity, write."""
+    """The time loop: old times, alpha, forces, momentum, continuity, write, post-process."""
     _ = domain_name
     core_models = self.state.core_models
 
@@ -88,6 +92,7 @@ def execution_graph(
     pimple_ops = operations_of(PressureVelocityAlgorithmVoFNeoN.all_specs())
     loop_ops = operations_of([solutionLoop])
     writer_ops = operations_of([fieldWriter])
+    post_ops = operations_of([postProcess])
 
     builder = StepBuilder()
     time_loop_op = Operation(
@@ -113,6 +118,9 @@ def execution_graph(
         time_builder.step(pimple_ops["momentum"])
         time_builder.step(pimple_ops["continuity"])
         time_builder.step(writer_ops["write_output"])
+        # Last in the loop: a pure reader, so a CSV row and the time directory
+        # just written describe the same state.
+        time_builder.step(post_ops["post_process"])
     return builder, Operations()
 
 
