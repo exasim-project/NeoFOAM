@@ -17,8 +17,8 @@ to C++):
 
 The only C++ that remains is the mixture *model*
 (``multiphase.immiscibleIncompressibleTwoPhaseMixture``). The primitives and
-the corrector loop live in :mod:`neofoam.algorithms.mules`; this module adds
-the mixture tails. Sub-cycling
+the corrector loop live in :mod:`neofoam.algorithms.mules`, shared with the
+advection-only VoF backends; this module adds the mixture tails. Sub-cycling
 (``nAlphaSubCycles > 1``) is Python too — ``sub_cycled_alpha_eqn`` reproduces
 ``subCycle<volScalarField>`` on ``Foam::Time`` itself.
 

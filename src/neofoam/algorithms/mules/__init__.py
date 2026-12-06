@@ -3,6 +3,7 @@
 
 """interFoam's MULES alpha equation, written once over backend operations (:class:`MulesOps`)."""
 
+from .controls import MulesAlphaControls, MulesAlphaControlsConfig, read_mules_alpha_controls
 from .equation import (
     AlphaControls,
     AlphaFluxes,
@@ -31,6 +32,8 @@ __all__ = [
     "AlphaControlsConfig",
     "AlphaFluxes",
     "InterfaceProtocol",
+    "MulesAlphaControls",
+    "MulesAlphaControlsConfig",
     "MulesOps",
     "OpenFOAMMulesOps",
     "PhaseFractions",
@@ -44,5 +47,6 @@ __all__ = [
     "mules_implicit_predictor",
     "read_alpha_controls",
     "read_alpha_ddt_off_centring",
+    "read_mules_alpha_controls",
     "sub_cycled_alpha_eqn",
 ]

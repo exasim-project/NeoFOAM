@@ -41,11 +41,14 @@ class AlphaControls:
 class PhaseFractions:
     """``alpha1`` and ``alpha2 = 1 - alpha1``; both are updated in place.
 
+    ``alpha2`` is ``None`` for a backend whose kernels derive ``1 - alpha1``
+    themselves (NeoN): keeping the field up to date would cost a field per corrector.
+
     >>> PhaseFractions(alpha1, alpha2)  # doctest: +SKIP
     """
 
     alpha1: Any
-    alpha2: Any
+    alpha2: Any = None
 
 
 @dataclass(frozen=True)
@@ -82,12 +85,12 @@ class MulesOps(Protocol):
     """The backend operations of one ``alphaEqn.H`` pass.
 
     Implement it to run :func:`alpha_eqn` on another field backend.
-    ``OpenFOAMMulesOps`` implements it on pybFoam fields. Everything
-    backend-specific (fluxes, MULES, the implicit predictor, sub-stepping, the
-    field updates of the MULESCorr correctors) goes through here: the loop
-    itself only uses ``assign`` and field arithmetic with scalars and fields
-    (``+``, ``-``, ``*``, ``-x + 1.0``). Methods that take an ``out`` or a
-    field to advance update it in place.
+    ``OpenFOAMMulesOps`` implements it on pybFoam fields, ``NeoNMulesOps`` on
+    NeoN fields. Everything backend-specific (fluxes, MULES, the implicit
+    predictor, sub-stepping, the field updates of the MULESCorr correctors) goes
+    through here: the loop itself only uses ``assign`` and field arithmetic with
+    scalars and fields (``+``, ``-``, ``*``, ``-x + 1.0``). Methods that take an
+    ``out`` or a field to advance update it in place.
 
     Example::
 
@@ -193,8 +196,9 @@ def sub_cycled_alpha_eqn(
 
 
 def _update_alpha2(ops: MulesOps, phases: PhaseFractions) -> None:
-    """alpha2 = 1 - alpha1, then refresh the interface."""
-    phases.alpha2.assign(-phases.alpha1 + 1.0)
+    """alpha2 = 1 - alpha1 (when kept), then refresh the interface."""
+    if phases.alpha2 is not None:
+        phases.alpha2.assign(-phases.alpha1 + 1.0)
     ops.correct_interface()
 
 
