@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""incompressibleVoFNeoN: interFoam on NeoN, laminar with MULES and a fixed or adaptive deltaT."""
+"""incompressibleVoFNeoN: laminar interFoam on NeoN, surface tension, fixed or adaptive deltaT."""
 
 from typing import Annotated, Any, Optional
 
@@ -40,6 +40,7 @@ from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 from .create_fields import _core_model, create_init
 from .models.alpha_advection import advectionModelNeoN
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
+from .models.surface_forces import SurfaceForcesVoFNeoN
 from .models.time_step import adaptiveTimeStepNeoN
 
 incompressibleVoFNeoN = Solver("incompressibleVoFNeoN")
@@ -57,6 +58,7 @@ incompressibleVoFNeoN.config(SetFieldsConfig)
 
 incompressibleVoFNeoN.models(advectionModelNeoN, required=True)
 incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
+incompressibleVoFNeoN.models(SurfaceForcesVoFNeoN, required=True)
 
 
 def _report_time_step(ctx: Context) -> None:
@@ -74,7 +76,7 @@ def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)
 def execution_graph(
     self: Any, ctx: Context, domain_name: Optional[str] = None
 ) -> tuple[StepBuilder, Operations]:
-    """The time loop: rotate_old_times -> alpha_advection -> momentum -> continuity -> write."""
+    """The time loop: rotate old times, alpha, surface forces, momentum, continuity, write."""
     _ = domain_name
     core_models = self.state.core_models
 
@@ -82,6 +84,7 @@ def execution_graph(
         return Operations(_core_model(core_models, specs).operations)
 
     alpha_ops = operations_of(advectionModelNeoN.all_specs())
+    forces_ops = operations_of(SurfaceForcesVoFNeoN.all_specs())
     pimple_ops = operations_of(PressureVelocityAlgorithmVoFNeoN.all_specs())
     loop_ops = operations_of([solutionLoop])
     writer_ops = operations_of([fieldWriter])
@@ -106,6 +109,7 @@ def execution_graph(
         # U or phi or reads their old times.
         time_builder.step(pimple_ops["rotate_old_times"])
         time_builder.step(alpha_ops["alpha_advection"])
+        time_builder.step(forces_ops["surface_forces"])
         time_builder.step(pimple_ops["momentum"])
         time_builder.step(pimple_ops["continuity"])
         time_builder.step(writer_ops["write_output"])
@@ -115,7 +119,7 @@ def execution_graph(
 def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Context:
     """Run one incompressibleVoFNeoN simulation in the working directory; return the Context.
 
-    Use it for laminar MULES cases with a fixed or adaptive deltaT and without surface
+    Use it for laminar MULES cases with a fixed or adaptive deltaT and constant surface
     tension on Serial, CPU or GPU; ``neofoam.solver.incompressibleVoF`` runs the other
     cases on pybFoam.
 

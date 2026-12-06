@@ -67,7 +67,7 @@ the linked reference pages for the full API.
     key as in ``incompressibleVoF`` (further schemes add themselves with
     ``advectionModelNeoN.register``), fixed or interFoam's adaptive
     ``deltaT`` (``models/time_step``: maxCo, maxAlphaCo, maxDeltaT), one outer
-    corrector without momentum predictor, no surface tension. The alpha-advection
+    corrector without momentum predictor, Brackbill CSF surface tension. The alpha-advection
     (``models/alpha_advection``) and PIMPLE (``models/pressure_velocity``) models
     follow ``incompressibleVoF``; the time loop and NeoN runtime are
     ``incompressibleFluidNeoN``'s.

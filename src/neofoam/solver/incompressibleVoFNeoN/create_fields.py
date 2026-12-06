@@ -32,6 +32,7 @@ from neofoam.solver.incompressibleVoF.configs import ControlDictConfig
 from .models.alpha_advection import advectionModelNeoN
 from .models.field_writer import neon_vof_writer_backend_steps
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
+from .models.surface_forces import SurfaceForcesVoFNeoN
 from .models.time_step import adaptiveTimeStepNeoN
 
 # The linear-solver dicts mapped to Ginkgo; the alpha predictor's is mapped by NeoNMulesOps.
@@ -95,6 +96,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         core_models: list[Any] = [
             advectionModelNeoN.detect_and_create(),
             PressureVelocityAlgorithmVoFNeoN.detect_and_create(),
+            SurfaceForcesVoFNeoN.detect_and_create(),
             solutionLoop.instantiate(resolved_case_dir, "main"),
             fieldWriter.instantiate(resolved_case_dir, "main"),
         ]
@@ -111,6 +113,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         alpha_model = _core_model(core_models, advectionModelNeoN.all_specs())
         pressure_model = _core_model(core_models, PressureVelocityAlgorithmVoFNeoN.all_specs())
         solution_loop_model = _core_model(core_models, [solutionLoop])
+        forces_model = _core_model(core_models, SurfaceForcesVoFNeoN.all_specs())
         builder = InitializerBuilder()
         builder.extend(neon_runtime_steps(runner.argv, _map_dictionaries))
         builder.add_core_models(
@@ -126,7 +129,8 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # pybFoam-only path; each @build reads or creates the NeoN fields itself.
         builder.add_model("alpha_advection", alpha_model)
         builder.add_model("pressure_velocity", pressure_model)
-        for runtime in (alpha_model, pressure_model):
+        builder.add_model("surface_force_model", forces_model)
+        for runtime in (alpha_model, pressure_model, forces_model):
             builder.extend(runtime.spec.build_steps())
         # In ctx.models by name: the solution-loop limits dispatch to active models only.
         for optional_model in optional_models:
