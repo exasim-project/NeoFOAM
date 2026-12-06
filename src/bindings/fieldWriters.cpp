@@ -6,6 +6,7 @@
 
 // NeoN headers
 #include "NeoN/core/primitives/vec3.hpp"
+#include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 
 // NeoFOAM headers
@@ -44,6 +45,16 @@ void registerFieldWriters(nb::module_& m)
         "field"_a,
         "runtime"_a,
         "Write a NeoN vector VolumeField via OpenFOAM IO"
+    );
+
+    m.def(
+        "write_flux",
+        [](const fvcc::SurfaceField<NeoN::scalar>& flux, nf::RunTime& rt)
+        { nf::write(flux, rt.mesh, Foam::dimVolume / Foam::dimTime); },
+        "flux"_a,
+        "runtime"_a,
+        "Write a NeoN volumetric face flux (m^3/s, e.g. phi) via OpenFOAM IO, so a restart "
+        "reads it back"
     );
 }
 

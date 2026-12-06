@@ -19,15 +19,23 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
+import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 import numpy as np
 
 from ._worker_protocol import _RESULT_PREFIX
+
+# A worker start or op taking longer is hung (a GPU start-up or the largest op takes well
+# under a minute), so the test fails instead of waiting forever.
+_TIMEOUT_S = 600.0
 
 
 def _assert_relative_l2(result: np.ndarray, expected: np.ndarray, tol: float, msg: str) -> None:
@@ -57,11 +65,35 @@ class _Worker:
             text=True,
         )
         self._count = 0
+        # A reader thread, so each line can be awaited with a timeout.
+        self._lines: queue.Queue[Optional[str]] = queue.Queue()
+        threading.Thread(target=self._pump_lines, daemon=True).start()
+
+    def _pump_lines(self) -> None:
+        assert self._proc.stdout is not None
+        for line in self._proc.stdout:
+            self._lines.put(line)
+        self._lines.put(None)
+
+    def _lines_until_exit(self, waiting_for: str) -> Iterator[str]:
+        """The worker's stdout lines for at most ``_TIMEOUT_S``; kills a worker past that."""
+        deadline = time.monotonic() + _TIMEOUT_S
+        while True:
+            try:
+                line = self._lines.get(timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                self._proc.kill()
+                raise TimeoutError(
+                    f"worker took over {_TIMEOUT_S:.0f} s {waiting_for} "
+                    f"(killed, log: {self._log_path})"
+                ) from None
+            if line is None:
+                return
+            yield line
 
     def wait_ready(self) -> None:
         """Block until the worker prints ``#READY`` (case staged, ops built)."""
-        assert self._proc.stdout is not None
-        for line in self._proc.stdout:
+        for line in self._lines_until_exit("starting"):
             if line.startswith("#READY"):
                 return
         raise RuntimeError(
@@ -77,10 +109,10 @@ class _Worker:
             data_path = self._out_dir / f"{self._count:04d}_in.npy"
             np.save(data_path, data)
             request["data"] = str(data_path)
-        assert self._proc.stdin is not None and self._proc.stdout is not None
+        assert self._proc.stdin is not None
         self._proc.stdin.write(json.dumps(request) + "\n")
         self._proc.stdin.flush()
-        for line in self._proc.stdout:
+        for line in self._lines_until_exit(f"evaluating {func}{args}"):
             if not line.startswith(_RESULT_PREFIX):
                 continue
             reply = json.loads(line[len(_RESULT_PREFIX) :])

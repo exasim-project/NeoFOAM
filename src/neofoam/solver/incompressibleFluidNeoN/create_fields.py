@@ -26,7 +26,7 @@ Differences from the pybFoam ``incompressibleFluid`` init graph:
 """
 
 from pathlib import Path
-from typing import Optional, cast
+from typing import Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
@@ -66,6 +66,55 @@ def _turbulence_specs(case_dir: Path) -> list[ModelSpec]:
     name = model_name(TurbulencePropertiesConfig.load(case_dir=case_dir))
     spec = momentumTransportModel.find_spec(name) if name else None
     return [spec] if spec is not None else []
+
+
+def neon_runtime_steps(
+    argv: list[str], map_dictionaries: Callable[[nfb.RunTime], None]
+) -> list[InitStep]:
+    """The init steps of ``Foam::Time``, the NeoN ``RunTime`` adapter and its mesh.
+
+    Use them first in a NeoN solver's build; the pybFoam solvers read their own mesh.
+    ``_arg_list``, ``_foam_time`` and ``_neon_runtime`` are init-only (kept off the
+    Context); the adapter is re-exposed as ``models.neon_runtime`` so operations inject
+    it, and its mesh as ``Context.mesh``. ``map_dictionaries`` rewrites the adapter's
+    fvSchemes/fvSolution to NeoN's names once, before any operator reads them.
+
+    Example::
+
+        builder.extend(neon_runtime_steps(runner.argv, map_dictionaries))
+    """
+
+    def create_foam_time(ctx: dict[str, object]) -> pyf.Time:
+        # Foam::Time keeps a raw reference to the argList — it must stay
+        # alive for the whole run (the RunTimeSync backend pins both;
+        # letting the argList be GC'd corrupts later dictionary reads,
+        # e.g. the fvSchemes conversion inside create_adapter_run_time).
+        return pyf.Time(cast(pyf.argList, ctx["_arg_list"]))
+
+    def create_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
+        runtime = nfb.create_adapter_run_time(ctx["_foam_time"], requested_executor())
+        map_dictionaries(runtime)
+        return runtime
+
+    def alias_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
+        return cast(nfb.RunTime, ctx["_neon_runtime"])
+
+    def alias_mesh(ctx: dict[str, object]) -> nfb.MeshAdapter:
+        # The adapter's MeshAdapter *is* a Foam::fvMesh (see runtime.cpp), so
+        # routing it onto ``Context.mesh`` gives the mesh-reading seams — the
+        # postProcess sources' cell geometry above all — the same object the
+        # pybFoam solvers put there, without a second fvMesh on the registry.
+        return cast(nfb.RunTime, ctx["_neon_runtime"]).mesh
+
+    # The RunTimeSync backend holds the Foam::Time reference so the adapter's
+    # MeshAdapter never dangles.
+    return [
+        lazy("_arg_list", lambda _ctx: pyf.argList(argv)),
+        lazy("_foam_time", create_foam_time, depends_on=["_arg_list"]),
+        lazy("_neon_runtime", create_neon_runtime, depends_on=["_foam_time"]),
+        init_model("neon_runtime", alias_neon_runtime, depends_on=["_neon_runtime"]),
+        lazy("mesh", alias_mesh, depends_on=["_neon_runtime"]),
+    ]
 
 
 def _optional_models_by_name(optional_models: list[ModelRuntime]) -> dict[str, ModelRuntime]:
@@ -128,23 +177,11 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         solution_loop_model = _by_spec("solutionLoop")
         field_writer_model = _by_spec("fieldWriter")
-        argv = runner.argv
 
-        def create_arg_list(_ctx: dict[str, object]) -> pyf.argList:
-            return pyf.argList(argv)
-
-        def create_foam_time(ctx: dict[str, object]) -> pyf.Time:
-            # Foam::Time keeps a raw reference to the argList — it must stay
-            # alive for the whole run (the RunTimeSync backend pins both;
-            # letting the argList be GC'd corrupts later dictionary reads,
-            # e.g. the fvSchemes conversion inside create_adapter_run_time).
-            return pyf.Time(cast(pyf.argList, ctx["_arg_list"]))
-
-        def create_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
-            rt = nfb.create_adapter_run_time(ctx["_foam_time"], requested_executor())
+        def map_dictionaries(runtime: nfb.RunTime) -> None:
             # Map OpenFOAM dictionaries to NeoN/Ginkgo equivalents once, up
             # front (mirrors the legacy port's setup block).
-            rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
+            runtime.fv_schemes_dict = nfb.map_fv_schemes(runtime.fv_schemes_dict)
             # NeoN looks a field up by its literal name; the slices of the selected
             # models resolve OpenFOAM's regex keys, so they fill those names in.
             slices = fv_solution_slices(
@@ -152,23 +189,12 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             )
             # With buoyancy p_rgh is solved instead of p, so the case may have no p solver.
             unsolved = ("p", "pFinal") if pressure_model.config.use_boussinesq else ()
-            fill_fv_solution(rt.fv_solution_dict, slices, resolved_case_dir, unsolved)
-            solvers = rt.fv_solution_dict.subDict("solvers")
+            fill_fv_solution(runtime.fv_solution_dict, slices, resolved_case_dir, unsolved)
+            solvers = runtime.fv_solution_dict.subDict("solvers")
             build_neon_solver_settings(solvers, declared_solvers(slices))
-            return rt
-
-        def alias_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
-            return cast(nfb.RunTime, ctx["_neon_runtime"])
 
         def create_schemes(ctx: dict[str, object]) -> nn.Dictionary:
             return cast(nn.Dictionary, cast(nfb.RunTime, ctx["_neon_runtime"]).fv_schemes_dict)
-
-        def alias_mesh(ctx: dict[str, object]) -> nfb.MeshAdapter:
-            # The adapter's MeshAdapter *is* a Foam::fvMesh (see runtime.cpp), so
-            # routing it onto ``Context.mesh`` gives the mesh-reading seams — the
-            # postProcess sources' cell geometry above all — the same object the
-            # pybFoam solvers put there, without a second fvMesh on the registry.
-            return cast(nfb.RunTime, ctx["_neon_runtime"]).mesh
 
         def create_nu_vol(ctx: dict[str, object]) -> nn.ScalarVolumeField:
             # Volume nu for the explicit dev2 viscous-stress term (nuEff/nut
@@ -203,16 +229,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             return turb
 
         builder = InitializerBuilder()
-        # Both runtimes are init-only resources (leading underscore keeps them
-        # off the Context): the pybFoam Foam::Time parents the case registry;
-        # the NeoN RunTime adapter is re-exposed as ``models.neon_runtime`` so
-        # operations can inject it. The RunTimeSync backend holds the
-        # Foam::Time reference so the adapter's MeshAdapter never dangles.
-        builder.add(lazy("_arg_list", create_arg_list))
-        builder.add(lazy("_foam_time", create_foam_time, depends_on=["_arg_list"]))
-        builder.add(lazy("_neon_runtime", create_neon_runtime, depends_on=["_foam_time"]))
-        builder.add(init_model("neon_runtime", alias_neon_runtime, depends_on=["_neon_runtime"]))
-        builder.add(lazy("mesh", alias_mesh, depends_on=["_neon_runtime"]))
+        builder.extend(neon_runtime_steps(runner.argv, map_dictionaries))
         # The mapped fvSchemes the explicit operators (nn.exp / nfb.exp) read their schemes from.
         builder.add(init_model("schemes", create_schemes, depends_on=["_neon_runtime"]))
 
