@@ -18,9 +18,11 @@ from neofoam.framework.initialization import (
 )
 from neofoam.framework.initialization import model as init_model
 from neofoam.framework.model import ModelRuntime
+from neofoam.io import DictFile
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.solver.incompressibleFluidNeoN.create_fields import neon_runtime_steps
 from neofoam.solver.incompressibleFluidNeoN.models.field_writer import fieldWriter
+from neofoam.solver.incompressibleFluidNeoN.models.max_delta_t import maxDeltaT
 from neofoam.solver.incompressibleFluidNeoN.models.solution_loop import (
     loop_backend_steps,
     solutionLoop,
@@ -30,6 +32,7 @@ from neofoam.solver.incompressibleVoF.configs import ControlDictConfig
 from .models.alpha_advection import advectionModelNeoN
 from .models.field_writer import neon_vof_writer_backend_steps
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
+from .models.time_step import adaptiveTimeStepNeoN
 
 # The linear-solver dicts mapped to Ginkgo; the alpha predictor's is mapped by NeoNMulesOps.
 _MAPPED_SOLVER_DICTS = ("p_rgh", "p_rghFinal", "U", "UFinal")
@@ -39,12 +42,18 @@ _CASE_STRESS_KEY = "div(((rho*nuEff)*dev2(T(grad(U)))))"
 _NEON_STRESS_KEY = "div((nuEff*dev2(T(grad(U)))))"
 
 
-def _check_fixed_time_step(case_dir: Path) -> None:
-    """Adaptive deltaT (setDeltaT.H with maxCo/maxAlphaCo) is not ported yet."""
-    if ControlDictConfig.load(case_dir=case_dir, validate=False).adjustTimeStep:
-        raise NotImplementedError(
-            "incompressibleVoFNeoN: adjustTimeStep yes is not implemented; set it to no"
-        )
+def _time_step_models(case_dir: Path) -> list[ModelRuntime]:
+    """With ``adjustTimeStep yes``: the Courant limits and, if the case sets it, maxDeltaT."""
+    if not ControlDictConfig.load(case_dir=case_dir, validate=False).adjustTimeStep:
+        return []
+    # alphaCourantNo.H reads maxAlphaCo without a default; ControlDictConfig's 1.0 is
+    # incompressibleVoF's, so the key itself is checked.
+    if not DictFile(case_dir / "system" / "controlDict").found("maxAlphaCo"):
+        raise ValueError("adjustTimeStep yes requires 'maxAlphaCo' in system/controlDict")
+    models = [adaptiveTimeStepNeoN.instantiate(case_dir, adaptiveTimeStepNeoN.name)]
+    if maxDeltaT.run_detect():
+        models.append(maxDeltaT.instantiate(case_dir, maxDeltaT.name))
+    return models
 
 
 def _map_dictionaries(runtime: Any) -> None:
@@ -83,14 +92,15 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
     @spec_builder.load
     def load_config() -> LoadResult:
-        _check_fixed_time_step(resolved_case_dir)
         core_models: list[Any] = [
             advectionModelNeoN.detect_and_create(),
             PressureVelocityAlgorithmVoFNeoN.detect_and_create(),
             solutionLoop.instantiate(resolved_case_dir, "main"),
             fieldWriter.instantiate(resolved_case_dir, "main"),
         ]
-        return LoadResult(core_models=core_models, optional_models=[])
+        return LoadResult(
+            core_models=core_models, optional_models=_time_step_models(resolved_case_dir)
+        )
 
     @spec_builder.resolve
     def resolve_models(config: ConfigContext) -> None:
@@ -118,6 +128,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         builder.add_model("pressure_velocity", pressure_model)
         for runtime in (alpha_model, pressure_model):
             builder.extend(runtime.spec.build_steps())
+        # In ctx.models by name: the solution-loop limits dispatch to active models only.
+        for optional_model in optional_models:
+            builder.add_model(optional_model.name, optional_model)
 
         builder.add(
             init_model(

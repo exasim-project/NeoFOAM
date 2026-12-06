@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""incompressibleVoFNeoN: interFoam on NeoN, laminar with MULES and a fixed deltaT."""
+"""incompressibleVoFNeoN: interFoam on NeoN, laminar with MULES and a fixed or adaptive deltaT."""
 
 from typing import Annotated, Any, Optional
 
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
-from neofoam.framework.operations import IterativeOp, Operation, Operations, StepBuilder
+from neofoam.framework.operations import (
+    IterativeOp,
+    Operation,
+    Operations,
+    SequentialOp,
+    StepBuilder,
+)
 from neofoam.framework.solver import Solver
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
@@ -34,6 +40,7 @@ from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 from .create_fields import _core_model, create_init
 from .models.alpha_advection import advectionModelNeoN
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
+from .models.time_step import adaptiveTimeStepNeoN
 
 incompressibleVoFNeoN = Solver("incompressibleVoFNeoN")
 
@@ -50,6 +57,11 @@ incompressibleVoFNeoN.config(SetFieldsConfig)
 
 incompressibleVoFNeoN.models(advectionModelNeoN, required=True)
 incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
+
+
+def _report_time_step(ctx: Context) -> None:
+    """setDeltaT.H's ``deltaT = ...`` line, at full precision."""
+    print(f"deltaT = {ctx.models['solution_loop'].current_delta_t()!r}", flush=True)
 
 
 @incompressibleVoFNeoN.initializer
@@ -81,6 +93,14 @@ def execution_graph(
     )
     with builder.loop(time_loop_op) as time_builder:
         time_builder.step(loop_ops["set_time_step"])
+        # setDeltaT.H prints the step only when it adjusts it.
+        if any(model.name == adaptiveTimeStepNeoN.name for model in self.state.optional_models):
+            time_builder.step(
+                Operation(
+                    func=SequentialOp(_report_time_step),
+                    metadata=OperationMetadata(op_name="report_time_step"),
+                )
+            )
         time_builder.step(loop_ops["increment_time"])
         # The start of the step, as in the single-phase solvers: up to momentum nothing writes
         # U or phi or reads their old times.
@@ -95,8 +115,9 @@ def execution_graph(
 def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Context:
     """Run one incompressibleVoFNeoN simulation in the working directory; return the Context.
 
-    Use it for laminar, fixed-deltaT MULES cases without surface tension on Serial, CPU or
-    GPU; ``neofoam.solver.incompressibleVoF`` runs the other cases on pybFoam.
+    Use it for laminar MULES cases with a fixed or adaptive deltaT and without surface
+    tension on Serial, CPU or GPU; ``neofoam.solver.incompressibleVoF`` runs the other
+    cases on pybFoam.
 
     Kokkos can be initialized once per process, so run one case per process. With
     ``log_file``, fd 1 is redirected to it for the duration of the solve. Boundary conditions
