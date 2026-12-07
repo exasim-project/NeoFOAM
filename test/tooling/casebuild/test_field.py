@@ -14,6 +14,9 @@ and boundary entries through ``DictFile`` (a pybFoam dictionary). Field files ar
 at the case's ``writePrecision``, the template's 6 digits, so the values are exact in 6 digits
 and compared with ``rtol=1e-6``; with ``writePrecision 17`` a double round-trips exactly.
 A field of constants and named patches needs no mesh, so those cases skip ``block_mesh``.
+The mesh has 10 internal faces, which a surface field's ``internal`` has one value each of;
+they are ordered by owner cell, then neighbour (cell 0's face to cell 1 at x = 0.025 comes
+before its face to cell 4 at x = 0.0125).
 """
 
 from pathlib import Path
@@ -24,11 +27,12 @@ import pytest
 from _templates import LAMINAR_BOX
 from numpy.testing import assert_allclose, assert_array_equal
 
-from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
+from neofoam.fields.bc import CalculatedBC, FixedValueBC, ZeroGradientBC
 from neofoam.io import DictFile
 from neofoam.postprocess import Box, Sphere
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
+    SURFACE,
     Dim,
     block_mesh,
     box,
@@ -199,3 +203,34 @@ def test_field_writes_at_the_write_precision_of_the_control_dict(tmp_path: Path)
     case = pipeline.build_at(tmp_path / "c")
     # 17 significant digits name every double exactly.
     assert_array_equal(case.read_field("T", time="0"), np.arange(8.0) / 3.0, err_msg="T")
+
+
+@pytest.mark.parametrize(
+    ("internal", "expected"),
+    [
+        (0.5, np.full(10, 0.5)),
+        (
+            lambda mesh: 1000.0 * np.asarray(mesh.Cf().internalField())[:, 0],
+            [25.0, 12.5, 50.0, 37.5, 75.0, 62.5, 87.5, 25.0, 50.0, 75.0],
+        ),
+    ],
+    ids=["uniform", "callable"],
+)
+def test_field_defines_a_surface_field(tmp_path: Path, internal: Any, expected: Any) -> None:
+    pipeline = MESHED | field(
+        "phi",
+        kind=SURFACE,
+        dimensions=Dim(length=3, time=-1),
+        internal=internal,
+        bc={ALL_PATCHES: CalculatedBC(value=0.0)},
+    )
+    case = pipeline.build_at(tmp_path / "c")
+    assert_allclose(case.read_field("phi", time="0"), expected, rtol=1e-6, err_msg="phi")
+
+
+def test_surface_field_internal_of_the_cell_count_raises(tmp_path: Path) -> None:
+    pipeline = MESHED | field(
+        "phi", kind=SURFACE, dimensions=Dim(length=3, time=-1), internal=np.zeros(8)
+    )
+    with pytest.raises(ValueError, match=r"8 values.*10 internal faces"):
+        pipeline.build_at(tmp_path / "c")
