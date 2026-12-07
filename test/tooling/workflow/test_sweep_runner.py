@@ -19,6 +19,7 @@ from neofoam.io import BaseConfig, write_configs
 from neofoam.mcp import tools
 from neofoam.mcp.registry import resolve_solver
 from neofoam.solver.incompressibleFluid.models.boussinesq import BoussinesqConfig
+from neofoam.tooling.casebuild import CaseDir, write
 from neofoam.tooling.workflow import sweep_runner
 from neofoam.tooling.workflow.mesh_inputs import block_mesh_dict, snappy_dict
 from neofoam.tooling.workflow.patch_set import PatchSet
@@ -203,9 +204,16 @@ def _write_json(tmp_path: Path, payload: dict[str, dict[str, object]]) -> Path:
 
 _MANIFEST = Path(__file__).parent / "cases" / "tube_bank_manifest.json"
 _TRI = Path(__file__).parent / "cases" / "tube_bank" / "constant" / "triSurface"
-# Minimal on-disk system dicts: constructing an fvMesh requires fvSchemes/fvSolution
-# to exist; blockMesh itself only reads blockMeshDict (so divSchemes stays `none`).
-_MESH_SYSTEM = Path(__file__).parent / "cases" / "mesh_base" / "system"
+# Minimal system dicts: constructing an fvMesh requires fvSchemes/fvSolution to exist;
+# blockMesh itself only reads blockMeshDict (so divSchemes stays `none`, solvers empty).
+_MESH_SCHEMES = {
+    "ddtSchemes": {"default": "steadyState"},
+    "gradSchemes": {"default": "Gauss linear"},
+    "divSchemes": {"default": "none"},
+    "laplacianSchemes": {"default": "Gauss linear corrected"},
+    "interpolationSchemes": {"default": "linear"},
+    "snGradSchemes": {"default": "corrected"},
+}
 
 
 def _make_meshable_base(tmp_path: Path) -> Path:
@@ -220,8 +228,8 @@ def _make_meshable_base(tmp_path: Path) -> Path:
             {"tool": "checkMesh", "depends_on": ["snappyHexMesh"]},
         ]
     ).save(case_dir=base)
-    shutil.copy2(_MESH_SYSTEM / "fvSchemes", base / "system" / "fvSchemes")
-    shutil.copy2(_MESH_SYSTEM / "fvSolution", base / "system" / "fvSolution")
+    write("system/fvSchemes", _MESH_SCHEMES)(CaseDir(base))
+    write("system/fvSolution", {})(CaseDir(base))
     shutil.copytree(_TRI, base / "constant" / "triSurface")
     return base
 
