@@ -16,6 +16,12 @@ the destination with ``.build_at()``:
 
     base = (from_template(src) | mesh()).build_at(tmp / "base")
     variant = (base | patch("system/controlDict", endTime=0.1)).build_at(tmp / "variant")
+
+A reusable set of modifications is a pipeline of steps started from :func:`empty`;
+``a | b`` appends ``b``'s steps to ``a``::
+
+    short_run = empty() | patch("system/controlDict", endTime=0.1)
+    case = (from_template(src) | short_run).build_at(tmp)
 """
 
 from __future__ import annotations
@@ -43,9 +49,9 @@ class CaseDir:
 
     path: Path
 
-    def __or__(self, step: "Step") -> "Pipeline":
+    def __or__(self, step: Union["Step", "Pipeline"]) -> "Pipeline":
         """Fork: a new pipeline that copies this case, then applies *step*."""
-        return Pipeline(_copy_from(self.path), (step,))
+        return Pipeline(_copy_from(self.path)) | step
 
     def read_field(self, name: str, *, time: str = "latest") -> "np.ndarray[Any, Any]":
         """Read field *name*'s internal field back as a numpy array.
@@ -72,9 +78,18 @@ class Pipeline:
     start: Start
     steps: tuple[Step, ...] = ()
 
-    def __or__(self, step: Step) -> "Pipeline":
-        """Return a new pipeline with *step* appended."""
-        return Pipeline(self.start, self.steps + (step,))
+    def __or__(self, step: Union[Step, "Pipeline"]) -> "Pipeline":
+        """Return a new pipeline with *step*, or the steps of an ``empty()`` pipeline, appended."""
+        if not isinstance(step, Pipeline):
+            return Pipeline(self.start, self.steps + (step,))
+        if step.start is not _skeleton:
+            # Only empty() runs nothing on a case that already exists: a template or a
+            # fork composed here would overwrite the steps before it.
+            raise ValueError(
+                "only a pipeline that starts from empty() composes onto another; "
+                "bring a template's files in with copy(src, dest)"
+            )
+        return Pipeline(self.start, self.steps + step.steps)
 
     def build_at(self, dest: Union[Path, str]) -> CaseDir:
         """Materialize into *dest*: run the start, then each step in order."""
@@ -93,14 +108,15 @@ def _copy_from(src: Path) -> Start:
     return start
 
 
+def _skeleton(dest: Path) -> None:
+    """Create the bare ``system/``, ``constant/`` and ``0/`` directories."""
+    for sub in ("system", "constant", "0"):
+        (dest / sub).mkdir(parents=True, exist_ok=True)
+
+
 def empty() -> Pipeline:
     """Start from a bare skeleton — ``system/``, ``constant/``, ``0/`` and nothing else."""
-
-    def start(dest: Path) -> None:
-        for sub in ("system", "constant", "0"):
-            (dest / sub).mkdir(parents=True, exist_ok=True)
-
-    return Pipeline(start)
+    return Pipeline(_skeleton)
 
 
 def from_template(src: Union[Path, str]) -> Pipeline:

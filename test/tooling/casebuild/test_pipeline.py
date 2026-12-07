@@ -74,3 +74,23 @@ def test_fork_is_independent_and_reuses_mesh(tmp_path: Path) -> None:
     assert _end_time(v2.path) == pytest.approx(2.0)
     # forking copied the generated mesh — variants never re-mesh
     assert (v1.path / "constant" / "polyMesh" / "points").is_file()
+
+
+def test_pipeline_appends_the_steps_of_a_pipeline_started_from_empty(tmp_path: Path) -> None:
+    short_run = empty() | patch("system/controlDict", endTime=4.0)
+    case = (from_template(CAVITY) | short_run).build_at(tmp_path / "c")
+    assert _end_time(case.path) == 4.0  # written and read back exactly
+    assert (case.path / "system" / "blockMeshDict").is_file()  # the template's start ran
+
+
+def test_fork_appends_the_steps_of_a_pipeline_started_from_empty(tmp_path: Path) -> None:
+    base = from_template(CAVITY).build_at(tmp_path / "base")
+    short_run = empty() | patch("system/controlDict", endTime=4.0)
+    fork = (base | short_run).build_at(tmp_path / "fork")
+    assert _end_time(fork.path) == 4.0  # written and read back exactly
+    assert _end_time(base.path) == 0.01  # the base on disk is untouched
+
+
+def test_pipeline_rejects_composing_a_template_pipeline() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        from_template(CAVITY) | from_template(CAVITY)
