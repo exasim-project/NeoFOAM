@@ -355,7 +355,7 @@ def test_phi_is_the_face_flux_of_the_velocity_field(vof_row4: BuiltCase) -> None
         # (dimensions dimLength, value 0), so ghRef is 0 and gh = g&C is
         # -9.81*0.5 at every cell centre.
         pytest.param("vof_row4", 0.0, -4.905, id="hRef_absent"),
-        # The `href` overlay ships constant/hRef = 0.3, and gh.H folds it in as
+        # The `HREF` variant writes constant/hRef = 0.3, and gh.H folds it in as
         # ghRef = g & (cmptMag(g)/mag(g))*hRef = (0,-9.81,0) & (0,0.3,0)
         # = -2.943, so gh = g&C - ghRef = -4.905 - (-2.943) = -1.962 everywhere.
         pytest.param("vof_row4_href", 0.3, -1.962, id="hRef_from_constant"),

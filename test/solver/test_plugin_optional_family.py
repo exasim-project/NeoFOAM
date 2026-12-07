@@ -30,11 +30,10 @@ from _helpers import FPE_TRAP_OFF, run_worker
 from neofoam.tooling.casebuild import block_mesh, patch
 
 from .incompressibleFluid.solved_case import built_cavity
-from .incompressibleVoF.conftest import build_case, overlay
+from .incompressibleVoF.conftest import DAM_BREAK_BOX
 
 _HERE = Path(__file__).parent
 _ENABLE_OVERLAY = _HERE / "cases" / "plugin_optional_family"
-_VOF_BOX = _HERE / "incompressibleVoF" / "cases" / "damBreakBox"
 
 
 def _cavity(dest: Path) -> Path:
@@ -59,12 +58,10 @@ def _neon_cavity(dest: Path) -> Path:
 
 
 def _vof_box(dest: Path) -> Path:
-    return build_case(
-        dest,
-        overlay(_VOF_BOX),
-        patch("system/controlDict", endTime=0.005, deltaT=0.005),
-        block_mesh(),
+    pipeline = (
+        DAM_BREAK_BOX | patch("system/controlDict", endTime=0.005, deltaT=0.005) | block_mesh()
     )
+    return pipeline.build_at(dest).path
 
 
 @dataclass(frozen=True)
