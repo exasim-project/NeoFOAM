@@ -26,12 +26,10 @@ at round-off.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
+from _helpers import run_worker
 
 from neofoam.tooling.casebuild import from_template, patch
 
@@ -63,9 +61,8 @@ def test_non_newtonian_fallback_publishes_transport_nu(tmp_path: Path) -> None:
     """The fallback's ``nu_field`` carries the pybFoam transport's rate-dependent nu."""
     case = (from_template(_CASE) | CROSS_POWER_LAW_COEFFS).build_at(tmp_path / "case").path
 
-    subprocess.run([sys.executable, str(_WORKER), str(case)], check=True, cwd=str(case.parent))
+    result = run_worker(_WORKER, case, str(case))
 
-    result = json.loads((case / "nu.json").read_text())
     assert result["selected"] == "OpenFOAMViscosityModel"
     assert result["name"] == "nu"
     np.testing.assert_allclose(

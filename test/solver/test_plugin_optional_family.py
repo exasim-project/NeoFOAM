@@ -17,19 +17,16 @@ per time step and outer corrector of the case.
 
 from __future__ import annotations
 
-import json
-import os
 import shutil
-import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _helpers import FPE_TRAP_OFF, run_worker
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, from_template, patch
 
 from .incompressibleFluid.solved_case import built_cavity
 from .incompressibleVoF.conftest import build_case, overlay
@@ -101,16 +98,9 @@ def solved(
     if scenario.enabled:
         shutil.copytree(_ENABLE_OVERLAY, case, dirs_exist_ok=True)
 
-    result = subprocess.run(
-        [sys.executable, str(_HERE / "_optional_family_worker.py"), scenario.solver],
-        cwd=case,
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=300,
+    return scenario, run_worker(
+        _HERE / "_optional_family_worker.py", case, scenario.solver, env=FPE_TRAP_OFF
     )
-    assert result.returncode == 0, f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    return scenario, json.loads((CaseDir(case).path / "plugin_family.json").read_text())
 
 
 def test_plugin_family_model_loads_in_family_order(
