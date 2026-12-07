@@ -9,7 +9,7 @@ through the Python port and the bindings: ``TurbulenceModel::create`` selects th
 time step solves the momentum + pressure system *and* the SA ``nuTilda``
 transport PDE, then updates ``nut``.
 
-The case is the ready-to-run SA-DDES setup ``test/_templates/setup_saddes``
+The case is the ready-to-run SA-DDES setup ``test/_templates/pitz_daily``
 (a seeded pitzDaily); the ``casebuild`` pipeline copies it and meshes it — the
 solver settings live in the case dicts, not in this file.
 
@@ -28,14 +28,14 @@ from pathlib import Path
 
 import numpy as np
 from _helpers import FPE_TRAP_OFF, run_python
-from _templates import SETUP_SADDES
+from _templates import PITZ_DAILY
 
 from neofoam.tooling.casebuild import block_mesh
 
 
 def test_neoPimpleFoam_SA_DDES_runs_and_develops_turbulence(tmp_path: Path) -> None:
     """The SA-DDES turbulence path runs end-to-end and nut grows from its seed."""
-    case = (SETUP_SADDES | block_mesh()).build_at(tmp_path / "sa_ddes")
+    case = (PITZ_DAILY | block_mesh()).build_at(tmp_path / "sa_ddes")
 
     # Run in an isolated subprocess: NeoN/Kokkos + OpenFOAM hold per-process global
     # state that does not survive a second in-process solver run. FOAM_SIGFPE is
