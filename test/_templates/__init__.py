@@ -3,6 +3,9 @@
 
 """Case templates for tests, each named for the case it holds.
 
+The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds from, carry no
+``system/controlDict``: CTest copies in the one CMake generates for each case.
+
 A test starts from a template and patches what it needs::
 
     LAMINAR_BOX | patch("system/fvSchemes", **{"laplacianSchemes.default": "Gauss linear"})
@@ -22,7 +25,7 @@ _HERE = Path(__file__).parent
 #: input.
 LAMINAR_BOX = from_template(_HERE / "laminar_box")
 
-#: Laplacian test box (``scale 1``, 3 x 3 x 1 cells) with T, U, Gamma, mu and rho; from
+#: Laplacian test box (``scale 1``, 3 x 3 x 1 cells) with T and U; from
 #: develop's ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.
 SCALAR_BOX_3X3 = from_template(_HERE / "scalar_box_3x3")
 
@@ -38,8 +41,8 @@ LID_DRIVEN_CAVITY_20X20 = from_template(_HERE / "lid_driven_cavity_20x20")
 #: ``test/turbulence/setup_kEpsilon``. It also holds the ``0/omega`` the k-omega SST case uses.
 RAS_BOX = from_template(_HERE / "ras_box")
 
-#: The k-epsilon box run with the Spalart-Allmaras DDES LES model and its own schemes and
-#: solvers; from develop's ``test/setup_pressureVelocityCoupling``.
+#: The k-epsilon box mesh run with the Spalart-Allmaras DDES LES model (nuTilda, nut) and its
+#: own schemes and solvers; from develop's ``test/setup_pressureVelocityCoupling``.
 LES_BOX = from_template(_HERE / "les_box")
 
 #: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam, and every turbulence field

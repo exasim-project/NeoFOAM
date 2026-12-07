@@ -229,26 +229,6 @@ neofoam_generate_controldict(
   PROFILING)
 
 neofoam_generate_controldict(
-  setup_pressureVelocityCoupling_graded
-  APPLICATION
-  laplacianFoam
-  END_TIME
-  3
-  DELTA_T
-  1
-  PROFILING)
-
-neofoam_generate_controldict(
-  setup_pressureVelocityCoupling_mpi2
-  APPLICATION
-  laplacianFoam
-  END_TIME
-  3
-  DELTA_T
-  1
-  PROFILING)
-
-neofoam_generate_controldict(
   setup_snGrad
   APPLICATION
   laplacianFoam
