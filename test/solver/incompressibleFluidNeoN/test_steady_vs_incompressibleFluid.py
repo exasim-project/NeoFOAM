@@ -16,10 +16,9 @@ wall-function ``0/`` fields, patched in by ``MODEL_STEPS``):
 
 The case is the ``PITZ_DAILY`` template adapted by ``_steady`` to schemes both
 backends discretise identically (``steadyState`` ddt, ``Gauss upwind``
-divergence, uncorrected laplacians/snGrad) and to the committed
-``cases/pitzDailySteady/system/fvSolution``: literal solver keys at tight
-tolerance with the standard steady relaxation set — steady SIMPLE diverges
-without under-relaxation.
+divergence, uncorrected laplacians/snGrad) and to the steady ``system/fvSolution``
+it patches in (``STEADY_FV_SOLUTION``): literal solver keys at tight tolerance with
+the standard steady relaxation set — steady SIMPLE diverges without under-relaxation.
 
 Two comparisons with different discriminating power:
 
@@ -42,8 +41,8 @@ an ``x86-64-v3`` toolchain and the prebuilt OpenFOAM is not; that round-off is a
 most 9.3e-12, while a 1e-6 relative change to the U relaxation factor or ``nu``
 gives 6.5e-8 or more. A pointwise bound fails in near-zero cells.
 
-A fourth covers the *SIMPLEC* branch (``consistent yes``): the same case with
-``solution/simplec/fvSolution`` overlaid on both solvers, again at two
+A fourth covers the *SIMPLEC* branch (``consistent yes``): the same case with the
+SIMPLEC ``system/fvSolution`` (``SIMPLEC_FV_SOLUTION``) on both solvers, again at two
 iterations. Both backends then take the consistent path (rAtU, the phiHbyA and
 HbyA corrections, the rAtU velocity corrector) instead of plain SIMPLE.
 
@@ -68,18 +67,14 @@ from _templates import PITZ_DAILY
 from neofoam.tooling.casebuild import (
     CaseDir,
     Pipeline,
+    Step,
     block_mesh,
-    copy,
     empty,
     patch,
     write,
 )
 from solver.incompressibleFluid.comparison_helpers import relative_l2_error
 
-_HERE = Path(__file__).parent
-_SOLUTION = _HERE / "cases" / "pitzDailySteady" / "solution"
-#: The steady SIMPLE fvSolution every model runs with unless a test brings its own.
-_STEADY_FV_SOLUTION = _HERE / "cases" / "pitzDailySteady" / "system" / "fvSolution"
 # Relative L2 bound of the reference against native simpleFoam (module docstring).
 _NATIVE_REL_L2_TOL = 1e-10
 # kEpsilon round-off bound of the regex-relaxation and SIMPLEC checks, as in ``MODELS``.
@@ -147,7 +142,63 @@ MODEL_STEPS = {
 }
 
 
-def _steady(end_time: int, fv_solution: Path) -> Pipeline:
+#: The transport unknowns of the three models, each with its own solver and relaxation.
+_TURBULENCE = ("k", "epsilon", "omega", "nuTilda")
+
+
+def _solver(solver: str, preconditioner: str, max_iter: int) -> dict[str, object]:
+    """One ``solvers`` entry: converged to 1e-13 absolute, no relative stop."""
+    return {
+        "solver": solver,
+        "preconditioner": preconditioner,
+        "tolerance": 1e-13,
+        "relTol": 0,
+        "maxIter": max_iter,
+        "l1ScaledResidual": "true",
+    }
+
+
+#: ``PITZ_DAILY``'s PIMPLE ``system/fvSolution`` as a steady SIMPLE one.
+_STEADY_SOLUTION = {
+    "solvers.p": _solver("PCG", "diagonal", 5000),
+    "solvers.U": _solver("PBiCGStab", "DILU", 1000),
+    **{f"solvers.{name}": _solver("PBiCGStab", "DILU", 2000) for name in _TURBULENCE},
+    "SIMPLE": {"nNonOrthogonalCorrectors": 0, "consistent": "no"},
+    "relaxationFactors": {
+        "fields": {"p": 0.3},
+        "equations": {"U": 0.7, **{name: 0.3 for name in _TURBULENCE}},
+    },
+}
+_PIMPLE_ONLY = ["solvers.pFinal", "solvers.UFinal", "solvers.nuTildaFinal", "PIMPLE"]
+
+#: The steady SIMPLE fvSolution every model runs with unless a test brings its own.
+STEADY_FV_SOLUTION = patch("system/fvSolution", _STEADY_SOLUTION, remove=_PIMPLE_ONLY)
+
+#: The stock pitzDaily relaxationFactors: a catch-all ``".*"`` in the *equations*
+#: block. OpenFOAM's dictionary lookup matches that regex for every field name —
+#: including ``p`` — but simpleFoam only ever calls fvMatrix::relax() on the momentum
+#: and turbulence matrices, never on the pressure equation.
+REGEX_EQUATIONS_FV_SOLUTION = patch(
+    "system/fvSolution",
+    {**_STEADY_SOLUTION, 'relaxationFactors.equations.".*"': 0.9},
+    remove=[*_PIMPLE_ONLY, *(f"relaxationFactors.equations.{name}" for name in _TURBULENCE)],
+)
+
+#: SIMPLEC: the same solvers and equation relaxation, but the SIMPLE block asks for the
+#: consistent formulation and, as a real SIMPLEC case does, drops
+#: ``relaxationFactors.fields`` (SIMPLEC relaxes the pressure implicitly, so p.relax()
+#: is a no-op). The equation relaxation stays at the steady values: the NeoN and
+#: OpenFOAM matrix-relaxation kernels clamp diagonal dominance differently, and at
+#: looser factors (k/epsilon at 0.7) that clamp costs ~1e-3 of peak on the turbulence
+#: fields, which has nothing to do with SIMPLEC.
+SIMPLEC_FV_SOLUTION = patch(
+    "system/fvSolution",
+    {**_STEADY_SOLUTION, "SIMPLE.consistent": "yes"},
+    remove=[*_PIMPLE_ONLY, "relaxationFactors.fields"],
+)
+
+
+def _steady(end_time: int, fv_solution: Step) -> Pipeline:
     """The steady SIMPLE run of *end_time* iterations with *fv_solution* (3 patches)."""
     return (
         empty()
@@ -173,13 +224,11 @@ def _steady(end_time: int, fv_solution: Path) -> Pipeline:
             },
             remove=["divSchemes.div(phi,R)", "divSchemes.div(R)"],
         )
-        | copy(fv_solution, "system/fvSolution")
+        | fv_solution
     )
 
 
-def _case(
-    model: str, dest: Path, end_time: int, fv_solution: Path = _STEADY_FV_SOLUTION
-) -> CaseDir:
+def _case(model: str, dest: Path, end_time: int, fv_solution: Step = STEADY_FV_SOLUTION) -> CaseDir:
     """``PITZ_DAILY`` with the *model* and the steady run of *end_time* iterations, meshed."""
     return (
         PITZ_DAILY | MODEL_STEPS[model] | _steady(end_time, fv_solution) | block_mesh()
@@ -243,7 +292,7 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
 ) -> None:
     """A catch-all ``equations { ".*" }`` must not matrix-relax the pressure equation.
 
-    ``solution/regexEquations/fvSolution`` is the stock pitzDaily relaxation set:
+    ``REGEX_EQUATIONS_FV_SOLUTION`` is the stock pitzDaily relaxation set:
     ``equations { U 0.7; ".*" 0.9; }``. The regex resolves for *every* field name,
     ``p`` included — but ``simpleFoam`` calls ``fvMatrix::relax()`` only on the
     momentum and turbulence matrices, so the pressure Poisson equation is solved
@@ -258,8 +307,9 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
     Ten iterations rather than two: matrix relaxation of ``p`` changes the *rate*
     the flow develops at, which needs a few iterations to grow past the tolerance.
     """
-    fv_solution = _SOLUTION / "regexEquations" / "fvSolution"
-    case = _case("kEpsilon", tmp_path / "case", end_time=10, fv_solution=fv_solution)
+    case = _case(
+        "kEpsilon", tmp_path / "case", end_time=10, fv_solution=REGEX_EQUATIONS_FV_SOLUTION
+    )
 
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
@@ -276,7 +326,7 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
 def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
     """Per-iteration SIMPLEC (``consistent yes``) parity is machine precision.
 
-    The overlaid ``solution/simplec/fvSolution`` is what a real SIMPLEC case
+    ``SIMPLEC_FV_SOLUTION`` is what a real SIMPLEC case
     ships: ``consistent yes`` and no ``relaxationFactors.fields.p``. It drives
     the consistent branch of both backends (rAtU, the phiHbyA correction, the
     HbyA correction and the rAtU velocity corrector), which plain SIMPLE would
@@ -291,8 +341,7 @@ def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
     NeoN side to a fixed face-normal gradient fails here on the non-orthogonal
     pitzDaily mesh.
     """
-    fv_solution = _SOLUTION / "simplec" / "fvSolution"
-    case = _case("kEpsilon", tmp_path / "case", end_time=2, fv_solution=fv_solution)
+    case = _case("kEpsilon", tmp_path / "case", end_time=2, fv_solution=SIMPLEC_FV_SOLUTION)
 
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)

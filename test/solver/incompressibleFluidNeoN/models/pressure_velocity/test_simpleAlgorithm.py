@@ -5,8 +5,8 @@
 
 ``_build_simple_state`` is everything ``create_simple_state`` does once the
 runtime has handed it the converted ``system/fvSolution`` (mirroring
-``cases/pitzDailySteady/solution/simplec``): the SIMPLEC ``consistent`` switch
-that selects the rAtU pressure correction, the non-orthogonal corrector count,
+``test_steady_vs_incompressibleFluid.SIMPLEC_FV_SOLUTION``): the SIMPLEC ``consistent``
+switch that selects the rAtU pressure correction, the non-orthogonal corrector count,
 and momentumPredictor. It is a pure function of a ``NeoN::Dictionary``, hence
 in-process — see ``test_pimpleAlgorithm`` for why the dictionaries are built.
 
