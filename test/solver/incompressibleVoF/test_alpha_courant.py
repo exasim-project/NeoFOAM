@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -61,7 +60,7 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import copy, from_template
+from neofoam.tooling.casebuild import copy, empty, from_template, patch, write
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases" / "alphaCourant"
@@ -89,7 +88,7 @@ SINGLE_CELL_SCENARIOS: dict[str, dict[str, Any]] = {
     "interface_cell": {"alpha": [0.5], "U": _UNIT_X},
 }
 
-# system/controlDict of cases/alphaCourant/interFoam: fixed dt, every step
+# The interFoam run control (_INTERFOAM_CONTROL): fixed dt, every step
 # written. The state behind the line printed before "Time = t + deltaT" is the
 # time directory t, so the last written time (0.005) has no printed counterpart
 # and time 0 has no phi on disk (interFoam creates it from U at startup).
@@ -99,9 +98,59 @@ NATIVE_TIMES = ["0.001", "0.002", "0.003", "0.004"]
 _INTERFACE_COURANT = re.compile(r"^Interface Courant Number mean: (\S+)\s+max: (\S+)\s*$")
 
 
+# The meshes laid over cases/alphaCourant/common, by name.
+_ROW4 = copy(_CASES / "row4", ".")
+_MESHES = {
+    "row4": _ROW4,
+    # One single cell: 6 boundary faces, nInternalFaces() == 0. Exercises the
+    # early return of compute_alpha_courant_number -- a surfaceSum over the
+    # boundary faces alone would be non-zero here.
+    "single_cell": empty()
+    | _ROW4
+    | patch(
+        "system/blockMeshDict", blocks="( hex (0 1 2 3 4 5 6 7) (1 1 1) simpleGrading (1 1 1) )"
+    ),
+}
+
+# Run control for the native-interFoam oracle: it replaces the tutorial's
+# controlDict, everything else in the case (mesh, 0.orig, schemes, setFieldsDict)
+# is the tutorial as checked in. adjustTimeStep is off so that the deltaT
+# alphaCourantNo.H multiplies with is the fixed value at *every* step -- the test
+# re-imposes exactly this number before calling the Python function, so there is
+# nothing to infer from the log. writeControl/writeInterval write every step, so
+# each printed "Interface Courant Number" line has the time directory it was
+# computed from sitting on disk. writeFormat is binary: the fields are then read
+# back bit-identical to the state interFoam used, leaving the log's 6 significant
+# digits as the only source of disagreement.
+_INTERFOAM_CONTROL = write(
+    "system/controlDict",
+    {
+        "application": "interFoam",
+        "startFrom": "startTime",
+        "startTime": 0,
+        "stopAt": "endTime",
+        "endTime": 0.005,
+        "deltaT": NATIVE_DELTA_T,
+        "writeControl": "timeStep",
+        "writeInterval": 1,
+        "purgeWrite": 0,
+        "writeFormat": "binary",
+        "writePrecision": 6,
+        "writeCompression": False,
+        "timeFormat": "general",
+        "timePrecision": 6,
+        "runTimeModifiable": False,
+        "adjustTimeStep": False,
+        "maxCo": 1,
+        "maxAlphaCo": 1,
+        "maxDeltaT": 1,
+    },
+)
+
+
 def _stage(mesh: str, dest: Path) -> Path:
     """Compose the checked-in case inputs for ``mesh``; the worker meshes on top."""
-    return (from_template(_CASES / "common") | copy(_CASES / mesh, ".")).build_at(dest).path
+    return (from_template(_CASES / "common") | _MESHES[mesh]).build_at(dest).path
 
 
 def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
@@ -114,9 +163,7 @@ def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str,
 
 def _run_interfoam(case: Path) -> Path:
     """Stage the damBreak tutorial with our controlDict and run it natively."""
-    shutil.copytree(_TUTORIAL, case)
-    shutil.copytree(case / "0.orig", case / "0")
-    shutil.copy(_CASES / "interFoam" / "system" / "controlDict", case / "system")
+    (from_template(_TUTORIAL) | _INTERFOAM_CONTROL).build_at(case)
     for tool in ("blockMesh", "setFields", "interFoam"):
         completed = subprocess.run(
             [tool, "-case", str(case)],
