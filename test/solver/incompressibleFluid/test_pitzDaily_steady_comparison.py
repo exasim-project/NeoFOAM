@@ -28,8 +28,9 @@ as a real 1e-6 change to the algorithm. At five it is at most 1.5e-11, while a
 """
 
 import subprocess
-import sys
 from pathlib import Path
+
+from _helpers import run_python
 
 from .comparison_helpers import (
     get_time_directories,
@@ -56,8 +57,6 @@ _REL_L2_TOL = 1e-9
 # via FOAM's ``FatalIOError`` -> ``::exit()``, which would kill the test process
 # if run in-process. A subprocess contains the abort as a non-zero return code.
 _FRAMEWORK_DRIVER = """
-import os
-os.environ["FOAM_SIGFPE"] = ""
 from neofoam.solver.incompressibleFluid import run
 run(["incompressibleFluid"])
 """
@@ -74,17 +73,7 @@ def test_framework_matches_native_simpleFoam(tmp_path: Path) -> None:
     for case in (case_framework, case_native):
         setup_case(source_case, case, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
 
-    framework = subprocess.run(
-        [sys.executable, "-c", _FRAMEWORK_DRIVER],
-        cwd=case_framework,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert framework.returncode == 0, (
-        "incompressibleFluid aborted on the steady SIMPLE case:\n"
-        f"{framework.stdout[-1500:]}\n{framework.stderr[-1500:]}"
-    )
+    run_python(_FRAMEWORK_DRIVER, case_framework)
 
     native = subprocess.run(
         ["simpleFoam", "-case", str(case_native)],
