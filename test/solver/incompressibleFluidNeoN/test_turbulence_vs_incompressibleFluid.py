@@ -19,23 +19,24 @@ parity of the full PIMPLE + turbulence step, not linear-solver residuals.
 
 Process hygiene follows the established comparison tests: each solver runs in
 its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
-case is read back in its own subprocess too (``pyfoam_field_reader``).
+field is read back in its own subprocess too (``run_solver``).
+
+Tolerance: ``pytest.approx`` takes ``max(RTOL * |reference|, atol)`` per cell, which
+is never looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
 """
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver
+
+from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template
 
 _HERE = Path(__file__).parent
 _CASE = _HERE / "cases" / "turbulentBox"
-_FIELD_READER = _HERE.parent / "pyfoam_field_reader.py"
 
 # Per-model fields to compare: U/p always, plus the transport unknowns and the
 # eddy viscosity the closure owns (laminar owns no transport fields).
@@ -52,74 +53,13 @@ RTOL = 1e-8
 ATOL_SCALE = 1e-10  # atol = ATOL_SCALE * peak |reference field|
 
 
-def _prepare_case(model: str, dest: Path) -> None:
-    """Copy the committed case, select the model's turbulenceProperties, mesh it."""
-    shutil.copytree(_CASE, dest, ignore=shutil.ignore_patterns("models"))
-    shutil.copyfile(
-        _CASE / "models" / model / "turbulenceProperties",
-        dest / "constant" / "turbulenceProperties",
-    )
-    result = subprocess.run(
-        ["blockMesh", "-case", str(dest)], capture_output=True, text=True, timeout=120
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
-
-
-def _run_solver(code: str, case: Path, label: str) -> None:
-    """Run a solver snippet in an isolated subprocess in ``case``."""
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=str(case),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"{label} failed (rc={result.returncode}):\n"
-        f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
-
-
-def _final_time_dir(case: Path) -> Path:
-    times = sorted(
-        (
-            d
-            for d in case.iterdir()
-            if d.is_dir() and d.name.replace(".", "").isdigit() and float(d.name) > 0
-        ),
-        key=lambda d: float(d.name),
-    )
-    assert times, f"no output time directories in {case}"
-    return times[-1]
-
-
-def _load_internal_fields(
-    case: Path, fields: tuple[str, ...], out_dir: Path
-) -> dict[str, np.ndarray]:
-    """Read the final time's internal fields via pybFoam, isolated in a subprocess."""
-    out_dir.mkdir(parents=True)
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(_FIELD_READER),
-            str(case),
-            str(_final_time_dir(case)),
-            str(out_dir),
-            *fields,
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, (
-        f"field read failed for {case} (rc={result.returncode}):\n"
-        f"{result.stdout}\n{result.stderr[-3000:]}"
-    )
-    return {name: np.load(out_dir / f"{name}.npy") for name in fields}
+def _case(model: str, dest: Path) -> CaseDir:
+    """The committed case with the model's turbulenceProperties, meshed."""
+    return (
+        from_template(_CASE)
+        | copy(_CASE / "models" / model / "turbulenceProperties", "constant/turbulenceProperties")
+        | block_mesh()
+    ).build_at(dest)
 
 
 @pytest.mark.parametrize(("model", "fields"), CASES, ids=[c[0] for c in CASES])
@@ -127,43 +67,15 @@ def test_neon_turbulence_solver_matches_incompressibleFluid(
     model: str, fields: tuple[str, ...], tmp_path: Path
 ) -> None:
     """incompressibleFluidNeoN (pure-Python NeoN turbulence) tracks incompressibleFluid."""
-    neon_case = tmp_path / "neon"
-    reference_case = tmp_path / "reference"
-    _prepare_case(model, neon_case)
-    _prepare_case(model, reference_case)
+    case = _case(model, tmp_path / "case")
 
-    _run_solver(
-        "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
-        neon_case,
-        f"incompressibleFluidNeoN ({model})",
-    )
-    _run_solver(
-        "from neofoam.solver.incompressibleFluid import run; run(['incompressibleFluid'])",
-        reference_case,
-        f"incompressibleFluid ({model})",
-    )
+    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    neon_final = _final_time_dir(neon_case)
-    reference_final = _final_time_dir(reference_case)
-    assert neon_final.name == reference_final.name, (
-        f"solvers wrote different final times: {neon_final.name} vs {reference_final.name}"
-    )
-
-    neon_vals = _load_internal_fields(neon_case, fields, tmp_path / "neon_read")
-    reference_vals = _load_internal_fields(reference_case, fields, tmp_path / "reference_read")
-
-    failures = []
+    assert neon.time == incompressibleFluid.time > 0
     for name in fields:
-        reference = reference_vals[name]
-        result = neon_vals[name]
-        assert reference.shape == result.shape, f"{name}: shape {reference.shape} vs {result.shape}"
+        reference = getattr(incompressibleFluid, name)
         peak = float(np.max(np.abs(reference))) or 1.0
-        max_abs = float(np.max(np.abs(result - reference)))
-        print(f"[{model}] {name}: max abs diff = {max_abs:.3e} (peak = {peak:.3e})")
-        if not np.allclose(result, reference, rtol=RTOL, atol=ATOL_SCALE * peak):
-            failures.append(f"{name}(max abs={max_abs:.3e}, peak={peak:.3e})")
-
-    assert not failures, (
-        f"{model}: NeoN solver diverged from incompressibleFluid beyond "
-        f"rtol={RTOL:.0e}: " + ", ".join(failures)
-    )
+        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
+            f"{model}: {name}"
+        )

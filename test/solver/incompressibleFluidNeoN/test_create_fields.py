@@ -19,12 +19,10 @@ subprocess is needed: NeoN/Kokkos and OpenFOAM globals do not survive a re-run.
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver
 
 from neofoam.tooling.casebuild import block_mesh, patch
 from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
@@ -32,24 +30,6 @@ from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 # One time step (deltaT 0.005) — the executor is built during initialization, so
 # the run only has to get past the first step.
 END_TIME = 0.005
-
-
-def _run_solver(case_path: Path) -> subprocess.CompletedProcess[str]:
-    """Run the framework NeoN solver in ``case_path``."""
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    return subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
-        ],
-        cwd=str(case_path),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
 
 
 @pytest.mark.slow
@@ -61,12 +41,10 @@ def test_neon_runtime_uses_the_requested_executor(tmp_path: Path) -> None:
         | block_mesh()
     ).build_at(tmp_path / "executorSelection")
 
-    result = _run_solver(case.path)
+    neon = run_solver("incompressibleFluidNeoN", case, check=False, env=FPE_TRAP_OFF)
 
-    output = result.stdout + result.stderr
+    output = neon.stdout + neon.stderr
     assert "Creating Executor NoSuchExecutor" in output, (
         f"the configured executor did not reach createExecutor:\n{output[-3000:]}"
     )
-    assert result.returncode != 0, (
-        f"an unresolvable executor did not fail the run:\n{output[-3000:]}"
-    )
+    assert neon.returncode != 0, f"an unresolvable executor did not fail the run:\n{output[-3000:]}"

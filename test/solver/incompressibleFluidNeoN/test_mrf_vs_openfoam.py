@@ -25,21 +25,18 @@ comparison are the same input rather than two approximations of one.
 
 from __future__ import annotations
 
-import json
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_worker
+
+from neofoam.tooling.casebuild import block_mesh, from_template
 
 _HERE = Path(__file__).parent
 _CASE = _HERE / "cases" / "mrfBox"
 _WORKER = _HERE / "mrf_worker.py"
-_RESULT_PREFIX = "#RESULT "
 
 #: The mesh's patches in polyMesh order — the order both backends flatten their
 #: boundary values in. Written out rather than queried so the comparison cannot
@@ -73,37 +70,18 @@ ROTOR_ACCELERATION = (-10.0, 5.0, 0.0)
 
 
 def _run(case: Path, backend: str) -> dict[str, np.ndarray]:
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [sys.executable, str(_WORKER), str(case), backend, *PATCHES],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"mrf_worker {backend} failed (rc={result.returncode}):\n"
-        f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
-    answers = [line for line in result.stdout.splitlines() if line.startswith(_RESULT_PREFIX)]
-    assert answers, f"mrf_worker {backend} printed no result:\n{result.stdout[-2000:]}"
-    return {
-        name: np.asarray(values)
-        for name, values in json.loads(answers[-1][len(_RESULT_PREFIX) :]).items()
-    }
+    result = run_worker(_WORKER, case, str(case), backend, *PATCHES, env=FPE_TRAP_OFF)
+    return {name: np.asarray(values) for name, values in result.items()}
 
 
 @pytest.fixture(scope="module")
 def mrf(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, np.ndarray]]:
     """``{backend: {quantity: array}}`` for one meshed copy of ``cases/mrfBox``."""
-    case = tmp_path_factory.mktemp("mrfBox") / "case"
-    shutil.copytree(_CASE, case)
-    meshed = subprocess.run(
-        ["blockMesh", "-case", str(case)], capture_output=True, text=True, timeout=120
+    case = (from_template(_CASE) | block_mesh()).build_at(
+        tmp_path_factory.mktemp("mrfBox") / "case"
     )
-    assert meshed.returncode == 0, f"blockMesh failed: {meshed.stderr}"
 
-    return {backend: _run(case, backend) for backend in ("openfoam", "neon")}
+    return {backend: _run(case.path, backend) for backend in ("openfoam", "neon")}
 
 
 @pytest.mark.parametrize("quantity", QUANTITIES)

@@ -24,12 +24,10 @@ metric (two independent solver stacks drift even for laminar flow — see the
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
+from _helpers import FPE_TRAP_OFF, run_python
 
 from neofoam.tooling.casebuild import block_mesh, from_template
 
@@ -43,22 +41,11 @@ def test_neoPimpleFoam_SA_DDES_runs_and_develops_turbulence(tmp_path: Path) -> N
     # Run in an isolated subprocess: NeoN/Kokkos + OpenFOAM hold per-process global
     # state that does not survive a second in-process solver run. FOAM_SIGFPE is
     # disabled so the signal handler does not abort the wild early SA transient.
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
-            " NeoPimpleFoam(['neoPimpleFoam']).run()",
-        ],
-        cwd=str(case.path),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"neoPimpleFoam (SA-DDES) failed (rc={result.returncode}):\n{result.stderr[-3000:]}"
+    run_python(
+        "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
+        " NeoPimpleFoam(['neoPimpleFoam']).run()",
+        case,
+        env=FPE_TRAP_OFF,
     )
 
     nut = case.read_field("nut")
