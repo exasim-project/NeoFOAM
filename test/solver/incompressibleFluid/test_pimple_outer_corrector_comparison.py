@@ -27,15 +27,16 @@ The two runs differ only by round-off, so anything above ``LIMITS`` is a control
 deviation.
 """
 
-import subprocess
 from pathlib import Path
 
-from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, copy, from_template, patch
+import pytest
+from _helpers import run_solver
 
-from .._run_case import cwd
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
+
 from .comparison_helpers import FieldLimits, assert_fields_match
 
+PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
 _EXPLICIT_FV_SOLUTION = Path(__file__).parent / "_pimple_outer_corrector_fvSolution"
 
 LIMITS: FieldLimits = {
@@ -48,10 +49,11 @@ LIMITS: FieldLimits = {
 # 10 steps at the tutorial's deltaT: all three deviations show up in the very
 # first time step, and a short run keeps the *failing* direction cheap too (a
 # wrongly relaxed / wrongly converged pressure loop turns into a slow crawl).
+END_TIME = 0.001
 _CONTROL_DICT = {
-    "endTime": 0.001,
+    "endTime": END_TIME,
     "writeControl": "adjustable",
-    "writeInterval": 0.001,
+    "writeInterval": END_TIME,
     "writePrecision": 16,
 }
 
@@ -68,32 +70,21 @@ _FV_SOLUTION = {
 }
 
 
-def test_outer_corrector_loop_matches_native_pimpleFoam(tmp_path: Path) -> None:
-    """incompressibleFluid vs pimpleFoam with non-orthogonal + relaxed outer correctors."""
-    source_case = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
-
-    def build(name: str) -> Path:
-        case = (
-            from_template(source_case)
-            | block_mesh()
-            | copy(_EXPLICIT_FV_SOLUTION, "system/fvSolution")
-            | patch("system/controlDict", _CONTROL_DICT)
-            | patch("system/fvSolution", _FV_SOLUTION)
-        ).build_at(tmp_path / name)
-        return case.path
-
-    custom_case = build("pimple_correctors_custom")
-    native_case = build("pimple_correctors_native")
-
-    with cwd(custom_case):
-        run(["incompressibleFluid"])
-
-    result = subprocess.run(
-        ["pimpleFoam", "-case", str(native_case)],
-        capture_output=True,
-        text=True,
-        timeout=120,
+@pytest.fixture
+def pipeline() -> Pipeline:
+    return (
+        from_template(PITZDAILY)
+        | block_mesh()
+        | copy(_EXPLICIT_FV_SOLUTION, "system/fvSolution")
+        | patch("system/controlDict", _CONTROL_DICT)
+        | patch("system/fvSolution", _FV_SOLUTION)
     )
-    assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
 
-    assert_fields_match(custom_case, native_case, LIMITS)
+
+def test_outer_corrector_loop_matches_native_pimpleFoam(case: CaseDir) -> None:
+    """incompressibleFluid vs pimpleFoam with non-orthogonal + relaxed outer correctors."""
+    pimpleFoam = run_solver("pimpleFoam", case)
+    incompressibleFluid = run_solver("incompressibleFluid", case)
+
+    assert incompressibleFluid.time == pimpleFoam.time == END_TIME
+    assert_fields_match(incompressibleFluid.case.path, pimpleFoam.case.path, LIMITS)

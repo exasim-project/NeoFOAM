@@ -22,21 +22,23 @@ its own copy; the NeoN-vs-incompressibleFluid comparison reuses those two runs.
 
 import functools
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable
 
 import pytest
+from _helpers import Run, run_solver
 
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
     FieldLimits,
     assert_fields_match,
     converge_linear_solves,
-    run_solver,
+    use_linear_solver,
 )
+
+PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
 
 #: ``k`` and ``epsilon`` span decades but stay above zero, so they are held per cell.
 LIMITS: FieldLimits = {
@@ -46,58 +48,45 @@ LIMITS: FieldLimits = {
     "epsilon": {"rtol": 1e-8, "l2": 2e-9},
 }
 
-_PITZDAILY = Path(__file__).parent.parent.parent.parent / "tutorials" / "pitzDaily"
-_NATIVE = "pimpleFoam"
+END_TIME = 0.01
+_CONTROL_DICT = {
+    "endTime": END_TIME,
+    "writeControl": "adjustable",
+    "writeInterval": END_TIME,
+    "writePrecision": 17,
+}
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
-    """``runs(solver)``: the case after ``solver`` ran on it, each run once per module."""
-    end_time = 0.01
+def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Run]:
+    """``runs(solver)``: ``solver``'s run of the case, each run once per module."""
     meshed = (
-        from_template(_PITZDAILY)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": end_time,
-                "writePrecision": 17,
-            },
-        )
+        from_template(PITZDAILY) | block_mesh() | patch("system/controlDict", _CONTROL_DICT)
     ).build_at(tmp_path_factory.mktemp("pitzDaily") / "meshed")
     converge_linear_solves(meshed.path)
 
     @functools.cache
-    def run(solver: str) -> Path:
-        case = meshed.path.parent / solver
-        shutil.copytree(meshed.path, case)
-        if solver != _NATIVE:
-            run_solver(solver, case, ginkgo_config=NEON_PRESSURE_AMG)
-            return case
-        result = subprocess.run(
-            [_NATIVE, "-case", str(case)],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
-        return case
+    def run(solver: str) -> Run:
+        if solver != "incompressibleFluidNeoN":
+            return run_solver(solver, meshed)
+        neon = CaseDir(Path(shutil.copytree(meshed.path, meshed.path.with_name("neon"))))
+        use_linear_solver(solver, neon.path, NEON_PRESSURE_AMG)
+        return run_solver(solver, neon)
 
     return run
 
 
+def _assert_runs_match(run: Run, reference: Run) -> None:
+    assert run.time == reference.time == END_TIME
+    assert_fields_match(run.case.path, reference.case.path, LIMITS)
+
+
 @pytest.mark.parametrize("solver", ["incompressibleFluid", "incompressibleFluidNeoN"])
-def test_pitzDaily_solver_comparison(runs: Callable[[str], Path], solver: str) -> None:
+def test_pitzDaily_solver_comparison(runs: Callable[[str], Run], solver: str) -> None:
     """Compare a framework solver against native pimpleFoam on pitzDaily."""
-    assert_fields_match(runs(solver), runs(_NATIVE), LIMITS)
+    _assert_runs_match(runs(solver), runs("pimpleFoam"))
 
 
-def test_pitzDaily_neon_matches_incompressibleFluid(runs: Callable[[str], Path]) -> None:
+def test_pitzDaily_neon_matches_incompressibleFluid(runs: Callable[[str], Run]) -> None:
     """incompressibleFluidNeoN matches incompressibleFluid on pitzDaily."""
-    assert_fields_match(
-        runs("incompressibleFluidNeoN"),
-        runs("incompressibleFluid"),
-        LIMITS,
-    )
+    _assert_runs_match(runs("incompressibleFluidNeoN"), runs("incompressibleFluid"))
