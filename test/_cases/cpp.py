@@ -7,6 +7,8 @@ Each entry is named after the develop ``test/setup_*`` directory it replaces. A 
 case shares with its template is not committed again: small differences are ``patch``
 steps, and a file that differs throughout (a nonuniform field, its own geometry) is
 committed under ``test/_cases/<case>/`` and copied in.
+A case that needs more than five steps is a template of its own (``setup_snGrad``,
+``setup_pressureVelocityCoupling``).
 
 CTest builds every case once, as a fixture (``neofoam_test_case`` in ``test/CMakeLists.txt``),
 into ``<build>/test_cases/<case>``, with the ``system/controlDict`` CMake generates for it
@@ -21,7 +23,13 @@ import shutil
 import sys
 from pathlib import Path
 
-from _templates import SETUP_COMPATIBILITY, SETUP_K_EPSILON, SETUP_PIMPLE
+from _templates import (
+    SETUP_COMPATIBILITY,
+    SETUP_K_EPSILON,
+    SETUP_PIMPLE,
+    SETUP_PRESSURE_VELOCITY_COUPLING,
+    SETUP_SN_GRAD,
+)
 
 from neofoam.tooling.casebuild import Pipeline, copy, patch
 
@@ -29,8 +37,6 @@ _HERE = Path(__file__).parent
 
 _DDT_CORR = _HERE / "setup_ddtCorr"
 _OPERATOR = _HERE / "setup_operator"
-_PRESSURE_VELOCITY = _HERE / "setup_pressureVelocityCoupling"
-_SN_GRAD = _HERE / "setup_snGrad"
 
 _ONE_CELL_THICK = "(hex (0 1 2 3 4 5 6 7) ({n} {n} 1) simpleGrading (1 1 1))"
 
@@ -102,17 +108,7 @@ CASES: dict[str, Pipeline] = {
             },
         )
     ),
-    "setup_snGrad": (
-        SETUP_COMPATIBILITY
-        | copy(_SN_GRAD, ".")
-        | patch("0/T", internalField="uniform 0", **{"boundaryField.frontAndBack.type": "empty"})
-        | patch(
-            "0/U", internalField="uniform (0 0 0)", **{"boundaryField.frontAndBack.type": "empty"}
-        )
-        | patch("constant/transportProperties", DT=1e-05)
-        | patch("system/decomposeParDict", numberOfSubdomains=3)
-        | patch("system/fvSolution", remove=["SIMPLE"])
-    ),
+    "setup_snGrad": SETUP_SN_GRAD,
     "setup_pimple": SETUP_PIMPLE,
     "setup_ddtCorr": (
         SETUP_PIMPLE
@@ -136,7 +132,6 @@ CASES: dict[str, Pipeline] = {
     ),
     "setup_kOmegaSST": (
         SETUP_K_EPSILON
-        | copy(_HERE / "setup_kOmegaSST", ".")
         | patch("0/k", **{"boundaryField.fixedWalls.type": "fixedValue"})
         | patch("0/nut", **{"boundaryField.fixedWalls.type": "calculated"})
         | patch("constant/turbulenceProperties", **{"RAS.RASModel": "kOmegaSST"})
@@ -161,11 +156,7 @@ CASES: dict[str, Pipeline] = {
             **{"solvers.omega": _TURBULENCE_SOLVER, "solvers.omegaFinal": _TURBULENCE_SOLVER},
         )
     ),
-    "setup_pressureVelocityCoupling": (
-        SETUP_K_EPSILON
-        | copy(_PRESSURE_VELOCITY, ".")
-        | patch("constant/transportProperties", DT=4e-05)
-    ),
+    "setup_pressureVelocityCoupling": SETUP_PRESSURE_VELOCITY_COUPLING,
 }
 
 
