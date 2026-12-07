@@ -13,7 +13,7 @@ through the PIMPLE slice's typed ``relaxationFactors``
 (``load_relaxation_factors`` + ``field_factor``).
 
 All are pure functions of dictionaries, so they run in-process. The regex tests
-fill from ``cases/regexSolverKeys`` (its on-disk behaviour
+fill from ``_regex_case.regex_solver_keys_case`` (its on-disk behaviour
 ``test_regex_fvsolution_keys`` covers with a real run) and the relaxation factors
 load from that case; the others build the dictionary with the NeoN API.
 """
@@ -27,6 +27,7 @@ import neon._neon as nn  # NeoN Python bindings
 import pytest
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
@@ -36,7 +37,7 @@ from neofoam.tooling.casebuild import patch
 from neofoam.turbulence.models.kEpsilon import KEpsilonFvSolution
 from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 
-# The committed case's ``maxIter 1000`` is also the count the conversion inserts by
+# The regex case's ``maxIter 1000`` is also the count the conversion inserts by
 # default, so a re-converted entry would be indistinguishable; 250 keeps it visible.
 _REGEX_MAX_ITER = 250
 
@@ -45,7 +46,7 @@ _REGEX_FIELDS = ("U", "k", "epsilon")
 
 @pytest.fixture
 def regex_solvers(tmp_path: Path) -> Any:
-    """The NeoN ``solvers`` of ``cases/regexSolverKeys``, filled for a kEpsilon PIMPLE run.
+    """The NeoN ``solvers`` of the regex case, filled for a kEpsilon PIMPLE run.
 
     The regex block's ``maxIter`` is set to ``_REGEX_MAX_ITER`` through the case's own
     writer, so a re-converted entry stays visible.
@@ -59,7 +60,11 @@ def regex_solvers(tmp_path: Path) -> Any:
     return fv_solution.subDict("solvers")
 
 
-_CASES = Path(__file__).parent / "cases"
+@pytest.fixture
+def relaxation_factors(tmp_path: Path) -> RelaxationFactors:
+    """The PIMPLE slice's ``relaxationFactors`` of the regex case."""
+    case = regex_solver_keys_case().build_at(tmp_path / "regexSolverKeys")
+    return PimpleFvSolution.load_relaxation_factors(case.path)
 
 
 @pytest.mark.parametrize("field", _REGEX_FIELDS)
@@ -193,33 +198,31 @@ def test_one_entry_reached_by_several_fields_is_converted_once(regex_solvers: An
         assert criteria.get_int("iteration") == _REGEX_MAX_ITER, field
 
 
-def test_field_relaxation_reads_the_fields_entry() -> None:
+def test_field_relaxation_reads_the_fields_entry(relaxation_factors: RelaxationFactors) -> None:
     """Off the final iteration, p relaxes by its ``relaxationFactors.fields`` value."""
-    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
-
-    assert factors.field_factor("p", False) == 0.3
+    assert relaxation_factors.field_factor("p", False) == 0.3
 
 
-def test_field_relaxation_prefers_the_int_valued_final_entry() -> None:
+def test_field_relaxation_prefers_the_int_valued_final_entry(
+    relaxation_factors: RelaxationFactors,
+) -> None:
     """On the final iteration ``pFinal`` wins; cases write it as an int the model coerces."""
-    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
-
-    assert factors.field_factor("p", True) == 1.0
+    assert relaxation_factors.field_factor("p", True) == 1.0
 
 
 @pytest.mark.parametrize("final_iter", [False, True])
-def test_field_relaxation_ignores_the_equations_entry(final_iter: bool) -> None:
+def test_field_relaxation_ignores_the_equations_entry(
+    final_iter: bool, relaxation_factors: RelaxationFactors
+) -> None:
     """U is relaxed as an *equation*, never as a field; reading both would relax it twice."""
-    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
-
-    assert factors.field_factor("U", final_iter) == 1.0
+    assert relaxation_factors.field_factor("U", final_iter) == 1.0
 
 
-def test_field_relaxation_without_an_entry_is_a_no_op() -> None:
+def test_field_relaxation_without_an_entry_is_a_no_op(
+    relaxation_factors: RelaxationFactors,
+) -> None:
     """A field nothing covers relaxes by 1.0 — OpenFOAM's "no entry, no relax"."""
-    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
-
-    assert factors.field_factor("k", False) == 1.0
+    assert relaxation_factors.field_factor("k", False) == 1.0
 
 
 def test_field_relaxation_with_a_malformed_relaxationfactors_is_a_no_op() -> None:
@@ -228,6 +231,8 @@ def test_field_relaxation_with_a_malformed_relaxationfactors_is_a_no_op() -> Non
     Without the isDict guard a typo in fvSolution kills the run mid-solve, where
     OpenFOAM would only ignore it.
     """
-    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "malformedRelaxationFactors")
+    factors = PimpleFvSolution.load_relaxation_factors(
+        Path(__file__).parent / "cases" / "malformedRelaxationFactors"
+    )
 
     assert factors.field_factor("p", False) == 1.0
