@@ -41,8 +41,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_python
 
-from turbulence._parity_case import run_worker, wall_function_case
+from turbulence._parity_case import PARITY_WORKER, wall_function_case
 
 #: ``(model, fields it owns, agreement bound as a fraction of the field's peak)``.
 #: Both models use ``kqRWallFunction`` for ``k`` and ``nutkWallFunction`` for
@@ -89,9 +90,12 @@ def test_wall_cells_match_pybfoam_after_one_correct(
     """One ``correct`` step leaves the NeoN wall cells equal to pybFoam's."""
     case = wall_function_case(model).build_at(tmp_path / "case").path
 
-    run_worker("mesh", case)  # the case ships its own 0/ fields; do not reseed
-    run_worker("reference", case)  # pybFoam wall functions
-    run_worker("subject", case)  # the NeoN closure's wall functions
+    # the case ships its own 0/ fields; do not reseed
+    run_python(PARITY_WORKER, case, "mesh", str(case), env=FPE_TRAP_OFF)
+    # pybFoam wall functions
+    run_python(PARITY_WORKER, case, "reference", str(case), env=FPE_TRAP_OFF)
+    # the NeoN closure's wall functions
+    run_python(PARITY_WORKER, case, "subject", str(case), env=FPE_TRAP_OFF)
 
     for name in fields:
         reference = np.load(case / f"reference_{name}.npy")
