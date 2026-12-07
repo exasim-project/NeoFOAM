@@ -20,7 +20,7 @@ from typing import Any, ClassVar, Literal, Optional, Union
 
 import numpy as np
 import pybFoam as pyf
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 from neofoam.fields.value_types import NonUniform, to_nonuniform_literal, to_uniform_literal
 from neofoam.io import DictFile
@@ -120,8 +120,9 @@ def field(
     ``boundaryField``, each named patch replaced whole and every other patch kept. *internal*
     is a uniform scalar or 3-vector, an array of one value per cell (per internal face for
     ``SURFACE``), or a callable of the ``fvMesh`` returning one (see :func:`set_regions`). BC
-    values are constants. Constants and named patches need no mesh; a callable or array
-    *internal* and :data:`ALL_PATCHES` read it, so such a step comes after the meshing step::
+    values are constants or :func:`set_regions`. Constants and named patches need no mesh; a
+    callable or array *internal*, :data:`ALL_PATCHES` and a :func:`set_regions` BC value read
+    it, so such a step comes after the meshing step::
 
         from_template(src) | block_mesh(box(n=(20, 10, 1))) | field(
             "T", dimensions=Dim.TEMPERATURE, internal=300.0,
@@ -151,28 +152,48 @@ def field(
     return step
 
 
-def set_regions(
-    default: UniformValue, *regions: tuple[Selector, UniformValue]
-) -> Callable[[pyf.fvMesh], np.ndarray[Any, Any]]:
-    """A callable ``internal`` value for :func:`field`: *default*, then each region's value.
+class RegionValues(NonUniform):
+    """What :func:`set_regions` returns: a default value, then each region's value."""
 
-    Each region is a setFields selector (``Box``, ``Sphere``, combined with ``&``, ``|``,
-    ``~``) and the value of the cells whose centres it holds; a later region wins::
+    _default: UniformValue = PrivateAttr()
+    _regions: tuple[tuple[Selector, UniformValue], ...] = PrivateAttr()
 
-        field("alpha.water", dimensions=Dim.NONE, internal=set_regions(
-            0.0, (Box(min=(0, 0, -1), max=(0.15, 0.3, 1)), 1.0),
-        ))
-    """
+    def __init__(
+        self, default: UniformValue, regions: tuple[tuple[Selector, UniformValue], ...]
+    ) -> None:
+        # Being a NonUniform lets it pass a BC model's value validation as it is; field()
+        # replaces it by the values on the patch's faces before writing.
+        super().__init__(nonuniform=[])
+        self._default = default
+        self._regions = regions
 
-    def values(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
-        positions = CellGeometry(mesh).positions()
-        result = np.full((len(positions), *np.shape(default)), default, dtype=float)
-        for selector, value in regions:
+    def at(self, positions: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+        """The value at each of *positions*, shape ``(n, 3)``."""
+        result = np.full((len(positions), *np.shape(self._default)), self._default, dtype=float)
+        for selector, value in self._regions:
             # a selector answers with the kernels' 0/1 labels; indexing wants booleans.
             result[np.asarray(selector.select(positions)).astype(bool)] = value
         return result
 
-    return values
+    def __call__(self, mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
+        return self.at(CellGeometry(mesh).positions())
+
+
+def set_regions(default: UniformValue, *regions: tuple[Selector, UniformValue]) -> RegionValues:
+    """A value for :func:`field` by region: *default*, then each region's value.
+
+    Each region is a setFields selector (``Box``, ``Sphere``, combined with ``&``, ``|``,
+    ``~``) and the value of the cells whose centres it holds; a later region wins. As a BC
+    ``value`` it is evaluated on the centres of the patch's faces instead::
+
+        field("alpha.water", dimensions=Dim.NONE, internal=set_regions(
+            0.0, (Box(min=(0, 0, -1), max=(0.15, 0.3, 1)), 1.0),
+        ))
+        field("T", bc={"floor": FixedValueBC(value=set_regions(
+            300.0, (Box(min=(4.5, -1, 4.5), max=(5.5, 1, 5.5)), 600.0),
+        ))})
+    """
+    return RegionValues(default, regions)
 
 
 @contextmanager
@@ -278,17 +299,38 @@ def _patch_conditions(
     """Each patch's ``boundaryField`` entry, :data:`ALL_PATCHES` expanded to the mesh's patches."""
     conditions: dict[str, dict[str, Any]] = {}
     if ALL_PATCHES in bc:
-        every = _condition(bc[ALL_PATCHES])
         patches = _require_mesh(mesh, name, "ALL_PATCHES").boundaryMesh()
         for index in range(len(patches)):
-            patch = patches[index]
+            patch = str(patches[index].name())
             # As OpenFOAM's ".*" key does, an empty patch gets its own empty condition.
-            empty = str(patch.type()) == "empty"
-            conditions[str(patch.name())] = {"type": "empty"} if empty else every
-    conditions.update({key: _condition(model) for key, model in bc.items() if isinstance(key, str)})
+            empty = str(patches[index].type()) == "empty"
+            conditions[patch] = (
+                {"type": "empty"} if empty else _condition(bc[ALL_PATCHES], patch, mesh, name)
+            )
+    for key, model in bc.items():
+        if isinstance(key, str):
+            conditions[key] = _condition(model, key, mesh, name)
     return conditions
 
 
-def _condition(model: BaseModel) -> dict[str, Any]:
-    """A boundary condition's entries, its values as OpenFOAM literals."""
+def _condition(
+    model: BaseModel, patch: str, mesh: Optional[pyf.fvMesh], name: str
+) -> dict[str, Any]:
+    """A boundary condition's entries, its values as OpenFOAM literals, regions evaluated."""
+    regions = {key: value for key, value in model if isinstance(value, RegionValues)}
+    if regions:
+        centres = _face_centres(_require_mesh(mesh, name, "set_regions"), patch)
+        evaluated = {
+            key: NonUniform(nonuniform=value.at(centres).tolist()) for key, value in regions.items()
+        }
+        model = model.model_copy(update=evaluated)
     return model.model_dump(context={"format": "openfoam"}, exclude_none=True)
+
+
+def _face_centres(mesh: pyf.fvMesh, patch: str) -> np.ndarray[Any, Any]:
+    """The centres of the faces of the mesh's patch *patch*, shape ``(n, 3)``."""
+    patches = mesh.boundaryMesh()
+    for index in range(len(patches)):
+        if str(patches[index].name()) == patch:
+            return np.asarray(patches[index].faceCentres())
+    raise KeyError(f"the mesh has no patch {patch!r}")

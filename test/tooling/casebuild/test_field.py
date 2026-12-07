@@ -16,7 +16,9 @@ and compared with ``rtol=1e-6``; with ``writePrecision 17`` a double round-trips
 A field of constants and named patches needs no mesh, so those cases skip ``block_mesh``.
 The mesh has 10 internal faces, which a surface field's ``internal`` has one value each of;
 they are ordered by owner cell, then neighbour (cell 0's face to cell 1 at x = 0.025 comes
-before its face to cell 4 at x = 0.0125).
+before its face to cell 4 at x = 0.0125). A BC value from ``set_regions`` is checked on
+``FLOORED``, a row of 4 cells whose ``floor`` patch has its 4 faces centred at x = 0.125,
+0.375, 0.625 and 0.875, in that order.
 """
 
 from pathlib import Path
@@ -34,6 +36,7 @@ from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     SURFACE,
     Dim,
+    Patch,
     block_mesh,
     box,
     empty,
@@ -44,9 +47,27 @@ from neofoam.tooling.casebuild import (
 
 MESHED = LAMINAR_BOX | block_mesh(box(n=(4, 2, 1)))
 
+FLOORED = LAMINAR_BOX | block_mesh(
+    box(
+        n=(4, 1, 1),
+        dims=(1.0, 0.1, 0.1),
+        patches={
+            "floor": Patch("yMin", type="wall"),
+            "walls": Patch("xMin", "xMax", "yMax", type="wall"),
+            "frontAndBack": Patch("zMin", "zMax", type="empty"),
+        },
+    )
+)
+
 
 def _patch_type(path: Path, patch: str) -> str:
     return DictFile(path).get[str](("boundaryField", patch, "type"))
+
+
+def _patch_values(path: Path, patch: str) -> "np.ndarray[Any, Any]":
+    """The numbers of a patch's ``nonuniform List<scalar> n(...)`` value."""
+    text = DictFile(path).get[str](("boundaryField", patch, "value"))
+    return np.array(text[text.index("(") + 1 : text.rindex(")")].split(), dtype=float)
 
 
 def test_field_defines_a_new_scalar_field_with_a_uniform_value(tmp_path: Path) -> None:
@@ -154,8 +175,12 @@ def test_field_at_a_later_time_writes_its_time_folder(tmp_path: Path) -> None:
         ({"internal": lambda mesh: np.zeros(8)}, "a callable needs the mesh"),
         ({"internal": np.zeros(8)}, "an array needs the mesh"),
         ({"internal": 300.0, "bc": {ALL_PATCHES: ZeroGradientBC()}}, "ALL_PATCHES needs the mesh"),
+        (
+            {"internal": 300.0, "bc": {"inlet": FixedValueBC(value=set_regions(300.0))}},
+            "set_regions needs the mesh",
+        ),
     ],
-    ids=["callable", "array", "all_patches"],
+    ids=["callable", "array", "all_patches", "set_regions_bc"],
 )
 def test_field_before_meshing_raises_for_what_needs_the_mesh(
     tmp_path: Path, arguments: dict[str, Any], message: str
@@ -234,3 +259,24 @@ def test_surface_field_internal_of_the_cell_count_raises(tmp_path: Path) -> None
     )
     with pytest.raises(ValueError, match=r"8 values.*10 internal faces"):
         pipeline.build_at(tmp_path / "c")
+
+
+def test_field_bc_value_from_set_regions_on_the_patch_faces(tmp_path: Path) -> None:
+    # The box holds only the floor face centred at x = 0.375.
+    hot_spot = set_regions(300.0, (Box(min=(0.25, -1.0, -1.0), max=(0.5, 1.0, 1.0)), 600.0))
+    pipeline = FLOORED | field(
+        "T",
+        dimensions=Dim.TEMPERATURE,
+        internal=300.0,
+        bc={ALL_PATCHES: ZeroGradientBC(), "floor": FixedValueBC(value=hot_spot)},
+    )
+    case = pipeline.build_at(tmp_path / "c")
+    assert_allclose(
+        _patch_values(case.path / "0" / "T", "floor"), [300.0, 600.0, 300.0, 300.0], rtol=1e-6
+    )
+
+
+def test_field_bc_value_of_another_callable_is_rejected() -> None:
+    # BC values stay constants or set_regions: the BC model refuses any other callable.
+    with pytest.raises(ValueError, match="value"):
+        FixedValueBC(value=lambda mesh: np.zeros(4))
