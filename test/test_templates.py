@@ -11,7 +11,7 @@ The templates are the folders under ``test/_templates`` and every other folder a
 from with ``from_template`` or lays over one with ``copy``, listed in ``TEMPLATES``. Not listed:
 the ``test/tooling/casebuild/cases`` fixtures (regex keys and macros on purpose),
 ``pitzDailySteady/solution/regexEquations`` (tests regex solver keys) and non-dictionary files
-(``preprocess.yaml``, ``config.bj.json``).
+(``preprocess.yaml``, JSON files).
 """
 
 from pathlib import Path
@@ -28,9 +28,6 @@ TEMPLATES = sorted(
 ) + [
     TEST / path
     for path in (
-        "_cases/setup_advection",
-        "_cases/setup_backwardDdt",
-        "_cases/setup_ddtCorr",
         "_cases/setup_operator",
         "solver/incompressibleFluid/cases/control_only",
         "solver/incompressibleFluid/cases/four_cell_channel/common",

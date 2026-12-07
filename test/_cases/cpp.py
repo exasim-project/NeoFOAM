@@ -5,8 +5,9 @@
 
 Each entry is named after the develop ``test/setup_*`` directory it replaces. A file a
 case shares with its template is not committed again: small differences are ``patch``
-steps, and a file that differs throughout (a nonuniform field, its own geometry) is
-committed under ``test/_cases/<case>/`` and copied in.
+steps, a short file that differs throughout is written whole with ``write``, and a
+nonuniform field or a dictionary under test is committed under ``test/_cases/<case>/``
+and copied in.
 A case that needs more than five steps is a template of its own (``scalar_box_5x5`` for
 ``setup_snGrad``, ``les_box`` for ``setup_pressureVelocityCoupling``).
 
@@ -31,14 +32,24 @@ from _templates import (
     SCALAR_BOX_5X5,
 )
 
-from neofoam.tooling.casebuild import Pipeline, copy, patch
+from neofoam.tooling.casebuild import Pipeline, copy, patch, write
 
 _HERE = Path(__file__).parent
 
-_DDT_CORR = _HERE / "setup_ddtCorr"
 _OPERATOR = _HERE / "setup_operator"
+_RAS_BOX_MESH = _HERE.parent / "_templates" / "ras_box" / "system" / "blockMeshDict"
 
 _ONE_CELL_THICK = "(hex (0 1 2 3 4 5 6 7) ({n} {n} 1) simpleGrading (1 1 1))"
+
+#: The PCG pressure solver of the ddtCorr case, for p and pFinal.
+_DDT_CORR_P_SOLVER = {
+    "solver": "PCG",
+    "preconditioner": "diagonal",
+    "tolerance": 0.0,
+    "relTol": 1e-05,
+    "maxIter": 5000,
+    "smoother": "none",
+}
 
 #: The k-epsilon wall-function linear solver, which the k-omega SST case uses for omega.
 _TURBULENCE_SOLVER = {
@@ -58,7 +69,7 @@ CASES: dict[str, Pipeline] = {
     ),
     "setup_backwardDdt": (
         SCALAR_BOX_3X3
-        | copy(_HERE / "setup_backwardDdt", ".")
+        | copy(_RAS_BOX_MESH, "system/blockMeshDict")
         | patch(
             "0/T",
             internalField="uniform 0",
@@ -91,7 +102,22 @@ CASES: dict[str, Pipeline] = {
     ),
     "setup_advection": (
         SCALAR_BOX_3X3
-        | copy(_HERE / "setup_advection", ".")
+        | patch(
+            "system/fvSchemes",
+            remove=[
+                "divSchemes.div(phi,U)",
+                "laplacianSchemes.laplacian(Gamma,T)",
+                "laplacianSchemes.laplacian(mu,U)",
+            ],
+            **{
+                "ddtSchemes.ddt(nfT)": "Euler",
+                "ddtSchemes.type": "Runge-Kutta",
+                "ddtSchemes.Runge-Kutta-Method": "Forward-Euler",
+                "timeIntegration": {},
+                "divSchemes.div(phi,T)": "Gauss upwind",
+                "divSchemes.div(phi,nfT)": "Gauss upwind",
+            },
+        )
         | patch("0/T", internalField="uniform 0")
         | patch("0/U", internalField="uniform (0 0 0)")
         | patch("system/blockMeshDict", blocks=_ONE_CELL_THICK.format(n=50))
@@ -112,7 +138,44 @@ CASES: dict[str, Pipeline] = {
     "setup_pimple": LID_DRIVEN_CAVITY_20X20,
     "setup_ddtCorr": (
         LID_DRIVEN_CAVITY_20X20
-        | copy(_DDT_CORR, ".")
+        | patch(
+            "system/blockMeshDict",
+            blocks="( hex (0 1 2 3 4 5 6 7) (5 5 5) simpleGrading (1 1 1) )",
+            boundary="( movingWall { type wall; faces ( (3 7 6 2) ); }"
+            " fixedWalls { type wall;"
+            " faces ( (0 4 7 3) (2 6 5 1) (1 5 4 0) (0 3 2 1) (4 5 6 7) ); } )",
+        )
+        | write(
+            "system/fvSolution",
+            {
+                "solvers": {
+                    "p": _DDT_CORR_P_SOLVER,
+                    "nfp": {"solver": "Ginkgo", "configFile": "config.bj.json"},
+                    "pFinal": _DDT_CORR_P_SOLVER,
+                    "U": {
+                        "solver": "PBiCGStab",
+                        "preconditioner": "DILU",
+                        "tolerance": 0,
+                        "relTol": 0,
+                        "maxIter": 5,
+                    },
+                },
+                "PISO": {
+                    "nCorrectors": 2,
+                    "nNonOrthogonalCorrectors": 0,
+                    "pRefCell": 0,
+                    "pRefValue": 0,
+                },
+            },
+        )
+        | write(
+            "config.bj.json",
+            {
+                "type": "solver::Cg",
+                "preconditioner": {"type": "preconditioner::Jacobi", "max_block_size": 1},
+                "criteria": {"initial_residual_norm": 1e-05},
+            },
+        )
         | patch("constant/transportProperties", remove=["transportModel"])
         | patch(
             "system/fvSchemes",
