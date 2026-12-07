@@ -12,7 +12,7 @@ factor from ``relaxationFactors.fields`` only.
 
 Both are pure functions of a ``NeoN::Dictionary``, so they run in-process. The
 dictionaries are built with the NeoN API — NeoFOAM exposes no Python-level
-OpenFOAM->NeoN conversion — and mirror ``cases/regexSolverKeys``, whose on-disk
+OpenFOAM->NeoN conversion — and mirror ``_regex_case.regex_solver_keys_case``, whose on-disk
 behaviour ``test_regex_fvsolution_keys`` covers with a real run.
 """
 
@@ -25,7 +25,7 @@ import pytest
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
 
-# The committed case's ``maxIter 1000`` is also the count the conversion inserts by
+# The regex case's ``maxIter 1000`` is also the count the conversion inserts by
 # default, so a re-converted entry would be indistinguishable; 250 keeps it visible.
 _REGEX_MAX_ITER = 250
 
@@ -44,7 +44,7 @@ def _solver_entry(solver: str, preconditioner: str, max_iter: int) -> Any:
 
 
 def _solvers() -> Any:
-    """The ``solvers`` dict of ``cases/regexSolverKeys``: p literal, the rest regex."""
+    """The ``solvers`` dict of ``_regex_case.regex_solver_keys_case``: p literal, the rest regex."""
     solvers = nn.Dictionary()
     solvers.insert_dict("p", _solver_entry("PCG", "diagonal", 5000))
     solvers.insert_dict(_REGEX_SOLVER_KEY, _solver_entry("PBiCGStab", "DILU", _REGEX_MAX_ITER))
@@ -52,7 +52,7 @@ def _solvers() -> Any:
 
 
 def _fv_solution_with_relaxation() -> Any:
-    """``relaxationFactors`` of ``cases/regexSolverKeys``: equations and fields."""
+    """``relaxationFactors`` of ``_regex_case.regex_solver_keys_case``: equations and fields."""
     equations = nn.Dictionary()
     equations.insert_double(_REGEX_SOLVER_KEY, 0.7)
     equations.insert_int("UFinal", 1)
