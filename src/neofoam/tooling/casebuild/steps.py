@@ -33,19 +33,28 @@ _COMMENT_OR_STRING = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.DOTA
 # them all keeps the scanner from having to list the forms.
 _MACRO = re.compile(r"[$#]\S+")
 
+# A quoted keyword is read the same way when it starts with "$" or "#" ("$a" 2; or "#?q" 4;),
+# unlike a quoted value. A keyword starts the file or follows a ";", "{" or "}".
+_QUOTED_MACRO_KEY = re.compile(r'(?:\A|[;{}])\s*("[$#](?:\\.|[^"\\])*")')
+
 #: What an empty file of a native format holds; any other suffix is an OpenFOAM dictionary.
 _EMPTY_NATIVE = {".json": "{}\n", ".yaml": "", ".yml": ""}
 
 
 def _require_no_macro(path: Path) -> None:
-    """Raise if the OpenFOAM file at *path* holds a macro, which a rewrite would expand."""
+    """Raise if the OpenFOAM file at *path* holds a macro, which a rewrite expands or aborts on."""
     if path.suffix.lower() in _EMPTY_NATIVE:
         return
-    macro = _MACRO.search(_COMMENT_OR_STRING.sub(" ", path.read_text()))
-    if macro is not None:
+    text = _COMMENT_OR_STRING.sub(
+        lambda found: found.group() if found.group().startswith('"') else " ", path.read_text()
+    )
+    key = _QUOTED_MACRO_KEY.search(text)
+    bare = _MACRO.search(_COMMENT_OR_STRING.sub(" ", text))
+    found = key.group(1) if key else bare.group() if bare else None
+    if found is not None:
         raise ValueError(
-            f"{path}: holds {macro.group()!r}, which patch would expand when it rewrites "
-            "the file; write the entries out in the template"
+            f"{path}: holds {found!r}, which OpenFOAM expands or aborts on when patch "
+            "rewrites the file; write the entries out in the template"
         )
 
 

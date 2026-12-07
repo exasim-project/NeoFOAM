@@ -16,9 +16,10 @@ sub-dict and a scalar value alike.
 
 The ``macros`` template holds one file per macro form: a ``$p;`` entry (``fvSolution``),
 an ``#include`` (``controlDict``), the scoped ``$..a``, ``$.a`` and ``$:a``, ``${a}``,
-``$!a``, ``#includeEtc`` and a ``#{ ... #}`` verbatim block. A rewrite through pybFoam
-would expand or abort on each, so ``patch`` refuses them; its ``fvSchemes`` spells ``$``
-and ``#`` only in comments and quoted regex keys.
+``$!a``, ``#includeEtc``, a ``#{ ... #}`` verbatim block, and the quoted keys ``"$a"``
+and ``"#?q"``, which OpenFOAM still reads as a variable and a directive. A rewrite through
+pybFoam would expand or abort on each, so ``patch`` refuses them; its ``fvSchemes`` spells
+``$`` and ``#`` only in comments, quoted regex keys and a quoted value.
 """
 
 import json
@@ -163,6 +164,9 @@ def test_patch_sets_a_scalar_under_a_quoted_regex_key(tmp_path: Path) -> None:
         ("system/bang", "$!a;"),
         ("system/includeEtc", "#includeEtc"),
         ("system/verbatim", "#{"),
+        ("system/quotedVariable", '"$a"'),
+        ("system/quotedDirective", '"#?q"'),
+        ("system/quotedNestedKey", '"$a"'),
     ],
 )
 def test_patch_rejects_a_file_holding_a_macro(tmp_path: Path, rel_path: str, macro: str) -> None:
