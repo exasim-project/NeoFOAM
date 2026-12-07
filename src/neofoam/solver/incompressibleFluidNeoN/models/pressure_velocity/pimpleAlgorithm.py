@@ -8,7 +8,7 @@
 
 Framework port of the loop body of
 :mod:`neofoam.solver.neoPimpleFoam` (itself a port of
-``examples/neoPimpleFoam/neoPimpleFoam.cpp``): a PISO inner corrector nested
+NeoFOAM-solver's ``examples/neoPimpleFoam/neoPimpleFoam.cpp``): a PISO inner corrector nested
 inside an outer, residual-driven PIMPLE loop, assembled through the NeoN
 bindings (``neon._neon`` / ``neofoam.neofoam_bindings``).
 

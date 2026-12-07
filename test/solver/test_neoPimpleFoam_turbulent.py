@@ -3,8 +3,8 @@
 
 """End-to-end turbulent (SA-DDES) run test for the NeoN-based ``neoPimpleFoam``.
 
-Drives the full ``examples/neoPimpleFoam/neoPimpleFoam.cpp`` turbulence path
-through the Python bindings: ``TurbulenceModel::create`` selects the LES
+Drives the turbulence path of NeoFOAM-solver's ``examples/neoPimpleFoam/neoPimpleFoam.cpp``
+through the Python port and the bindings: ``TurbulenceModel::create`` selects the LES
 ``SpalartAllmarasDDES`` model from ``constant/turbulenceProperties``, and each
 time step solves the momentum + pressure system *and* the SA ``nuTilda``
 transport PDE, then updates ``nut``.

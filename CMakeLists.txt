@@ -16,7 +16,6 @@ if(NOT $ENV{FOAM_API} GREATER_EQUAL 2406)
   message(WARNING "OpenFOAM version < 2406")
 endif()
 
-option(NEOFOAM_BUILD_EXAMPLES "Build the NeoN examples" ON)
 option(NEOFOAM_BUILD_TESTS "Build the unit tests" OFF)
 option(NEOFOAM_BUILD_BENCHMARKS "Build benchmarks" OFF)
 option(NEOFOAM_WITH_MPI "Enable MPI support" ON)
@@ -187,10 +186,6 @@ endif()
 
 add_subdirectory(include)
 add_subdirectory(src)
-
-if(NEOFOAM_BUILD_EXAMPLES)
-  add_subdirectory(examples)
-endif()
 
 if(NEOFOAM_BUILD_TESTS)
   enable_testing()
