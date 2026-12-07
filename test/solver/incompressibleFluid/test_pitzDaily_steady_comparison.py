@@ -43,11 +43,11 @@ from it about as from simpleFoam, by 2e-11 or less.
 import functools
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Callable
 
 import pytest
+from _helpers import run_python
 from foamlib import FoamFile
 
 from .comparison_helpers import (
@@ -79,8 +79,6 @@ _REL_L2_TOL = 1e-9
 # via FOAM's ``FatalIOError`` -> ``::exit()``, which would kill the test process
 # if run in-process. A subprocess contains the abort as a non-zero return code.
 _FRAMEWORK_DRIVER = """
-import os
-os.environ["FOAM_SIGFPE"] = ""
 from neofoam.solver.{solver} import run
 run(["{solver}"])
 """
@@ -93,17 +91,7 @@ _NATIVE = "simpleFoam"
 def _run_framework(solver: str, case: Path) -> None:
     """Run framework ``solver`` on ``case`` in its own interpreter; fail if it aborts."""
     use_linear_solver(solver, case, NEON_PRESSURE_AMG)
-    framework = subprocess.run(
-        [sys.executable, "-c", _FRAMEWORK_DRIVER.format(solver=solver)],
-        cwd=case,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert framework.returncode == 0, (
-        f"{solver} aborted on the steady SIMPLE case:\n"
-        f"{framework.stdout[-1500:]}\n{framework.stderr[-1500:]}"
-    )
+    run_python(_FRAMEWORK_DRIVER.format(solver=solver), case)
 
 
 @pytest.fixture(scope="module")

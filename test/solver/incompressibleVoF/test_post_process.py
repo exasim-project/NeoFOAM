@@ -37,7 +37,8 @@ The cell volume is a pre-written literal: a unit box cut into 4x4x1 cells, so
 every cell holds exactly 1/16.
 
 **Subprocess per run.** One ``Foam::Time`` per process, as everywhere else in
-these tests, so the solver runs in a fresh interpreter with ``FOAM_SIGFPE`` off.
+these tests, so the solver runs in a fresh interpreter (``_helpers.run_python``)
+with OpenFOAM's floating-point trap on.
 The reference read of ``alpha.water`` gets its own process again via
 ``CaseDir.read_field``.
 
@@ -49,13 +50,12 @@ core models the graph step reads faked down to their names and op names.
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
 import pytest
+from _helpers import run_python
 from numpy.testing import assert_allclose
 
 from neofoam.framework.context import Context
@@ -86,8 +86,6 @@ _CONSERVATION_RTOL = 1e-7
 _READBACK_RTOL = 1e-12
 
 _SOLVER_DRIVER = """
-import os
-os.environ["FOAM_SIGFPE"] = ""
 from neofoam.solver.incompressibleVoF import run
 run(["incompressibleVoF"])
 """
@@ -111,16 +109,7 @@ def solved_box(dest: Path, *, declarations_dir: Optional[Path] = None) -> CaseDi
         )
     )
 
-    solve = subprocess.run(
-        [sys.executable, "-c", _SOLVER_DRIVER],
-        cwd=case.path,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert solve.returncode == 0, (
-        f"incompressibleVoF aborted on {dest.name}:\n{solve.stdout[-2000:]}\n{solve.stderr[-2000:]}"
-    )
+    run_python(_SOLVER_DRIVER, case)
     return case
 
 
