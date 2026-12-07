@@ -329,8 +329,23 @@ jobs:
             -DCMAKE_C_COMPILER=${{ matrix.compiler.CC }} \
             -DNeoN_ENABLE_MPI_WITH_THREAD_SUPPORT=OFF \
             -DNEOFOAM_NEON_VERSION=${{ env.NEON_BRANCH }} \
-            -DNEOFOAM_BUILD_BENCHMARKS=ON
+            -DNEOFOAM_BUILD_BENCHMARKS=ON \
+            -DPython_EXECUTABLE="$(command -v python3)"
           cmake --build --preset develop
+
+      # The C++ tests' cases are built by test/_cases/cpp.py with casebuild, which needs the
+      # neofoam package and pybFoam; only the pip build provides pybFoam
+      - name: Install the NeoFOAM Python package
+        env:
+          PIP_NEON_ARGS: ${{ steps.neon-args.outputs.pip-args }}
+        run: |
+          source /usr/lib/openfoam/openfoam2406/etc/bashrc || true
+          args="$PIP_NEON_ARGS"
+          if [[ -z "$args" && -n "$NEON_BRANCH" ]]; then
+            args="-Ccmake.define.NEOFOAM_NEON_VERSION=$NEON_BRANCH"
+          fi
+          # shellcheck disable=SC2086 # several -C arguments
+          python3 -m pip install .[all] $args
 
       - name: Execute unit tests of NeoFOAM
         run: |
@@ -424,8 +439,19 @@ jobs:
             -DMPI_CXX_COMPILER=$(command -v mpicxx) \
             -DNeoN_ENABLE_MPI_WITH_THREAD_SUPPORT=OFF \
             -DNEOFOAM_NEON_VERSION=${{ env.NEON_BRANCH }} \
-            -DNEOFOAM_BUILD_BENCHMARKS=OFF
+            -DNEOFOAM_BUILD_BENCHMARKS=OFF \
+            -DPython_EXECUTABLE="$(command -v python3)"
           cmake --build --preset develop
+
+      # The C++ tests' cases are built with casebuild, which needs the neofoam package and pybFoam
+      - name: Install the NeoFOAM Python package
+        run: |
+          args=""
+          if [[ -n "$NEON_BRANCH" ]]; then
+            args="-Ccmake.define.NEOFOAM_NEON_VERSION=$NEON_BRANCH"
+          fi
+          # shellcheck disable=SC2086
+          python3 -m pip install .[all] $args
 
       - name: Execute unit tests of NeoFOAM
         run: ctest --preset develop -E bench --output-on-failure

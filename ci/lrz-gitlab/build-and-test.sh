@@ -129,7 +129,8 @@ if [[ "$GPU_VENDOR" == "nvidia" ]]; then
         -DNeoN_WITH_THREADS=OFF \
         -DNEOFOAM_WITH_MPI=ON \
         -DMPIEXEC_EXECUTABLE="${MPIEXEC}" \
-        -DNEOFOAM_BUILD_BENCHMARKS=ON
+        -DNEOFOAM_BUILD_BENCHMARKS=ON \
+        -DPython_EXECUTABLE="$(command -v python3)"
 elif [[ "$GPU_VENDOR" == "amd" ]]; then
     cmake --preset $PRESET \
         -DNEOFOAM_NEON_DIR=../NeoN \
@@ -143,7 +144,8 @@ elif [[ "$GPU_VENDOR" == "amd" ]]; then
         -DNeoN_WITH_THREADS=OFF \
         -DNEOFOAM_WITH_MPI=ON \
         -DMPIEXEC_EXECUTABLE="${MPIEXEC}" \
-        -DNEOFOAM_BUILD_BENCHMARKS=ON
+        -DNEOFOAM_BUILD_BENCHMARKS=ON \
+        -DPython_EXECUTABLE="$(command -v python3)"
 elif [[ "$GPU_VENDOR" == "intel" ]]; then
     cmake --preset $PRESET \
         -DNEOFOAM_NEON_DIR=../NeoN \
@@ -155,11 +157,17 @@ elif [[ "$GPU_VENDOR" == "intel" ]]; then
         -DNEOFOAM_WITH_MPI=ON \
         -DMPIEXEC_EXECUTABLE="${MPIEXEC}" \
         -DCMAKE_BUILD_TYPE="release" \
-        -DNEOFOAM_BUILD_BENCHMARKS=ON
+        -DNEOFOAM_BUILD_BENCHMARKS=ON \
+        -DPython_EXECUTABLE="$(command -v python3)"
 fi
 
 echo "=== Building NeoFOAM against NeoN ==="
 cmake --build --preset $PRESET
+
+# The C++ tests' cases are built by test/_cases/cpp.py with casebuild, which needs the neofoam
+# package and pybFoam; only the pip build provides pybFoam
+echo "=== Installing the NeoFOAM Python package ==="
+pip install --no-cache-dir ".[all]" -Ccmake.define.NEOFOAM_NEON_DIR="$PWD/../NeoN"
 
 # -------------------------
 # Step 3: Run Tests
