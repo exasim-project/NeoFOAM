@@ -4,20 +4,21 @@
 # has to be first since it adds the main target
 add_subdirectory(catch2)
 
-# Generate a system/controlDict for a test setup directory from the common stub at
-# test/cmake/controlDict.in.  All parameters have sane defaults; only the values that differ from
-# those defaults need to be listed.
+# Generate the system/controlDict of a test case from the common stub at test/cmake/controlDict.in,
+# as ${CMAKE_BINARY_DIR}/test_cases/<case>.controlDict; neofoam_test_case copies it into the case.
+# All parameters have sane defaults; only the values that differ from those defaults need to be
+# listed.
 #
-# Usage: neofoam_generate_controlDict(<setup-dir> [APPLICATION   <name>]      # default:
-# laplacianFoam [END_TIME      <value>]     # default: 1 [DELTA_T       <value>]     # default:
-# 0.005 [WRITE_CONTROL <keyword>]   # default: runTime [WRITE_INTERVAL <value>]    # default: 10000
+# Usage: neofoam_generate_controlDict(<case> [APPLICATION   <name>]      # default: laplacianFoam
+# [END_TIME      <value>]     # default: 1 [DELTA_T       <value>]     # default: 0.005
+# [WRITE_CONTROL <keyword>]   # default: runTime [WRITE_INTERVAL <value>]    # default: 10000
 # [WRITE_FORMAT  <keyword>]   # default: ascii [WRITE_PRECISION <value>]   # default: 16
 # [TIME_PRECISION <value>]    # default: 16 [START_FROM    <keyword>]   # default: startTime
 # [EXECUTOR      <name>]      # optional (omitted when not set) [ALLOCATOR     <name>]      #
 # optional (omitted when not set) [EXTRAS        <string>]    # optional raw OpenFOAM dict text
 # appended # before the closing comment [PROFILING]                 # flag — adds a profiling{}
 # sub-dict )
-function(neofoam_generate_controlDict SETUP_DIR)
+function(neofoam_generate_controlDict CASE)
   set(_flags PROFILING)
   set(_one
       APPLICATION
@@ -95,12 +96,30 @@ function(neofoam_generate_controlDict SETUP_DIR)
   endif()
 
   configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/controlDict.in"
-                 "${CMAKE_SOURCE_DIR}/test/${SETUP_DIR}/system/controlDict" @ONLY)
+                 "${CMAKE_BINARY_DIR}/test_cases/${CASE}.controlDict" @ONLY)
+endfunction()
+
+# Register the CTest fixture case_<case>: test/_cases/cpp.py builds the case <case> afresh into
+# ${CMAKE_BINARY_DIR}/test_cases/<case>, with the controlDict neofoam_generate_controlDict made for
+# it. A second call for the same case, from any directory, does nothing.
+function(neofoam_test_case CASE)
+  get_property(_registered GLOBAL PROPERTY NEOFOAM_TEST_CASES)
+  if(CASE IN_LIST _registered)
+    return()
+  endif()
+  set_property(GLOBAL APPEND PROPERTY NEOFOAM_TEST_CASES ${CASE})
+  add_test(
+    NAME neofoam_case_${CASE}
+    COMMAND
+      ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test/_cases/cpp.py ${CASE}
+      ${CMAKE_BINARY_DIR}/test_cases/${CASE} ${CMAKE_BINARY_DIR}/test_cases/${CASE}.controlDict)
+  set_tests_properties(neofoam_case_${CASE} PROPERTIES FIXTURES_SETUP case_${CASE} ENVIRONMENT
+                                                       "PYTHONPATH=${CMAKE_SOURCE_DIR}/test")
 endfunction()
 set(TEST_CATCH2_DIR ${CMAKE_CURRENT_LIST_DIR}/catch2)
 list(APPEND CMAKE_MODULE_PATH ${Catch2_SOURCE_DIR}/extras)
 
-function(neofoam_unit_test TEST SETUP_DIRECTORY)
+function(neofoam_unit_test TEST SETUP_CASE)
   set(options "")
   set(oneValueKeywords "MPI_SIZE" "COMMAND" "WORKING_DIRECTORY" "SOURCE")
   set(multiValueKeywords "")
@@ -147,14 +166,14 @@ function(neofoam_unit_test TEST SETUP_DIRECTORY)
     add_test(
       NAME neofoam_test_${TEST}
       COMMAND ${NEOFOAM_COMMAND}
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/test/${SETUP_DIRECTORY})
+      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/test_cases/${SETUP_CASE})
   else()
     target_link_libraries(${NEOFOAM_COMMAND} PRIVATE neofoam_catch_main_mpi)
     add_test(
       NAME neofoam_test_${TEST}
       COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${NEOFOAM_MPI_SIZE}
               ${NEOFOAM_WORKING_DIRECTORY}/${NEOFOAM_COMMAND} -parallel
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/test/${SETUP_DIRECTORY})
+      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/test_cases/${SETUP_CASE})
     set_tests_properties(neofoam_test_${TEST} PROPERTIES TIMEOUT 60)
     set_tests_properties(neofoam_test_${TEST} PROPERTIES PROCESSORS ${NEOFOAM_MPI_SIZE})
     if(${MPIEXEC_MAX_NUMPROCS} LESS NEOFOAM_MPI_SIZE)
@@ -163,6 +182,8 @@ function(neofoam_unit_test TEST SETUP_DIRECTORY)
                       "<${TEST}>")
     endif()
   endif()
+  neofoam_test_case(${SETUP_CASE})
+  set_tests_properties(neofoam_test_${TEST} PROPERTIES FIXTURES_REQUIRED case_${SETUP_CASE})
 endfunction()
 
 # --- Generate controlDicts from the common stub ---

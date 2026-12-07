@@ -102,8 +102,8 @@ TEST_CASE("PimpleControl loop count", "[pimpleControl][loopcount]")
 
     SECTION("setup_pimple-shaped PIMPLE block reads cleanly (nOuterCorrectors 3, bare-int relTol)")
     {
-        // Mirrors test/setup_pimple/system/fvSolution after convert(): nOuterCorrectors as a
-        // label and a residualControl{ p{ tolerance 1e-6; relTol 0; } U{...} } sub-dict where
+        // Mirrors test/_templates/setup_pimple/system/fvSolution after convert(): nOuterCorrectors
+        // as a label and a residualControl{ p{ tolerance 1e-6; relTol 0; } U{...} } sub-dict where
         // `relTol 0;` is a bare integer (int-vs-scalar typing risk). The control reads it
         // via the int-tolerant asScalar path without bad_any_cast. This is intentionally an
         // inline dict, not a loaded RunTime: building a second MeshAdapter here would leak

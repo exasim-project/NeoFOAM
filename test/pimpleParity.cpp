@@ -4,7 +4,7 @@
 // End-to-end CPU-serial OpenFOAM parity test (the acceptance bar).
 //
 // This test runs the REAL OpenFOAM pimpleFoam binary live on the shared, in-envelope
-// lid-driven-cavity case (test/setup_pimple, extended to convergence), preserves the
+// lid-driven-cavity case (test/_templates/setup_pimple, extended to convergence), preserves the
 // converged INTERNAL p/U reference in a sidecar BEFORE the in-process neoPimpleFoam loop runs
 // (the in-process loop would otherwise overwrite the endTime time dir), runs the
 // neoPimpleFoam outer-PIMPLE / inner-PISO loop in-process on the same cavity, and asserts the
@@ -43,8 +43,8 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
 
     // ---------------------------------------------------------------------------------------------
     // STEP 1 — Run the REAL pimpleFoam binary live on the shared case dir. The ctest
-    // WORKING_DIRECTORY is ${CMAKE_SOURCE_DIR}/test/setup_pimple, so the binary sees the byte-
-    // identical system/+constant/+0/ that the in-process loop reads. The catch2 main already
+    // WORKING_DIRECTORY is ${CMAKE_BINARY_DIR}/test_cases/setup_pimple, so the binary sees the
+    // byte- identical system/+constant/+0/ that the in-process loop reads. The catch2 main already
     // ran blockMesh when constant/polyMesh/points was absent. Mirrors test_main.cpp:75.
     // ---------------------------------------------------------------------------------------------
     int rc = std::system("pimpleFoam > log.pimpleFoam 2>&1");
