@@ -25,11 +25,18 @@ the linked reference pages for the full API.
     - ``model/`` — ``ModelSpec``/``Model``, the decorator-driven model definition
       and its runtime. See :mod:`neofoam.framework.model`.
     - ``solver/`` — ``SolverSpec``/``Solver``, core/optional model selection and
-      the case-free config schema. See :mod:`neofoam.framework.solver`.
+      the case-free config schema; a runtime of a region solves that region
+      (``instantiate(region=..., coupling=...)``). See :mod:`neofoam.framework.solver`.
     - ``initialization/`` — staged init (load → resolve → build) via ``InitStep``
       and ``InitializerBuilder``. See :mod:`neofoam.framework.initialization`.
     - ``graph/`` — operation-graph sort, resolution, validation, and
       visualization. See :mod:`neofoam.framework.graph`.
+    - ``coupling/`` — ``@coupled`` instances on their locations (``coupled``,
+      ``data``, ``location``), the ``Exchange`` of two ports and the
+      ``CouplingLoop``\ s (``exchanges``), a region's ``Participant`` (``model``),
+      the loop op and its leader (``loop/``), the ``CommChannel`` between regions
+      (``comm/``) and the mapping, acceleration and convergence families
+      (``strategies/``). See :mod:`neofoam.framework.coupling`.
     - ``validation/`` — case-correctness checks: a registry of isolated checks
       with a structurally honest ``ok``.
 
