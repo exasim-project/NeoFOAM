@@ -6,10 +6,12 @@
 Exactly **one** complete case is committed: ``parity_base/`` (:data:`TURBULENCE_BASE`),
 a wall-free box carrying the solver settings (``controlDict`` / ``fvSchemes`` /
 ``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
-shares. The walled cases start from it and ``patch`` what differs: their mesh's block
-and patch types, and the ``0/`` boundaries. Only the seeded nonuniform ``0/`` fields of
-the wall-function case stay committed (``wall_function_base/0``), laid over the base
-with :func:`~neofoam.tooling.casebuild.copy`.
+shares, each boundary written out per patch. The walled cases start from it and
+``patch`` what differs: their mesh's block and patch types (:func:`box_mesh`) and the
+``0/`` fields. Only the seeded nonuniform ``0/`` fields of the wall-function case stay
+committed (``wall_function_base/0``), laid over the base with
+:func:`~neofoam.tooling.casebuild.copy`. The six-face box cases of other test areas
+(``fields``, ``viscosity``, the NeoN solver comparison) start from the same base.
 
 No ``constant/turbulenceProperties`` is committed at all: :func:`turbulence_properties`
 writes one from :data:`COEFFS`, so every coefficient appears exactly once, in Python,
@@ -48,9 +50,23 @@ TURBULENCE_BASE = _HERE / "parity_base"
 #: are wall functions on the four x/z faces. Not runnable on their own.
 WALL_FUNCTION_FIELDS = _HERE / "wall_function_base" / "0"
 
-#: The unit cube's single uniform hex block, 4 x 4 x 4 cells, for the walled cases:
-#: every wall face's owner-cell centre sits half a cell, 0.5/4 = 0.125 m, from its wall.
-BLOCKS_4X4X4 = "( hex (0 1 2 3 4 5 6 7) (4 4 4) simpleGrading (1 1 1) )"
+#: The base's ``fvSchemes`` entries that only the turbulence closures use, for the cases
+#: that solve no turbulence and drop them.
+TURBULENCE_SCHEMES = [
+    "divSchemes.div(phi,k)",
+    "divSchemes.div(phi,epsilon)",
+    "divSchemes.div(phi,omega)",
+    "divSchemes.div(phi,nuTilda)",
+    "divSchemes.div((nuEff*dev2(T(grad(U)))))",
+    "wallDist",
+]
+
+#: The base's turbulence-field ``fvSolution`` solvers, for the same cases.
+TURBULENCE_SOLVERS = [
+    f"solvers.{field}{suffix}"
+    for field in ("k", "epsilon", "nuTilda", "omega")
+    for suffix in ("", "Final")
+]
 
 
 def _boundary(walls: tuple[str, ...]) -> str:
@@ -68,6 +84,13 @@ def _boundary(walls: tuple[str, ...]) -> str:
         for name, face in faces.items()
     )
     return f"( {patches} )"
+
+
+def box_mesh(cells: tuple[int, int, int], walls: tuple[str, ...]) -> Step:
+    """Mesh the base's unit cube with *cells* uniform cells; the patches *walls* are walls."""
+    nx, ny, nz = cells
+    blocks = f"( hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1) )"
+    return patch("system/blockMeshDict", blocks=blocks, boundary=_boundary(walls))
 
 
 # --------------------------------------------------------------------------- #
@@ -167,9 +190,9 @@ def walled_case() -> Pipeline:
     A unit cube of 4 x 4 x 4 uniform cells, so every wall face's owner-cell centre sits
     exactly half a cell — 0.5/4 = 0.125 m — from its wall. ``U`` starts uniform along x.
 
-    The wall patches' field boundaries are the base's ``zeroGradient`` / ``calculated``,
-    written out per patch: the committed case this replaces declared
-    ``noSlip`` / ``kqRWallFunction`` / ``epsilonWallFunction`` / ``nutkWallFunction`` under
+    The wall patches' field boundaries stay the base's ``zeroGradient`` /
+    ``calculated``: the committed case this replaces declared ``noSlip`` /
+    ``kqRWallFunction`` / ``epsilonWallFunction`` / ``nutkWallFunction`` under
     ``"(zMin|zMax)"``, but its later ``".*"`` entry won (OpenFOAM takes the last matching
     pattern), so those never took effect. The tests here assert against the effective ones.
 
@@ -178,25 +201,10 @@ def walled_case() -> Pipeline:
     pure patch geometry — so the tutorials ship none, and the NeoN closure has to cope
     with its absence (see ``test_near_wall_dist``).
     """
-    walls = ("zMin", "zMax")
-    zero_gradient = {"type": "zeroGradient"}
     return (
         from_template(TURBULENCE_BASE)
-        | patch("system/blockMeshDict", blocks=BLOCKS_4X4X4, boundary=_boundary(walls))
-        | patch(
-            "0/U",
-            {f"boundaryField.{wall}": zero_gradient for wall in walls},
-            internalField="uniform (1 0 0)",
-        )
-        | patch("0/k", {f"boundaryField.{wall}": zero_gradient for wall in walls})
-        | patch("0/epsilon", {f"boundaryField.{wall}": zero_gradient for wall in walls})
-        | patch(
-            "0/nut",
-            {
-                f"boundaryField.{wall}": {"type": "calculated", "value": "uniform 0"}
-                for wall in walls
-            },
-        )
+        | box_mesh((4, 4, 4), ("zMin", "zMax"))
+        | patch("0/U", internalField="uniform (1 0 0)")
         | patch("system/fvSchemes", remove=["wallDist"])
         | turbulence_properties("kEpsilon")
     )
@@ -218,11 +226,7 @@ def wall_function_case(model: str) -> Pipeline:
     """
     return (
         from_template(TURBULENCE_BASE)
-        | patch(
-            "system/blockMeshDict",
-            blocks=BLOCKS_4X4X4,
-            boundary=_boundary(("xMin", "xMax", "zMin", "zMax")),
-        )
+        | box_mesh((4, 4, 4), ("xMin", "xMax", "zMin", "zMax"))
         | copy(WALL_FUNCTION_FIELDS, "0")
         | patch("constant/transportProperties", nu=2.0e-3)
         | turbulence_properties(model)
