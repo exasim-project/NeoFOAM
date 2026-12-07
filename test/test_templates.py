@@ -9,9 +9,8 @@ one). Each file is read with pybFoam, the way OpenFOAM reads it, and patched in 
 
 The templates are the folders under ``test/_templates`` and every other folder a test builds
 from with ``from_template`` or lays over one with ``copy``, listed in ``TEMPLATES``. Not listed:
-the ``test/tooling/casebuild/cases`` fixtures (regex keys and macros on purpose),
-``pitzDailySteady/solution/regexEquations`` (tests regex solver keys) and non-dictionary files
-(``preprocess.yaml``, JSON files).
+the ``test/tooling/casebuild/cases`` fixtures (regex keys and macros on purpose) and
+non-dictionary files (``preprocess.yaml``, JSON files).
 """
 
 from pathlib import Path
@@ -29,21 +28,15 @@ TEMPLATES = sorted(
     TEST / path
     for path in (
         "_cases/setup_operator",
-        "solver/incompressibleFluid/cases/control_only",
         "solver/incompressibleFluid/cases/four_cell_channel/common",
         "solver/incompressibleFluid/cases/lid_driven_cavity_3x3",
         "solver/incompressibleFluid/cases/moving_four_cell_channel",
         "solver/incompressibleFluid/preprocess_case",
         "solver/incompressibleFluidNeoN/cases/mrf_rotor_box",
-        "solver/incompressibleFluidNeoN/cases/pitzDailySteady/solution/simplec",
-        "solver/incompressibleFluidNeoN/cases/pitzDailySteady/system",
         "solver/incompressibleFluidNeoN/cases/turbulentBox",
         "solver/incompressibleVoF/cases/alphaCourant/common",
-        "solver/incompressibleVoF/cases/alphaCourant/interFoam",
         "solver/incompressibleVoF/cases/alphaCourant/row4",
-        "solver/incompressibleVoF/cases/alphaCourant/single_cell",
         "solver/incompressibleVoF/cases/damBreakBox",
-        "solver/incompressibleVoF/cases/pimple",
         "solver/incompressibleVoF/cases/vof_four_cell_channel/common",
         "solver/incompressibleVoF/cases/vof_four_cell_channel/duct",
         "turbulence/turbulence_box",
