@@ -18,10 +18,10 @@ taken from the drop-in verification sweep:
   plus the two files that differ (its ``0/p`` and the curve), overlaid at build time
   rather than checked in as a second full case.
 * ``includeFuncControl`` — a ``#includeFunc`` of a case-local ``system/`` file, which
-  resolves only when ``$FOAM_CASE`` points at the case being read. Its mesh is
-  committed rather than generated, because ``block_mesh`` would read the same
-  controlDict in *this* interpreter, where an OpenFOAM fatal cannot be caught. It
-  shares nothing structural with ``cavity``, so it is checked in whole.
+  resolves only when ``$FOAM_CASE`` points at the case being read. It is the
+  ``cavity`` template, meshed by ``block_mesh`` *before* its controlDict,
+  ``writeFields`` and ``0/p`` are overlaid: ``block_mesh`` reads the controlDict in
+  *this* interpreter, where an OpenFOAM fatal cannot be caught.
 
 Both fields carry a pre-written non-uniform ``internalField`` so the assertions are
 on values the reader had to read, not on a shape it could have invented.
@@ -37,7 +37,7 @@ from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, from_template
 CASES = Path(__file__).parent / "cases"
 CAVITY = CASES / "cavity"
 FAN_CURVE_BOUNDARY = CASES / "fanCurveBoundary"  # cavity overlay: only the differing files
-INCLUDE_FUNC_CONTROL = CASES / "includeFuncControl"
+INCLUDE_FUNC_CONTROL = CASES / "includeFuncControl"  # cavity overlay, laid after meshing
 
 
 def overlay(src: Path) -> Step:
@@ -76,7 +76,9 @@ def test_read_field_reads_field_with_unconstructable_boundary_condition(tmp_path
 
 
 def test_read_field_resolves_case_local_include_directive(tmp_path: Path) -> None:
-    case = from_template(INCLUDE_FUNC_CONTROL).build_at(tmp_path / "c")  # mesh is committed
+    case = (from_template(CAVITY) | block_mesh() | overlay(INCLUDE_FUNC_CONTROL)).build_at(
+        tmp_path / "c"
+    )
     p = case.read_field("p")
     # Exact: these are the nine numbers written in 0/p, not a computed result.
     np.testing.assert_array_equal(p, [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0])
