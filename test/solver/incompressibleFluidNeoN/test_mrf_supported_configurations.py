@@ -18,43 +18,88 @@ up front — which is what these tests pin.
 The BUILD stage alone is the subject: it raises before any InitStep runs, so no
 mesh, no ``Foam::Time`` and no solve are needed. Its guards read case files
 relative to the working directory the way the solver does, so each case is
-copied into ``tmp_path`` and entered there.
+built into ``tmp_path`` and entered there.
 
-Each unsupported case is committed as a small delta laid over ``cases/mrfBox``
-(the layout of ``_regex_case.py``): ``mrfBoxTransient`` changes the algorithm
-block (and the matching ``controlDict``), ``mrfBoxRestart`` only ``startFrom``
-plus the ``1/p`` a restart actually reads, ``mrfBoxDynamicMesh`` only the
+Each unsupported case is the ``cases/mrfBox`` template plus the few patches in
+``UNSUPPORTED``: the transient case changes the algorithm block (and the
+matching ``controlDict``), the restart case only ``startFrom`` plus the ``1/p``
+a restart actually reads, the moving-mesh case only writes the
 ``constant/dynamicMeshDict`` whose mere presence selects a moving mesh — so the
-committed diff *is* the statement of what each rejection turns on. In particular
-the restart case keeps ``mrfBox``'s clean ``0/p``: a guard that inspected ``0/p``
+patches *are* the statement of what each rejection turns on. In particular the
+restart case keeps ``mrfBox``'s clean ``0/p``: a guard that inspected ``0/p``
 rather than the start-time field would pass it.
 """
 
 from __future__ import annotations
 
 import re
-import shutil
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pytest
 
 from neofoam.solver.incompressibleFluidNeoN.models.mrf import mrfNeoN
+from neofoam.tooling.casebuild import Pipeline, copy, empty, from_template, patch, write
 
 _HERE = Path(__file__).parent
-_CASES = _HERE / "cases"
+_MRF_BOX_DIR = _HERE / "cases" / "mrfBox"
 
-#: The complete steady case every delta is laid over — supported as it stands.
-_MRF_BOX = _CASES / "mrfBox"
+#: The complete steady case every unsupported case patches — supported as it stands.
+MRF_BOX = from_template(_MRF_BOX_DIR)
 
+_SOLVER = {"solver": "PCG", "preconditioner": "diagonal", "tolerance": 1e-12, "relTol": 0}
 
-def staged(delta: Optional[str], tmp_path: Path) -> Path:
-    """``cases/mrfBox`` with ``cases/<delta>`` laid over it, in a scratch copy."""
-    case = tmp_path / "case"
-    shutil.copytree(_MRF_BOX, case)
-    if delta is not None:
-        shutil.copytree(_CASES / delta, case, dirs_exist_ok=True)
-    return case
+#: The patches that make ``MRF_BOX`` unsupported, each with the rejection it must raise.
+UNSUPPORTED: dict[str, tuple[Pipeline, str]] = {
+    "transient": (
+        empty()
+        | patch(
+            "system/controlDict",
+            application="pimpleFoam",
+            endTime=0.1,
+            deltaT=0.01,
+            writeInterval=10,
+        )
+        | patch(
+            "system/fvSolution",
+            {
+                "solvers.pFinal": _SOLVER,
+                "PIMPLE": {
+                    "nOuterCorrectors": 1,
+                    "nCorrectors": 2,
+                    "nNonOrthogonalCorrectors": 0,
+                    "pRefCell": 0,
+                    "pRefValue": 0,
+                },
+            },
+            remove=["SIMPLE", "relaxationFactors"],
+        ),
+        "only for the steady SIMPLE algorithm",
+    ),
+    "restart": (
+        empty()
+        | patch("system/controlDict", startFrom="latestTime", endTime=2)
+        | copy(_MRF_BOX_DIR / "0" / "p", "1/p")
+        | patch(
+            "1/p",
+            **{"boundaryField.yMin": {"type": "fixedFluxPressure", "value": "uniform 0"}},
+        ),
+        "1/p patch(es) yMin use fixedFluxPressure",
+    ),
+    "dynamicMesh": (
+        empty()
+        | write(
+            "constant/dynamicMeshDict",
+            {
+                "dynamicFvMesh": "dynamicMotionSolverFvMesh",
+                "motionSolver": "solidBody",
+                "solidBodyMotionFunction": "linearMotion",
+                "linearMotionCoeffs": {"velocity": "(0.25 0 0)"},
+            },
+        ),
+        "does not support rotating zones on a moving mesh",
+    ),
+}
 
 
 def build_mrf(case: Path) -> list[Any]:
@@ -65,27 +110,21 @@ def build_mrf(case: Path) -> list[Any]:
 def test_the_steady_case_builds_the_rotating_frame_handle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    case = staged(None, tmp_path)
-    monkeypatch.chdir(case)
+    case = MRF_BOX.build_at(tmp_path / "case")
+    monkeypatch.chdir(case.path)
 
-    steps = build_mrf(case)
+    steps = build_mrf(case.path)
 
     assert [step.name for step in steps] == ["models.mrf_neon"]
 
 
-@pytest.mark.parametrize(
-    "delta, message",
-    [
-        ("mrfBoxTransient", "only for the steady SIMPLE algorithm"),
-        ("mrfBoxRestart", "1/p patch(es) yMin use fixedFluxPressure"),
-        ("mrfBoxDynamicMesh", "does not support rotating zones on a moving mesh"),
-    ],
-)
+@pytest.mark.parametrize("variant", list(UNSUPPORTED))
 def test_an_unsupported_case_is_rejected_before_anything_is_built(
-    delta: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    variant: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    case = staged(delta, tmp_path)
-    monkeypatch.chdir(case)
+    patches, message = UNSUPPORTED[variant]
+    case = (MRF_BOX | patches).build_at(tmp_path / "case")
+    monkeypatch.chdir(case.path)
 
     with pytest.raises(ValueError, match=re.escape(message)):
-        build_mrf(case)
+        build_mrf(case.path)
