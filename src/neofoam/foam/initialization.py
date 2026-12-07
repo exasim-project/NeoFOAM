@@ -3,16 +3,19 @@
 
 """OpenFOAM-specific initialization helpers."""
 
+import importlib.util
 import threading
 from pathlib import Path
 from typing import Any, Optional, Type
 
 import pybFoam as pyf
 
+from neofoam import mpi
 from neofoam import neofoam_bindings as nfb
 from neofoam.framework.initialization import InitStep, field, lazy, model
 from neofoam.io.dictread import Value, read_toplevel
 from neofoam.io.mesh_region import region_path
+from neofoam.lifecycle import keep_alive
 
 _ARG_LISTS = threading.Lock()
 
@@ -27,13 +30,22 @@ def arg_list(argv: list[str]) -> Any:
     OpenFOAM's process-wide state is guarded (``Time`` and mesh construction run
     concurrently), and an argList's destructor ends some of it, so a caller with
     threads keeps every argList until all threads have ended (``run_participants``).
+    An argList made while MPI is initialized is kept until MPI is finalized at exit
+    (:mod:`neofoam.mpi`): it would finalize MPI as it is destroyed.
 
     Example::
 
         arguments = arg_list(["incompressibleFluidNeoN"])
     """
+    # without mpi4py no communicator outlives the argList: OpenFOAM may own MPI then
+    if "-parallel" in argv and importlib.util.find_spec("mpi4py") is not None:
+        mpi.initialize()
     with _ARG_LISTS:
-        return nfb.keep_job_info(lambda: pyf.argList(argv))
+        arguments = nfb.keep_job_info(lambda: pyf.argList(argv))
+    if mpi.is_initialized():
+        mpi.initialize()  # also an MPI a library's import started is finalized there
+        keep_alive(arguments)
+    return arguments
 
 
 def create_arglist(argv: list[str]) -> InitStep:

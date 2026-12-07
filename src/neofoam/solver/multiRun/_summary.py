@@ -66,6 +66,18 @@ def field_ranges(fields: Mapping[str, Any]) -> Ranges:
     return ranges
 
 
+def merged_ranges(parts: Sequence[Ranges]) -> Ranges:
+    """The ranges of a region from those of its processes, of every field any of them has."""
+    names = dict.fromkeys(name for part in parts for name in part)
+    return {
+        name: {
+            "min": min(part[name]["min"] for part in parts if name in part),
+            "max": max(part[name]["max"] for part in parts if name in part),
+        }
+        for name in names
+    }
+
+
 def linear_solves(log: Path) -> tuple[int, int]:
     """The linear solves in the region log ``log`` and their iterations in all."""
     iterations = [int(match) for match in _SOLVE.findall(log.read_text(errors="replace"))]

@@ -27,6 +27,7 @@ import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.foam.initialization import arg_list
 from neofoam.io import Dictionary
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
@@ -52,7 +53,7 @@ class NeoPimpleFoam:
         self._run()
 
     def _run(self) -> None:
-        argList = pyf.argList(self._argv)
+        argList = arg_list(self._argv)
         runTime = pyf.Time(argList)
         rt = nfb.create_adapter_run_time(runTime, requested_executor())
 

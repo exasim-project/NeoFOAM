@@ -3,6 +3,8 @@
 
 """multiRun's output: each region's into ``log.<region>``, multiRun's own to stdout."""
 
+import ctypes
+import os
 import sys
 import warnings
 from collections.abc import Iterator
@@ -74,3 +76,44 @@ def region_output(path: Path) -> Iterator[None]:
             warnings.warn(
                 f"the region log {path} lost output: a write into it failed", stacklevel=3
             )
+
+
+@contextmanager
+def mpi_output(path: Path, root: bool) -> Iterator[tuple[TextIO, TextIO]]:
+    """Under MPI: a region's ``root`` process's stdout and stderr into the file ``path``.
+
+    Yields the stdout and stderr the process had, multiRun's own; another process of
+    the region keeps them.
+    """
+    if not root:
+        yield sys.stdout, sys.stderr
+        return
+    # each region runs in processes of its own: a process's fds are its region's alone
+    _flush_all()
+    kept = os.dup(1), os.dup(2)
+    log = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    os.dup2(log, 1)
+    os.dup2(log, 2)
+    os.close(log)
+    streams = (
+        open(kept[0], "w", buffering=1, closefd=False),
+        open(kept[1], "w", buffering=1, closefd=False),
+    )
+    try:
+        yield streams
+    finally:
+        _flush_all()
+        for stream in streams:
+            stream.close()
+        os.dup2(kept[0], 1)
+        os.dup2(kept[1], 2)
+        os.close(kept[0])
+        os.close(kept[1])
+
+
+def _flush_all() -> None:
+    """Flush Python's and C's stdio buffers, before the fds under them change."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # std::cout writes through C's stdout: its buffer holds what is not yet written
+    ctypes.CDLL(None).fflush(None)

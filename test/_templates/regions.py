@@ -3,6 +3,8 @@
 
 """The multi-region cases the region tests share.
 
+:func:`participants` is a case of one time step that names its regions' solvers,
+:func:`decompose` a region's ``decomposeParDict``.
 :data:`SPLIT_BLOCKS` is not meshed: its ``system/preprocess.yaml`` blockMeshes two blocks,
 cellZones ``left`` and ``right``, and splitMeshRegions makes each a mesh region. Its
 two-block ``blockMeshDict`` (no box: two zones) stays committed in ``regions_split_blocks``;
@@ -15,7 +17,16 @@ from pathlib import Path
 from _templates.control import CONTROL
 from _templates.fluid import LAPLACIAN_SCHEMES
 from neofoam.fields.bc import EmptyBC, FixedValueBC, GenericBC, ZeroGradientBC
-from neofoam.tooling.casebuild import CaseDir, Dim, field, from_template, write
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Dim,
+    Pipeline,
+    Step,
+    empty,
+    field,
+    from_template,
+    write,
+)
 
 _HERE = Path(__file__).parent
 
@@ -131,3 +142,20 @@ SPLIT_BLOCKS = (
     )
     | fields_to_0_orig
 )
+
+
+def participants(entries: dict[str, object]) -> Pipeline:
+    """A case of one time step of 1 s whose ``system/controlDict.yaml`` runs ``entries``."""
+    return empty() | write(
+        "system/controlDict.yaml", {"endTime": 1.0, "deltaT": 1.0, "participants": entries}
+    )
+
+
+def decompose(region: str, parts: int, axis: int = 1) -> Step:
+    """Region ``region``'s ``decomposeParDict``: ``parts`` slabs along ``axis`` (0 x, 1 y, 2 z)."""
+    n = [1, 1, 1]
+    n[axis] = parts
+    return write(
+        f"system/{region}/decomposeParDict",
+        {"numberOfSubdomains": parts, "method": "simple", "coeffs": {"n": "({} {} {})".format(*n)}},
+    )

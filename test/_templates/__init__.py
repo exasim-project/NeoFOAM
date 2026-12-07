@@ -68,6 +68,10 @@ MESH_REGIONS                      two unmeshed regions that differ in     io, tu
 SPLIT_BLOCKS       regions.py     regions_split_blocks: two cellZones     tools, solver
                                   its preprocess.yaml meshes and splits
                                   into regions; T in 0.orig
+participants()                    a case of one step whose                solver
+                                  controlDict.yaml names the
+                                  participants given
+decompose()                       a step: a region's decomposeParDict     solver
 COUPLED_BLOCKS     heat.py        the tutorial                            solver
                                   heatConductionNeoN/coupledBlocks: two
                                   blocks coupled, multiRun;

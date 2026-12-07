@@ -94,9 +94,9 @@ a solver on each mesh region.
 an OpenFOAM region of ``participants`` (one with ``system/<region>/fvSchemes``) has
 no ``constant/<region>/polyMesh`` yet; a rerun keeps the mesh and removing it
 (``Allclean``) meshes the case again. ``neofoam preprocess <case>`` runs the same
-file; for a run under ``mpirun`` it is the step before ``decomposePar``. The regions'
-own solvers never run it: a solver on a named mesh region skips
-``system/preprocess.yaml``.
+file, which is the step before ``decomposePar`` for a run under ``mpirun``, where
+``multiRun`` meshes nothing. The regions' own solvers never run it: a solver on a
+named mesh region skips ``system/preprocess.yaml``.
 
 Over MCP, the pipeline is authored with
 ``save_preprocess(case_dir, preprocess, set_fields=None)``: it validates every

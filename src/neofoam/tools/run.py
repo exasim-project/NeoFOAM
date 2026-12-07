@@ -15,6 +15,7 @@ from typing import Optional
 
 import pybFoam as pyf
 
+from neofoam.foam.initialization import arg_list
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import lazy
 from neofoam.framework.initialization.execution import execute_initialization
@@ -72,7 +73,7 @@ def run_preprocess(argv: Optional[list[str]] = None) -> Context:
     foam_argv = _with_absolute_case(resolved_argv, case_dir)
 
     steps = [
-        lazy("_arg_list", lambda _ctx: pyf.argList(foam_argv)),
+        lazy("_arg_list", lambda _ctx: arg_list(foam_argv)),
         # Foam::Time keeps a raw reference to the argList: both live for the run (a
         # dangling one breaks the dictionary reads of a NeoN runtime made from the Time)
         lazy("_foam_time", lambda ctx: pyf.Time(ctx["_arg_list"]), depends_on=["_arg_list"]),

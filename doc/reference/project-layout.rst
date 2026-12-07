@@ -66,6 +66,13 @@ the linked reference pages for the full API.
     A region's VTKHDF output beside its time directories, the ``vtkhdf`` block of
     ``system/controlDict.yaml``, written by NeoN's ``neon.vtkhdf``: see :doc:`vtkhdf-output`.
 
+``lifecycle.py``, ``mpi.py``
+    What a process starts once and ends at exit, in reverse order: an entry's
+    ``init`` and ``teardown`` (``register``). MPI is the first entry (``mpi.py``,
+    through mpi4py), so it is finalized last, after the communicators
+    (``register_comm``); OpenFOAM argLists made while MPI is initialized are kept
+    until then.
+
 ``turbulence/``
     The momentum-transport plugin family: the bundled models (``models/``) and
     ``select_turbulence_model``, which builds the native-NeoN or the pybFoam

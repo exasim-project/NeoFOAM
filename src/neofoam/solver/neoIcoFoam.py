@@ -11,6 +11,7 @@ import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.foam.initialization import arg_list
 from neofoam.io import Dictionary
 from neofoam.solver.pisoControl import PisoControl
 
@@ -24,7 +25,7 @@ class NeoIcoFoam:
     def run(self) -> None:
         nn.initialize(self._argv)
 
-        argList = pyf.argList(self._argv)
+        argList = arg_list(self._argv)
 
         runTime = pyf.Time(argList)
 

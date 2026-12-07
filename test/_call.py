@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import pickle
 import sys
@@ -27,6 +28,16 @@ def require_copies(result: Any) -> None:
                 raise TypeError(f"{name} is a view, return a copy: np.asarray(...).copy()")
 
 
+def finalize_mpi() -> None:
+    """Finalize MPI if this process initialized it: mpirun fails a rank that exits without."""
+    if importlib.util.find_spec("mpi4py") is None:
+        return
+    from mpi4py import MPI  # noqa: PLC0415 - the optional extra neofoam[mpi]
+
+    if MPI.Is_initialized() and not MPI.Is_finalized():
+        MPI.Finalize()
+
+
 if __name__ == "__main__":
     call, result = map(Path, sys.argv[1:3])
     if sys.argv[3:] == ["--mpi"]:
@@ -42,4 +53,6 @@ if __name__ == "__main__":
     # now and then segfaults; the result is saved, so leave without it.
     sys.stdout.flush()
     sys.stderr.flush()
+    if sys.argv[3:] == ["--mpi"]:
+        finalize_mpi()
     os._exit(0)

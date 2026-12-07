@@ -13,6 +13,7 @@ from pybFoam import (
 )
 
 from neofoam.algorithms.pressure_reference import PressureReferenceConfig
+from neofoam.foam.initialization import arg_list
 
 
 def create_fields(
@@ -31,7 +32,7 @@ class IcoFoam:
         self._argv = argv
 
     def run(self) -> None:
-        argList = pyf.argList(self._argv)
+        argList = arg_list(self._argv)
 
         runTime = pyf.Time(argList)
 
