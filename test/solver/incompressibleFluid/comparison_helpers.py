@@ -20,7 +20,15 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import CaseDir, write
+
+#: Two subdomains so the parallel tests run on a CI runner with only two cores.
+#: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
+#: the cavity and hotRoom cases alike.
+DECOMPOSE_IN_TWO = write(
+    "system/decomposeParDict",
+    {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
+)
 
 
 def read_internal_fields(
