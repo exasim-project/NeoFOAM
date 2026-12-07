@@ -33,8 +33,8 @@ Interface (``__all__`` — grouped by role):
   ``block_mesh(box(...))`` writes before meshing, its patches named by :class:`Patch` (or
   :data:`SIDES`, one per side); ``block_mesh()`` meshes the case's own.
   :func:`set_regions` returns a per-cell value for ``field(internal=...)`` from setFields
-  selectors, :class:`Dim` the field's ``dimensions``, and :data:`ALL_PATCHES` the ``bc`` key
-  for every patch of the mesh.
+  selectors, :class:`Dim` the field's ``dimensions``, :data:`ALL_PATCHES` the ``bc`` key
+  for every patch of the mesh, and :data:`VOLUME` / :data:`SURFACE` the field's ``kind``.
 * **Read back**: :func:`open_fields` opens one time folder of a case and reads its
   fields by name on one ``Time`` and mesh, in this process; :meth:`CaseDir.read_field`
   is the one-field shortcut on the case you hold.
@@ -46,7 +46,14 @@ Internals, off the interface but importable from their modules: the ``run_tool``
 function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
 
-from neofoam.tooling.casebuild.fields import ALL_PATCHES, Dim, field, set_regions
+from neofoam.tooling.casebuild.fields import (
+    ALL_PATCHES,
+    SURFACE,
+    VOLUME,
+    Dim,
+    field,
+    set_regions,
+)
 from neofoam.tooling.casebuild.meshing import SIDES, Patch, block_mesh, box, snappy_hex_mesh
 from neofoam.tooling.casebuild.pipeline import (
     CaseDir,
@@ -77,5 +84,7 @@ __all__ = [
     "set_regions",
     "Dim",
     "ALL_PATCHES",
+    "VOLUME",
+    "SURFACE",
     "open_fields",
 ]

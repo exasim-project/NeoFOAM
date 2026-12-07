@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Optional, Union
+from typing import Any, ClassVar, Literal, Optional, Union
 
 import numpy as np
 import pybFoam as pyf
@@ -31,7 +31,16 @@ from neofoam.tooling.casebuild.pipeline import CaseDir, Step
 from neofoam.tooling.casebuild.reader import _case_environment
 from neofoam.tooling.casebuild.steps import _require_no_macro, write
 
-#: One value per cell, or what computes them from the mesh.
+#: Whether a field holds a value per cell (``vol*Field``) or per face (``surface*Field``).
+FieldKind = Literal["volume", "surface"]
+
+#: The ``kind`` of a ``volScalarField`` / ``volVectorField``, :func:`field`'s default.
+VOLUME: FieldKind = "volume"
+
+#: The ``kind`` of a ``surfaceScalarField`` / ``surfaceVectorField``, e.g. a flux ``phi``.
+SURFACE: FieldKind = "surface"
+
+#: One value per cell (or internal face), or what computes them from the mesh.
 CellValues = Union["np.ndarray[Any, Any]", Callable[[pyf.fvMesh], "np.ndarray[Any, Any]"]]
 
 #: A uniform value: a scalar or a 3-vector.
@@ -101,17 +110,18 @@ def field(
     bc: Optional[Mapping[Union[str, AllPatches], BaseModel]] = None,
     dimensions: Union[Dim, Sequence[int], None] = None,
     time: float = 0.0,
+    kind: FieldKind = VOLUME,
 ) -> Step:
     """Define the field *name*, or update the one the case holds, at *time*.
 
     A missing ``<time>/<name>`` is defined: it needs *dimensions* and *internal*, and its
-    class (``volScalarField`` / ``volVectorField``) follows the value. An existing file
-    changes only in what is named: *bc* merges into its ``boundaryField``, each named patch
-    replaced whole and every other patch kept. *internal* is a uniform scalar or 3-vector, an
-    array of one value per cell, or a callable of the ``fvMesh`` returning one (see
-    :func:`set_regions`). BC values are constants. Constants and named patches need no mesh;
-    a callable or array *internal* and :data:`ALL_PATCHES` read it, so such a step comes
-    after the meshing step::
+    class (``volScalarField`` / ``volVectorField``, or ``surface…`` for ``kind=SURFACE``)
+    follows the value. An existing file changes only in what is named: *bc* merges into its
+    ``boundaryField``, each named patch replaced whole and every other patch kept. *internal*
+    is a uniform scalar or 3-vector, an array of one value per cell (per internal face for
+    ``SURFACE``), or a callable of the ``fvMesh`` returning one (see :func:`set_regions`). BC
+    values are constants. Constants and named patches need no mesh; a callable or array
+    *internal* and :data:`ALL_PATCHES` read it, so such a step comes after the meshing step::
 
         from_template(src) | block_mesh(box(n=(20, 10, 1))) | field(
             "T", dimensions=Dim.TEMPERATURE, internal=300.0,
@@ -125,9 +135,9 @@ def field(
     def step(case: CaseDir) -> None:
         with _case_mesh(case) as (run_time, mesh):
             path = case.path / _time_name(run_time, time) / name
-            value = None if internal is None else _cell_value(internal, mesh, name)
+            value = None if internal is None else _internal_value(internal, mesh, name, kind)
             if not path.is_file():
-                _define(case, path, value, dimensions)
+                _define(case, path, value, dimensions, kind)
             _require_no_macro(path)
             entries = DictFile(path)
             if dimensions is not None:
@@ -197,10 +207,13 @@ def _time_name(run_time: Optional[pyf.Time], time: float) -> str:
     return str(run_time.timeName())
 
 
-def _cell_value(
-    internal: Union[UniformValue, CellValues], mesh: Optional[pyf.fvMesh], name: str
+def _internal_value(
+    internal: Union[UniformValue, CellValues],
+    mesh: Optional[pyf.fvMesh],
+    name: str,
+    kind: FieldKind,
 ) -> Union[UniformValue, NonUniform]:
-    """A uniform value as it is, per-cell values checked against the mesh's cell count."""
+    """A uniform value as it is, other values checked against the mesh's cells or faces."""
     if isinstance(internal, (int, float, tuple)):
         return internal
     if callable(internal):
@@ -209,10 +222,12 @@ def _cell_value(
     else:
         mesh = _require_mesh(mesh, name, "an array")
         values = np.asarray(internal, dtype=float)
-    if len(values) != mesh.nCells():
+    count, unit = (
+        (mesh.nCells(), "cells") if kind == VOLUME else (mesh.nInternalFaces(), "internal faces")
+    )
+    if len(values) != count:
         raise ValueError(
-            f"field {name!r}: internal has {len(values)} values but the mesh has "
-            f"{mesh.nCells()} cells"
+            f"field {name!r}: internal has {len(values)} values but the mesh has {count} {unit}"
         )
     return NonUniform(nonuniform=values.tolist())
 
@@ -235,8 +250,9 @@ def _define(
     path: Path,
     value: Union[UniformValue, NonUniform, None],
     dimensions: Union[Dim, Sequence[int], None],
+    kind: FieldKind,
 ) -> None:
-    """Write the header of a new field file, whose class follows *value*."""
+    """Write the header of a new field file, whose class follows *value* and *kind*."""
     if dimensions is None or value is None:
         raise ValueError(
             f"{path}: field() defines this new field, which needs dimensions= (e.g. Dim.NONE) "
@@ -244,7 +260,8 @@ def _define(
         )
     header = {
         **foam_header(path),
-        "class": "volVectorField" if _is_vector(value) else "volScalarField",
+        "class": ("vol" if kind == VOLUME else "surface")
+        + ("VectorField" if _is_vector(value) else "ScalarField"),
         "object": path.name,
     }
     write(str(path.relative_to(case.path)), {"FoamFile": header})(case)

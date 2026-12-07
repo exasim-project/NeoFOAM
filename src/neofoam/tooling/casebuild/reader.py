@@ -12,7 +12,7 @@ constructed ``Time`` (which starts at ``startTime``) reads it: ``Time.setTime`` 
 ``pyf.instant``, which has no Python constructor. Each time folder therefore gets a
 ``Time`` and ``fvMesh`` of its own; constructing them takes a few milliseconds.
 
-Only the ``internalField`` entry is read: constructing the whole ``vol*Field`` would
+Only the ``internalField`` entry is read: constructing the whole field would
 construct every boundary condition with it, and a condition needing more than its own
 file (``fanPressure``, coupled types) aborts a read that only wants cell values.
 """
@@ -25,11 +25,16 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import pybFoam as pyf
-from pybFoam import scalarField, vectorField, volScalarField, volVectorField
+from pybFoam import (
+    surfaceScalarField,
+    surfaceVectorField,
+    volScalarField,
+    volVectorField,
+)
 
 from neofoam.tooling.casebuild.pipeline import CaseDir
 
@@ -61,6 +66,15 @@ def _case_environment(case: Path) -> Iterator[None]:
                 os.environ[key] = value
 
 
+#: The pybFoam class that reads a field's internal values, by the ``class`` in its header.
+_READERS: dict[str, Any] = {
+    "volScalarField": volScalarField,
+    "volVectorField": volVectorField,
+    "surfaceScalarField": surfaceScalarField,
+    "surfaceVectorField": surfaceVectorField,
+}
+
+
 class Fields:
     """The internal fields of one time folder, read by name: ``fields["p"]``.
 
@@ -82,14 +96,10 @@ class Fields:
         # Decode leniently: a binary-format field has an ASCII header but a
         # non-UTF-8 internalField payload, which read_text() would choke on.
         header = path.read_bytes().decode("utf-8", "replace")
-        internal: Union[scalarField, vectorField]
-        if "volScalarField" in header:
-            internal = volScalarField.read_internal_field(self._mesh, name)
-        elif "volVectorField" in header:
-            internal = volVectorField.read_internal_field(self._mesh, name)
-        else:
+        reader = next((cls for key, cls in _READERS.items() if key in header), None)
+        if reader is None:
             raise ValueError(f"Unsupported field type for {name} in {self._time_dir}")
-        return np.array(internal, copy=True)
+        return np.array(reader.read_internal_field(self._mesh, name), copy=True)
 
 
 @contextmanager
