@@ -143,9 +143,11 @@ kOmegaSST.config(kOmegaSST_wallDist)
 
 
 @kOmegaSST.load
-def load(case_dir: Path, _instance_id: Optional[str]) -> SimpleNamespace:
+def load(
+    case_dir: Path, _instance_id: Optional[str], mesh_region: str = "region0"
+) -> SimpleNamespace:
     """The dictionary + the resolved :class:`KOmegaSSTCoeffs` the operations inject."""
-    return load_with_coefficients(case_dir, "kOmegaSST", KOmegaSSTCoeffs)
+    return load_with_coefficients(case_dir, "kOmegaSST", KOmegaSSTCoeffs, mesh_region)
 
 
 @kOmegaSST.build

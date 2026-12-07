@@ -85,7 +85,8 @@ void registerRuntime(nb::module_& m)
 
     m.def(
         "create_adapter_run_time",
-        [](const Foam::Time& rt, const std::string& executor) -> nf::RunTime
+        [](const Foam::Time& rt, const std::string& executor, const std::string& region
+        ) -> nf::RunTime
         {
             // Build the executor by name (Serial/CPU/GPU/default), with the optional
             // controlDict "allocator"/"memPoolSize" entries. This avoids the strict
@@ -94,11 +95,13 @@ void registerRuntime(nb::module_& m)
             // works. Default Serial matches the deterministic parity setup in
             // test/pimpleParity.cpp.
             auto exec = nf::createExecutor(Foam::word(executor), rt.controlDict());
-            return nf::createAdapterRunTime(rt, exec);
+            return nf::createAdapterRunTime(rt, exec, Foam::word(region));
         },
         "rt"_a,
         "executor"_a = std::string("Serial"),
-        "Create a NeoFOAM RunTime from an OpenFOAM Time object (executor by name)"
+        "region"_a = std::string(Foam::polyMesh::defaultRegion),
+        "Create a NeoFOAM RunTime from an OpenFOAM Time object (executor by name) on the mesh of "
+        "a region: constant/<region>/polyMesh, <time>/<region> and system/<region>"
     );
 
     m.def(

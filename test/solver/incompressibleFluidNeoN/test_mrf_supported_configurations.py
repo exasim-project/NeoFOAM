@@ -12,13 +12,12 @@ absolute-frame correction into the rotating zone; NeoN has no
 would behave as ``zeroGradient``; and the frame quantities are probed out of the
 zone list once at construction, with no mesh-change hook to rebuild them, so on a
 moving mesh they would go on describing the mesh at ``t=0``. Each gives
-wrong-but-plausible fields with nothing raised, so ``@mrf.build`` rejects them
+wrong-but-plausible fields with nothing raised, so ``@mrf.load`` rejects them
 up front — which is what these tests pin.
 
-The BUILD stage alone is the subject: it raises before any InitStep runs, so no
-mesh, no ``Foam::Time`` and no solve are needed. Its guards read case files
-relative to the working directory the way the solver does, so each case is
-built into ``tmp_path`` and entered there.
+The LOAD and BUILD stages alone are the subject: they raise before any InitStep
+runs, so no mesh, no ``Foam::Time`` and no solve are needed. The guards read the
+files of the case they are given, so each case is built into ``tmp_path``.
 
 Each unsupported case is the ``cases/mrf_rotor_box`` template plus the few patches in
 ``UNSUPPORTED``: the transient case changes the algorithm block (and the

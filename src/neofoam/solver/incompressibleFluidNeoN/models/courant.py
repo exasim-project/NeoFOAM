@@ -20,7 +20,7 @@ the contribution is bound to the model via
 active for the case (``adjustTimeStep`` + ``maxCo`` in ``controlDict``).
 """
 
-import os
+from pathlib import Path
 
 import neon._neon as nn  # NeoN Python bindings
 from pydantic import Field
@@ -54,15 +54,17 @@ courant.config(CourantConfig)
 
 
 @courant.detect
-def detect_model() -> bool:
+def detect_model(case_dir: Path, mesh_region: str = "region0") -> bool:
     """Active iff ``system/controlDict`` enables adaptive stepping with a ``maxCo``.
 
     OpenFOAM only honours ``maxCo`` when ``adjustTimeStep`` is on; mirror that so a
-    fixed-step case (``adjustTimeStep no``) keeps a fixed step.
+    fixed-step case (``adjustTimeStep no``) keeps a fixed step. Every mesh region
+    reads the case's ``controlDict``.
     """
-    if not os.path.isfile("system/controlDict"):
+    control_dict = case_dir / "system" / "controlDict"
+    if not control_dict.is_file():
         return False
-    step = AdjustTimeStepConfig.load()
+    step = AdjustTimeStepConfig.load(case_dir=case_dir)
     return step.adjustTimeStep and step.maxCo is not None
 
 

@@ -4,12 +4,13 @@
 """neofoam.framework.tools — shared preprocessing Tool abstraction."""
 
 from .graph import PreprocessConfig, resolve_tools, tool_graph_steps
-from .spec import Tool, ToolRuntime, ToolSpec
+from .spec import MeshRegions, Tool, ToolRuntime, ToolSpec
 
 __all__ = [
     "ToolSpec",
     "Tool",
     "ToolRuntime",
+    "MeshRegions",
     "PreprocessConfig",
     "resolve_tools",
     "tool_graph_steps",

@@ -46,7 +46,7 @@ from neofoam.fields import (
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import ConfigContext, field, lazy
-from neofoam.io import OF, BaseConfig, IOStrategy, mentions
+from neofoam.io import OF, BaseConfig, IOStrategy, mentions, region_path
 
 from .incompressibleFluidModel import Model, incompressibleFluidModel
 
@@ -249,18 +249,18 @@ boussinesq.field(
 
 
 @boussinesq.load
-def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
+def load(case_dir: Path, _instance_id: str, mesh_region: str = "region0") -> BoussinesqConfig:
     """Read through the config's ``@IOStrategy``, which unlike
     ``dictionary.get[float]`` accepts OpenFOAM's dimensioned entry form
     (``beta [0 0 0 -1 0 0 0] 3e-03;``)."""
-    return BoussinesqConfig.load(case_dir=case_dir)
+    return BoussinesqConfig.load(case_dir=case_dir, mesh_region=mesh_region)
 
 
 @boussinesq.detect
-def detect_model() -> bool:
-    """Boussinesq is active when transportProperties has both beta and TRef."""
+def detect_model(case_dir: Path, mesh_region: str = "region0") -> bool:
+    """Boussinesq is active when the region's transportProperties has both beta and TRef."""
     try:
-        props = Path("constant/transportProperties")
+        props = region_path(case_dir / "constant", mesh_region) / "transportProperties"
         return mentions(props, {("beta",)}) and mentions(props, {("TRef",)})
     except Exception:
         return False

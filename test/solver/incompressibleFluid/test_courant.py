@@ -152,3 +152,16 @@ def test_model_inactive_when_no_control_dict_is_present(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     assert courant.run_detect() is False
+
+
+def test_detect_models_reads_the_case_dir_not_the_cwd(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    case = (
+        CONTROL_ONLY | patch("system/controlDict", {"adjustTimeStep": True, "maxCo": 1.0})
+    ).build_at(tmp_path / "case")
+    monkeypatch.chdir(tmp_path)  # holds no system/controlDict
+
+    detected = {rt.name for rt in incompressibleFluidModel.detect_models(case.path)}
+
+    assert "courant" in detected

@@ -33,9 +33,9 @@ void syncRunTimes(Foam::Time& ofRunTime, RunTime& nfRunTime, Foam::scalar coNum)
 }
 
 
-std::unique_ptr<MeshAdapter> createMesh(const NeoN::Executor& exec, const Foam::Time& runTime)
+std::unique_ptr<MeshAdapter>
+createMesh(const NeoN::Executor& exec, const Foam::Time& runTime, const Foam::word& regionName)
 {
-    Foam::word regionName(Foam::polyMesh::defaultRegion);
     Foam::IOobject io(regionName, runTime.timeName(), runTime, Foam::IOobject::MUST_READ);
     return std::make_unique<MeshAdapter>(exec, io);
 }
@@ -167,25 +167,26 @@ NeoFOAM::RunTime createAdapterRunTime(const Foam::Time& in, const Foam::argList&
     return createAdapterRunTime(in, exec);
 }
 
-RunTime createAdapterRunTime(const Foam::Time& in, const NeoN::Executor exec)
+RunTime
+createAdapterRunTime(const Foam::Time& in, const NeoN::Executor exec, const Foam::word& regionName)
 {
     NeoN::Logging::info("Creating NeoFOAM runTime");
 
-    // If a plain fvMesh is already registered under the default region name (e.g. from
+    // If a plain fvMesh is already registered under the region's name (e.g. from
     // test harness), check it out so the MeshAdapter can register itself in its place.
     // The original object remains alive via its owning unique_ptr; only the registry
     // entry is removed.
-    if (in.foundObject<Foam::fvMesh>(Foam::polyMesh::defaultRegion))
+    if (in.foundObject<Foam::fvMesh>(regionName))
     {
         Foam::fvMesh& existing =
-            const_cast<Foam::fvMesh&>(in.lookupObject<Foam::fvMesh>(Foam::polyMesh::defaultRegion));
+            const_cast<Foam::fvMesh&>(in.lookupObject<Foam::fvMesh>(regionName));
         if (!dynamic_cast<MeshAdapter*>(&existing))
         {
-            in.objectRegistry::checkOut(Foam::polyMesh::defaultRegion);
+            in.objectRegistry::checkOut(regionName);
         }
     }
 
-    std::unique_ptr<MeshAdapter> meshPtr = createMesh(exec, in);
+    std::unique_ptr<MeshAdapter> meshPtr = createMesh(exec, in, regionName);
     MeshAdapter& mesh = *meshPtr;
     auto mpiEnvironment = NeoN::mpi::Environment {};
 

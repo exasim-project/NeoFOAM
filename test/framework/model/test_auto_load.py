@@ -26,9 +26,11 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
+from _templates.fluid import MESH_REGIONS
 
 from neofoam.framework.model import Model
 from neofoam.io import OF, YAML, BaseConfig, IOStrategy
+from neofoam.turbulence.config import TurbulencePropertiesConfig
 
 
 @IOStrategy(YAML("a.yaml"))
@@ -131,3 +133,14 @@ def test_a_scalar_where_the_block_belongs_raises(tmp_path: Path) -> None:
 
     with pytest.raises(TypeError, match="not a sub-dictionary"):
         spec.instantiate(case_dir=tmp_path)
+
+
+def test_class_form_auto_loads_the_mesh_region_s_file(tmp_path: Path) -> None:
+    # MESH_REGIONS: constant/turbulenceProperties is laminar, the solid's RAS
+    case = MESH_REGIONS.build_at(tmp_path / "case").path
+    spec = Model("RegionAutoLoad")
+    spec.config(TurbulencePropertiesConfig)
+
+    runtime = spec.instantiate(case_dir=case, mesh_region="solid")
+
+    assert runtime.config.simulationType == "RAS"

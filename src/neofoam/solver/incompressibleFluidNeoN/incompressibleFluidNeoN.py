@@ -15,13 +15,12 @@ backend (see ``models.solution_loop``).
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, Optional, Union
+from typing import Optional, Union
 
 from pybFoam import Pstream
 
 from neofoam import telemetry
 from neofoam.framework.context import Context
-from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.model import ModelRuntime
 from neofoam.framework.operations import (
     IterativeOp,
@@ -96,14 +95,18 @@ incompressibleFluidNeoN.models(incompressibleFluidNeoNModel)  # optional: zero o
 
 
 @incompressibleFluidNeoN.initializer
-def initialize(
-    self: SolverRuntime, init: Annotated[StagedInitRunner, Depends(create_init)]
-) -> Context:
-    """Initialize using the create_init factory with dependency injection."""
+def initialize(self: SolverRuntime) -> Context:
+    """The context on the case in the working directory.
+
+    The run reads and writes the case's mesh region ``self.mesh_region``.
+    """
+    init = create_init(argv=list(self.argv), mesh_region=self.mesh_region)
     ctx = init.run()
+    self.core_models = init.core_models
+    self.optional_models = init.optional_models
     turbulence = ctx.models.get("turbulence")
     extra = {} if turbulence is None else {"nut": turbulence.nut}
-    add_vtkhdf_output(ctx, extra_fields=extra, case_dir=init.case_dir)
+    add_vtkhdf_output(ctx, self.mesh_region, extra, case_dir=init.case_dir)
     return ctx
 
 

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from neofoam.io.dictfile import DictFile
 from neofoam.io.dictionary import Dictionary
+from neofoam.io.mesh_region import region_file
 from neofoam.io.strategies.openfoam_strategy import _read_fields, _to_python
 from neofoam.io.validation_types import (
     IOMetadata,
@@ -52,19 +53,27 @@ class BaseConfig(BaseModel):
         return cls.io_config
 
     @classmethod
-    def get_default_path(cls, case_dir: Union[Path, str] = ".") -> Path:
-        """Get default file path from ``io_config.file``."""
-        return Path(case_dir) / cls._get_io().file
+    def get_default_path(
+        cls, case_dir: Union[Path, str] = ".", mesh_region: str = "region0"
+    ) -> Path:
+        """Get default file path from ``io_config.file``, as the mesh region has it.
+
+        See :func:`~neofoam.io.region_file`: ``constant/<name>`` of the region
+        ``solid`` is ``constant/solid/<name>``; ``system/controlDict`` stays the case's.
+        """
+        return Path(case_dir) / region_file(cls._get_io().file, mesh_region)
 
     @classmethod
-    def _resolve_path(cls, case_dir: Union[Path, str], file: Optional[str]) -> Path:
+    def _resolve_path(
+        cls, case_dir: Union[Path, str], file: Optional[str], mesh_region: str
+    ) -> Path:
         """Resolve the on-disk path: explicit file, *file* override, or default."""
         case_dir_path = Path(case_dir)
         if case_dir_path.is_file() or (not case_dir_path.exists() and case_dir_path.suffix):
             return case_dir_path  # case_dir is an explicit file path
         if file is not None:
             return case_dir_path / file  # override filename, relative to case_dir
-        return cls.get_default_path(case_dir)
+        return cls.get_default_path(case_dir, mesh_region)
 
     @classmethod
     def load(
@@ -75,6 +84,7 @@ class BaseConfig(BaseModel):
         validate: bool = True,
         encoding: str = "utf-8",
         subdict: Optional[tuple[str, ...]] = None,
+        mesh_region: str = "region0",
     ) -> T:
         """Load configuration from file via :class:`~neofoam.io.DictFile`.
 
@@ -97,6 +107,9 @@ class BaseConfig(BaseModel):
 
                       AlphaSubCyclesConfig.load(subdict=("solvers", "alpha.water"))
 
+            mesh_region: The OpenFOAM mesh region whose file the default path is
+                  (``constant/<mesh_region>/...``); ``region0`` is the case's own.
+
         Returns:
             Configuration instance loaded from file
 
@@ -105,7 +118,7 @@ class BaseConfig(BaseModel):
             KeyError: If a configured subdict path doesn't resolve
             pydantic.ValidationError: If validate=True and data has errors
         """
-        path = cls._resolve_path(case_dir, file)
+        path = cls._resolve_path(case_dir, file, mesh_region)
         return DictFile(path).fill(cls, validate=validate, subdict=subdict)
 
     @classmethod

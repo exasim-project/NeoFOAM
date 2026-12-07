@@ -57,11 +57,18 @@ from:
 =================  =============  ======================================  ========================
 template           module         case                                    used by
 =================  =============  ======================================  ========================
-static_case()      fluid.py       a step: the controlDict                 bindings
+static_case()      fluid.py       a step: the controlDict                 bindings, tools
                                   (STATIC_CONTROL), fvSchemes
                                   (LAPLACIAN_SCHEMES) and fvSolution
                                   (T_SOLUTION) of a case no solver runs,
                                   per region
+MESH_REGIONS                      two unmeshed regions that differ in     io, turbulence,
+                                  every file, the second with a           framework
+                                  controlDict of its own
+SPLIT_BLOCKS       regions.py     regions_split_blocks: two cellZones     tools
+                                  its preprocess.yaml meshes and splits
+                                  into regions; T in 0.orig
+MESH_REGIONS       neon_fluid.py  two box regions, the second buoyant     solver
 =================  =============  ======================================  ========================
 """
 

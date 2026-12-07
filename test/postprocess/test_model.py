@@ -13,7 +13,9 @@ simulation backend is faked:
 a source reads ``internalField()`` off a field and ``C()``/``V()`` off the mesh,
 nothing else, so no OpenFOAM is needed. The cadence case declares one table per
 cadence, which is what makes "a table is evaluated on its own write steps"
-observable in the CSV files.
+observable in the CSV files. ``region_table`` declares its table for the mesh
+region ``fluid`` (``system/fluid/postProcess.yaml``), which writes to
+``postProcessing/fluid/`` as OpenFOAM's function objects of a region do.
 """
 
 from __future__ import annotations
@@ -31,8 +33,22 @@ from neofoam.framework.context import Context
 from neofoam.framework.model import ModelRuntime
 from neofoam.postprocess.model import PostProcessor, build, post_process, postProcess
 from neofoam.postprocess.table import TableSet
+from neofoam.tooling.casebuild import empty, write
 
 CASES = Path(__file__).parent / "cases"
+#: one_table's volume integral of p, declared for the mesh region fluid alone.
+REGION_TABLE = empty() | write(
+    "system/fluid/postProcess.yaml",
+    {
+        "tables": [
+            {
+                "name": "volume_p",
+                "source": {"type": "internal", "field": "p"},
+                "pipeline": [{"type": "volIntegrate", "name": "volume_p"}],
+            }
+        ]
+    },
+)
 
 CELL_VOLUMES = np.array([0.5, 0.25, 1.0])
 PRESSURE = np.array([1.0, 2.0, 3.0])
@@ -58,9 +74,9 @@ class FakeMesh:
         return CELL_VOLUMES
 
 
-def _processor(case_dir: Path) -> PostProcessor:
-    """The runtime object the framework builds for a case's tables."""
-    steps = build(postProcess._load_func(case_dir, "main"))
+def _processor(case_dir: Path, mesh_region: str = "region0") -> PostProcessor:
+    """The runtime object the framework builds for the tables of a case's mesh region."""
+    steps = build(postProcess._load_func(case_dir, "main", mesh_region))
     return cast(PostProcessor, steps[0].initializer({}))
 
 
@@ -123,6 +139,21 @@ def test_each_table_is_written_on_its_own_write_steps(tmp_path: Path) -> None:
         "0",
         "0.2",
     ]
+
+
+def test_a_named_mesh_region_writes_to_its_own_post_processing_directory(
+    tmp_path: Path,
+) -> None:
+    case_dir = REGION_TABLE.build_at(tmp_path / "region_table").path
+    processor = _processor(case_dir, "fluid")
+
+    post_process(None, _ctx(processor, 0))
+
+    assert _rows(case_dir / "postProcessing/fluid/volume_p.csv") == [
+        ["time", "volume_p"],
+        ["0", "4.0"],
+    ]
+    assert not (case_dir / "postProcessing/volume_p.csv").exists()
 
 
 def test_two_tables_sharing_the_default_run_time_cadence_both_write(tmp_path: Path) -> None:

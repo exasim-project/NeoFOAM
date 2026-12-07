@@ -61,9 +61,9 @@ from .neon_fv_solution import declared_solvers, fill_fv_solution, fv_solution_sl
 from .solver_spec import incompressibleFluidNeoN
 
 
-def _turbulence_specs(case_dir: Path) -> list[ModelSpec]:
-    """The spec of the turbulence model the case selects; none for one without a spec."""
-    name = model_name(TurbulencePropertiesConfig.load(case_dir=case_dir))
+def _turbulence_specs(case_dir: Path, mesh_region: str) -> list[ModelSpec]:
+    """The spec of the turbulence model the region selects; none for one without a spec."""
+    name = model_name(TurbulencePropertiesConfig.load(case_dir=case_dir, mesh_region=mesh_region))
     spec = momentumTransportModel.find_spec(name) if name else None
     return [spec] if spec is not None else []
 
@@ -73,19 +73,27 @@ def _optional_models_by_name(optional_models: list[ModelRuntime]) -> dict[str, M
     return {m.name: m for m in optional_models}
 
 
-def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
+def create_init(
+    case_dir: Optional[Path] = None,
+    *,
+    argv: Optional[list[str]] = None,
+    mesh_region: str = "region0",
+) -> StagedInitRunner:
     """Build a fresh :class:`StagedInitRunner` for incompressibleFluidNeoN.
 
     The closures over ``runner`` give the resolve/build stages access to
     the live ``argv`` and ``optional_models`` populated by load.
+    The run reads and writes the case's mesh region ``mesh_region``.
     """
     spec_builder = StagedInitSpec.build("incompressibleFluidNeoN")
     resolved_case_dir = case_dir or Path(".")
 
     @spec_builder.load
     def load_config() -> LoadResult:
-        pressure_model = PressureVelocityAlgorithm.detect_and_create(resolved_case_dir)
-        optional_models = incompressibleFluidNeoN.detect_optional_models(resolved_case_dir)
+        pressure_model = PressureVelocityAlgorithm.detect_and_create(resolved_case_dir, mesh_region)
+        optional_models = incompressibleFluidNeoN.detect_optional_models(
+            resolved_case_dir, mesh_region
+        )
 
         # solutionLoop (advances time) and fieldWriter (persists fields) are
         # separate-concern Models, loaded here so their controlDict is validated
@@ -95,7 +103,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         # postProcess is a third such Model: it LOADs the case's tables and is
         # stepped last in the time loop.
-        post_process_model = postProcess.instantiate(resolved_case_dir, "main")
+        post_process_model = postProcess.instantiate(
+            resolved_case_dir, "main", mesh_region=mesh_region
+        )
 
         core_models: list[ModelRuntime | ControlDictConfig] = [
             pressure_model,
@@ -141,18 +151,24 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             return pyf.Time(cast(pyf.argList, ctx["_arg_list"]))
 
         def create_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
-            rt = nfb.create_adapter_run_time(ctx["_foam_time"], requested_executor())
+            rt = nfb.create_adapter_run_time(
+                ctx["_foam_time"], requested_executor(), region=mesh_region
+            )
             # Map OpenFOAM dictionaries to NeoN/Ginkgo equivalents once, up
             # front (mirrors the legacy port's setup block).
             rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
             # NeoN looks a field up by its literal name; the slices of the selected
             # models resolve OpenFOAM's regex keys, so they fill those names in.
             slices = fv_solution_slices(
-                [pressure_model, *optional_models, *_turbulence_specs(resolved_case_dir)]
+                [
+                    pressure_model,
+                    *optional_models,
+                    *_turbulence_specs(resolved_case_dir, mesh_region),
+                ]
             )
             # With buoyancy p_rgh is solved instead of p, so the case may have no p solver.
             unsolved = ("p", "pFinal") if pressure_model.config.use_boussinesq else ()
-            fill_fv_solution(rt.fv_solution_dict, slices, resolved_case_dir, unsolved)
+            fill_fv_solution(rt.fv_solution_dict, slices, resolved_case_dir, unsolved, mesh_region)
             solvers = rt.fv_solution_dict.subDict("solvers")
             build_neon_solver_settings(solvers, declared_solvers(slices))
             return rt
@@ -191,13 +207,16 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             rt = ctx["_neon_runtime"]
             # Validated load: with ``validate=False`` the RAS/LES sub-configs stay
             # plain dicts and ``model_name`` cannot resolve the RAS/LES model name.
-            turb_config = TurbulencePropertiesConfig.load(case_dir=resolved_case_dir)
+            turb_config = TurbulencePropertiesConfig.load(
+                case_dir=resolved_case_dir, mesh_region=mesh_region
+            )
             turb = select_turbulence_model(
                 turb_config,
                 fallback=False,
                 runtime=rt,
                 nu=ctx["models.nu_vol"],
                 case_dir=resolved_case_dir,
+                mesh_region=mesh_region,
             )
             turb.validate(ctx["fields.U"])
             return turb
@@ -266,5 +285,5 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         return builder.build()
 
-    runner = StagedInitRunner(spec_builder.finalize(), case_dir=resolved_case_dir)
+    runner = StagedInitRunner(spec_builder.finalize(), argv=argv, case_dir=resolved_case_dir)
     return runner

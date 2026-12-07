@@ -110,7 +110,15 @@ public:
     const NeoN::Executor exec() const { return nfMesh().exec(); }
 };
 
-std::unique_ptr<MeshAdapter> createMesh(const NeoN::Executor& exec, const Foam::Time& runTime);
+/* @brief read the mesh of a region, as OpenFOAM's createNamedMesh does: its polyMesh under
+ *        constant/<region>, its fields under <time>/<region> and its fvSchemes and fvSolution
+ *        under system/<region>; the default region reads them from constant, <time> and system
+ */
+std::unique_ptr<MeshAdapter> createMesh(
+    const NeoN::Executor& exec,
+    const Foam::Time& runTime,
+    const Foam::word& regionName = Foam::polyMesh::defaultRegion
+);
 
 std::unique_ptr<Foam::fvMesh> createMesh(const Foam::Time& runTime);
 

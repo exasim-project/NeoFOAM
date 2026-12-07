@@ -650,19 +650,22 @@ class fvSolution(BaseConfig):
         return self
 
     @classmethod
-    def load_relaxation_factors(cls, case_dir: Union[Path, str] = ".") -> RelaxationFactors:
+    def load_relaxation_factors(
+        cls, case_dir: Union[Path, str] = ".", mesh_region: str = "region0"
+    ) -> RelaxationFactors:
         """The case's ``relaxationFactors``, validated as this slice declares them.
 
         Use it where a solver reads its factors at run time without loading the whole
         slice. Only this section is validated, so a ``solvers`` block the slice would
         reject does not stop a run. Without the section, or with one that is no
-        dictionary, every factor is 1.0.
+        dictionary, every factor is 1.0. ``mesh_region`` names the region whose
+        ``system/<region>/fvSolution`` is read; ``region0`` is the case's own.
 
         Example::
 
             PimpleFvSolution.load_relaxation_factors().field_factor("p", final_iter)
         """
-        raw = cls.load(case_dir=case_dir, validate=False).relaxationFactors
+        raw = cls.load(case_dir=case_dir, validate=False, mesh_region=mesh_region).relaxationFactors
         if raw is not None and not isinstance(raw, dict):
             return RelaxationFactors()  # OpenFOAM ignores a relaxationFactors that is no dictionary
         annotation: Any = cls.model_fields["relaxationFactors"].annotation

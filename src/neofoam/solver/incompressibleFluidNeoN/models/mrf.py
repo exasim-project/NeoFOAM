@@ -15,7 +15,7 @@ where native's ``UEqn.H``/``pEqn.H`` apply them. ``@build`` stashes it on the
 model runtime, so the contributions read it off ``self``, and its InitStep also
 publishes it on the Context as ``models.mrf_neon`` for the consumers that look it
 up by name. This spec covers a *subset* of the cases native MRF supports, so
-``@build`` rejects the rest up front (see the guards below) rather than producing
+``@load`` rejects the rest up front (see the guards below) rather than producing
 quietly wrong fields. The pybFoam families carry their own spec in
 :mod:`neofoam.solver.incompressibleFluid.models.mrf`.
 
@@ -34,7 +34,15 @@ from pydantic import ConfigDict
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import Model
-from neofoam.io import OF, BaseConfig, IOStrategy, read_section, read_toplevel
+from neofoam.io import (
+    OF,
+    BaseConfig,
+    IOStrategy,
+    read_section,
+    read_toplevel,
+    region_file,
+    region_path,
+)
 
 from .pressure_velocity.base import PressureVelocityAlgorithm
 from .pressure_velocity.extension import momentum_extension, pressure_extension
@@ -42,7 +50,7 @@ from .pressure_velocity.simpleAlgorithm import simple
 
 __all__ = ["MRFPropertiesConfig", "mrf"]
 
-# Case-relative: the solver runs with the case directory as its working directory.
+# Case-relative, for the default mesh region (see region_file).
 _MRF_PROPERTIES = "constant/MRFProperties"
 _CONTROL_DICT = Path("system/controlDict")
 # The marker createDynamicFvMesh.H keys off, as neofoam.foam.initialization.new_mesh
@@ -77,9 +85,9 @@ mrf.config(MRFPropertiesConfig)
 
 
 @mrf.detect
-def detect_model() -> bool:
-    """MRF is active exactly when the case carries ``constant/MRFProperties``."""
-    return Path(_MRF_PROPERTIES).is_file()
+def detect_model(case_dir: Path, mesh_region: str = "region0") -> bool:
+    """MRF is active exactly when the region carries ``constant/MRFProperties``."""
+    return (case_dir / region_file(_MRF_PROPERTIES, mesh_region)).is_file()
 
 
 def _reject_time_varying_omega(config: MRFPropertiesConfig) -> None:
@@ -104,13 +112,14 @@ def _reject_time_varying_omega(config: MRFPropertiesConfig) -> None:
             ) from exc
 
 
-def _start_time_pressure() -> Path:
+def _start_time_pressure(case_dir: Path, mesh_region: str) -> Path:
     """The ``p`` file this run reads, per ``system/controlDict``'s ``startFrom``."""
     # Not hardcoded ``0/p``: a restart reads a later directory, and a caller that
     # found no file would wave through the configuration it exists to block.
-    selector = getattr(read_toplevel(_CONTROL_DICT, "startFrom"), "text", None)
+    control_dict = case_dir / _CONTROL_DICT
+    selector = getattr(read_toplevel(control_dict, "startFrom"), "text", None)
     times = sorted(
-        (d for d in Path().iterdir() if d.is_dir() and d.name.replace(".", "", 1).isdigit()),
+        (d for d in case_dir.iterdir() if d.is_dir() and d.name.replace(".", "", 1).isdigit()),
         key=lambda d: float(d.name),
     )
     start: Path | None = None
@@ -119,10 +128,12 @@ def _start_time_pressure() -> Path:
     elif times and selector == "firstTime":
         start = times[0]
     elif selector == "startTime":
-        value = getattr(read_toplevel(_CONTROL_DICT, "startTime"), "text", None)
+        value = getattr(read_toplevel(control_dict, "startTime"), "text", None)
         start = next(
             (d for d in times if value is not None and float(d.name) == float(value)), None
         )
+    if start is not None:
+        start = region_path(start, mesh_region)
     if start is None or not (start / "p").is_file():
         raise ValueError(
             "MRF: cannot locate the 'p' field this case starts from (system/controlDict "
@@ -132,13 +143,13 @@ def _start_time_pressure() -> Path:
     return start / "p"
 
 
-def _reject_fixed_flux_pressure() -> None:
+def _reject_fixed_flux_pressure(case_dir: Path, mesh_region: str) -> None:
     """Raise when the start-time ``p`` carries a ``fixedFluxPressure`` patch."""
     # Native closes the corrector with constrainPressure(p, U, phiHbyA, rAU, MRF),
     # which writes the frame-aware wall gradient onto exactly those patches. NeoN
     # has the boundary condition but nothing to update its refGrad, so under MRF
     # the patch would silently behave as zeroGradient — a separate feature.
-    pressure = _start_time_pressure()
+    pressure = _start_time_pressure(case_dir, mesh_region)
     offending = [
         patch
         for patch, leaves in read_section(pressure, "boundaryField").items()
@@ -152,9 +163,9 @@ def _reject_fixed_flux_pressure() -> None:
         )
 
 
-def _reject_transient_algorithm() -> None:
+def _reject_transient_algorithm(case_dir: Path, mesh_region: str) -> None:
     """Raise unless the case runs the steady SIMPLE algorithm."""
-    if PressureVelocityAlgorithm.detect_and_create().spec is simple:
+    if PressureVelocityAlgorithm.detect_and_create(case_dir, mesh_region).spec is simple:
         return
     raise ValueError(
         "MRF: incompressibleFluidNeoN supports rotating zones only for the steady "
@@ -165,12 +176,12 @@ def _reject_transient_algorithm() -> None:
     )
 
 
-def _reject_dynamic_mesh() -> None:
+def _reject_dynamic_mesh(case_dir: Path, mesh_region: str) -> None:
     """Raise when the case selects a moving mesh."""
     # File presence is how this codebase selects a moving mesh (foam.initialization
     # .new_mesh). Native rebuilds the zone faces from MRFZone::update(), which the
     # pybFoam spec reaches through on_mesh_change; NeoN has no such hook.
-    if not _DYNAMIC_MESH_DICT.is_file():
+    if not (case_dir / region_file(_DYNAMIC_MESH_DICT, mesh_region)).is_file():
         return
     raise ValueError(
         "MRF: incompressibleFluidNeoN does not support rotating zones on a moving "
@@ -179,6 +190,21 @@ def _reject_dynamic_mesh() -> None:
         "them, so they would keep describing the initial mesh. Use a static mesh, or "
         "add that hook and contribute the rebuild to it."
     )
+
+
+@mrf.load
+def load(case_dir: Path, _instance_id: str, mesh_region: str = "region0") -> MRFPropertiesConfig:
+    """The region's ``constant/MRFProperties``, if this model supports the case.
+
+    Raises ``ValueError`` for a case it does not support: a time-varying ``omega``,
+    a ``fixedFluxPressure`` start-time ``p``, a transient algorithm or a moving mesh.
+    """
+    config = MRFPropertiesConfig.load(case_dir=case_dir, validate=False, mesh_region=mesh_region)
+    _reject_time_varying_omega(config)
+    _reject_fixed_flux_pressure(case_dir, mesh_region)
+    _reject_transient_algorithm(case_dir, mesh_region)
+    _reject_dynamic_mesh(case_dir, mesh_region)
+    return config
 
 
 @mrf.build
@@ -191,10 +217,6 @@ def build(self: MRFRuntime, config: MRFPropertiesConfig) -> list[InitStep]:
     no pybFoam mesh is needed on the Context. The InitStep is what orders the
     handle behind ``_neon_runtime``; the contributions take it off ``self``.
     """
-    _reject_time_varying_omega(config)
-    _reject_fixed_flux_pressure()
-    _reject_transient_algorithm()
-    _reject_dynamic_mesh()
 
     def create_mrf(context: dict[str, object]) -> nfb.MRFNeoN:
         self.frame = nfb.MRFNeoN(context["_neon_runtime"])

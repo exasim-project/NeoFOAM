@@ -92,9 +92,11 @@ KEpsilonFvSolution = kEpsilon.config(transportFvSolution)
 
 
 @kEpsilon.load
-def load(case_dir: Path, _instance_id: Optional[str]) -> SimpleNamespace:
+def load(
+    case_dir: Path, _instance_id: Optional[str], mesh_region: str = "region0"
+) -> SimpleNamespace:
     """The dictionary + the resolved :class:`KEpsilonCoeffs` the operations inject."""
-    return load_with_coefficients(case_dir, "kEpsilon", KEpsilonCoeffs)
+    return load_with_coefficients(case_dir, "kEpsilon", KEpsilonCoeffs, mesh_region)
 
 
 @kEpsilon.build

@@ -33,6 +33,7 @@ from neofoam.foam.schemes._variant import OPENFOAM_CONTEXT
 from neofoam.framework.model import Model
 from neofoam.framework.solver import Solver
 from neofoam.io import write_configs
+from neofoam.tooling.casebuild import empty, write
 
 # ---------------------------------------------------------------------------
 # Subclass synthesis
@@ -727,6 +728,17 @@ def test_field_factor_reads_only_the_explicit_entry_of_the_iteration(
     factors = _FIELD_FACTORS.load_relaxation_factors(_RELAXATION_CASES / case)
 
     assert factors.field_factor(name, final_iter) == factor
+
+
+def test_relaxation_factors_of_a_mesh_region_come_from_its_file(tmp_path: Path) -> None:
+    """The case has no ``system/fvSolution``: only ``system/fluid/fvSolution`` relaxes p."""
+    case = (
+        empty() | write("system/fluid/fvSolution", {"relaxationFactors": {"fields": {"p": 0.6}}})
+    ).build_at(tmp_path / "meshRegion")
+
+    factors = _FIELD_FACTORS.load_relaxation_factors(case.path, "fluid")
+
+    assert factors.field_factor("p", False) == 0.6
 
 
 def test_fvsolution_solver_fields_are_the_added_fields() -> None:

@@ -11,7 +11,9 @@ are module globals so tests can monkeypatch them without building a mesh. The ca
 read relative to the working directory, like every tool's dict file — ``neofoam
 preprocess`` runs the DAG from inside the case. setFields changes no topology; it passes
 the prior mesh straight through so the pipeline treats it like any mesh-advancing step,
-which also lets it be the pipeline's sink.
+which also lets it be the pipeline's sink. After splitMeshRegions, or with ``regions``
+listed, it sets each of those mesh regions instead, from the region's declaration
+(``system/<region>/setFields.yaml``), on the region's mesh read from disk.
 
 **Never on a restart.** The tool reads and writes the time directory the run *starts
 from*, so on a restart it would overwrite the very fields the run is restarting from —
@@ -25,8 +27,9 @@ so the step logs one line and passes the mesh through untouched. Neither ``Time.
 
 import logging
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
+import pybFoam as pyf
 from pydantic import BaseModel
 
 from neofoam.framework.initialization import InitStep, InitStepExecutionError
@@ -35,6 +38,7 @@ from neofoam.preprocess.apply import apply_set_fields
 from neofoam.preprocess.script import set_fields_for_case
 
 from .registry import register_tool
+from .split_mesh_regions import regions_of
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +47,8 @@ class SetFieldsStep(BaseModel):
     """Initialise the case's fields from ``system/setFields.yaml`` / ``setFields.py``."""
 
     tool: Literal["setFields"]
+    regions: Optional[list[str]] = None
+    """The mesh regions to set; default: those splitMeshRegions wrote, else the mesh."""
 
 
 setFieldsTool = Tool("setFields", consumes_mesh=True)
@@ -69,12 +75,23 @@ def _is_restart(case_dir: Path, start: str) -> bool:
     return False
 
 
+def _apply(mesh: Any, setup: Any) -> None:
+    """Apply ``setup`` to ``mesh``'s fields; a binding failure names the step."""
+    try:
+        apply_set_fields(mesh, setup.defaults, setup.regions)
+    except (ValueError, TypeError):
+        raise
+    except Exception as exc:  # binding-level failure
+        raise InitStepExecutionError("preprocess.setFields", [], exc) from exc
+
+
 @setFieldsTool.build
 def _build_set_fields(cfg: SetFieldsStep) -> list[InitStep]:
     def run(ctx: dict[str, Any]) -> Any:
-        mesh = ctx["_prev_mesh"]
+        prior = ctx["_prev_mesh"]
         case_dir = Path(".")
-        time = mesh.time()
+        regions = regions_of(cfg.regions, prior)
+        time = prior.time() if regions is None else ctx["_foam_time"]
         if _is_restart(case_dir, str(time.timeName())):
             logger.warning(
                 "preprocess.setFields: skipped — the run starts at %s, which is not the "
@@ -82,15 +99,13 @@ def _build_set_fields(cfg: SetFieldsStep) -> list[InitStep]:
                 "left as they are",
                 time.timeName(),
             )
-            return mesh
-        setup = set_fields_for_case(case_dir)
-        try:
-            apply_set_fields(mesh, setup.defaults, setup.regions)
-        except (ValueError, TypeError):
-            raise
-        except Exception as exc:  # binding-level failure
-            raise InitStepExecutionError("preprocess.setFields", [], exc) from exc
-        return mesh
+            return prior
+        if regions is None:
+            _apply(prior, set_fields_for_case(case_dir))
+            return prior
+        for region in regions:
+            _apply(pyf.createMesh(time, region=region), set_fields_for_case(case_dir, region))
+        return prior
 
     return [InitStep(name="preprocess.setFields", initializer=run)]
 

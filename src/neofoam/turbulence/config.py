@@ -134,6 +134,7 @@ def load_with_coefficients(
     case_dir: Union[str, Path],
     model: str,
     coeffs_type: type[CoeffsT],
+    mesh_region: str = "region0",
 ) -> SimpleNamespace:
     """A closure's runtime config: the dictionary plus its resolved coefficients.
 
@@ -141,7 +142,9 @@ def load_with_coefficients(
     multi-config spec, so ``config_injection`` finds either **by type**.
     ``validate=False`` mirrors that auto-load.
     """
-    properties = TurbulencePropertiesConfig.load(case_dir=case_dir, validate=False)
+    properties = TurbulencePropertiesConfig.load(
+        case_dir=case_dir, validate=False, mesh_region=mesh_region
+    )
     return SimpleNamespace(
         properties=properties,
         coeffs=model_coefficients(properties, model, coeffs_type),

@@ -13,9 +13,10 @@ subdict only).
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from neofoam.framework.model import ModelRuntime, ModelSpec
-from neofoam.io import mentions
+from neofoam.io import mentions, region_path
 
 from .pimpleAlgorithm import pimple
 from .simpleAlgorithm import simple
@@ -37,10 +38,16 @@ class PressureVelocitySettings:
     algorithm_type: str
     #: Set by the boussinesq model's resolve: dispatch the PIMPLE ``p_rgh`` arms.
     use_boussinesq: bool = False
+    #: The case and mesh region whose ``fvSolution`` the build reads.
+    case_dir: Path = Path(".")
+    mesh_region: str = "region0"
 
 
-def _runtime(spec: ModelSpec, algorithm_type: str) -> ModelRuntime:
-    return ModelRuntime(spec=spec, name=spec.name, config=PressureVelocitySettings(algorithm_type))
+def _runtime(
+    spec: ModelSpec, algorithm_type: str, case_dir: Path = Path("."), mesh_region: str = "region0"
+) -> ModelRuntime:
+    settings = PressureVelocitySettings(algorithm_type, case_dir=case_dir, mesh_region=mesh_region)
+    return ModelRuntime(spec=spec, name=spec.name, config=settings)
 
 
 class PressureVelocityAlgorithm:
@@ -52,15 +59,19 @@ class PressureVelocityAlgorithm:
         return [pimple, simple]
 
     @classmethod
-    def detect_and_create(cls, case_dir: Path = Path(".")) -> ModelRuntime:
-        """Detect the algorithm from fvSolution: a fresh runtime of its spec."""
-        fv_solution = case_dir / "system" / "fvSolution"
+    def detect_and_create(
+        cls, case_dir: Optional[Path] = None, mesh_region: str = "region0"
+    ) -> ModelRuntime:
+        """Detect the algorithm from the region's fvSolution: a fresh runtime of its spec."""
+        system = region_path(Path(case_dir or ".") / "system", mesh_region)
+        fv_solution = system / "fvSolution"
         algorithm_type = next(
             (block for block in ("PIMPLE", "SIMPLE", "PISO") if mentions(fv_solution, {(block,)})),
             "PIMPLE",
         )
 
-        return _runtime(simple if algorithm_type == "SIMPLE" else pimple, algorithm_type)
+        spec = simple if algorithm_type == "SIMPLE" else pimple
+        return _runtime(spec, algorithm_type, Path(case_dir or "."), mesh_region)
 
     @classmethod
     def create(cls, *, algorithm_type: str) -> ModelRuntime:

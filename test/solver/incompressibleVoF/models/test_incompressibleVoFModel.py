@@ -20,6 +20,7 @@ from neofoam.framework.model import ModelRuntime
 from neofoam.solver.incompressibleVoF.models.incompressibleVoFModel import (
     incompressibleVoFModel,
 )
+from neofoam.tooling.casebuild import empty, write
 
 _TUTORIAL = Path(__file__).parents[4] / "tutorials" / "damBreak"
 
@@ -43,3 +44,23 @@ def test_detect_models_returns_empty_list_for_the_real_damBreak_case(
     assert runtimes == []
     monkeypatch.chdir(_TUTORIAL)
     assert incompressibleVoFModel.detect_models() == []
+
+
+def test_detect_models_reads_the_case_dir_not_the_cwd(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # the rotor case carries constant/MRFProperties; the cwd does not
+    rotor = (
+        empty()
+        | write(
+            "constant/MRFProperties",
+            {"MRF1": {"cellZone": "rotor", "active": True, "axis": "(0 0 1)", "omega": 2}},
+        )
+    ).build_at(tmp_path / "rotor")
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    detected = {rt.name for rt in incompressibleVoFModel.detect_models(rotor.path)}
+
+    assert "mrf" in detected
