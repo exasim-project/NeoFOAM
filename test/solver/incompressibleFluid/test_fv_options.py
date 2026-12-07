@@ -48,15 +48,14 @@ was written there" is the guarantee that also keeps a case *without* an
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
 
 from neofoam.fv_options import fvOptions
+from neofoam.tooling.casebuild import block_mesh
 
 from .row4_cases import row4
 
@@ -80,18 +79,9 @@ def _run_case(
     name: str, variants: tuple[str, ...], tmp_path_factory: pytest.TempPathFactory
 ) -> dict[str, dict]:
     """Compose and mesh the case, then run one momentum+continuity pass per variant."""
-    case = row4(*variants).build_at(tmp_path_factory.mktemp(name) / "case").path
-    subprocess.run(["blockMesh", "-case", str(case)], check=True, capture_output=True, timeout=300)
-    for variant in ("with", "without"):
-        subprocess.run(
-            [sys.executable, str(_WORKER), str(case), variant],
-            check=True,
-            capture_output=True,
-            timeout=600,
-        )
+    case = (row4(*variants) | block_mesh()).build_at(tmp_path_factory.mktemp(name) / "case").path
     return {
-        variant: json.loads((case / f"fv_options-{variant}.json").read_text())
-        for variant in ("with", "without")
+        variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
     }
 
 

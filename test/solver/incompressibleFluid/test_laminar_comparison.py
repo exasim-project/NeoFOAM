@@ -12,26 +12,19 @@ it still calls ``turbulence.divDevReff(U)``.
 The bundled ``tutorials/pitzDaily`` case is switched to ``simulationType
 laminar`` for both solvers; incompressibleFluid (PIMPLE, native laminar) must
 match native ``pimpleFoam`` (laminar) to round-off on U and p.
+
+Tolerance: ``pytest.approx`` takes ``max(rel * |expected|, abs)`` per cell, which is
+never looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
 """
 
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from _helpers import run_solver
 
-from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
 
-from .._run_case import cwd
-from .comparison_helpers import (
-    compare_solver_fields,
-)
-
-FIELDS_TO_COMPARE = [
-    ("U", "volVectorField"),
-    ("p", "volScalarField"),
-]
+PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
 
 # The canonical laminar ``turbulenceProperties`` lives once, as a real case file
 # under the turbulence test cases — read it instead of re-encoding the dict here.
@@ -44,71 +37,32 @@ _LAMINAR_TURBULENCE_PROPERTIES = (
     / "turbulenceProperties"
 )
 
+SAME_TO_ROUND_OFF = 1e-10  # relative to each cell's value
+ROUND_OFF_NEAR_ZERO = 1e-15  # absolute, where a field passes through zero
 
-def _make_laminar(case_dir: Path) -> None:
-    shutil.copyfile(_LAMINAR_TURBULENCE_PROPERTIES, case_dir / "constant" / "turbulenceProperties")
+END_TIME = 0.01
+_CONTROL_DICT = {"endTime": END_TIME, "writeControl": "adjustable", "writeInterval": END_TIME}
 
 
-def test_laminar_solver_comparison(tmp_path: Path) -> None:
+@pytest.fixture
+def pipeline() -> Pipeline:
+    return (
+        from_template(PITZDAILY)
+        | block_mesh()
+        | patch("system/controlDict", _CONTROL_DICT)
+        | copy(_LAMINAR_TURBULENCE_PROPERTIES, "constant/turbulenceProperties")
+    )
+
+
+def test_laminar_solver_comparison(case: CaseDir) -> None:
     """Native laminar incompressibleFluid vs native pimpleFoam (laminar)."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "tutorials" / "pitzDaily"
+    pimpleFoam = run_solver("pimpleFoam", case)
+    incompressibleFluid = run_solver("incompressibleFluid", case)
 
-    end_time = 0.01
-    write_interval = 0.01
-
-    # Build custom case: copy, mesh, patch timing.
-    custom_case = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
-    ).build_at(tmp_path / "laminar_custom_solver")
-    _make_laminar(custom_case.path)
-
-    # Build native case: copy, mesh, patch timing.
-    native_case = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
-    ).build_at(tmp_path / "laminar_native_solver")
-    _make_laminar(native_case.path)
-
-    with cwd(custom_case.path):
-        run(["incompressibleFluid"])
-
-    result = subprocess.run(
-        ["pimpleFoam", "-case", str(native_case.path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
+    assert incompressibleFluid.time == pimpleFoam.time == END_TIME
+    assert incompressibleFluid.U == pytest.approx(
+        pimpleFoam.U, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
     )
-    assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
-
-    all_match, failed_fields, failed_details = compare_solver_fields(
-        custom_case.path,
-        native_case.path,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-15,
+    assert incompressibleFluid.p == pytest.approx(
+        pimpleFoam.p, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
     )
-
-    if not all_match:
-        parts = []
-        for fname in failed_fields:
-            max_abs, max_rel = failed_details.get(fname, (float("nan"), float("nan")))
-            parts.append(f"{fname}(abs={max_abs:.3e}, rel={max_rel:.3e})")
-        pytest.fail("Field values differ between solvers: " + ", ".join(parts))

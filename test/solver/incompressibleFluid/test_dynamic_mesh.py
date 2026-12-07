@@ -42,14 +42,14 @@ The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``
 
 from __future__ import annotations
 
-import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
+
+from neofoam.tooling.casebuild import CaseDir, block_mesh
 
 _HERE = Path(__file__).parent
 _CASE = _HERE / "cases" / "movingRow4"
@@ -72,11 +72,8 @@ _ATOL = 1e-12
 
 
 def _run(case: Path) -> dict:
-    subprocess.run(["blockMesh", "-case", str(case)], check=True, capture_output=True, timeout=300)
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case)], check=True, capture_output=True, timeout=600
-    )
-    return json.loads((case / "dynamic_mesh.json").read_text())
+    block_mesh()(CaseDir(case))
+    return run_worker(_WORKER, case, str(case))
 
 
 @pytest.fixture(scope="module")

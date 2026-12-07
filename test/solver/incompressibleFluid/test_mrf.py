@@ -37,15 +37,14 @@ difference of two O(1)-magnitude sources, so a few ulp is the whole error budget
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
 
 from neofoam.solver.incompressibleFluid.models.mrf import mrf
+from neofoam.tooling.casebuild import block_mesh
 
 from .row4_cases import row4
 
@@ -76,12 +75,12 @@ def rotor_row4(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
     the same numbers — the frame terms do not depend on the time derivative — so
     the extra coverage is a parametrize entry, not a test body.
     """
-    case = row4(*request.param).build_at(tmp_path_factory.mktemp("mrfRow4") / "case").path
-    subprocess.run(["blockMesh", "-case", str(case)], check=True, capture_output=True, timeout=300)
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case)], check=True, capture_output=True, timeout=600
+    case = (
+        (row4(*request.param) | block_mesh())
+        .build_at(tmp_path_factory.mktemp("mrfRow4") / "case")
+        .path
     )
-    return json.loads((case / "mrf.json").read_text())
+    return run_worker(_WORKER, case, str(case))
 
 
 # --- detection -------------------------------------------------------------
