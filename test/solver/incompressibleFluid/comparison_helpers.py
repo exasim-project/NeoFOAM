@@ -7,10 +7,9 @@ Ported from ``feat/python_solvers`` to support the minimal incompressibleFluid
 port. Provides case setup, field loading via pybFoam, and field-level numerical
 comparison. OpenFOAM/pybFoam are treated as always available.
 
-Field reads run in an **isolated subprocess** (``CaseDir.read_field``):
-constructing ``Foam::Time`` more than once per process corrupts OpenFOAM's
-global state — an in-process second read silently returns the *previous*
-case's fields, which made every comparison a false pass.
+Field reads go through ``CaseDir.read_field``, which stages each case's time
+folder and reads it on a ``Foam::Time`` of its own, so a read never sees the
+previous case's fields.
 """
 
 import shutil
@@ -36,7 +35,7 @@ def read_internal_fields(
 ) -> Dict[str, np.ndarray]:
     """Read vol*Field internal fields from ``time_dir``, a time directory of *case_dir*.
 
-    One fresh interpreter per field — exactly one ``Foam::Time`` per process.
+    One ``Foam::Time`` per field, in this process.
     """
     case = CaseDir(case_dir)
     return {name: case.read_field(name, time=time_dir.name) for name in field_names}

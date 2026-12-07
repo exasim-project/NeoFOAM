@@ -15,9 +15,7 @@ must be essentially identical (in practice bitwise-equal). This is the port's
 acceptance gate.
 
 Each solver runs in its own subprocess (NeoN/Kokkos + OpenFOAM per-process
-global state), and each case is read back in its own subprocess too
-(``CaseDir.read_field``): constructing a second ``Foam::Time`` in one
-interpreter corrupts reads.
+global state); each case is read back with ``CaseDir.read_field``.
 """
 
 from __future__ import annotations
@@ -35,7 +33,7 @@ from _helpers import FPE_TRAP_OFF, run_python
 from neofoam.tooling.casebuild import CaseDir
 
 # Disable OpenFOAM's floating-point-exception trap before pybFoam is imported
-# (in the field-reader subprocess).
+# (by the field reader).
 os.environ.setdefault("FOAM_SIGFPE", "false")
 
 # Short transient: fixed steps (deltaT 0.005) over 100 steps exercises the full
@@ -87,7 +85,7 @@ def _final_time_dir(case: Path) -> Path:
 def _load_internal_fields(
     case: Path, time_dir: Path, field_names: tuple[str, ...]
 ) -> dict[str, np.ndarray]:
-    """Read vol*Field internal fields via pybFoam, each in a subprocess of its own."""
+    """Read vol*Field internal fields via pybFoam, each on a ``Foam::Time`` of its own."""
     return {name: CaseDir(case).read_field(name, time=time_dir.name) for name in field_names}
 
 

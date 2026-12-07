@@ -22,7 +22,7 @@ solving it in a fresh interpreter is
 :func:`solver.incompressibleFluid.solved_case.solved_cavity`, shared with the
 solver-side ``test_post_process.py``; pytest puts ``test/`` on ``sys.path`` for
 both packages, so it is imported by its package path rather than copied. The
-reference read of ``p`` gets its own process again via ``CaseDir.read_field``.
+reference read of ``p`` goes through ``CaseDir.read_field``.
 
 **Tolerances.** ``_RTOL`` is the ASCII round-trip of the written ``0.003/p`` at
 the helper's ``writePrecision 12``, with two decades of headroom. The probe's

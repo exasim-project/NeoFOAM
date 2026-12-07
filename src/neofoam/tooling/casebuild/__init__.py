@@ -27,14 +27,15 @@ Interface (``__all__`` — grouped by role):
   entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
   committed file or directory, :func:`configs`, :func:`block_mesh`, :func:`box`,
   :func:`snappy_hex_mesh`.
-* **Read back**: :meth:`CaseDir.read_field` — a method on the case you hold, not a
-  free function, so it is discoverable from the value.
+* **Read back**: :func:`open_fields` opens one time folder of a case and reads its
+  fields by name on one ``Time`` and mesh, in this process; :meth:`CaseDir.read_field`
+  is the one-field shortcut on the case you hold.
 
 Internals, off the interface but importable from their modules: the ``run_tool``
 ``ToolSpec`` driver behind the meshing steps (``casebuild.meshing``), the
 ``BoxMeshStep`` parameter model (``casebuild.meshing``), the ``pipe`` function
 (a second spelling of ``|`` — ``casebuild.pipeline``), and the ``read_field`` free
-function ``CaseDir.read_field`` delegates to (``casebuild.reader``).
+function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
 
 from neofoam.tooling.casebuild.meshing import block_mesh, box, snappy_hex_mesh
@@ -45,6 +46,7 @@ from neofoam.tooling.casebuild.pipeline import (
     empty,
     from_template,
 )
+from neofoam.tooling.casebuild.reader import open_fields
 from neofoam.tooling.casebuild.steps import configs, copy, patch, write
 
 __all__ = [
@@ -60,4 +62,5 @@ __all__ = [
     "block_mesh",
     "box",
     "snappy_hex_mesh",
+    "open_fields",
 ]

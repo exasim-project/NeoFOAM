@@ -14,8 +14,8 @@ entry, not a second test body.
 
 **The solved case.** Building the cavity, overlaying the declaration and solving
 it in a fresh interpreter is :func:`solved_case.solved_cavity`, shared with the
-``test/postprocess`` e2e modules; the reference read of ``p`` gets its own
-process again via ``CaseDir.read_field``.
+``test/postprocess`` e2e modules; the reference read of ``p`` goes through
+``CaseDir.read_field``.
 
 **Parallel.** A decomposed run of the same case is
 ``test_post_process_parallel.py``; nothing here needs MPI.

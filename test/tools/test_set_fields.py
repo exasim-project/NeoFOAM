@@ -26,7 +26,7 @@ untouched.
 
 The case is copied into ``tmp_path`` first — preprocessing writes ``0/`` and
 ``constant/polyMesh`` — and the written field is read back through
-``CaseDir.read_field``, i.e. in a fresh process: the ``Foam::Time``
+``CaseDir.read_field``, on a ``Foam::Time`` of its own: the ``Foam::Time``
 ``run_preprocess`` built is gone by the time it returns, so reading through the
 mesh it published would touch freed memory.
 """
