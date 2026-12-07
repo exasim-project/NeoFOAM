@@ -26,10 +26,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Optional
+from types import MappingProxyType
+from typing import Any, Literal, Optional, get_args
 
 import pybFoam as pyf
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from neofoam.framework.tools.spec import ToolSpec
 from neofoam.tooling.casebuild.pipeline import CaseDir, Step
@@ -141,17 +142,80 @@ def snappy_hex_mesh(
     return step
 
 
+#: A face of the box, named for the axis it is normal to and the end it sits at.
+Side = Literal["xMin", "xMax", "yMin", "yMax", "zMin", "zMax"]
+
+#: The patch types a box can give its patches.
+PatchType = Literal["patch", "wall", "empty", "symmetry", "symmetryPlane", "cyclic"]
+
+#: Each side's face of ``hex (0 1 2 3 4 5 6 7)`` over the box's vertices, pointing outwards.
+_SIDE_FACES: dict[str, str] = {
+    "xMin": "(0 4 7 3)",
+    "xMax": "(2 6 5 1)",
+    "yMin": "(1 5 4 0)",
+    "yMax": "(3 7 6 2)",
+    "zMin": "(0 3 2 1)",
+    "zMax": "(4 5 6 7)",
+}
+
+
+class Patch(BaseModel):
+    """A patch of a :func:`box`: the sides it covers and its type.
+
+    ``Patch("yMin", "yMax", type="wall")`` covers the two y sides with one ``wall`` patch.
+    """
+
+    faces: tuple[Side, ...]
+    type: PatchType = "patch"
+
+    def __init__(self, *faces: Side, type: PatchType = "patch") -> None:  # noqa: A002
+        super().__init__(faces=faces, type=type)
+
+
+#: The ``patches`` of a :func:`box` with each side its own ``patch``, named for the side.
+SIDES: Mapping[str, Patch] = MappingProxyType({side: Patch(side) for side in get_args(Side)})
+
+
 class BoxMesh(BaseModel):
     """An axis-aligned box ``blockMeshDict``, origin-anchored; pass it to :func:`block_mesh`."""
 
     n: tuple[int, int, int] = (3, 3, 1)
     dims: tuple[float, float, float] = (0.1, 0.1, 0.1)
+    patches: Optional[dict[str, Patch]] = None
+
+    @field_validator("patches")
+    @classmethod
+    def _every_side_once(cls, patches: Optional[dict[str, Patch]]) -> Optional[dict[str, Patch]]:
+        if patches is None:
+            return None
+        used = [face for patch in patches.values() for face in patch.faces]
+        twice = sorted({face for face in used if used.count(face) > 1})
+        if twice:
+            raise ValueError(f"box(): side(s) {', '.join(twice)} are in more than one patch")
+        missing = [side for side in get_args(Side) if side not in used]
+        if missing:
+            raise ValueError(f"box(): side(s) {', '.join(missing)} are in no patch")
+        return patches
+
+    def _boundary(self) -> str:
+        """The ``boundary`` entries, one line per patch in the order given."""
+        patches = self.patches
+        if patches is None:
+            front_and_back: PatchType = "empty" if self.n[2] == 1 else "wall"
+            patches = {
+                "walls": Patch("xMin", "xMax", "yMin", "yMax", type="wall"),
+                "frontAndBack": Patch("zMin", "zMax", type=front_and_back),
+            }
+        lines = []
+        for name, patch in patches.items():
+            faces = "".join(_SIDE_FACES[face] for face in patch.faces)
+            lines.append(f"    {name} {{ type {patch.type}; faces ({faces}); }}")
+        return "\n".join(lines)
 
     def render(self) -> str:
-        """The ``blockMeshDict`` text (front/back ``empty`` when 2D)."""
+        """The ``blockMeshDict`` text (front/back ``empty`` when 2D, unless *patches* say)."""
         lx, ly, lz = self.dims
         nx, ny, nz = self.n
-        fb_type = "empty" if nz == 1 else "wall"
         return f"""FoamFile
 {{
     version     2.0;
@@ -174,8 +238,7 @@ edges ();
 
 boundary
 (
-    walls {{ type wall; faces ((0 4 7 3)(2 6 5 1)(1 5 4 0)(3 7 6 2)); }}
-    frontAndBack {{ type {fb_type}; faces ((0 3 2 1)(4 5 6 7)); }}
+{self._boundary()}
 );
 
 mergePatchPairs ();
@@ -186,11 +249,20 @@ def box(
     *,
     n: tuple[int, int, int] = (3, 3, 1),
     dims: tuple[float, float, float] = (0.1, 0.1, 0.1),
+    patches: Optional[Mapping[str, Patch]] = None,
 ) -> BoxMesh:
     """A box of *n* cells over *dims*, for ``block_mesh(box(...))``.
 
     Lets a test vary resolution by argument instead of committing dict variants. The case
     must still carry ``controlDict``/``fvSchemes``/``fvSolution`` (OpenFOAM mesh
-    prerequisites).
+    prerequisites). Without *patches* the box has ``walls`` and ``frontAndBack`` (``empty``
+    when ``n[2] == 1``); with them, each named :class:`Patch` in the order given, every side
+    in exactly one (:data:`SIDES` gives each side its own)::
+
+        box(n=(20, 4, 1), dims=(1.0, 0.2, 0.1), patches={
+            "inlet": Patch("xMin"), "outlet": Patch("xMax"),
+            "walls": Patch("yMin", "yMax", type="wall"),
+            "frontAndBack": Patch("zMin", "zMax", type="empty"),
+        })
     """
-    return BoxMesh(n=n, dims=dims)
+    return BoxMesh(n=n, dims=dims, patches=None if patches is None else dict(patches))

@@ -30,7 +30,8 @@ Interface (``__all__`` — grouped by role):
   :func:`snappy_hex_mesh`, and :func:`field`, which defines or updates a field of the meshed
   case (so it comes after the meshing step).
 * **Values** passed to a step: :func:`box` returns a box ``blockMeshDict`` that
-  ``block_mesh(box(...))`` writes before meshing; ``block_mesh()`` meshes the case's own.
+  ``block_mesh(box(...))`` writes before meshing, its patches named by :class:`Patch` (or
+  :data:`SIDES`, one per side); ``block_mesh()`` meshes the case's own.
   :func:`set_regions` returns a per-cell value for ``field(internal=...)`` from setFields
   selectors, :class:`Dim` the field's ``dimensions``, and :data:`ALL_PATCHES` the ``bc`` key
   for every patch of the mesh.
@@ -46,7 +47,7 @@ function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
 
 from neofoam.tooling.casebuild.fields import ALL_PATCHES, Dim, field, set_regions
-from neofoam.tooling.casebuild.meshing import block_mesh, box, snappy_hex_mesh
+from neofoam.tooling.casebuild.meshing import SIDES, Patch, block_mesh, box, snappy_hex_mesh
 from neofoam.tooling.casebuild.pipeline import (
     CaseDir,
     Pipeline,
@@ -70,6 +71,8 @@ __all__ = [
     "block_mesh",
     "snappy_hex_mesh",
     "box",
+    "Patch",
+    "SIDES",
     "field",
     "set_regions",
     "Dim",
