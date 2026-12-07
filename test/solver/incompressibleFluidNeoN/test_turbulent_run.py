@@ -17,13 +17,11 @@ the case dicts, not in this file.
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver
 
 from neofoam.tooling.casebuild import block_mesh, from_template
 
@@ -41,27 +39,9 @@ def test_incompressibleFluidNeoN_SA_DDES_runs(tmp_path: Path) -> None:
     source_case = repo_root / "test" / "setup_saddes"
     case = (from_template(source_case) | block_mesh()).build_at(tmp_path / "sa_ddes")
 
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
-        ],
-        cwd=str(case.path),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"incompressibleFluidNeoN (SA-DDES) failed (rc={result.returncode}):\n"
-        f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
-
-    nut = case.read_field("nut")
-    nutilda = case.read_field("nuTilda")
+    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    nut = neon.nut
+    nutilda = neon.nuTilda
 
     assert np.all(np.isfinite(nut)), "nut contains non-finite values"
     assert np.all(np.isfinite(nutilda)), "nuTilda contains non-finite values"

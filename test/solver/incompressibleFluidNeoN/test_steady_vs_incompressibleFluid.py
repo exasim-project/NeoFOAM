@@ -48,21 +48,22 @@ HbyA corrections, the rAtU velocity corrector) instead of plain SIMPLE.
 
 Process hygiene follows the established comparison tests: each solver runs in
 its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
-case is read back in its own subprocess too (``pyfoam_field_reader``).
+field is read back in its own subprocess too (``run_solver``).
+
+``pytest.approx`` takes ``max(rtol * |reference|, atol)`` per cell, which is never
+looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
 """
 
 from __future__ import annotations
 
-import os
-import re
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver
 
+from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template, patch
 from solver.incompressibleFluid.comparison_helpers import relative_l2_error
 
 _HERE = Path(__file__).parent
@@ -70,7 +71,9 @@ _CASE = _HERE / "cases" / "pitzDailySteady"
 _SOLUTION = _CASE / "solution"
 # Relative L2 bound of the reference against native simpleFoam (module docstring).
 _NATIVE_REL_L2_TOL = 1e-10
-_FIELD_READER = _HERE.parent / "pyfoam_field_reader.py"
+# kEpsilon round-off bound of the regex-relaxation and SIMPLEC checks, as in ``MODELS``.
+RTOL = 1e-8
+ATOL_SCALE = 1e-10  # atol = ATOL_SCALE * peak |reference field|
 
 # Per-model comparison spec:
 #     (fields, (rtol, atol_scale)_roundoff, (rtol, atol_scale)_converged)
@@ -99,221 +102,57 @@ MODELS = {
 }
 
 
-def _prepare_case(
-    model: str,
-    dest: Path,
-    end_time: int,
-    fv_solution: Path | None = None,
-) -> None:
-    """Copy the committed case, overlay the model, set the iteration count, mesh it."""
-    shutil.copytree(_CASE, dest, ignore=shutil.ignore_patterns("models", "solution"))
+def _case(model: str, dest: Path, end_time: int, fv_solution: Path | None = None) -> CaseDir:
+    """The committed case with the model overlaid and *end_time* iterations, meshed."""
     overlay = _CASE / "models" / model
-    shutil.copyfile(overlay / "turbulenceProperties", dest / "constant" / "turbulenceProperties")
-    for field in (overlay / "0").iterdir():
-        shutil.copyfile(field, dest / "0" / field.name)
+    pipeline = (
+        from_template(_CASE)
+        | copy(overlay / "turbulenceProperties", "constant/turbulenceProperties")
+        | copy(overlay / "0", "0")
+    )
     if fv_solution is not None:
-        shutil.copyfile(fv_solution, dest / "system" / "fvSolution")
-    control_dict = dest / "system" / "controlDict"
-    text = control_dict.read_text()
-    text = re.sub(r"^endTime\s+\S+;", f"endTime         {end_time};", text, count=1, flags=re.M)
-    text = re.sub(
-        r"^writeInterval\s+\S+;",
-        f"writeInterval   {end_time};",
-        text,
-        count=1,
-        flags=re.M,
-    )
-    control_dict.write_text(text)
-    result = subprocess.run(
-        ["blockMesh", "-case", str(dest)], capture_output=True, text=True, timeout=120
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
-
-
-def _run_solver(code: str, case: Path, label: str) -> None:
-    """Run a solver snippet in an isolated subprocess in ``case``."""
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=str(case),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"{label} failed (rc={result.returncode}):\n"
-        f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
-
-
-def _run_neon(case: Path) -> None:
-    _run_solver(
-        "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
-        case,
-        "incompressibleFluidNeoN (steady)",
-    )
-
-
-def _run_reference(case: Path) -> None:
-    _run_solver(
-        "from neofoam.solver.incompressibleFluid import run; run(['incompressibleFluid'])",
-        case,
-        "incompressibleFluid (steady)",
-    )
-
-
-def _final_time_dir(case: Path) -> Path:
-    times = sorted(
-        (
-            d
-            for d in case.iterdir()
-            if d.is_dir() and d.name.replace(".", "").isdigit() and float(d.name) > 0
-        ),
-        key=lambda d: float(d.name),
-    )
-    assert times, f"no output time directories in {case}"
-    return times[-1]
-
-
-def _load_internal_fields(
-    case: Path, fields: tuple[str, ...], out_dir: Path
-) -> dict[str, np.ndarray]:
-    """Read the final time's internal fields via pybFoam, isolated in a subprocess."""
-    out_dir.mkdir(parents=True)
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(_FIELD_READER),
-            str(case),
-            str(_final_time_dir(case)),
-            str(out_dir),
-            *fields,
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, (
-        f"field read failed for {case} (rc={result.returncode}):\n"
-        f"{result.stdout}\n{result.stderr[-3000:]}"
-    )
-    return {name: np.load(out_dir / f"{name}.npy") for name in fields}
-
-
-def _assert_fields_match(
-    result_case: Path,
-    reference_case: Path,
-    tmp_path: Path,
-    label: str,
-    fields: tuple[str, ...],
-    rtol: float,
-    atol_scale: float,
-) -> None:
-    result_final = _final_time_dir(result_case)
-    reference_final = _final_time_dir(reference_case)
-    assert result_final.name == reference_final.name, (
-        f"solvers wrote different final times: {result_final.name} vs {reference_final.name}"
-    )
-
-    result_vals = _load_internal_fields(result_case, fields, tmp_path / f"{label}_result")
-    reference_vals = _load_internal_fields(reference_case, fields, tmp_path / f"{label}_reference")
-
-    failures = []
-    for name in fields:
-        reference = reference_vals[name]
-        result = result_vals[name]
-        assert reference.shape == result.shape, f"{name}: shape {reference.shape} vs {result.shape}"
-        peak = float(np.max(np.abs(reference))) or 1.0
-        max_abs = float(np.max(np.abs(result - reference)))
-        print(f"[{label}] {name}: max abs diff = {max_abs:.3e} (peak = {peak:.3e})")
-        if not np.allclose(result, reference, rtol=rtol, atol=atol_scale * peak):
-            failures.append(f"{name}(max abs={max_abs:.3e}, peak={peak:.3e})")
-
-    assert not failures, f"{label}: fields diverged beyond rtol={rtol:.0e}: " + ", ".join(failures)
-
-
-def _assert_fields_match_l2(
-    result_case: Path,
-    reference_case: Path,
-    tmp_path: Path,
-    label: str,
-    fields: tuple[str, ...],
-) -> None:
-    """Per-field relative L2 difference of the final times is at most ``_NATIVE_REL_L2_TOL``."""
-    result_final = _final_time_dir(result_case)
-    reference_final = _final_time_dir(reference_case)
-    assert result_final.name == reference_final.name, (
-        f"solvers wrote different final times: {result_final.name} vs {reference_final.name}"
-    )
-
-    result_vals = _load_internal_fields(result_case, fields, tmp_path / f"{label}_result")
-    reference_vals = _load_internal_fields(reference_case, fields, tmp_path / f"{label}_reference")
-
-    failures = []
-    for name in fields:
-        reference = reference_vals[name]
-        result = result_vals[name]
-        error = relative_l2_error(result, reference)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        max_abs = float(np.max(np.abs(result - reference)))
-        print(
-            f"[{label}] {name}: relative L2 = {error:.3e}, "
-            f"max abs diff = {max_abs:.3e} (peak = {peak:.3e})"
-        )
-        if not error <= _NATIVE_REL_L2_TOL:
-            failures.append(f"{name}(relative L2={error:.3e}, max abs={max_abs:.3e})")
-
-    bound = f"{_NATIVE_REL_L2_TOL:.0e}"
-    assert not failures, f"{label}: relative L2 above {bound}: " + ", ".join(failures)
+        pipeline = pipeline | copy(fv_solution, "system/fvSolution")
+    return (
+        pipeline
+        | patch("system/controlDict", endTime=end_time, writeInterval=end_time)
+        | block_mesh()
+    ).build_at(dest)
 
 
 @pytest.mark.parametrize("model", list(MODELS), ids=list(MODELS))
 def test_neon_steady_two_iterations_roundoff(model: str, tmp_path: Path) -> None:
     """Per-iteration SIMPLE parity is machine precision (sharp, fast check)."""
     fields, (rtol, atol_scale), _ = MODELS[model]
-    neon_case = tmp_path / "neon"
-    reference_case = tmp_path / "reference"
-    _prepare_case(model, neon_case, end_time=2)
-    _prepare_case(model, reference_case, end_time=2)
+    case = _case(model, tmp_path / "case", end_time=2)
 
-    _run_neon(neon_case)
-    _run_reference(reference_case)
+    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    _assert_fields_match(
-        neon_case,
-        reference_case,
-        tmp_path,
-        f"{model}_steady2",
-        fields,
-        rtol,
-        atol_scale,
-    )
+    assert neon.time == incompressibleFluid.time > 0
+    for name in fields:
+        reference = getattr(incompressibleFluid, name)
+        peak = float(np.max(np.abs(reference))) or 1.0
+        assert getattr(neon, name) == pytest.approx(reference, rel=rtol, abs=atol_scale * peak), (
+            f"{model}: {name}"
+        )
 
 
 @pytest.mark.parametrize("model", list(MODELS), ids=list(MODELS))
 def test_neon_steady_converged_matches_incompressibleFluid(model: str, tmp_path: Path) -> None:
     """The converged SIMPLE fixed points agree (slow: ~2 min per solver)."""
     fields, _, (rtol, atol_scale) = MODELS[model]
-    neon_case = tmp_path / "neon"
-    reference_case = tmp_path / "reference"
-    _prepare_case(model, neon_case, end_time=500)
-    _prepare_case(model, reference_case, end_time=500)
+    case = _case(model, tmp_path / "case", end_time=500)
 
-    _run_neon(neon_case)
-    _run_reference(reference_case)
+    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    _assert_fields_match(
-        neon_case,
-        reference_case,
-        tmp_path,
-        f"{model}_converged",
-        fields,
-        rtol,
-        atol_scale,
-    )
+    assert neon.time == incompressibleFluid.time > 0
+    for name in fields:
+        reference = getattr(incompressibleFluid, name)
+        peak = float(np.max(np.abs(reference))) or 1.0
+        assert getattr(neon, name) == pytest.approx(reference, rel=rtol, abs=atol_scale * peak), (
+            f"{model}: {name}"
+        )
 
 
 @pytest.mark.skipif(shutil.which("simpleFoam") is None, reason="native simpleFoam not on PATH")
@@ -321,21 +160,15 @@ def test_neon_steady_converged_matches_incompressibleFluid(model: str, tmp_path:
 def test_reference_steady_matches_native_simpleFoam(model: str, tmp_path: Path) -> None:
     """incompressibleFluid (SIMPLE) matches native simpleFoam to round-off."""
     fields = MODELS[model][0]
-    reference_case = tmp_path / "reference"
-    native_case = tmp_path / "native"
-    _prepare_case(model, reference_case, end_time=50)
-    _prepare_case(model, native_case, end_time=50)
+    case = _case(model, tmp_path / "case", end_time=50)
 
-    _run_reference(reference_case)
-    result = subprocess.run(
-        ["simpleFoam", "-case", str(native_case)],
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, f"simpleFoam failed: {result.stderr[-3000:]}"
+    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    simpleFoam = run_solver("simpleFoam", case)
 
-    _assert_fields_match_l2(reference_case, native_case, tmp_path, f"{model}_native", fields)
+    assert incompressibleFluid.time == simpleFoam.time > 0
+    for name in fields:
+        error = relative_l2_error(getattr(incompressibleFluid, name), getattr(simpleFoam, name))
+        assert error <= _NATIVE_REL_L2_TOL, f"{model}: {name} relative L2 = {error:.3e}"
 
 
 def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
@@ -359,23 +192,18 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
     the flow develops at, which needs a few iterations to grow past the tolerance.
     """
     fv_solution = _SOLUTION / "regexEquations" / "fvSolution"
-    neon_case = tmp_path / "neon"
-    reference_case = tmp_path / "reference"
-    _prepare_case("kEpsilon", neon_case, end_time=10, fv_solution=fv_solution)
-    _prepare_case("kEpsilon", reference_case, end_time=10, fv_solution=fv_solution)
+    case = _case("kEpsilon", tmp_path / "case", end_time=10, fv_solution=fv_solution)
 
-    _run_neon(neon_case)
-    _run_reference(reference_case)
+    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    _assert_fields_match(
-        neon_case,
-        reference_case,
-        tmp_path,
-        "kEpsilon_regexEquations",
-        ("U", "p", "k", "epsilon", "nut"),
-        1e-8,
-        1e-10,
-    )
+    assert neon.time == incompressibleFluid.time > 0
+    for name in ("U", "p", "k", "epsilon", "nut"):
+        reference = getattr(incompressibleFluid, name)
+        peak = float(np.max(np.abs(reference))) or 1.0
+        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
+            f"kEpsilon_regexEquations: {name}"
+        )
 
 
 def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
@@ -397,20 +225,15 @@ def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
     pitzDaily mesh.
     """
     fv_solution = _SOLUTION / "simplec" / "fvSolution"
-    neon_case = tmp_path / "neon"
-    reference_case = tmp_path / "reference"
-    _prepare_case("kEpsilon", neon_case, end_time=2, fv_solution=fv_solution)
-    _prepare_case("kEpsilon", reference_case, end_time=2, fv_solution=fv_solution)
+    case = _case("kEpsilon", tmp_path / "case", end_time=2, fv_solution=fv_solution)
 
-    _run_neon(neon_case)
-    _run_reference(reference_case)
+    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    _assert_fields_match(
-        neon_case,
-        reference_case,
-        tmp_path,
-        "kEpsilon_simplec2",
-        ("U", "p", "k", "epsilon", "nut"),
-        1e-8,
-        1e-10,
-    )
+    assert neon.time == incompressibleFluid.time > 0
+    for name in ("U", "p", "k", "epsilon", "nut"):
+        reference = getattr(incompressibleFluid, name)
+        peak = float(np.max(np.abs(reference))) or 1.0
+        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
+            f"kEpsilon_simplec2: {name}"
+        )
