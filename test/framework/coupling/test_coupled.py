@@ -548,7 +548,9 @@ def test_a_transfer_mapping_maps_no_faces_onto_a_value() -> None:
     coupling(regions["fluid"]).add(Global("wall"), _MeanMeter(regions["fluid"]))
 
     with pytest.raises(
-        ValueError, match="'nearest-neighbor' maps face -> face, cell -> cell, not face -> value"
+        ValueError,
+        match="'nearest-neighbor' maps face -> face, cell -> cell, point -> point, .*, "
+        "not face -> value",
     ):
         _run(regions)
 

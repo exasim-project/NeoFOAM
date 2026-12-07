@@ -61,6 +61,20 @@ class FaceData(_Data):
     entity: ClassVar[str] = "face"
 
 
+class PointData(_Data):
+    """Data with one row per point of a patch (:class:`~neofoam.framework.coupling.PatchPoints`).
+
+    A :class:`~neofoam.framework.coupling.Patch` holds it too, next to its face data.
+
+    Example::
+
+        class WallDisplacement(PointData):
+            D: Array
+    """
+
+    entity: ClassVar[str] = "point"
+
+
 class CellData(_Data):
     """Data with one row per cell of :class:`~neofoam.framework.coupling.Cells`.
 
@@ -99,10 +113,10 @@ class ProbeData(_Data):
 
 
 def base_name(model: type[_Data]) -> str:
-    """The base of ``model``: ``FaceData``, ``CellData``, ``ValueData`` or ``ProbeData``."""
+    """The name of the data kind ``model`` derives from, e.g. ``FaceData`` or ``PointData``."""
     return next(
         base.__name__
-        for base in (FaceData, CellData, ValueData, ProbeData)
+        for base in (FaceData, PointData, CellData, ValueData, ProbeData)
         if issubclass(model, base)
     )
 
@@ -111,7 +125,8 @@ def check_model(model: Any, owner: str) -> type[_Data]:
     """``model`` if it is a data model with fields of its kind; ``TypeError`` naming ``owner``."""
     if not (isinstance(model, type) and issubclass(model, _Data) and model.entity):
         raise TypeError(
-            f"{owner} declares {model!r}, which is no FaceData, CellData, ValueData or ProbeData"
+            f"{owner} declares {model!r}, which is no FaceData, PointData, CellData, ValueData "
+            "or ProbeData"
         )
     kind = model.field_kind
     for name, info in model.model_fields.items():
@@ -170,7 +185,7 @@ def check_received(name: str, announced: dict[str, Any], port: CoupledPort) -> N
 def check_rows(stream: Stream, data: Data, size: Optional[int], port: CoupledPort) -> None:
     """Raise ``ValueError`` unless ``data`` has a row per entity of the port (``size``)."""
     entity = stream.model.entity
-    if size is None or entity not in ("face", "cell"):
+    if size is None or entity not in ("face", "point", "cell"):
         return
     for name, values in data.items():
         if len(values) != size:

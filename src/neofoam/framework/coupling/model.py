@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from neofoam.framework.operations import IterativeOp, Operation, Operations, SequentialOp
+from neofoam.framework.solver.runtime import Finalizer
 from neofoam.framework.types import OperationMetadata, OperationNumber
 
 from . import field_port
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from .exchanges import CouplingLoop, ParticipantExchanges
 
 
-class Participant:
+class Participant(Finalizer):
     """The coupling of one region: its coupled ports and the operations they need.
 
     A solver that supports coupling adds it in its init, with its mesh geometry
@@ -43,7 +44,8 @@ class Participant:
         coupling(ctx).add(Patch("top"), bc)
 
     A region whose solve is not idempotent declares the state its repeated
-    coupling passes start from in :attr:`iteration_state`.
+    coupling passes start from in :attr:`iteration_state`. The solver's finalize
+    ends a backend's coupling (a preCICE participant), so its partners do not wait.
     """
 
     def __init__(
@@ -58,6 +60,11 @@ class Participant:
         self.iteration_state = IterationState()
         self._operations: Optional[Operations] = None
         self._bind_field_ports(fields)
+
+    def finalize(self) -> None:
+        """Finalize the region's coupling backend, if it has one."""
+        if self.coupling is not None and self.coupling.backend is not None:
+            self.coupling.backend.finalize()
 
     def _bind_field_ports(self, fields: Optional[FieldAccess]) -> None:
         """Bind the region's field ports of the yaml through the solver's ``fields``."""
@@ -169,7 +176,9 @@ class Participant:
         uncoupled or steady region. ``ValueError`` when the region would run no time step.
         """
         coupling = self.coupling
-        if coupling is None or len(coupling.group) < 2 or ctx.time is None:
+        if coupling is None or ctx.time is None:
+            return None
+        if coupling.backend is None and len(coupling.group) < 2:
             return None
         _check_steps(coupling, ctx.time)
         names = operation_names(graph)
@@ -181,7 +190,9 @@ class Participant:
                 f"between the solutionLoop's {SET_TIME_STEP} and {INCREMENT_TIME}"
             )
         step: Callable[[Context], None] = TimeStep(coupling)
-        if coupling.comm is not None:
+        if coupling.backend is not None:
+            step = coupling.backend.time_step(coupling)
+        elif coupling.comm is not None:
             step = coupling.comm.time_step(step)
         return Operation(
             func=SequentialOp(step),
@@ -221,7 +232,9 @@ def _coupling_op(
     geometries: Mapping[str, Geometry],
     state: IterationState,
 ) -> IterativeOp:
-    """The op of ``loop``; the region's communicator builds it under MPI."""
+    """The op of ``loop``; a backend or the region's communicator (MPI) may build it."""
+    if coupling.backend is not None:
+        return coupling.backend.coupling_op(coupling, loop, ports, geometries, state)
     if coupling.comm is None:
         return CouplingLoopOp(coupling, loop, ports, geometries, state)
     return coupling.comm.coupling_op(coupling, loop, ports, geometries, state)

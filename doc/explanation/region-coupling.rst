@@ -156,6 +156,49 @@ serial coupling loop may neither enclose a loop coupling two of its regions
 nor hold their time step: place it around named operations or make it
 parallel. A steady region has no time step, so a serial loop may wrap it whole.
 
+**One acceleration over all exchanges.** An acceleration per exchange relaxes that
+exchange's streams alone, blind to how the other interfaces move them: where one
+region touches several interfaces, each acceleration takes the others' changes for
+its own. ``acceleration`` on the loop instead relaxes the carried data of all its
+exchanges as one vector, the loop's interface quasi-Newton (IQN-ILS, Degroote et
+al., as in preCICE), which then fits the cross terms too:
+
+.. code-block:: yaml
+
+    couplings:
+      - name: cht
+        exchanges: [air-pcb, air-heatSink, pcb-heatSink]   # no per-exchange acceleration
+        acceleration: {type: iqn-ils, initial-relaxation: 1.0, time-windows-reused: 10,
+                       data: [T]}
+        convergence:
+          - {type: relative, data: T, limit: 1.0e-7}
+
+A loop has one or the other (checked at load). Any ``CouplingAcceleration`` works
+there, but only a multi-dimensional one (IQN-ILS) gains from it. The carried data is
+what the scheme relaxes: serial, the streams from later-stepping regions to earlier
+ones; parallel, all of them. ``iqn-ils`` is preCICE's own ``IQNILSAcceleration``
+(``neofoam.precice_algorithms``, NeoFOAM built with
+``NEOFOAM_WITH_PRECICE_ALGORITHMS``) with its options and defaults: each data field
+of each stream is a preCICE data, so the ``residual-sum`` preconditioner scales each
+stream's ``T`` (K) and ``q`` (W/m^2) by its own residual; ``filter`` (QR1, QR2, QR3)
+drops the near linearly dependent columns; ``time-windows-reused`` keeps the columns
+of past time steps; ``initial-relaxation`` is the first time step's first
+relaxation. ``data`` names the primary data, the others follow: on Robin interfaces
+accelerate ``T`` only, since a side's ``kDelta`` does not depend on the partner's
+temperature (constant in a solid and in an energy-only fluid loop), so its residual
+is zero and would only feed the preconditioner zero sub-vectors.
+``test_three_blocks_iqn`` (three blocks, two Robin interfaces, steady steps) needs
+6 and 4 iterations against 131 and 36 unaccelerated, 122 and 43 with Aitken per
+exchange, 126 and 38 with an IQN-ILS per exchange. On board_cooling (nine interfaces,
+1 ms steps, limit 1e-7) it takes Dirichlet-Neumann from 6.6 iterations per step with
+Aitken to 3.2, but not the unrelaxed Robin interfaces' 4: a Robin pass alone cuts the
+change about 500 times (3e-4 to 7e-7 in the second iteration), which IQN-ILS's first
+quasi-Newton step, even with past time steps' columns, does not better, so the third
+iteration converges either way, then the final one. IQN-ILS only cuts the third
+iteration's change from about 3e-8 to 1e-11. A Dirichlet-Neumann pass costs more
+than a Robin one, so unrelaxed Robin stays the fastest there (0.82 s per step
+against 1.0).
+
 The file is checked as it loads, by the same ``check_exchanges`` as
 ``participant_exchanges``: unknown keys, types or options, an exchange in no loop
 or in two, two exchanges or loops of one name, a port in two exchanges, a
@@ -189,7 +232,7 @@ only.
 entry of ``ctx.loops`` it counts. The first loop test tells each partner what a
 port sends and its geometry, checks the pairs, binds the mappings once and builds the leader. Each test then sends the ports' data, a stream per data model
 (serial: to later partners at once), and the leader's decision, convergence
-and acceleration included, comes back; on
+and acceleration (per exchange over its streams, or one over the loop's) included, comes back; on
 another iteration each port receives its partner's data, mapped and validated. All
 regions leave the loop on the same iteration.
 

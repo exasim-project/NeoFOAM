@@ -43,7 +43,10 @@ class _Bare(BaseModel):
         (_Plain, "_Plain.h is not Array: a FaceData holds Array fields only"),
         (_Listed, "_Listed.weights is not Array"),
         (_Vector, "_Vector.U is not Scalar: a ValueData holds Scalar fields only"),
-        (_Bare, "declares <class .*_Bare'>, which is no FaceData, CellData, ValueData or Probe"),
+        (
+            _Bare,
+            "declares <class .*_Bare'>, which is no FaceData, PointData, CellData, ValueData",
+        ),
     ],
     ids=["float", "list", "array in ValueData", "no data base"],
 )

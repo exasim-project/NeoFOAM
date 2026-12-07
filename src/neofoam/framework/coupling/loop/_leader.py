@@ -147,12 +147,12 @@ class Leader:
         self._streams = {stream.id: stream for stream in streams}
         self._convergence = tuple(loop.convergence)
         self._max_iterations = loop.max_iterations
-        self._acceleration = dict(loop.acceleration)
         # whether a stream's receiver takes what it sent in this iteration
         self._fresh = {
             stream.id: not parallel and rank[stream.region] < rank[stream.partner[0]]
             for stream in streams
         }
+        self._accelerations = self._accelerated(loop)
         self._outcome: Optional[CouplingOutcome] = None
         # nothing counts as converged before an iteration measured it
         self._unmeasured = {name: math.inf for stream in streams for name in stream.names}
@@ -258,6 +258,8 @@ class Leader:
         """Each stream's carried data for the next iteration; ``None`` at the end."""
         current = {stream_id: current[stream_id] for stream_id in self._streams}
         if iteration == 0:
+            for measure in self._convergence:
+                measure.new_series()
             self._carried = current
             return self._start_iteration(iteration + 1, final=self._max_iterations <= 1)
         changes = {
@@ -268,6 +270,7 @@ class Leader:
         if self._final:
             converged = self._converged_before_final or self._converged(changes)
             self._iterated(iteration, converged)
+            self._close_accelerations(current)
             self._finish(iteration, converged)
             return None
         self._carried = current
@@ -299,7 +302,9 @@ class Leader:
         listed = list(changes.values())
         if not self._convergence:
             return bool(unchanged(listed))
-        return all(bool(measure(listed)) for measure in self._convergence)
+        # every measure sees every iteration: a stateful one (residual-relative) keeps its first
+        verdicts = [bool(measure(listed)) for measure in self._convergence]
+        return all(verdicts)
 
     def _iterated(self, iteration: int, converged: bool) -> None:
         """Report the iteration that ended to the execution observer."""
@@ -329,19 +334,35 @@ class Leader:
                 stacklevel=_stacklevel(),
             )
 
+    def _close_accelerations(self, current: dict[StreamId, Data]) -> None:
+        """Hand each acceleration what its streams sent in the final iteration."""
+        # an acceleration learning across time steps keeps the last iteration's data
+        for acceleration, streams in self._accelerations:
+            hook = getattr(acceleration, "converged", None)  # a plain function has none
+            if hook is not None:
+                hook([current[stream_id] for stream_id in streams])
+
+    def _accelerated(self, loop: CouplingLoop) -> list[tuple[Any, list[StreamId]]]:
+        """Each acceleration of ``loop`` and the streams it relaxes: the carried ones."""
+        carried = [stream_id for stream_id in self._streams if not self._fresh[stream_id]]
+        if loop.joint_acceleration is not None:
+            groups = [(loop.joint_acceleration, carried)]
+        else:
+            groups = [
+                (
+                    acceleration,
+                    [stream for stream in carried if self._streams[stream].exchange == name],
+                )
+                for name, acceleration in loop.acceleration.items()
+            ]
+        return [(acceleration, streams) for acceleration, streams in groups if streams]
+
     def _start_iteration(self, number: int, final: bool) -> dict[StreamId, Data]:
         """Start iteration ``number`` (from 1): what each stream carries, relaxed."""
         if number == 1:
             self._residuals = dict(self._unmeasured)
         self._final = final
-        for exchange_name, acceleration in self._acceleration.items():
-            carried = [
-                stream_id
-                for stream_id in self._streams
-                if self._streams[stream_id].exchange == exchange_name and not self._fresh[stream_id]
-            ]
-            if not carried:
-                continue
+        for acceleration, carried in self._accelerations:
             relaxed = acceleration([self._carried[stream_id] for stream_id in carried], number)
             self._carried.update(zip(carried, relaxed))
         return dict(self._carried)

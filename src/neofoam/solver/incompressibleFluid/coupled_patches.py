@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The coupled patches of the fluid: of ``T`` (heat)."""
+"""The coupled patches of the fluid: of ``T`` (heat) and ``pointDisplacement`` (motion)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,21 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import numpy as np
+import pybFoam as pyf
 from pybFoam import fvc
+from pydantic import Field
 
+from neofoam.foam.forces import wall_traction
 from neofoam.framework.context import Context
 from neofoam.framework.coupling import coupled
-from neofoam.io import region_path
-from neofoam.solver.regions import WallHeatFlux, WallTemperature, coupled_entries
+from neofoam.io import OF, BaseConfig, IOStrategy, region_path
+from neofoam.solver.regions import (
+    WallDisplacement,
+    WallHeatFlux,
+    WallTemperature,
+    WallTraction,
+    coupled_entries,
+)
 
 from .models.boussinesq import BoussinesqConfig
 
@@ -115,15 +124,71 @@ class CoupledTemperature(FoamPatch):
         self.set_wall_T(data.T)
 
 
+@IOStrategy(OF("constant/transportProperties"))
+class _Density(BaseConfig):
+    """``rho`` of ``constant/transportProperties``: the kinematic solver's traction needs it."""
+
+    rho: float = Field(gt=0)
+
+
+@coupled
+class CoupledDisplacement(FoamPatch):
+    """The fluid side of a fluid-structure interface on the moving mesh's patch ``patch``.
+
+    Receives the solid's displacement at the patch points into the motion solver's
+    ``pointDisplacement`` (``fixedValue`` there: the next mesh update moves the
+    patch); sends the traction the flow exerts on the patch faces,
+    :func:`~neofoam.foam.forces.wall_traction` with ``rho`` of
+    ``constant/transportProperties``. The patch of ``0/pointDisplacement`` (a moving
+    mesh, ``constant/dynamicMeshDict``) is coupled by its entry
+    ``coupled coupledDisplacement;``.
+    Example (``0/pointDisplacement``)::
+
+        flap { type fixedValue; value uniform (0 0 0); coupled coupledDisplacement; }
+    """
+
+    def __init__(
+        self,
+        field: str,
+        patch: str,
+        ctx: Context,
+        case_dir: Path = Path("."),
+        mesh_region: str = "region0",
+    ) -> None:
+        super().__init__(field, patch, ctx, case_dir, mesh_region)
+        self.rho = _Density.load(case_dir=self.case_dir, mesh_region=mesh_region).rho
+        self.displacement = pyf.pointVectorField.from_registry(ctx.mesh, field)
+
+    def nu_eff(self) -> Any:
+        """The effective viscosity ``nu + nut`` at the patch faces."""
+        turbulence = self.ctx.models["turbulence"]
+        nu = np.asarray(turbulence.nu()()[self.patch], dtype=float)
+        return nu + np.asarray(turbulence.nut()()[self.patch], dtype=float)
+
+    @coupled.sends
+    def send(self) -> WallTraction:
+        U, p = self.ctx.fields["U"], self.ctx.fields["p"]
+        return WallTraction(traction=wall_traction(U, p, self.rho, self.patch, self.nu_eff()))
+
+    @coupled.receives
+    def receive(self, data: WallDisplacement) -> None:
+        # OpenFOAM's ==: a fixedValue patch ignores =
+        self.displacement.boundaryFieldRef()[self.patch] == np.asarray(data.D, dtype=float)  # noqa: B015
+
+
 COUPLED_PATCHES: dict[str, type[FoamPatch]] = {
     "coupledTemperature": CoupledTemperature,
+    "coupledDisplacement": CoupledDisplacement,
 }
 
 #: the ``type`` of a coupled patch of each condition, for ``coupled_entries``
 PATCH_TYPES = {"coupledTemperature": "fixedValue"}
 
+#: the same for ``pointDisplacement``
+DISPLACEMENT_PATCH_TYPES = {"coupledDisplacement": "fixedValue"}
+
 #: the coupled field files of the fluid and their conditions
-COUPLED_FIELDS = {"T": PATCH_TYPES}
+COUPLED_FIELDS = {"T": PATCH_TYPES, "pointDisplacement": DISPLACEMENT_PATCH_TYPES}
 
 
 def start_entries(

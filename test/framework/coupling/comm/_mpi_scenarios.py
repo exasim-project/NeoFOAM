@@ -21,6 +21,8 @@ from neofoam.framework.coupling import (
     Global,
     MpiCommChannel,
     Patch,
+    PatchPoints,
+    PointData,
     Scalar,
     ValueData,
 )
@@ -225,6 +227,12 @@ class _Heat(ValueData):
     q: Scalar
 
 
+class _Displacement(PointData):
+    """A displacement per patch point."""
+
+    D: Array
+
+
 def ports() -> None:
     """A port over 3 processes: a patch gathers rows and scatters them back; a Global the root's."""
     world = _world()
@@ -265,3 +273,53 @@ def port_without_points() -> None:
     part.hand_over({"q": _Flux(q=np.arange(6.0))} if comm.is_root else {})
     first = {0: 0, 1: 1, 2: 3}[world.rank]
     assert received[-1].q.tolist() == list(np.arange(first, first + rows, dtype=float))
+
+
+def point_ports() -> None:
+    """Patch points over 3 processes: a point two processes share is the root's once."""
+    # process r holds the face at x = r + 0.5 and the points x = r and r + 1 (the last
+    # none: an empty process); the region's points are x = 0, 1, 2
+    rank = _world().rank
+    comm = RegionComm(_world())
+    faces = np.array([[rank + 0.5, 0.0]]) if rank < 2 else np.empty((0, 2))
+    points = np.array([[rank, 0.0], [rank + 1.0, 0.0]]) if rank < 2 else np.empty((0, 2))
+    received: list[Any] = []
+    patch = CoupledPort(
+        "a",
+        "flap",
+        Patch("flap"),
+        (Stream(_Flux, print),),
+        (Stream(_Displacement, received.append),),
+    )
+    geometry = Geometry(
+        faces, np.ones(len(faces)), len(faces), {"point": Geometry.of(points, None)}
+    )
+    part = _Port(comm, patch, geometry)
+    if comm.is_root:
+        assert part.geometry.size == 2, part.geometry
+        whole_points = part.geometry.of_entity("point")
+        assert whole_points.size == 3, whole_points
+        assert np.asarray(whole_points.points)[:, 0].tolist() == [0.0, 1.0, 2.0]
+    whole: Any = part.gather_sent(Stream(_Flux, print), _Flux(q=faces[:, 0]))
+    if comm.is_root:
+        assert whole.q.tolist() == [0.5, 1.5], whole.q
+    displaced = {"D": _Displacement(D=10.0 * np.array([[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]]))}
+    part.hand_over(displaced if comm.is_root else {})
+    expected = 10.0 * np.column_stack([points[:, 0], np.ones(len(points))])
+    np.testing.assert_array_equal(np.reshape(received[-1].D, expected.shape), expected)
+
+    points_only = CoupledPort(
+        "a",
+        "flap_points",
+        PatchPoints("flap"),
+        (Stream(_Displacement, print),),
+        (Stream(_Displacement, received.append),),
+    )
+    part = _Port(comm, points_only, Geometry.of(points, None))
+    if comm.is_root:
+        assert part.geometry.size == 3, part.geometry
+    sent_points: Any = part.gather_sent(Stream(_Displacement, print), _Displacement(D=points))
+    if comm.is_root:
+        assert np.asarray(sent_points.D)[:, 0].tolist() == [0.0, 1.0, 2.0], sent_points.D
+    part.hand_over({"D": _Displacement(D=-sent_points.D)} if comm.is_root else {})
+    np.testing.assert_array_equal(np.reshape(received[-1].D, points.shape), -points)

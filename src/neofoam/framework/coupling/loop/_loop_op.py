@@ -93,7 +93,8 @@ class CouplingLoopOp(IterativeOp):
         self._check()
         # set at the first test
         self._connected = False
-        self._mappers: dict[str, BoundMapping] = {}
+        # by (port, stream key): a port's face and point data map from different points
+        self._mappers: dict[LocalStream, BoundMapping] = {}
         self._controller: Optional[Leader] = None
         # the streams whose data the partner receives fresh, as the leader last decided
         self._fresh: frozenset[LocalStream] = frozenset()
@@ -173,10 +174,10 @@ class CouplingLoopOp(IterativeOp):
         """What every port sends now, by stream; ``ValueError`` for a wrong row count."""
         current: dict[LocalStream, Data] = {}
         for port in self._ports:
-            size = self._geometries[port.name].size
+            geometry = self._geometries[port.name]
             for stream in port.sends:
                 data = sent(stream, port, self.loop.name, when)
-                check_rows(stream, data, size, port)
+                check_rows(stream, data, geometry.of_entity(stream.model.entity).size, port)
                 current[(port.name, stream.key)] = data
         return current
 
@@ -220,20 +221,28 @@ class CouplingLoopOp(IterativeOp):
             exchange = self.exchange_of(port)
             announced = self._receive(self._partner_region(port), Tag.port(exchange.name))
             check_received(exchange.name, announced, port)
-            if port.receives:
-                self._mappers[port.name] = self._bind(exchange, announced, port)
+            for stream in port.receives:
+                self._mappers[(port.name, stream.key)] = self._bind(
+                    exchange, announced, port, stream
+                )
         if self.is_leader:
             self._controller = Leader(
                 self._loop_streams(path, streams), self.label, self.loop, self._group
             )
         self._connected = True
 
-    def _bind(self, exchange: Exchange, announced: dict[str, Any], port: CoupledPort) -> Any:
-        """The exchange's mapping onto ``port``; ``ValueError`` naming both ports."""
+    def _bind(
+        self, exchange: Exchange, announced: dict[str, Any], port: CoupledPort, stream: Stream
+    ) -> Any:
+        """The exchange's mapping of ``stream`` onto ``port``; ``ValueError`` naming both ports."""
+        # each side's geometry is that of the stream's entity: a patch's face centres or points
+        sent_entity, received_entity = announced["entities"][stream.key], stream.model.entity
         try:
-            for stream in port.receives:
-                exchange.mapping.check(announced["entities"][stream.key], stream.model.entity)
-            return exchange.mapping.bind(announced["geometry"], self._geometries[port.name])
+            exchange.mapping.check(sent_entity, received_entity)
+            return exchange.mapping.bind(
+                announced["geometry"].of_entity(sent_entity),
+                self._geometries[port.name].of_entity(received_entity),
+            )
         except ValueError as error:
             raise ValueError(
                 f"exchange '{exchange.name}' ({announced['label']} -> {port.label}): {error}"
@@ -312,4 +321,4 @@ class CouplingLoopOp(IterativeOp):
         else:
             # in the leader's region the carried data is the leader's own history
             data = {name: np.array(values) for name, values in data.items()}
-        return stream.model.model_validate(self._mappers[port.name](data))
+        return stream.model.model_validate(self._mappers[(port.name, stream.key)](data))

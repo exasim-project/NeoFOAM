@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator
 import neofoam.io.dictread as dictread
 from neofoam.algorithms.field_writer.writer import FieldHook
 from neofoam.algorithms.solution_loop.config import TimeControlConfig
-from neofoam.framework.coupling import Array, FaceData
+from neofoam.framework.coupling import Array, FaceData, PointData
 from neofoam.io import YAML, IOStrategy, region_path
 from neofoam.mpi import initialize
 
@@ -24,8 +24,10 @@ __all__ = [
     "CoupledEntriesWriteHook",
     "NearWallTemperature",
     "ParticipantConfig",
+    "WallDisplacement",
     "WallHeatFlux",
     "WallTemperature",
+    "WallTraction",
     "coupled_entries",
     "keep_coupled_entries",
     "region_comm",
@@ -159,6 +161,34 @@ class NearWallTemperature(FaceData):
     def value_fraction(self, own_kDelta: Any) -> Any:
         """The receiving side's ``valueFraction`` per face, from its own ``kDelta``."""
         return self.kDelta / (self.kDelta + np.asarray(own_kDelta, dtype=float))
+
+
+class WallTraction(FaceData):
+    """What a fluid sends a solid: the force per area it exerts on each face, ``(n, 3)``.
+
+    The solid receives it and sends a :class:`WallDisplacement` back.
+
+    Example::
+
+        @coupled.sends
+        def send(self) -> WallTraction:
+            return WallTraction(traction=wall_traction(U, p, rho, self.patch, nu_eff))
+    """
+
+    traction: Array
+
+
+class WallDisplacement(PointData):
+    """What a solid sends a fluid: the displacement of each patch point, ``(n, 3)``.
+
+    Example::
+
+        @coupled.receives
+        def receive(self, data: WallDisplacement) -> None:
+            self.displacement.boundaryFieldRef()[self.patch] == data.D
+    """
+
+    D: Array
 
 
 def coupled_entries(path: Path, patch_types: Mapping[str, str]) -> dict[str, str]:

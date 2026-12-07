@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pickle
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, Sequence
 
 import numpy as np
@@ -173,7 +173,8 @@ class RegionComm:
 
     multiRun gives it to a region on more than one process (``ParticipantExchanges.comm``);
     the region's coupling ops then run on the whole ports on the root, gathered from
-    its processes and scattered back, while the others run a follower op.
+    its processes and scattered back (a patch's points, shared between processes,
+    once each), while the others run a follower op.
     ``comm`` is the region's mpi4py communicator; rank 0 is the root. Every
     method is collective: each process of the region calls it, in the same order.
 
@@ -287,38 +288,129 @@ def _refuse_identity(
             )
 
 
+# coordinates closer than this fraction of the points' extent are one point
+POINT_TOLERANCE = 1e-9
+
+
+def unique_points(points: Any, tolerance: float = POINT_TOLERANCE) -> tuple[Any, Any]:
+    """Where each row of ``points`` sits among its unique rows, and those rows.
+
+    Rows coinciding within ``tolerance`` times the points' extent are one: a
+    patch point that several processes share. The unique rows keep the order in
+    which they first appear, so points without duplicates keep theirs. For the
+    points gathered from a region's processes; :class:`RegionComm` uses it.
+    Example::
+
+        index, unique = unique_points(gathered)  # gathered[i] is unique[index[i]]
+    """
+    points = np.asarray(points, dtype=float)
+    if not len(points):
+        return np.zeros(0, dtype=int), points
+    flat = points.reshape(len(points), -1)
+    low = flat.min(axis=0)
+    extent = float(np.max(flat.max(axis=0) - low)) or 1.0
+    keys = np.round((flat - low) / (tolerance * extent)).astype(np.int64)
+    _, first, inverse = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(first)
+    renumbered = np.empty_like(order)
+    renumbered[order] = np.arange(len(order))
+    return renumbered[np.reshape(inverse, -1)], points[first[order]]
+
+
+@dataclass
+class _Layout:
+    """How one entity's rows of a port spread over the region's processes, on the root."""
+
+    # counts: the rows of each process, in rank order. A patch's points are shared
+    # between processes: index places each gathered row among the region's size unique
+    # points; faces and cells have none, their gathered rows are the region's
+    counts: Optional[tuple[int, ...]] = None
+    index: Optional[Any] = None
+    size: Optional[int] = None
+
+    def whole(self, gathered: Any) -> Any:
+        """The region's rows of the processes' rows ``gathered``: a shared point's last one."""
+        if self.index is None or gathered is None:
+            return gathered
+        gathered = np.asarray(gathered, dtype=float)
+        whole = np.zeros((self.size or 0, *gathered.shape[1:]))
+        whole[self.index] = gathered
+        return whole
+
+    def spread(self, whole: Any) -> Any:
+        """The processes' rows, in rank order, of the region's rows ``whole``."""
+        if self.index is None or whole is None:
+            return whole
+        return np.asarray(whole, dtype=float)[self.index]
+
+
 class _Port:
-    """A port over the region's processes: rows gathered to the root, its values handed back."""
+    """A port over the region's processes: rows gathered to the root (a shared point once)."""
 
     def __init__(self, comm: RegionComm, port: CoupledPort, geometry: Geometry) -> None:
         self._comm = comm
         self.port = port
-        self._counts: Optional[tuple[int, ...]] = None
         self.geometry = geometry
-        if _spread(port):
-            # the rows per process even without points or measures, for what the port receives
-            self._counts = comm.counts(geometry.size)
-            points, measures = self.gather(geometry.points), self.gather(geometry.measures)
-            if comm.is_root:
-                whole = Geometry.of(points, measures)
-                size = whole.size if self._counts is None else sum(self._counts)
-                self.geometry = replace(whole, size=size)
+        self._layouts: dict[str, _Layout] = {}
+        if not _spread(port):
+            return
+        main = port.location.entities[0]
+        if main == "point":
+            self.geometry = self._points(geometry)
+            return
+        # the rows per process even without points or measures, for what the port receives
+        counts = comm.counts(geometry.size)
+        self._layouts[main] = _Layout(counts)
+        points = self.gather(geometry.points, main)
+        measures = self.gather(geometry.measures, main)
+        entities = {s.model.entity for s in (*port.sends, *port.receives)}
+        others: dict[str, Geometry] = {}
+        if "point" in entities and "point" in port.location.entities:
+            others["point"] = self._points(geometry.of_entity("point"))
+        if comm.is_root:
+            whole = Geometry.of(points, measures)
+            size = whole.size if counts is None else sum(counts)
+            self.geometry = Geometry(whole.points, whole.measures, size, others)
 
-    def gather(self, rows: Any) -> Any:
-        """Every process's ``rows`` in rank order on the root (``None`` elsewhere)."""
+    def _points(self, geometry: Geometry) -> Geometry:
+        """The region's unique points of the processes' ``geometry``, on the root (else its own)."""
+        if geometry.points is None:
+            raise ValueError(
+                f"{self.port.label} exchanges point data on a region on several processes, "
+                "which needs the patch's points (MeshGeometry.patch_points) to tell the points "
+                "the processes share"
+            )
+        gathered = self._comm.gather(geometry.points)
+        if gathered is None:
+            self._layouts["point"] = _Layout()
+            return geometry
+        full, counts = gathered
+        index, points = unique_points(full)
+        self._layouts["point"] = _Layout(counts, index, len(points))
+        return Geometry.of(points, None)
+
+    def gather(self, rows: Any, entity: str = "face") -> Any:
+        """The region's rows of ``entity`` of all processes' ``rows``, on the root (else None)."""
         gathered = self._comm.gather(rows)
         if gathered is None:
             return None
         full, counts = gathered
-        if self._counts is None and counts is not None:
-            self._counts = counts
-        return full
+        layout = self._layouts.setdefault(entity, _Layout())
+        if layout.counts is None and counts is not None:
+            layout.counts = counts
+        return layout.whole(full)
+
+    def scatter(self, whole: Any, entity: str) -> Any:
+        """This process's rows of the region's rows ``whole`` of ``entity`` (on the root)."""
+        layout = self._layouts.get(entity, _Layout())
+        return self._comm.scatter(layout.spread(whole), layout.counts)
 
     def gather_sent(self, stream: Stream, sent: BaseModel) -> BaseModel:
         """What the whole port sends of ``stream``: the processes' rows, or the root's value."""
         if not _spread(self.port):
             return sent
-        rows = {name: self.gather(getattr(sent, name)) for name in stream.names}
+        entity = stream.model.entity
+        rows = {name: self.gather(getattr(sent, name), entity) for name in stream.names}
         whole: BaseModel = stream.model.model_validate(rows)
         return whole
 
@@ -328,7 +420,7 @@ class _Port:
             data = sent(stream, self.port, loop, when)
             if _spread(self.port):
                 for name in stream.names:
-                    self.gather(data[name])
+                    self.gather(data[name], stream.model.entity)
 
     def hand_over(self, whole: Mapping[str, BaseModel]) -> None:
         """Hand each receiving stream its rows of what the whole port receives (on the root)."""
@@ -336,8 +428,8 @@ class _Port:
             received = whole.get(stream.key)
             if _spread(self.port):
                 rows = {
-                    name: self._comm.scatter(
-                        None if received is None else getattr(received, name), self._counts
+                    name: self.scatter(
+                        None if received is None else getattr(received, name), stream.model.entity
                     )
                     for name in stream.names
                 }

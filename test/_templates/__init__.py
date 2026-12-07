@@ -65,6 +65,9 @@ static_case()      fluid.py       a step: the controlDict                 bindin
 MESH_REGIONS                      two unmeshed regions that differ in     io, turbulence,
                                   every file, the second with a           framework
                                   controlDict of its own
+FSI_WALL                          a box 4x4x1 fluid coupled to the        solver, foam
+                                  wallMotion region (fsi_coupling()),
+                                  multiRun
 SPLIT_BLOCKS       regions.py     regions_split_blocks: two cellZones     tools, solver
                                   its preprocess.yaml meshes and splits
                                   into regions; T in 0.orig

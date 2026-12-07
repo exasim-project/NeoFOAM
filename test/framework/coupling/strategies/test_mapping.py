@@ -215,7 +215,13 @@ def test_probe_takes_the_value_of_the_cell_nearest_each_point() -> None:
 @pytest.mark.parametrize(
     ("mapping", "sent", "received", "error"),
     [
-        (NearestNeighborMapping(), "face", "value", "maps face -> face, cell -> cell, not face"),
+        (
+            NearestNeighborMapping(),
+            "face",
+            "value",
+            "maps face -> face, cell -> cell, point -> point, face -> point, point -> face, "
+            "not face",
+        ),
         (IdentityMapping(), "cell", "face", "not cell -> face"),
         ({"type": "area-mean"}, "cell", "value", "maps face -> value, not cell -> value"),
         ({"type": "uniform"}, "face", "face", "maps value -> face, value -> cell, not face"),

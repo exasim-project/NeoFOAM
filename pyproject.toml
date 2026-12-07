@@ -33,6 +33,9 @@ dependencies = [
 # multiRun under mpirun (neofoam.solver.multiRun._launch); mpi4py must be built against
 # the MPI that OpenFOAM links.
 mpi = ["mpi4py>=3.1"]
+# the preCICE coupling backend (type: precice in system/coupling.yaml); pyprecice links
+# libprecice.
+precice = ["pyprecice>=3"]
 dev = [
     "pytest>=6.0",
     "pytest-cov",
@@ -204,6 +207,11 @@ follow_imports = "skip"
 # MPI run (neofoam.solver.vtkhdf_output) import it.
 [[tool.mypy.overrides]]
 module = ["mpi4py", "mpi4py.*"]
+ignore_missing_imports = true
+
+# pyprecice is the optional [precice] extra.
+[[tool.mypy.overrides]]
+module = ["precice", "precice.*"]
 ignore_missing_imports = true
 
 # opentelemetry is the optional [telemetry] extra — absent in most envs.

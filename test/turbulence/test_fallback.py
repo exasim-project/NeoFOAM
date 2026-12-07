@@ -133,7 +133,7 @@ class _StubOF:
 
 def test_handle_forwards_everything_to_the_of_model() -> None:
     of = _StubOF()
-    handle = FallbackHandle(of, operations=[])
+    handle = FallbackHandle(of, operations=[], name="laminar")
 
     assert handle.has_nut() is True
     assert handle.nut() == "nut-field"
@@ -149,10 +149,32 @@ def test_handle_forwards_everything_to_the_of_model() -> None:
 
 def test_handle_operations_returns_the_fallback_ops() -> None:
     sentinel = object()
-    handle = FallbackHandle(_StubOF(), operations=[sentinel])
+    handle = FallbackHandle(_StubOF(), operations=[sentinel], name="laminar")
     assert handle.operations == [sentinel]
 
 
 def test_handle_satisfies_momentum_transport_protocol() -> None:
-    handle = FallbackHandle(_StubOF(), operations=[])
+    handle = FallbackHandle(_StubOF(), operations=[], name="laminar")
     assert isinstance(handle, MomentumTransport)
+
+
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        ("laminar", ()),
+        ("kEpsilon", ("k", "epsilon", "nut")),
+        ("kOmegaSST", ("k", "omega", "nut")),
+        ("SpalartAllmaras", ("nuTilda", "nut")),
+    ],
+)
+def test_handle_state_fields_are_the_transported_fields_and_nut(
+    name: str, fields: tuple[str, ...]
+) -> None:
+    assert FallbackHandle(_StubOF(), operations=[], name=name).state_fields() == fields
+
+
+def test_handle_state_fields_refuse_a_model_without_registration() -> None:
+    handle = FallbackHandle(_StubOF(), operations=[], name="LaunderSharmaKE")
+
+    with pytest.raises(ValueError, match=r"'LaunderSharmaKE' runs on OpenFOAM without a NeoFOAM"):
+        handle.state_fields()

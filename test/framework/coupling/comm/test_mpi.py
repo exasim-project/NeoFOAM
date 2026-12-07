@@ -37,6 +37,7 @@ from neofoam.framework.coupling import (
     Patch,
     RegionComm,
 )
+from neofoam.framework.coupling.comm.mpi import unique_points
 from neofoam.framework.coupling.data import Stream
 from neofoam.framework.coupling.exchanges import participant_exchanges
 from neofoam.tooling.casebuild import empty
@@ -236,6 +237,28 @@ def test_region_comm_refuses_identity_for_a_port_spread_over_processes() -> None
         )
 
 
+def test_unique_points_tells_shared_points_apart_by_their_coordinates() -> None:
+    # two processes' patch points: (1, 0) on both, (2, 0) off by less than the tolerance
+    points = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 0.0], [2.0, 0.0], [2.0 + 1e-13, 0.0]])
+
+    index, unique = unique_points(points)
+
+    assert index.tolist() == [0, 1, 1, 2, 2]
+    np.testing.assert_array_equal(unique, [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]])
+
+
+def test_unique_points_keep_the_order_of_points_without_duplicates() -> None:
+    index, unique = unique_points(np.array([[3.0], [1.0], [2.0]]))
+
+    assert index.tolist() == [0, 1, 2] and unique[:, 0].tolist() == [3.0, 1.0, 2.0]
+
+
+def test_unique_points_of_no_points_are_none() -> None:
+    index, unique = unique_points(np.empty((0, 3)))
+
+    assert len(index) == 0 and unique.shape == (0, 3)
+
+
 @pytest.mark.parametrize(
     ("scenario", "processes"),
     [
@@ -250,6 +273,7 @@ def test_region_comm_refuses_identity_for_a_port_spread_over_processes() -> None
         (scenarios.region_comm_refusals, 5),
         (scenarios.ports, 3),
         (scenarios.port_without_points, 3),
+        (scenarios.point_ports, 3),
     ],
     ids=lambda value: getattr(value, "__name__", None),
 )

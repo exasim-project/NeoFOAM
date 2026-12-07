@@ -14,12 +14,14 @@ import pytest
 from framework.coupling.regions import never
 
 from neofoam.framework.coupling import (
+    CouplingAcceleration,
     CouplingConvergence,
     CouplingLoop,
     CouplingNotConvergedWarning,
     RelativeConvergence,
     StreamChange,
 )
+from neofoam.framework.coupling.comm.channel import Data
 from neofoam.framework.coupling.loop._leader import CouplingOutcome, GroupStream, Leader
 
 
@@ -148,6 +150,24 @@ def test_a_loop_converges_once_every_measure_of_its_convergence_holds() -> None:
     assert leader.outcome is not None and leader.outcome.converged
 
 
+def test_every_measure_of_a_loop_sees_every_iteration() -> None:
+    class _Counting(CouplingConvergence):
+        calls: list[int] = []
+
+        def __call__(self, changes: list[StreamChange]) -> bool:
+            self.calls.append(len(self.calls))
+            return True
+
+    # listed after a measure that does not hold: a residual-relative one keeps its first
+    counting = _Counting()
+    loop = CouplingLoop("n", ("x", "y"), convergence=(never, counting))
+    leader = Leader(_streams(), "b.n", loop, ("a", "b"))
+    for iteration in range(3):
+        leader.decide(_data(1.0, 2.0, 3.0, 4.0), iteration)
+
+    assert counting.calls == [0, 1]
+
+
 def test_a_loop_without_convergence_converges_once_the_data_is_unchanged() -> None:
     leader = Leader(_streams(), "b.n", CouplingLoop("n", ("x", "y")), ("a", "b"))
 
@@ -204,3 +224,51 @@ def test_the_leader_keeps_the_outcome_of_the_last_time_step_only() -> None:
     # b's x went 3 -> 4 in the second time step (1 -> 2 in the first); observers get both
     assert leader.outcome == CouplingOutcome(iterations=1, converged=False, residuals={"x": 0.25})
     assert not hasattr(leader, "outcomes")
+
+
+def test_the_leader_hands_an_acceleration_the_final_iterations_data() -> None:
+    class _Recording(CouplingAcceleration):
+        iterations: list[int] = []
+        closed: list[list[float]] = []
+
+        def __call__(self, sent: list[Data], iteration: int) -> list[Data]:
+            self.iterations.append(iteration)
+            return sent
+
+        def converged(self, sent: list[Data]) -> None:
+            self.closed.append([float(data["v"][0]) for data in sent])
+
+    recording = _Recording()
+    loop = CouplingLoop("n", ("x", "y"), scheme="parallel", acceleration={"x": recording})
+    leader = Leader(_streams(), "b.n", loop, ("a", "b"))
+    # converged in iteration 2: the third is final
+    for iteration, values in enumerate([(1.0, 2.0, 3.0, 4.0), *[(5.0, 6.0, 7.0, 8.0)] * 2]):
+        leader.decide(_data(*values), iteration)
+    assert leader.final and recording.closed == []
+
+    assert leader.decide(_data(9.0, 6.0, 7.0, 8.0), 3) is None
+
+    # what exchange x's streams sent in the final iteration, once, after its last relaxation
+    assert recording.iterations == [1, 2, 3]
+    assert recording.closed == [[9.0, 6.0]]
+
+
+def test_the_leader_starts_a_new_series_of_every_measure_each_time_step() -> None:
+    class _Counting(CouplingConvergence):
+        series: list[int] = []
+
+        def __call__(self, changes: list[StreamChange]) -> bool:
+            return True
+
+        def new_series(self) -> None:
+            self.series.append(len(self.series))
+
+    counting = _Counting()
+    leader = Leader(
+        _streams(), "b.n", CouplingLoop("n", ("x", "y"), convergence=(counting,)), ("a", "b")
+    )
+    for _time_step in range(2):
+        for iteration in range(3):
+            leader.decide(_data(1.0, 2.0, 3.0, 4.0), iteration)
+
+    assert counting.series == [0, 1]
