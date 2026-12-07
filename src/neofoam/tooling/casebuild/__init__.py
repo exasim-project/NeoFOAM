@@ -4,12 +4,12 @@
 """Pipe-composed OpenFOAM case construction.
 
 Describe a case as a start state (:func:`empty` / :func:`from_template`) composed with
-ordered steps — a meshing strategy (:func:`block_mesh`, :func:`box`,
+ordered steps — a meshing strategy (:func:`block_mesh`, optionally of a :func:`box`,
 :func:`snappy_hex_mesh`), :func:`patch`, :func:`write`, :func:`copy`, :func:`configs` —
 via ``|``, then materialize it with ``.build_at(dest)``::
 
     case = (
-        from_template(src) | block_mesh()
+        from_template(src) | block_mesh(box(n=(10, 1, 1), dims=(1, 0.1, 0.1)))
         | patch("system/controlDict", endTime=0.1)
     ).build_at(tmp)
 
@@ -22,18 +22,21 @@ Interface (``__all__`` — grouped by role):
 
 * **Compose & materialize** (the narrow core): :class:`Pipeline`, :class:`CaseDir`,
   :data:`Step`, :func:`empty`, :func:`from_template`. ``|`` composes,
-  ``.build_at(dest)`` materializes — one meaning each; everything else is a step.
+  ``.build_at(dest)`` materializes — one meaning each; everything else is a step or a
+  value passed to one.
 * **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch` edits
   entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
-  committed file or directory, :func:`configs`, :func:`block_mesh`, :func:`box`,
+  committed file or directory, :func:`configs`, :func:`block_mesh`,
   :func:`snappy_hex_mesh`.
+* **Values** passed to a step: :func:`box` returns a box ``blockMeshDict`` that
+  ``block_mesh(box(...))`` writes before meshing; ``block_mesh()`` meshes the case's own.
 * **Read back**: :func:`open_fields` opens one time folder of a case and reads its
   fields by name on one ``Time`` and mesh, in this process; :meth:`CaseDir.read_field`
   is the one-field shortcut on the case you hold.
 
 Internals, off the interface but importable from their modules: the ``run_tool``
 ``ToolSpec`` driver behind the meshing steps (``casebuild.meshing``), the
-``BoxMeshStep`` parameter model (``casebuild.meshing``), the ``pipe`` function
+``BoxMesh`` value :func:`box` returns (``casebuild.meshing``), the ``pipe`` function
 (a second spelling of ``|`` — ``casebuild.pipeline``), and the ``read_field`` free
 function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
@@ -60,7 +63,7 @@ __all__ = [
     "patch",
     "write",
     "block_mesh",
-    "box",
     "snappy_hex_mesh",
+    "box",
     "open_fields",
 ]
