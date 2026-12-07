@@ -6,16 +6,17 @@
 Runs the framework ``incompressibleFluidNeoN`` solver — whose turbulence is the
 pure-Python NeoN ModelSpec family (laminar / kEpsilon / SpalartAllmaras /
 kOmegaSST) — and the trusted pybFoam ``incompressibleFluid`` solver on
-byte-identical copies of the seeded ``cases/turbulentBox`` case, then compares
-the final internal fields (velocity, pressure and the turbulence fields the
-model owns) cell-by-cell.
+byte-identical copies of one seeded box case, then compares the final internal
+fields (velocity, pressure and the turbulence fields the model owns) cell-by-cell.
 
-The case is the committed no-wall-function box (seeded divergence-free random
-``U`` + random ``k``/``epsilon``/``nuTilda``/``omega``, all-zeroGradient BCs,
-one ``wall`` patch so wallDist is defined) with every linear solve driven to a
-very tight tolerance — both backends then discretise the same equations and
-converge to the same solution, so the comparison measures discretisation
-parity of the full PIMPLE + turbulence step, not linear-solver residuals.
+The case is the turbulence tests' no-wall-function box
+(:data:`~turbulence._parity_case.TURBULENCE_BASE`, one ``wall`` patch so wallDist is
+defined) with the committed seeded ``0/`` fields of ``cases/turbulentBox/0``
+(divergence-free random ``U`` + random ``k``/``epsilon``/``nuTilda``/``omega``) and
+every linear solve driven to a very tight tolerance — both backends then discretise
+the same equations and converge to the same solution, so the comparison measures
+discretisation parity of the full PIMPLE + turbulence step, not linear-solver
+residuals.
 
 Process hygiene follows the established comparison tests: each solver runs in
 its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
@@ -32,11 +33,44 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
+from turbulence._parity_case import TURBULENCE_BASE, turbulence_properties
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template
+from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template, patch
 
 _HERE = Path(__file__).parent
-_CASE = _HERE / "cases" / "turbulentBox"
+
+#: The seeded nonuniform ``0/`` fields, ``p`` among them.
+_SEEDED_FIELDS = _HERE / "cases" / "turbulentBox" / "0"
+
+#: Every pressure / velocity solve to 1e-13, as the closures' already are to 1e-14.
+_TIGHT_SOLVERS = {
+    **{
+        f"solvers.{name}": {
+            "solver": "PCG",
+            "preconditioner": "diagonal",
+            "tolerance": 1e-13,
+            "relTol": 0,
+            "maxIter": 5000,
+            "l1ScaledResidual": True,
+        }
+        for name in ("p", "pFinal")
+    },
+    **{
+        f"solvers.{name}": {
+            "solver": "PBiCGStab",
+            "preconditioner": "DILU",
+            "tolerance": 1e-13,
+            "relTol": 0,
+            "maxIter": 1000,
+            "l1ScaledResidual": True,
+        }
+        for name in ("U", "UFinal")
+    },
+    # All-zeroGradient pressure BCs: the closed-domain pressure level is pinned by the
+    # reference cell on both backends.
+    "PIMPLE.pRefCell": 0,
+    "PIMPLE.pRefValue": 0,
+}
 
 # Per-model fields to compare: U/p always, plus the transport unknowns and the
 # eddy viscosity the closure owns (laminar owns no transport fields).
@@ -54,10 +88,22 @@ ATOL_SCALE = 1e-10  # atol = ATOL_SCALE * peak |reference field|
 
 
 def _case(model: str, dest: Path) -> CaseDir:
-    """The committed case with the model's turbulenceProperties, meshed."""
+    """The seeded box carrying *model*, meshed.
+
+    20 fixed steps; only the final time is written, the state the comparison reads back.
+    NeoN's explicit gradient looks its scheme up by the literal ``grad(p)`` (no
+    fall-through to ``default``).
+    """
     return (
-        from_template(_CASE)
-        | copy(_CASE / "models" / model / "turbulenceProperties", "constant/turbulenceProperties")
+        from_template(TURBULENCE_BASE)
+        | copy(_SEEDED_FIELDS, "0")
+        | patch("system/controlDict", endTime=1e-03, writeInterval=20, writePrecision=16)
+        | patch(
+            "system/fvSchemes",
+            {"gradSchemes.grad(p)": "Gauss linear", "divSchemes.turbulence": "Gauss upwind"},
+        )
+        | patch("system/fvSolution", _TIGHT_SOLVERS)
+        | turbulence_properties(model)
         | block_mesh()
     ).build_at(dest)
 
