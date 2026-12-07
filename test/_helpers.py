@@ -29,7 +29,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Union
@@ -38,7 +39,7 @@ import numpy as np
 import pytest
 from _worker import RESULT
 
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import CaseDir, Pipeline
 
 #: The directory that holds this module; workers import ``_worker`` from it.
 _TEST_DIR = Path(__file__).resolve().parent
@@ -52,6 +53,28 @@ FPE_TRAP_ON: Mapping[str, str] = {"FOAM_SIGFPE": "true"}
 
 #: The trap off, for a run that raises an FPE on purpose (NumPy, NeoN kernels).
 FPE_TRAP_OFF: Mapping[str, str] = {"FOAM_SIGFPE": "false"}
+
+
+@contextmanager
+def prepare_case(pipeline: Pipeline, path: Path, *, keep: bool = False) -> Iterator[CaseDir]:
+    """Build *pipeline* at *path* for the ``with`` block, then delete it.
+
+    The case stays on disk, to open and debug, when the block raises (a failed assert) or
+    when *keep* is set. A case left by an earlier run is replaced.
+    """
+    shutil.rmtree(path, ignore_errors=True)
+    case = pipeline.build_at(path)
+    try:
+        yield case
+    except BaseException:
+        print(f"\nkept case: {path}")
+        raise
+    if keep:
+        print(f"\nkept case: {path}")
+    else:
+        shutil.rmtree(path)
+        if not any(path.parent.iterdir()):
+            path.parent.rmdir()  # the empty .cases folder
 
 
 def _environment(env: Mapping[str, str]) -> dict[str, str]:
