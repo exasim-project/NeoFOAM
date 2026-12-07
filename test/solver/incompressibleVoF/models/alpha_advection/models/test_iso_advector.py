@@ -22,9 +22,9 @@ Two levels, mirroring ``test/solver/incompressibleVoF/test_create_fields.py``:
   one ``Foam::Time`` per process, so it runs in a worker subprocess). That the
   worker returns at all is the proof that ``isoAdvection`` constructed.
 
-The porous case is the 4-cell row of ``cases/vofRow4/common`` switched to
+The porous case is the conftest's 4-cell ``VOF_ROW4`` row switched to
 ``advectionScheme isoAdvector`` (the conftest's ``iso_advector`` step) plus the
-``porous`` overlay's ``constant/porosityProperties`` (``porosityEnabled true``)
+``POROUS`` variant's ``constant/porosityProperties`` (``porosityEnabled true``)
 and per-cell ``0/porosity`` of ``(1 0.75 0.5 0.25)`` — read back exactly, so no
 tolerance is needed.
 
@@ -64,16 +64,16 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector
     _porosity_enabled,
     read_n_alpha_sub_cycles,
 )
-from neofoam.tooling.casebuild import Step, block_mesh
+from neofoam.tooling.casebuild import Pipeline, Step, block_mesh
 
-from ....conftest import VOF_ROW4, BuiltCase, build_case, iso_advector, moving, overlay
+from ....conftest import POROUS, BuiltCase, build_case, iso_advector, moving
 
 _ADVECTION_CASES = Path(__file__).parents[1] / "cases"
 _ISO_ADVECTOR_WORKER = Path(__file__).parent / "_iso_advector_worker.py"
 
-#: The case variants this module runs, as casebuild steps on ``vofRow4/common``.
-_POROUS: tuple[Step, ...] = (overlay(VOF_ROW4 / "porous"), iso_advector())
-_MOVING: tuple[Step, ...] = (moving(), iso_advector(n_alpha_sub_cycles=3))
+#: The case variants this module runs, as casebuild steps on ``VOF_ROW4``.
+_POROUS: tuple[Step | Pipeline, ...] = (POROUS, iso_advector())
+_MOVING: tuple[Step | Pipeline, ...] = (moving(), iso_advector(n_alpha_sub_cycles=3))
 
 
 @pytest.fixture(scope="module")
@@ -100,7 +100,7 @@ def test_build_reads_porosity_when_the_case_enables_it(
     porous_case: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # ``constant/porosityProperties`` is the file createPorosity.H reads; the
-    # porous overlay sets the switch on, and BUILD then carries the read.
+    # POROUS variant sets the switch on, and BUILD then carries the read.
     assert PorosityPropertiesConfig.load(case_dir=porous_case, validate=False).porosityEnabled
     assert "fields.porosity" in _build_steps(porous_case, monkeypatch)
 
@@ -163,8 +163,7 @@ def test_n_alpha_sub_cycles_is_read_from_the_cases_alpha_solver_dict(
     case_fixture: str,
     expected: int,
 ) -> None:
-    # Resolved through OpenFOAM's own regex dict-key matching, so the real
-    # "alpha.water.*" entry answers for the field named alpha.water.
+    # Read from the case's own alpha.water solver dict.
     monkeypatch.chdir(request.getfixturevalue(case_fixture))
     assert read_n_alpha_sub_cycles("alpha.water") == expected
 

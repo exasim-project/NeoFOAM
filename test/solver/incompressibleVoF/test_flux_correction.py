@@ -14,7 +14,7 @@ this module pins both:
 * **inside the outer corrector**, after every ``mesh.update()`` that changed the
   mesh, but only when the case asks for ``correctPhi``.
 
-**Cases.** The ``divergent`` overlay of ``cases/vofRow4`` gives the 4-cell
+**Cases.** The conftest's ``DIVERGENT`` variant of ``VOF_ROW4`` gives the 4-cell
 unit-cube row an inlet that supplies 1 m/s into an interior carrying 2 m/s, so
 ``createPhi(U) = fvc::flux(U)`` is *not* solenoidal (see the derivation on the
 test). Its PIMPLE dict never mentions ``correctPhi`` — that is the point. The

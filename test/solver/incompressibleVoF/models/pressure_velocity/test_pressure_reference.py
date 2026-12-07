@@ -32,19 +32,18 @@ call (``*_after``).
 Two real 4-cell cases, identical apart from their ``0/p_rgh`` boundary
 conditions, make the open/closed distinction observable:
 
-* ``cases/closed`` — one ``wall`` patch, ``fixedFluxPressure`` (fixes a
+* ``CLOSED_BOX`` — one ``wall`` patch, ``fixedFluxPressure`` (fixes a
   *gradient*): closed, and built with :data:`CLOSED_REFERENCE`
   (``pRefCell 2; pRefValue 50``). Neither is the default 0, so honouring the
   cell index and the value are separate claims.
-* ``cases/open`` — the interFoam damBreak ``atmosphere`` arrangement, a
+* ``OPEN_DOMAIN`` — the interFoam damBreak ``atmosphere`` arrangement, a
   ``totalPressure`` patch (a ``fixedValue`` descendant): open, and built with
   :data:`NO_REFERENCE`, which strips ``pRefCell``/``pRefValue`` from the PIMPLE
   dict entirely.
 
-Both are 0/-field overlays of the shared ``cases/vofRow4/common`` base (see the
-package conftest) — the unit box cut into 4 cells along x (cell centres at
-y = 0.5) with
-the interFoam damBreak properties, so every expected value is hand-derivable:
+Both are variants of the package conftest's ``VOF_ROW4`` template — the unit
+box cut into 4 cells along x (cell centres at y = 0.5) with the interFoam
+damBreak properties, so every expected value is hand-derivable:
 
     alpha.water = (0, 0.25, 0.75, 1),  rho = alpha*1000 + (1 - alpha)*1
                                            = (1, 250.75, 750.25, 1000)
@@ -84,10 +83,9 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm i
 )
 from neofoam.tooling.casebuild import block_mesh, patch
 
-from ...conftest import build_case, overlay
+from ...conftest import CLOSED_BOX, OPEN_DOMAIN, build_case
 
 _HERE = Path(__file__).parent
-_CASES = _HERE / "cases"
 _WORKER = _HERE / "_pressure_reference_worker.py"
 
 # Hand-derived from the case files (see module docstring).
@@ -111,8 +109,7 @@ NO_REFERENCE = patch("system/fvSolution", remove=["PIMPLE.pRefCell", "PIMPLE.pRe
 def _run_worker(case_name: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
     case = build_case(
         tmp_path_factory.mktemp(case_name) / "case",
-        overlay(_CASES / case_name),
-        CLOSED_REFERENCE if case_name == "closed" else NO_REFERENCE,
+        *((CLOSED_BOX, CLOSED_REFERENCE) if case_name == "closed" else (OPEN_DOMAIN, NO_REFERENCE)),
         block_mesh(),
     )
     return run_worker(_WORKER, case, str(case))

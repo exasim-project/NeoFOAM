@@ -61,9 +61,7 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import from_template
-
-from .conftest import overlay
+from neofoam.tooling.casebuild import copy, from_template
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases" / "alphaCourant"
@@ -103,7 +101,7 @@ _INTERFACE_COURANT = re.compile(r"^Interface Courant Number mean: (\S+)\s+max: (
 
 def _stage(mesh: str, dest: Path) -> Path:
     """Compose the checked-in case inputs for ``mesh``; the worker meshes on top."""
-    return (from_template(_CASES / "common") | overlay(_CASES / mesh)).build_at(dest).path
+    return (from_template(_CASES / "common") | copy(_CASES / mesh, ".")).build_at(dest).path
 
 
 def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str, Any]:

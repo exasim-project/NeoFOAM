@@ -14,23 +14,20 @@ makes the source magnitude below sufficient evidence that the right overload is
 wired. ``pEqn.H`` then calls ``fvOptions.correct(U)`` a second time, after the
 velocity reconstruction, and that call is this module's other subject.
 
-**Cases.** Both stack on ``cases/vofRow4``'s ``duct`` overlay — the 4-cell
-unit cube re-cut as an open duct, split into two blocks so the ``source``
-cellZone holds only the two cells at ``x < 0.5``, with an inlet at ``x = 0`` and
-a fixed-pressure outlet at ``x = 1`` so the pressure corrector has an outflow to
-balance. ``0/alpha.water`` steps ``0, 0.25, 0.75, 1`` across them.
+**Cases.** Both start from the package conftest's ``VOF_ROW4_DUCT`` template —
+the 4-cell unit cube re-cut as an open duct, split into two blocks so the
+``source`` cellZone holds only the two cells at ``x < 0.5``, with an inlet at
+``x = 0`` and a fixed-pressure outlet at ``x = 1`` so the pressure corrector has
+an outflow to balance (and no pressure reference). ``0/alpha.water`` steps
+``0, 0.25, 0.75, 1`` across them.
 
-Neither duct variant needs the base case's closed-box pressure reference (the
-duct has a fixed-pressure outlet), so both drop it with the package conftest's
-``no_pressure_reference`` step.
-
-* the ``source`` overlay carries a ``system/fvOptions`` with a
+* the ``source`` variant writes a ``system/fvOptions`` with a
   ``vectorSemiImplicitSource``. With ``volumeMode specific`` the declared value
   is the source per unit volume and ``SemiImplicitSource`` hands it to the
   equation as ``eqn += Su``, i.e. ``source -= V*Su``; the momentum equation then
   *subtracts* that matrix (``==`` is ``-``), so the assembled source must shift
   by exactly ``+V*Su`` on the zone and by nothing outside it.
-* the ``limited`` overlay carries a ``constant/fvOptions`` (the other of the two
+* the ``limited`` variant writes a ``constant/fvOptions`` (the other of the two
   locations ``fv::options`` searches) with a ``limitVelocity`` correction, which
   contributes nothing to the matrix and acts only through ``correct(U)``,
   scaling ``U`` down to ``max`` in magnitude on the zone. It is built with
@@ -55,9 +52,9 @@ import numpy as np
 import pytest
 from _helpers import run_worker
 
-from neofoam.tooling.casebuild import block_mesh, patch
+from neofoam.tooling.casebuild import Pipeline, block_mesh, empty, patch, write
 
-from .conftest import VOF_ROW4, build_case, no_pressure_reference, overlay
+from .conftest import VOF_ROW4_DUCT
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_fv_options_worker.py"
@@ -65,7 +62,7 @@ _WORKER = _HERE / "_fv_options_worker.py"
 #: ``system/fvOptions``: ``sources { U ((0 5 0) 0); }``, ``volumeMode specific``.
 _SU = np.array([0.0, 5.0, 0.0])
 
-#: ``constant/fvOptions`` of the ``limited`` overlay: ``max 1``.
+#: ``constant/fvOptions`` of the ``limited`` variant: ``max 1``.
 _U_MAX = 1.0
 
 #: ``system/blockMeshDict``: the ``source`` block spans ``0 <= x <= 0.5``.
@@ -75,14 +72,56 @@ _SOURCE_X_MAX = 0.5
 _ATOL = 1e-14
 
 
+#: A constant explicit momentum source on the ``source`` cellZone. ``volumeMode
+#: specific`` means the value is the source per unit volume, so SemiImplicitSource
+#: adds it to the equation as ``eqn += Su``, i.e. shifts the matrix source by
+#: ``+V*Su`` on those cells and by nothing elsewhere.
+_SOURCE = write(
+    "system/fvOptions",
+    {
+        "momentumSource": {
+            "type": "vectorSemiImplicitSource",
+            "selectionMode": "cellZone",
+            "cellZone": "source",
+            "volumeMode": "specific",
+            "sources": {"U": "((0 5 0) 0)"},
+        }
+    },
+)
+
+#: ``limitVelocity`` is a *correction*: it contributes nothing to the momentum
+#: matrix and acts only through ``fvOptions.correct(U)``, by scaling U down to
+#: ``max`` on the ``source`` cellZone. It lives in ``constant/`` on purpose:
+#: fv::options searches ``constant/`` first and ``system/`` second, and the solver
+#: must find it in either place.
+_LIMITED = (
+    empty()
+    | write(
+        "constant/fvOptions",
+        {
+            "velocityLimit": {
+                "type": "limitVelocity",
+                "selectionMode": "cellZone",
+                "cellZone": "source",
+                "max": 1,
+            }
+        },
+    )
+    # The clamp is applied by fvOptions.correct(U), which native calls right
+    # after the momentum solve -- so this case has to run that solve.
+    | patch("system/fvSolution", **{"PIMPLE.momentumPredictor": True})
+)
+
+_VARIANTS: dict[str, Pipeline] = {
+    "source": empty() | _SOURCE,
+    "limited": _LIMITED,
+}
+
+
 def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
     """Compose and mesh the duct case, then run one momentum+continuity pass per variant."""
-    steps = [overlay(VOF_ROW4 / "duct", VOF_ROW4 / name), no_pressure_reference]
-    if name == "limited":
-        # The clamp is applied by fvOptions.correct(U), which native calls right
-        # after the momentum solve -- so this case has to run that solve.
-        steps.append(patch("system/fvSolution", **{"PIMPLE.momentumPredictor": True}))
-    case = build_case(tmp_path_factory.mktemp(name) / "case", *steps, block_mesh())
+    pipeline = VOF_ROW4_DUCT | _VARIANTS[name] | block_mesh()
+    case = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
     return {
         variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
     }
