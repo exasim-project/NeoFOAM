@@ -29,10 +29,7 @@ the graph step reads faked down to their spec name and op names — case-free.
 
 from __future__ import annotations
 
-import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -40,6 +37,7 @@ from typing import Any
 import numpy as np
 import pytest
 from _cases.cpp import CASES
+from _helpers import FPE_TRAP_OFF, run_python
 
 from neofoam.framework.context import Context
 from neofoam.framework.model import ModelRuntime
@@ -82,22 +80,10 @@ def cavity_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
         | block_mesh()
     ).build_at(tmp_path_factory.mktemp("postprocess") / "cavity")
 
-    solve = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
-        ],
-        cwd=str(case.path),
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert solve.returncode == 0, (
-        f"incompressibleFluidNeoN aborted on {case.path.name}:\n"
-        f"{solve.stdout[-2000:]}\n{solve.stderr[-2000:]}"
+    run_python(
+        "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
+        case,
+        env=FPE_TRAP_OFF,
     )
     return case
 

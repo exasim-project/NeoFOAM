@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run_python
 
 from turbulence._parity_case import PARITY_WORKER, parity_case
 
@@ -75,11 +75,11 @@ def test_neon_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     case = parity_case(name).build_at(tmp_path / "case").path
 
     # mesh + identical random U / k / epsilon on disk
-    run_python(PARITY_WORKER, case, "setup", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "setup", str(case))
     # pybFoam fields → reference_<field>.npy
-    run_python(PARITY_WORKER, case, "reference", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "reference", str(case))
     # NeoN fields → subject_<field>.npy
-    run_python(PARITY_WORKER, case, "subject", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "subject", str(case))
 
     # Every field the closure owns is checked, not just the derived viscosity:
     # ``nut`` universally, plus the transport unknowns ``k`` / ``epsilon`` when the
@@ -125,11 +125,11 @@ def test_fallback_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     case = parity_case(name).build_at(tmp_path / "case").path
 
     # mesh + identical random U / k / epsilon on disk
-    run_python(PARITY_WORKER, case, "setup", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "setup", str(case))
     # pybFoam fields → reference_nut.npy
-    run_python(PARITY_WORKER, case, "reference", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "reference", str(case))
     # fallback handle + op → subject_fb_nut.npy
-    run_python(PARITY_WORKER, case, "subject_fb", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "subject_fb", str(case))
 
     reference = np.load(case / "reference_nut.npy")
     result = np.load(case / "subject_fb_nut.npy")
