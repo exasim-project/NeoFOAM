@@ -6,19 +6,20 @@
 Runs the framework ``incompressibleFluidNeoN`` solver — whose turbulence is the
 pure-Python NeoN ModelSpec family with wall functions — and the trusted pybFoam
 ``incompressibleFluid`` solver (native OpenFOAM turbulence) on byte-identical
-copies of ``cases/pitzDailySteady``, then compares the final internal fields
-cell-by-cell. Parameterised over three models (each overlaying its own
-``turbulenceProperties`` + wall-function ``0/`` fields from
-``cases/pitzDailySteady/models/<name>``):
+copies of one case, then compares the final internal fields cell-by-cell.
+Parameterised over three models (each with its own ``turbulenceProperties`` and
+wall-function ``0/`` fields, patched in by ``MODEL_STEPS``):
 
 * **kEpsilon** — epsilon / kqR / nutk wall functions,
 * **kOmegaSST** — omega / kqR / nutk wall functions,
 * **SpalartAllmaras** — nutUSpalding (nuTilda fixedValue 0 at walls).
 
-The case is the pitzDaily geometry adapted to schemes both backends discretise
-identically (``steadyState`` ddt, ``Gauss upwind`` divergence, uncorrected
-laplacians/snGrad, literal solver keys at tight tolerance) with the standard
-steady relaxation set — steady SIMPLE diverges without under-relaxation.
+The case is the ``PITZ_DAILY`` template adapted by ``_steady`` to schemes both
+backends discretise identically (``steadyState`` ddt, ``Gauss upwind``
+divergence, uncorrected laplacians/snGrad) and to the committed
+``cases/pitzDailySteady/system/fvSolution``: literal solver keys at tight
+tolerance with the standard steady relaxation set — steady SIMPLE diverges
+without under-relaxation.
 
 Two comparisons with different discriminating power:
 
@@ -62,13 +63,23 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
+from _templates import PITZ_DAILY
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template, patch
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Pipeline,
+    block_mesh,
+    copy,
+    empty,
+    patch,
+    write,
+)
 from solver.incompressibleFluid.comparison_helpers import relative_l2_error
 
 _HERE = Path(__file__).parent
-_CASE = _HERE / "cases" / "pitzDailySteady"
-_SOLUTION = _CASE / "solution"
+_SOLUTION = _HERE / "cases" / "pitzDailySteady" / "solution"
+#: The steady SIMPLE fvSolution every model runs with unless a test brings its own.
+_STEADY_FV_SOLUTION = _HERE / "cases" / "pitzDailySteady" / "system" / "fvSolution"
 # Relative L2 bound of the reference against native simpleFoam (module docstring).
 _NATIVE_REL_L2_TOL = 1e-10
 # kEpsilon round-off bound of the regex-relaxation and SIMPLEC checks, as in ``MODELS``.
@@ -78,9 +89,8 @@ ATOL_SCALE = 1e-10  # atol = ATOL_SCALE * peak |reference field|
 # Per-model comparison spec:
 #     (fields, (rtol, atol_scale)_roundoff, (rtol, atol_scale)_converged)
 # with atol = atol_scale * peak|reference field|. U/p always, plus the transport
-# unknowns + eddy viscosity the closure owns. Each model overlays its own
-# turbulenceProperties + wall-function 0/ fields from
-# ``cases/pitzDailySteady/models/<name>``.
+# unknowns + eddy viscosity the closure owns. Each model patches in its own
+# turbulenceProperties + wall-function 0/ fields (``MODEL_STEPS``).
 #
 # Per-step (2-iteration) parity is the sharp discretization check and is
 # machine-precision for every model's momentum/pressure fields (U/p ~1e-12);
@@ -102,20 +112,77 @@ MODELS = {
 }
 
 
-def _case(model: str, dest: Path, end_time: int, fv_solution: Path | None = None) -> CaseDir:
-    """The committed case with the model overlaid and *end_time* iterations, meshed."""
-    overlay = _CASE / "models" / model
-    pipeline = (
-        from_template(_CASE)
-        | copy(overlay / "turbulenceProperties", "constant/turbulenceProperties")
-        | copy(overlay / "0", "0")
-    )
-    if fv_solution is not None:
-        pipeline = pipeline | copy(fv_solution, "system/fvSolution")
+def _ras(model: str) -> dict[str, object]:
+    """The ``turbulenceProperties`` entries selecting the RAS *model*."""
+    return {
+        "simulationType": "RAS",
+        "RAS": {"RASModel": model, "turbulence": "on", "printCoeffs": "on"},
+    }
+
+
+_NUTK_WALLS = {
+    f"boundaryField.{wall}.type": "nutkWallFunction" for wall in ("upperWall", "lowerWall")
+}
+
+#: Per model, the turbulenceProperties and the wall-function 0/ fields that differ
+#: from ``PITZ_DAILY`` (2 patches each).
+MODEL_STEPS = {
+    "kEpsilon": empty()
+    | write("constant/turbulenceProperties", _ras("kEpsilon"))
+    | patch("0/nut", _NUTK_WALLS),
+    "SpalartAllmaras": empty()
+    | write("constant/turbulenceProperties", _ras("SpalartAllmaras"))
+    | patch(
+        "0/nuTilda",
+        {
+            "internalField": "uniform 4e-4",
+            "boundaryField.inlet.value": "uniform 4e-4",
+            "boundaryField.upperWall": {"type": "fixedValue", "value": "uniform 0"},
+            "boundaryField.lowerWall": {"type": "fixedValue", "value": "uniform 0"},
+        },
+    ),
+    "kOmegaSST": empty()
+    | write("constant/turbulenceProperties", _ras("kOmegaSST"))
+    | patch("0/nut", _NUTK_WALLS),
+}
+
+
+def _steady(end_time: int, fv_solution: Path) -> Pipeline:
+    """The steady SIMPLE run of *end_time* iterations with *fv_solution* (3 patches)."""
     return (
-        pipeline
-        | patch("system/controlDict", endTime=end_time, writeInterval=end_time)
-        | block_mesh()
+        empty()
+        | patch(
+            "system/controlDict",
+            {
+                "application": "incompressibleFluidNeoN",
+                "startFrom": "startTime",
+                "endTime": end_time,
+                "deltaT": 1,
+                "writeInterval": end_time,
+                "writePrecision": 16,
+                "runTimeModifiable": "no",
+            },
+            remove=["adjustTimeStep", "maxCo"],
+        )
+        | patch(
+            "system/fvSchemes",
+            {
+                "ddtSchemes.default": "steadyState",
+                "divSchemes.div(phi,U)": "Gauss upwind",
+                "divSchemes.div(phi,omega)": "Gauss upwind",
+            },
+            remove=["divSchemes.div(phi,R)", "divSchemes.div(R)"],
+        )
+        | copy(fv_solution, "system/fvSolution")
+    )
+
+
+def _case(
+    model: str, dest: Path, end_time: int, fv_solution: Path = _STEADY_FV_SOLUTION
+) -> CaseDir:
+    """``PITZ_DAILY`` with the *model* and the steady run of *end_time* iterations, meshed."""
+    return (
+        PITZ_DAILY | MODEL_STEPS[model] | _steady(end_time, fv_solution) | block_mesh()
     ).build_at(dest)
 
 

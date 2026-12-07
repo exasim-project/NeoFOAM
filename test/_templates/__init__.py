@@ -40,9 +40,6 @@ SETUP_K_EPSILON = from_template(_HERE / "setup_kEpsilon")
 #: solvers; from ``test/setup_pressureVelocityCoupling``.
 SETUP_PRESSURE_VELOCITY_COUPLING = from_template(_HERE / "setup_pressureVelocityCoupling")
 
-#: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam; from ``test/setup_saddes``.
-SETUP_SADDES = from_template(_HERE / "setup_saddes")
-
 #: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam, and every turbulence field
 #: (k, epsilon, omega, nut, nuTilda); from ``test/setup_saddes``.
 PITZ_DAILY = from_template(_HERE / "pitz_daily")
