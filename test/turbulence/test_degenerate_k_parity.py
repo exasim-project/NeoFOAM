@@ -55,9 +55,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_python
 
 from neofoam.tooling.casebuild import Step, patch
-from turbulence._parity_case import run_worker, walled_case
+from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: The closure's floors (``models.kEpsilon.kMin`` / ``epsilonMin``).
 FLOOR = 1e-15
@@ -126,9 +127,11 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         for step in SEEDING[scenario]:
             pipeline = pipeline | step
         case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
-        run_worker("mesh", case)
-        run_worker("reference", case)  # OpenFOAM's kEpsilon, same files
-        run_worker("subject", case)  # the NeoN closure
+        run_python(PARITY_WORKER, case, "mesh", str(case), env=FPE_TRAP_OFF)
+        # OpenFOAM's kEpsilon, same files
+        run_python(PARITY_WORKER, case, "reference", str(case), env=FPE_TRAP_OFF)
+        # the NeoN closure
+        run_python(PARITY_WORKER, case, "subject", str(case), env=FPE_TRAP_OFF)
         cases[scenario] = case
     return cases
 

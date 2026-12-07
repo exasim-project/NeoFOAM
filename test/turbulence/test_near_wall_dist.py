@@ -26,11 +26,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+from _helpers import FPE_TRAP_OFF, run_python
 
-from turbulence._parity_case import run_worker, walled_case
+from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: Half the 0.25 m cell height — the owner-cell centre distance to its wall patch.
 NEAR_WALL_DISTANCE = 0.125
+
+#: The distance is mesh geometry, exact up to the round-off of the cell-centre arithmetic.
+DISTANCE_RTOL = 1e-12
 
 #: Wall patches of the walled case (the two z faces) and the generic patches.
 WALL_PATCHES = ("zMin", "zMax")
@@ -43,21 +47,22 @@ def test_kepsilon_near_wall_dist_without_fvschemes_walldist_entry(tmp_path: Path
     # Guard the case: the point of it is the absent scheme block.
     assert "wallDist\n{" not in (case / "system" / "fvSchemes").read_text()
 
-    run_worker("mesh", case)
-    run_worker("near_wall_dist", case)  # builds the closure: no wallDist entry needed
+    run_python(PARITY_WORKER, case, "mesh", str(case), env=FPE_TRAP_OFF)
+    # builds the closure: no wallDist entry needed
+    run_python(PARITY_WORKER, case, "near_wall_dist", str(case), env=FPE_TRAP_OFF)
 
     near_wall_dist = np.load(case / "near_wall_dist.npz")
     for patch in WALL_PATCHES:
         np.testing.assert_allclose(
             near_wall_dist[patch],
             NEAR_WALL_DISTANCE,
-            rtol=1e-12,
-            err_msg=f"walled_base: wall patch {patch} near-wall distance",
+            rtol=DISTANCE_RTOL,
+            err_msg=f"walled_case: wall patch {patch} near-wall distance",
         )
     for patch in NON_WALL_PATCHES:
         np.testing.assert_allclose(
             near_wall_dist[patch],
             0.0,
             atol=0.0,
-            err_msg=f"walled_base: non-wall patch {patch} must hold 0",
+            err_msg=f"walled_case: non-wall patch {patch} must hold 0",
         )
