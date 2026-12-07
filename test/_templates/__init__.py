@@ -25,12 +25,24 @@ PREPROCESS_CASE = from_template(_HERE / "preprocess_case")
 #: ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.
 SETUP_COMPATIBILITY = from_template(_HERE / "setup_compatibility")
 
+#: The Laplacian test box on a parallelogram mesh (non-orthogonal faces), 3 subdomains; from
+#: ``test/setup_snGrad``.
+SETUP_SN_GRAD = from_template(_HERE / "setup_snGrad")
+
 #: Laminar lid-driven cavity, 20 x 20 x 1 cells, neoPimpleFoam; from ``test/setup_pimple``.
 SETUP_PIMPLE = from_template(_HERE / "setup_pimple")
 
 #: Turbulent k-epsilon box with wall functions, simpleFoam; from
-#: ``test/turbulence/setup_kEpsilon``.
+#: ``test/turbulence/setup_kEpsilon``. It also holds the ``0/omega`` the k-omega SST case uses.
 SETUP_K_EPSILON = from_template(_HERE / "setup_kEpsilon")
+
+#: The k-epsilon box run with the Spalart-Allmaras DDES LES model and its own schemes and
+#: solvers; from ``test/setup_pressureVelocityCoupling``.
+SETUP_PRESSURE_VELOCITY_COUPLING = from_template(_HERE / "setup_pressureVelocityCoupling")
 
 #: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam; from ``test/setup_saddes``.
 SETUP_SADDES = from_template(_HERE / "setup_saddes")
+
+#: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam, and every turbulence field
+#: (k, epsilon, omega, nut, nuTilda); from ``test/setup_saddes``.
+PITZ_DAILY = from_template(_HERE / "pitz_daily")
