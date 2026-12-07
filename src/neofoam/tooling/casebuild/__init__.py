@@ -15,6 +15,8 @@ it with ``.build_at(dest)``::
 
 A :class:`Pipeline` is a value — nothing touches disk until ``.build_at()`` — so it can be
 materialized repeatedly, and ``base | step`` forks a materialized :class:`CaseDir`.
+``template | modifications`` appends the steps of a pipeline started from :func:`empty`,
+so a set of modifications can be reused across templates.
 
 Interface (``__all__`` — grouped by role):
 
