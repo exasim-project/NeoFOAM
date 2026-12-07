@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_worker``, and
-``prepare_case``.
+"""Unit tests for the test runners in ``_helpers``: ``run_solver``, ``run_python``, ``run_worker``.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
 every one of its two time steps, so a run takes about a second. (``incompressibleFluid``
@@ -15,13 +14,12 @@ the opposite value.
 
 from pathlib import Path
 
-import _helpers
 import pytest
 from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_worker
 from _templates import LAMINAR_BOX
 from _worker import RESULT
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, empty, patch, write
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, patch
 
 #: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
 #: preprocess.yaml.
@@ -165,41 +163,3 @@ def test_run_worker_fails_when_the_worker_emits_nothing(tmp_path: Path) -> None:
 
     with pytest.raises(pytest.fail.Exception, match="_worker.py exited 0 without emitting"):
         run_worker(MUTE_WORKER, tmp_path)
-
-
-#: The smallest case: a controlDict, nothing to mesh or run.
-CONTROL_ONLY = empty() | write("system/controlDict", {"application": "pimpleFoam", "endTime": 1})
-
-
-def test_prepare_case_builds_next_to_the_test_and_deletes_it_after_the_block(
-    prepare_case, request: pytest.FixtureRequest
-) -> None:
-    expected = Path(__file__).parent / ".cases" / request.node.name
-    with prepare_case(CONTROL_ONLY) as case:
-        assert case.path == expected
-        assert (case.path / "system" / "controlDict").is_file()
-    assert not expected.exists()
-
-
-def test_prepare_case_keeps_the_case_of_a_failed_block(tmp_path: Path) -> None:
-    path = tmp_path / "case"
-    with pytest.raises(AssertionError, match="boom"):
-        with _helpers.prepare_case(CONTROL_ONLY, path):
-            raise AssertionError("boom")
-    assert (path / "system" / "controlDict").is_file()
-
-
-def test_prepare_case_keeps_the_case_with_keep(tmp_path: Path) -> None:
-    path = tmp_path / "case"
-    with _helpers.prepare_case(CONTROL_ONLY, path, keep=True):
-        pass
-    assert (path / "system" / "controlDict").is_file()
-
-
-def test_prepare_case_replaces_a_case_an_earlier_run_kept(tmp_path: Path) -> None:
-    path = tmp_path / "case"
-    (path / "constant").mkdir(parents=True)
-    (path / "constant" / "stale").write_text("left by an earlier run")
-    with _helpers.prepare_case(CONTROL_ONLY, path, keep=True):
-        pass
-    assert not (path / "constant" / "stale").exists()
