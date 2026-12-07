@@ -71,20 +71,18 @@ the open-domain block touches nothing) are asserted with ``==``.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _helpers import run_worker
 from numpy.testing import assert_allclose
 
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSchemes,
     PimpleFvSolution,
 )
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 from ...conftest import build_case, overlay
 
@@ -115,22 +113,9 @@ def _run_worker(case_name: str, tmp_path_factory: pytest.TempPathFactory) -> Any
         tmp_path_factory.mktemp(case_name) / "case",
         overlay(_CASES / case_name),
         CLOSED_REFERENCE if case_name == "closed" else NO_REFERENCE,
+        block_mesh(),
     )
-    subprocess.run(
-        ["blockMesh", "-case", str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    return json.loads((case / "pressure_reference.json").read_text())
+    return run_worker(_WORKER, case, str(case))
 
 
 @pytest.fixture(scope="session")

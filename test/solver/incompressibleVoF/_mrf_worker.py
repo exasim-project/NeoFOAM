@@ -20,13 +20,13 @@ Usage: ``python _mrf_worker.py <case-dir>``; writes ``<case-dir>/mrf.json``.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from _worker import emit
 
 from neofoam.framework.model import BoundExtension
 from neofoam.solver.incompressibleVoF.create_fields import create_init
@@ -72,15 +72,12 @@ if __name__ == "__main__":
     source_mrf = _assemble(ctx, mrf_ext)
     source_plain_corrected_walls = _assemble(ctx, no_ext)
 
-    (case_dir / "mrf.json").write_text(
-        json.dumps(
-            {
-                "zones": len(mrf_zones),
-                "cell_volumes": np.asarray(ctx.mesh.V()).tolist(),
-                "source_with_mrf": source_mrf,
-                "source_without_mrf": source_plain,
-                "source_without_mrf_corrected_walls": source_plain_corrected_walls,
-            },
-            indent=1,
-        )
+    emit(
+        {
+            "zones": len(mrf_zones),
+            "cell_volumes": np.asarray(ctx.mesh.V()).tolist(),
+            "source_with_mrf": source_mrf,
+            "source_without_mrf": source_plain,
+            "source_without_mrf_corrected_walls": source_plain_corrected_walls,
+        }
     )

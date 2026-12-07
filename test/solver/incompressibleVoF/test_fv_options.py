@@ -49,15 +49,13 @@ while the failure this guards against is the term missing entirely.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
 
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 from .conftest import VOF_ROW4, build_case, no_pressure_reference, overlay
 
@@ -84,18 +82,9 @@ def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, 
         # The clamp is applied by fvOptions.correct(U), which native calls right
         # after the momentum solve -- so this case has to run that solve.
         steps.append(patch("system/fvSolution", **{"PIMPLE.momentumPredictor": True}))
-    case = build_case(tmp_path_factory.mktemp(name) / "case", *steps)
-    subprocess.run(["blockMesh", "-case", str(case)], check=True, capture_output=True, timeout=300)
-    for variant in ("with", "without"):
-        subprocess.run(
-            [sys.executable, str(_WORKER), str(case), variant],
-            check=True,
-            capture_output=True,
-            timeout=600,
-        )
+    case = build_case(tmp_path_factory.mktemp(name) / "case", *steps, block_mesh())
     return {
-        variant: json.loads((case / f"fv_options-{variant}.json").read_text())
-        for variant in ("with", "without")
+        variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
     }
 
 

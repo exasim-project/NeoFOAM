@@ -3,8 +3,8 @@
 
 """Batch ``set_time_step`` evaluator for one staged case (one ``Foam::Time``).
 
-Run as ``python _set_time_step_worker.py <case_dir> <request.json>``; writes
-``<case_dir>/result.json``. One process owns exactly one ``Foam::Time`` and one
+Run as ``python _set_time_step_worker.py <case_dir> <request.json>``; emits its
+result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
 mesh (the ``row4`` mesh from ``cases/alphaCourant``, reused as-is): U/alpha1 are
 re-seeded per scenario (uniform fields, see ``test_set_time_step.py`` for why
 that makes both Courant numbers exact linear functions of ``u_x``/``dt0``),
@@ -35,6 +35,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _worker import emit
 from pybFoam import fvc, volScalarField, volVectorField
 
 from neofoam.framework.context import Context
@@ -123,7 +124,7 @@ def main() -> None:
     case_dir = Path(sys.argv[1]).resolve()
     request = json.loads(Path(sys.argv[2]).read_text())
     os.chdir(case_dir)
-    (case_dir / "result.json").write_text(json.dumps(run(case_dir, request)))
+    emit(run(case_dir, request))
 
 
 if __name__ == "__main__":

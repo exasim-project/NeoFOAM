@@ -51,14 +51,12 @@ so only double round-off is in play.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import run_worker
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector import (
@@ -66,7 +64,7 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector
     _porosity_enabled,
     read_n_alpha_sub_cycles,
 )
-from neofoam.tooling.casebuild import Step
+from neofoam.tooling.casebuild import Step, block_mesh
 
 from ....conftest import VOF_ROW4, BuiltCase, build_case, iso_advector, moving, overlay
 
@@ -179,22 +177,8 @@ def iso_advector_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dic
     """One ``alpha_advection`` call per case; what the advector and Time saw."""
     runs: dict[str, dict[str, Any]] = {}
     for name, steps in (("isoAdvectorMoving", _MOVING), ("porous", _POROUS)):
-        case = build_case(tmp_path_factory.mktemp(name) / "case", *steps)
-        subprocess.run(
-            ["blockMesh", "-case", str(case)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        subprocess.run(
-            [sys.executable, str(_ISO_ADVECTOR_WORKER), str(case)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        runs[name] = json.loads((case / "iso_advector.json").read_text())
+        case = build_case(tmp_path_factory.mktemp(name) / "case", *steps, block_mesh())
+        runs[name] = run_worker(_ISO_ADVECTOR_WORKER, case, str(case))
     return runs
 
 
