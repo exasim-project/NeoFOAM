@@ -65,7 +65,7 @@ static_case()      fluid.py       a step: the controlDict                 bindin
 MESH_REGIONS                      two unmeshed regions that differ in     io, turbulence,
                                   every file, the second with a           framework
                                   controlDict of its own
-SPLIT_BLOCKS       regions.py     regions_split_blocks: two cellZones     tools
+SPLIT_BLOCKS       regions.py     regions_split_blocks: two cellZones     tools, solver
                                   its preprocess.yaml meshes and splits
                                   into regions; T in 0.orig
 MESH_REGIONS       neon_fluid.py  two box regions, the second buoyant     solver

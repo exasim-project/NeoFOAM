@@ -2,8 +2,8 @@ VTKHDF output
 =============
 
 A case asks for VTKHDF output with a ``vtkhdf`` block in ``system/controlDict.yaml``;
-the solver then writes its fields as VTKHDF beside its OpenFOAM time directories,
-and one file joins the cells and patches for ParaView, so post-processing needs no
+each region then writes its fields as VTKHDF beside its OpenFOAM time directories,
+and one file joins all regions for ParaView, so post-processing needs no
 ``case.foam``. The time directories are written as before: a restart reads them.
 
 .. code-block:: yaml
@@ -18,25 +18,30 @@ and one file joins the cells and patches for ParaView, so post-processing needs 
      precision: f64         # the fields' type: f64 or f32
 
 ``incompressibleFluidNeoN`` and ``incompressibleFluid`` write it
-(``neofoam.solver.vtkhdf_output.add_vtkhdf_output`` in their ``initialize``).
-``incompressibleFluidNeoN`` adds the turbulence model's ``nut``. A moving mesh is
+(``neofoam.solver.vtkhdf_output.add_vtkhdf_output`` in their ``initialize``), alone
+or on a named mesh region of the case. ``incompressibleFluidNeoN`` adds the turbulence model's ``nut``. A moving mesh is
 refused: the files hold one static mesh.
 
 Files
 -----
 
-``VTK/internalMesh.vtkhdf``
-    The cells and their fields, one step per write time and one at the start. A
+``VTK/<region>/internalMesh.vtkhdf``
+    The region's cells and their fields, one step per write time and one at the start. A
     VTKHDF ``UnstructuredGrid`` with ``Steps``: the mesh once, the fields appended,
     written by NeoN's ``neon.vtkhdf.VtkHdfWriter`` (``NeoN::io::VtkHdfWriter``).
-``VTK/patches/<patch>.vtkhdf``
+``VTK/<region>/patches/<patch>.vtkhdf``
     The faces of each patch with the fields' boundary values, likewise.
 ``VTK/case.vtkhdf``
     A ``PartitionedDataSetCollection`` over all files: its ``Assembly`` is the tree
-    ``internalMesh`` and ``patches/<patch>``, its arrays are external links into the
-    files, and its steps are those every file has (``neon.vtkhdf.case``). The
-    solver rewrites it after each write (``VTK/.records/region0.json`` holds what it
-    needs; a lock orders rewrites from several processes).
+    ``<region>/internalMesh`` and ``<region>/patches/<patch>``, its arrays are external
+    links into the files, and its steps are those every file has, so it reads
+    consistently while one region is a step ahead (``neon.vtkhdf.case``). Each
+    region rewrites it after its write over the regions of the case's ``participants``
+    that have written (``VTK/.records/<region>.json`` holds what it needs; a lock orders
+    the rewrites of threads and processes). A region without VTKHDF output (a Python
+    solver) is left out; multiRun warns about it at the end of the run.
+
+A single-region case writes ``VTK/internalMesh.vtkhdf`` and ``VTK/patches/<patch>.vtkhdf``.
 
 The mesh comes from OpenFOAM's own ``vtk::vtuCells`` (``neofoam_bindings.vtk_cells``),
 not decomposed: a cell no primitive shape matches stays a ``VTK_POLYHEDRON`` with its
@@ -64,8 +69,8 @@ were written with, whatever the block says now; only a field new to the file tak
 Reading
 -------
 
-In ParaView, open ``VTK/case.vtkhdf``; with ``Extract Block`` select a block by the
-assembly (``Assembly = "Assembly"``, selector ``/assembly/internalMesh``). In
+In ParaView, open ``VTK/case.vtkhdf``; with ``Extract Block`` select a region by the
+assembly (``Assembly = "Assembly"``, selector ``/assembly/<region>/internalMesh``). In
 Python, VTK's ``vtkHDFReader`` reads it; pyvista 0.49 wraps no
 ``PartitionedDataSetCollection``, so read it with VTK and wrap a block with
 ``pyvista.wrap``. VTK 9.7's reader reads a collection's first step whatever time is
@@ -87,7 +92,9 @@ same steps before the start (no patch added on a restart), else it stops with ``
 different steps before the start``. Remove ``VTK/`` to start anew. A run from time
 0 starts the files anew.
 
-Under ``mpirun`` every rank writes its piece into the files, one part per rank,
-through collective HDF5 over ``MPI_COMM_WORLD`` (mpi4py); the first rank writes the
+Under ``mpirun`` every rank of a region writes its piece into the region's files, one
+part per rank, through collective HDF5 over the region's communicator
+(``neofoam.solver.regions.region_comm``: ``MPI_COMM_WORLD`` (mpi4py) unless
+``use_region_comm`` set the region's own); the region's first rank writes the
 record and the index. Writing needs ``h5py`` (the index, the ``vtkhdf`` extra) and NeoN
 built with ``NeoN_WITH_HDF5=ON`` (the default; ``neon.__has_hdf5__``).

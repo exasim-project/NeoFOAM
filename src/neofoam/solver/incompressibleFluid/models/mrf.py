@@ -33,7 +33,7 @@ from pydantic import ConfigDict
 
 from neofoam.framework.initialization import model
 from neofoam.framework.model import Model
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, region_file
 
 from .pressure_velocity.extension import (
     mesh_update_extension,
@@ -67,9 +67,9 @@ mrf.config(MRFPropertiesConfig)
 
 
 @mrf.detect
-def detect_model(case_dir: Path) -> bool:
-    """MRF is active exactly when the case carries ``constant/MRFProperties``."""
-    return (case_dir / _MRF_PROPERTIES).is_file()
+def detect_model(case_dir: Path, mesh_region: str = "region0") -> bool:
+    """MRF is active exactly when the region carries ``constant/MRFProperties``."""
+    return (case_dir / region_file(_MRF_PROPERTIES, mesh_region)).is_file()
 
 
 @mrf.build

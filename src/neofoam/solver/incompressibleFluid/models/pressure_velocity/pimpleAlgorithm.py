@@ -205,7 +205,11 @@ def build(
         mesh = context["mesh"]
         p_rgh = context.get("fields.p_rgh") if settings.use_boussinesq else None
 
-        reference = PressureReferenceConfig.load(subdict=(settings.algorithm_type,))
+        reference = PressureReferenceConfig.load(
+            case_dir=settings.case_dir,
+            subdict=(settings.algorithm_type,),
+            mesh_region=settings.mesh_region,
+        )
         pressure_field = p_rgh if p_rgh is not None else p
 
         if p_rgh is not None and not reference.has("p_rgh") and reference.has("p"):

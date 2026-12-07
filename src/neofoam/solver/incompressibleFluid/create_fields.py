@@ -14,7 +14,7 @@ from typing import Any, Optional
 import pybFoam as pyf
 from pybFoam.turbulence import singlePhaseTransportModel
 
-from neofoam.foam.initialization import new_mesh, refuse_mesh_refinement
+from neofoam.foam.initialization import arg_list, new_mesh, refuse_mesh_refinement
 from neofoam.framework.initialization import (
     ConfigContext,
     InitializerBuilder,
@@ -31,6 +31,7 @@ from neofoam.framework.initialization import (
 from neofoam.framework.model import ModelRuntime, ModelSpec
 from neofoam.framework.tools import tool_graph_steps
 from neofoam.postprocess import postProcess
+from neofoam.solver.regions import ControlDictConfig as CaseControlDictConfig
 from neofoam.tools.run import detect_tools
 from neofoam.turbulence.config import TurbulencePropertiesConfig
 from neofoam.turbulence.selection import select_turbulence_model
@@ -44,7 +45,9 @@ from .models.solution_loop import loop_backend_steps, solutionLoop
 from .solver_spec import incompressibleFluid
 
 
-def _add_viscosity_model(builder: InitializerBuilder, selected: Any, case_dir: Path) -> None:
+def _add_viscosity_model(
+    builder: InitializerBuilder, selected: Any, case_dir: Path, mesh_region: str
+) -> None:
     """Add the viscosity model + the ``fields.nu`` it owns.
 
     A native model (``ModelSpec``) is built here and its ``@build`` step emits
@@ -52,7 +55,7 @@ def _add_viscosity_model(builder: InitializerBuilder, selected: Any, case_dir: P
     built lazily from the live transport and publishes ``nu`` from it.
     """
     if isinstance(selected, ModelSpec):
-        runtime = selected.instantiate(case_dir)
+        runtime = selected.instantiate(case_dir, mesh_region=mesh_region)
         builder.add(init_model("viscosity", lambda _ctx: runtime))
         builder.extend(runtime.run_build())
         return
@@ -67,7 +70,7 @@ def _add_viscosity_model(builder: InitializerBuilder, selected: Any, case_dir: P
     builder.add(field("nu", create_nu, depends_on=["models.viscosity"]))
 
 
-def _add_turbulence_model(builder: InitializerBuilder, case_dir: Path) -> None:
+def _add_turbulence_model(builder: InitializerBuilder, case_dir: Path, mesh_region: str) -> None:
     """Add the momentum-transport model on the pybFoam-OpenFOAM fallback path.
 
     ``incompressibleFluid`` consumes every turbulence model through the pybFoam
@@ -85,11 +88,12 @@ def _add_turbulence_model(builder: InitializerBuilder, case_dir: Path) -> None:
     def build_turbulence(ctx: dict[str, Any]) -> Any:
         # Validated load so ``model_name`` resolves the RAS/LES model name (a
         # ``validate=False`` load leaves the sub-configs as plain dicts).
-        turb_config = TurbulencePropertiesConfig.load(case_dir=case_dir)
+        turb_config = TurbulencePropertiesConfig.load(case_dir=case_dir, mesh_region=mesh_region)
         return select_turbulence_model(
             turb_config,
             fallback=True,
             case_dir=case_dir,
+            mesh_region=mesh_region,
             U=ctx["fields.U"],
             phi=ctx["fields.phi"],
             transport=ctx["models.laminarTransport"],
@@ -124,40 +128,61 @@ def _optional_models_by_name(optional_models: list[Any]) -> dict[str, Any]:
     return {m.name: m for m in optional_models}
 
 
-def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
+def _time_models(region: Optional[str], case_dir: Path) -> tuple[ModelRuntime, ModelRuntime]:
+    """The time loop and writer: on the case's ``controlDict.yaml`` for a region."""
+    if region is None:
+        return solutionLoop.instantiate(case_dir, "main"), fieldWriter.instantiate(case_dir, "main")
+    times = CaseControlDictConfig.load(case_dir=Path("."))
+    return (
+        ModelRuntime(spec=solutionLoop, name="solutionLoop_main", config=times),
+        ModelRuntime(spec=fieldWriter, name="fieldWriter_main", config=times),
+    )
+
+
+def create_init(
+    case_dir: Optional[Path] = None,
+    *,
+    region: Optional[str] = None,
+    argv: Optional[list[str]] = None,
+    mesh_region: str = "region0",
+) -> StagedInitRunner:
     """Build a fresh :class:`StagedInitRunner` for incompressibleFluid.
 
     The closures over ``runner`` give the resolve/build stages access to
     the live ``argv`` and ``optional_models`` populated by load.
+    A ``region`` of a multiRun case steps on the times of the case's
+    ``system/controlDict.yaml``. The run reads and writes the
+    case's mesh region ``mesh_region``.
     """
     spec_builder = StagedInitSpec.build("incompressibleFluid")
-    resolved_case_dir = case_dir or Path(".")
+    resolved_case_dir = Path(case_dir) if case_dir is not None else Path(".")
 
     @spec_builder.load
     def load_config() -> LoadResult:
-        pressure_model = PressureVelocityAlgorithm.detect_and_create(resolved_case_dir)
-        optional_models = incompressibleFluid.detect_optional_models(resolved_case_dir)
+        pressure_model = PressureVelocityAlgorithm.detect_and_create(resolved_case_dir, mesh_region)
+        optional_models = incompressibleFluid.detect_optional_models(resolved_case_dir, mesh_region)
 
         # Detect the mesh-preprocessing pipeline up front (config-only — no
         # mesh is touched). ``--no-preprocess`` on the argv skips detection so
         # the default disk-read ``mesh`` step is always used. Detection resolves
         # against the shared tool registry (solver-agnostic), so no solver import
-        # is needed here.
-        runner.preprocess_tools = (
-            [] if "--no-preprocess" in runner.argv else detect_tools(resolved_case_dir)
-        )
+        # is needed here. The tools build the default region's mesh: a named
+        # region reads its mesh from disk.
+        skip_tools = "--no-preprocess" in runner.argv or mesh_region != "region0"
+        runner.preprocess_tools = [] if skip_tools else detect_tools(resolved_case_dir)
 
         # solutionLoop (advances time) and fieldWriter (persists fields) are
         # separate-concern Models, loaded here so their controlDict is validated
         # up front; both are composed by incompressibleFluid.execution_graph.
-        solution_loop_model = solutionLoop.instantiate(resolved_case_dir, "main")
-        field_writer_model = fieldWriter.instantiate(resolved_case_dir, "main")
+        solution_loop_model, field_writer_model = _time_models(region, resolved_case_dir)
 
         # postProcess is a third such Model: it LOADs the case's tables (its
         # ``system/postProcess.py`` script and/or spec file) and is stepped last
         # in the time loop. A case declaring no table loads an empty set and the
         # model does nothing.
-        post_process_model = postProcess.instantiate(resolved_case_dir, "main")
+        post_process_model = postProcess.instantiate(
+            resolved_case_dir, "main", mesh_region=mesh_region
+        )
 
         # Solver-core configs, so ``LoadResult.configs`` exposes the
         # configs the solver consumes (collectible / savable / printable).
@@ -180,7 +205,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         ]
         core_models += [
             ControlDictConfig.load(case_dir=resolved_case_dir, validate=False),
-            TransportPropertiesConfig.load(case_dir=resolved_case_dir, validate=False),
+            TransportPropertiesConfig.load(
+                case_dir=resolved_case_dir, validate=False, mesh_region=mesh_region
+            ),
         ]
 
         return LoadResult(
@@ -207,10 +234,10 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         solution_loop_model = _by_spec("solutionLoop")
         field_writer_model = _by_spec("fieldWriter")
-        argv = runner.argv
+        argv = list(runner.argv)
 
         def create_foam_arglist(_ctx: dict[str, Any]) -> Any:
-            return pyf.argList(argv)
+            return arg_list(argv)
 
         def create_foam_time(ctx: dict[str, Any]) -> Any:
             # ``pyf.Time`` keeps only a raw reference to the argList, so the
@@ -224,10 +251,11 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         def create_mesh(ctx: dict[str, Any]) -> Any:
             # First, so an AMR case is refused before the argList and the Foam::Time
             # it would be built on are resolved from the context.
-            refuse_mesh_refinement()
+            refuse_mesh_refinement(resolved_case_dir, mesh_region)
             # createDynamicFvMesh.H: a case with ``constant/dynamicMeshDict`` gets
-            # that dictionary's motion solver, every other case a static fvMesh.
-            return new_mesh(ctx["_foam_arglist"], ctx["_foam_time"])
+            # that dictionary's motion solver, every other case a static fvMesh; a
+            # mesh region's on constant/<mesh_region>.
+            return new_mesh(ctx["_foam_arglist"], ctx["_foam_time"], resolved_case_dir, mesh_region)
 
         def create_laminar_transport(ctx: dict[str, Any]) -> Any:
             # Raw pybFoam transport: drives correct() and feeds the OpenFOAM
@@ -283,8 +311,10 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # turbulence model on this solver is always the pybFoam fallback: it owns
         # its own ``nut`` and momentum stress, built lazily from the live transport,
         # and registers ``models.viscousStress`` from the model's viscous_stress().
-        _add_viscosity_model(builder, select_viscosity_model(transport_config), resolved_case_dir)
-        _add_turbulence_model(builder, resolved_case_dir)
+        _add_viscosity_model(
+            builder, select_viscosity_model(transport_config), resolved_case_dir, mesh_region
+        )
+        _add_turbulence_model(builder, resolved_case_dir, mesh_region)
 
         builder.add_optional_models(optional_models)
         # Register each active optional model BY NAME so it stays discoverable in
@@ -308,5 +338,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         return builder.build()
 
-    runner = StagedInitRunner(spec_builder.finalize(), case_dir=resolved_case_dir)
+    runner = StagedInitRunner(
+        spec_builder.finalize(), argv=argv, region=region, case_dir=resolved_case_dir
+    )
     return runner

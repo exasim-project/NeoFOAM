@@ -23,6 +23,8 @@ void registerPostProcess(nanobind::module_& m);
 void registerBuoyancy(nanobind::module_& m);
 void registerExplicitNamespace(nanobind::module_& m);
 void registerVofOperators(nanobind::module_& m);
+void registerOutput(nanobind::module_& m);
+void registerJobInfo(nanobind::module_& m);
 void registerVtkMesh(nanobind::module_& m);
 
 } // namespace NeoFOAM::bindings

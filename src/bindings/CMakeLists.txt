@@ -41,6 +41,8 @@ nanobind_add_module(
   postprocess.cpp
   buoyancy.cpp
   vofOperators.cpp
+  output.cpp
+  jobInfo.cpp
   vtkMesh.cpp)
 
 # nanobind builds the module -fvisibility=hidden, which also hides the typeinfo emitted here for the

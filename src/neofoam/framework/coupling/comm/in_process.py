@@ -99,7 +99,7 @@ class InProcessCommChannel:
                         raise CouplingTimeout(
                             self._report(
                                 f"a coupling timeout: region {target} waited {self.timeout:g} s "
-                                f"for '{tag}' from region {source}"
+                                f"for '{tag}' from region {source} (commChannelTimeout)"
                             )
                         )
                     self._changed.wait(left)

@@ -11,6 +11,10 @@ from typing import Any, Iterable, Literal, Protocol
 Data = dict[str, Any]
 
 
+# Seconds a receive waits when the case's coupling.yaml sets no commChannelTimeout.
+DEFAULT_TIMEOUT = 600.0
+
+
 class Tag:
     """The tags of the coupling's messages, the one place that builds them."""
 

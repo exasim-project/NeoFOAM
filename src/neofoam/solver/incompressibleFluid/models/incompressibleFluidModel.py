@@ -42,8 +42,10 @@ class incompressibleFluidModel(BaseModel):
         ]
 
     @classmethod
-    def detect_models(cls, case_dir: Optional[Path] = None) -> list[ModelRuntime]:
-        """Return enabled model runtimes from the plugin registry.
+    def detect_models(
+        cls, case_dir: Optional[Path] = None, mesh_region: str = "region0"
+    ) -> list[ModelRuntime]:
+        """Return the model runtimes enabled on ``mesh_region``'s files, from the registry.
 
         Empty by default in this minimal port; any optional model that
         registers itself with this interface will be discovered here.
@@ -59,7 +61,11 @@ class incompressibleFluidModel(BaseModel):
                 continue
 
             spec: ModelSpec = plugin_cls.get_model_instance(plugin_cls)
-            if spec.run_detect(effective_dir):
-                runtimes.append(spec.instantiate(case_dir=effective_dir, instance_id=spec.name))
+            if spec.run_detect(effective_dir, mesh_region):
+                runtimes.append(
+                    spec.instantiate(
+                        case_dir=effective_dir, instance_id=spec.name, mesh_region=mesh_region
+                    )
+                )
 
         return runtimes

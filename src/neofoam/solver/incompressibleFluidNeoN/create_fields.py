@@ -32,6 +32,7 @@ import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.foam.initialization import arg_list
 from neofoam.framework.initialization import (
     ConfigContext,
     InitializerBuilder,
@@ -47,7 +48,7 @@ from neofoam.framework.initialization import (
 from neofoam.framework.model import ModelRuntime, ModelSpec
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.postprocess import postProcess
-from neofoam.solver.neon_runtime import requested_executor
+from neofoam.solver.neon_runtime import case_executor
 from neofoam.turbulence.config import TurbulencePropertiesConfig
 from neofoam.turbulence.momentumTransport import momentumTransportModel
 from neofoam.turbulence.native import NeoNHandle
@@ -76,6 +77,7 @@ def _optional_models_by_name(optional_models: list[ModelRuntime]) -> dict[str, M
 def create_init(
     case_dir: Optional[Path] = None,
     *,
+    region: Optional[str] = None,
     argv: Optional[list[str]] = None,
     mesh_region: str = "region0",
 ) -> StagedInitRunner:
@@ -83,7 +85,8 @@ def create_init(
 
     The closures over ``runner`` give the resolve/build stages access to
     the live ``argv`` and ``optional_models`` populated by load.
-    The run reads and writes the case's mesh region ``mesh_region``.
+    The run reads and writes the case's mesh region ``mesh_region``; a ``region``
+    of a multiRun case places its fields on its executor (:func:`case_executor`).
     """
     spec_builder = StagedInitSpec.build("incompressibleFluidNeoN")
     resolved_case_dir = case_dir or Path(".")
@@ -139,9 +142,10 @@ def create_init(
         solution_loop_model = _by_spec("solutionLoop")
         field_writer_model = _by_spec("fieldWriter")
         argv = runner.argv
+        executor = case_executor(resolved_case_dir, region)
 
         def create_arg_list(_ctx: dict[str, object]) -> pyf.argList:
-            return pyf.argList(argv)
+            return cast(pyf.argList, arg_list(argv))
 
         def create_foam_time(ctx: dict[str, object]) -> pyf.Time:
             # Foam::Time keeps a raw reference to the argList — it must stay
@@ -151,9 +155,7 @@ def create_init(
             return pyf.Time(cast(pyf.argList, ctx["_arg_list"]))
 
         def create_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
-            rt = nfb.create_adapter_run_time(
-                ctx["_foam_time"], requested_executor(), region=mesh_region
-            )
+            rt = nfb.create_adapter_run_time(ctx["_foam_time"], executor, region=mesh_region)
             # Map OpenFOAM dictionaries to NeoN/Ginkgo equivalents once, up
             # front (mirrors the legacy port's setup block).
             rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)

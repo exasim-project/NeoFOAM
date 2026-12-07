@@ -32,7 +32,7 @@ from pydantic import ConfigDict
 
 from neofoam.framework.initialization import model
 from neofoam.framework.model import Model, negated
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, region_file
 
 __all__ = ["FvOptionsConfig", "fvOptions"]
 
@@ -40,11 +40,12 @@ __all__ = ["FvOptionsConfig", "fvOptions"]
 _FV_OPTIONS_PATHS = ("constant/fvOptions", "system/fvOptions")
 
 
-def _dictionary_path(case_dir: Path) -> Optional[Path]:
-    """First of the two locations that exists in ``case_dir``, relative to it."""
+def _dictionary_path(case_dir: Path, mesh_region: str = "region0") -> Optional[Path]:
+    """First of the two locations of ``mesh_region`` that exists in ``case_dir``, relative to it."""
     for candidate in _FV_OPTIONS_PATHS:
-        if (case_dir / candidate).is_file():
-            return Path(candidate)
+        path = region_file(candidate, mesh_region)
+        if (case_dir / path).is_file():
+            return path
     return None
 
 
@@ -70,15 +71,17 @@ fvOptions.config(FvOptionsConfig)
 
 
 @fvOptions.detect
-def detect_model(case_dir: Path) -> bool:
-    """fvOptions is active exactly when the case carries one of the two dictionaries."""
-    return _dictionary_path(case_dir) is not None
+def detect_model(case_dir: Path, mesh_region: str = "region0") -> bool:
+    """fvOptions is active exactly when the region carries one of the two dictionaries."""
+    return _dictionary_path(case_dir, mesh_region) is not None
 
 
 @fvOptions.load
-def load_config(case_dir: Path, _instance_id: Optional[str]) -> FvOptionsConfig:
-    """Load the dictionary from whichever of the two locations the case uses."""
-    path = _dictionary_path(Path(case_dir))
+def load_config(
+    case_dir: Path, _instance_id: Optional[str], mesh_region: str = "region0"
+) -> FvOptionsConfig:
+    """Load the dictionary from whichever of the two locations the region uses."""
+    path = _dictionary_path(Path(case_dir), mesh_region)
     if path is None:
         raise FileNotFoundError(
             f"fvOptions model instantiated for a case without any of {_FV_OPTIONS_PATHS}"

@@ -133,6 +133,8 @@ def build(self: Any, controls: SimpleAlgorithmConfig) -> list[Any]:
     the running continuity-error accumulator, and the pressure-reference
     cell logic (reading the ``SIMPLE`` subdict of ``system/fvSolution``).
     """
+    case_dir = self.config.case_dir
+    mesh_region = self.config.mesh_region
 
     def create_phi(context: dict[str, Any]) -> surfaceScalarField:
         return pyf.createPhi(context["fields.U"])
@@ -144,7 +146,9 @@ def build(self: Any, controls: SimpleAlgorithmConfig) -> list[Any]:
         p = context["fields.p"]
         mesh = context["mesh"]
 
-        reference = PressureReferenceConfig.load(subdict=("SIMPLE",))
+        reference = PressureReferenceConfig.load(
+            case_dir=case_dir, subdict=("SIMPLE",), mesh_region=mesh_region
+        )
         pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict())
 
         mesh.setFluxRequired(pyf.Word("p"))

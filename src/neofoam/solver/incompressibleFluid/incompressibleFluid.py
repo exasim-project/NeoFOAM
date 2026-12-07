@@ -15,13 +15,12 @@ import dataclasses
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, Any, Optional, Union
+from typing import Any, Optional, Union
 
 from pybFoam import Info
 
 from neofoam import telemetry
 from neofoam.framework.context import Context
-from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.operations import (
     IterativeOp,
     Operation,
@@ -124,10 +123,16 @@ incompressibleFluid.models(incompressibleFluidModel)  # optional: zero or more
 
 
 @incompressibleFluid.initializer
-def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)]) -> Context:
-    """Initialize using create_init factory with dependency injection."""
+def initialize(self: Any) -> Context:
+    """The context on the case in the working directory.
+
+    The run reads and writes the case's mesh region ``self.mesh_region``.
+    """
+    init = create_init(region=self.region, argv=list(self.argv), mesh_region=self.mesh_region)
     ctx = init.run()
-    add_vtkhdf_output(ctx, case_dir=init.case_dir)
+    self.core_models = init.core_models
+    self.optional_models = init.optional_models
+    add_vtkhdf_output(ctx, self.mesh_region, case_dir=init.case_dir)
     return ctx
 
 

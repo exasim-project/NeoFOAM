@@ -34,7 +34,11 @@ if TYPE_CHECKING:
 
     from neofoam.framework.context import Context
     from neofoam.framework.coupling.coupled import CoupledPort
-    from neofoam.framework.coupling.loop._leader import CouplingOutcome, Leader
+    from neofoam.framework.coupling.loop._leader import (
+        CouplingIteration,
+        CouplingOutcome,
+        Leader,
+    )
     from neofoam.framework.coupling.loop._loop_op import CouplingLoopOp
     from neofoam.framework.initialization.init_step import InitStep
     from neofoam.framework.operations import Operation, Operations
@@ -79,6 +83,12 @@ class ExecutionObserver:
 
     def after_loop_test(self, op: Operation, ctx: Context, iteration: int, result: bool) -> None:
         """The predicate of loop ``op`` returned ``result`` for ``iteration``."""
+
+    def coupling_iterated(self, coupling: Leader, iteration: CouplingIteration) -> None:
+        """An iteration of a coupling loop ended, as its leader ``coupling`` measured it.
+
+        On the leader's thread.
+        """
 
     def coupling_finished(self, coupling: Leader, outcome: CouplingOutcome) -> None:
         """A time step's coupling ended, as the leader's ``coupling`` decided; leader's thread."""
