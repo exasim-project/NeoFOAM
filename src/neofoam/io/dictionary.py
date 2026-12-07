@@ -37,7 +37,7 @@ _SWITCH = {
     "y": True, "n": False, "t": True, "f": False, "none": False, "1": True, "0": False,
 }  # fmt: skip
 
-# The getter for each type name that NeoN's ``type_name`` reports.
+# The getter for each type name that NeoN's ``entryType`` reports.
 _NEON_GETTERS = {
     "string": "get_string", "int": "get_int", "double": "get_double", "bool": "get_bool",
     "TokenList": "get_token_list", "Vec3": "get_vec3",
@@ -70,6 +70,13 @@ def _read_scalar(raw: str) -> float:
 def _is_pattern(stored: str) -> bool:
     """A quoted key is an OpenFOAM regex key (``"(U|k|epsilon)"``)."""
     return len(stored) > 1 and stored[0] == stored[-1] == '"'
+
+
+def _pyfoam_key(stored: str) -> Any:
+    """The pybFoam key for a stored key: a quoted one is the regex entry it spells."""
+    import pybFoam as pyf  # noqa: PLC0415
+
+    return pyf.Pattern(stored[1:-1]) if _is_pattern(stored) else stored
 
 
 def _match(stored_keys: list[str], key: str) -> Optional[str]:
@@ -160,39 +167,40 @@ def _convert(value: Any, typ: type[T], key: Key) -> T:
 class _PyFoamBackend:
     """A ``pybFoam.dictionary``: it does OpenFOAM's regex lookup itself.
 
-    A quoted key (``'"(U|k)"'``) addresses the regex entry itself, as ``toc`` plus
-    ``isPattern`` spell it here.
+    A quoted key (``'"(U|k)"'``) addresses the regex entry itself, as ``keys``
+    spells it here; pybFoam reaches that entry only through a ``Pattern``.
     """
 
     def __init__(self, native: Any) -> None:
         self.native = native
 
     def keys(self) -> list[str]:
-        return [f'"{k}"' if self.native.isPattern(k) else k for k in map(str, self.native.toc())]
+        return [k if isinstance(k, str) else f'"{k}"' for k in self.native.keys()]
 
     def find(self, key: str) -> Optional[str]:
         stored = self.keys()
         if key not in stored and f'"{key}"' in stored:
             return f'"{key}"'
-        return key if self.native.found(key) else None
+        return key if self.native.found(_pyfoam_key(key)) else None
 
     def is_dict(self, key: str) -> bool:
-        return bool(self.native.isDict(key))
+        return bool(self.native.isDict(_pyfoam_key(key)))
 
     def sub(self, key: str) -> Any:
-        return self.native.subDict(key)
+        return self.native.subDict(_pyfoam_key(key))
 
     def value(self, key: str) -> Any:
-        kind = self.native.entryType(key)
+        native_key = _pyfoam_key(key)
+        kind = self.native.entryType(native_key)
         if kind in _PYFOAM_KINDS:
-            return self.native.get[_PYFOAM_KINDS[kind]](key)
+            return self.native.get[_PYFOAM_KINDS[kind]](native_key)
         if kind == "string":
             return self.text(key)  # stays a str, even "1.0"
         # "list": several tokens (Gauss linear, (0 0 1), a dimensioned value) as words.
         return _tokens(self.text(key))
 
     def text(self, key: str) -> str:
-        return str(self.native.get[str](key))  # a quoted string comes back unquoted
+        return str(self.native.get[str](_pyfoam_key(key)))  # a quoted string comes back unquoted
 
     def typed(self, key: str, typ: Any) -> Any:
         # Typed reads convert value() in Python: get[float] cannot read a dimensioned scalar.
@@ -200,7 +208,7 @@ class _PyFoamBackend:
 
 
 class _NeonBackend:
-    """A ``neon.Dictionary``: values are typed, and ``type_name`` says which type."""
+    """A ``neon.Dictionary``: values are typed, and ``entryType`` says which type."""
 
     def __init__(self, native: Any) -> None:
         self.native = native
@@ -218,7 +226,7 @@ class _NeonBackend:
         return self.native.subDict(key)
 
     def value(self, key: str) -> Any:
-        kind = self.native.type_name(key)
+        kind = self.native.entryType(key)
         if kind not in _NEON_GETTERS:
             raise TypeError(f"Entry {key!r} holds a {kind}, which the NeoN bindings cannot read")
         value = getattr(self.native, _NEON_GETTERS[kind])(key)
@@ -466,15 +474,14 @@ def _to_pybfoam(data: Mapping[str, Any]) -> Any:
     import pybFoam as pyf  # noqa: PLC0415
 
     out = pyf.dictionary()
-    for key, value in data.items():
+    for stored, value in data.items():
+        key = _pyfoam_key(stored)
         if isinstance(value, Mapping):
             out.set(key, _to_pybfoam(value))
         elif isinstance(value, (list, tuple)):
             out.set(key, pyf.wordList([_render(v) for v in value]))
-        elif isinstance(value, bool):
-            out.set(key, pyf.Word("yes" if value else "no"))
-        elif isinstance(value, (int, float)):
-            out.set(key, float(value))
+        elif isinstance(value, (bool, int, float)):
+            out.set(key, value)
         else:
             out.set(key, pyf.Word(_render(value)))
     return out
