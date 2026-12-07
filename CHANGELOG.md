@@ -1,4 +1,5 @@
 # Version 0.3.0 (unreleased)
+- casebuild: `field()` needs a mesh only for what reads it (a callable or array `internal`, `ALL_PATCHES`): constants and named patches are written before `block_mesh()`, or in a case that is never meshed; values are written at the `controlDict`'s `writePrecision`
 - casebuild: `box(patches=...)` names, types and orders the box's patches (`Patch("yMin", "yMax", type="wall")`, each side in exactly one patch; `SIDES` gives each side its own); without it the box keeps `walls` and `frontAndBack`
 - casebuild: add the `field()` step, which defines a field of the meshed case or updates the one it holds (uniform, per-cell array or callable internal values, `bc` merged per patch, `ALL_PATCHES` expanded to the mesh's patches, any time folder), with `set_regions()` for region-wise values from the setFields selectors and `Dim` for the dimensions
 - casebuild: `box()` is no longer a step but a value passed to the meshing step, `block_mesh(box(n=..., dims=...))`, which writes its `blockMeshDict` before meshing; `BoxMeshStep` is renamed to `BoxMesh`

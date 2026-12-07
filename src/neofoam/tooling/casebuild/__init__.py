@@ -27,8 +27,8 @@ Interface (``__all__`` — grouped by role):
 * **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch` edits
   entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
   committed file or directory, :func:`configs`, :func:`block_mesh`,
-  :func:`snappy_hex_mesh`, and :func:`field`, which defines or updates a field of the meshed
-  case (so it comes after the meshing step).
+  :func:`snappy_hex_mesh`, and :func:`field`, which defines or updates a field of the case
+  (after the meshing step when a value or :data:`ALL_PATCHES` reads the mesh).
 * **Values** passed to a step: :func:`box` returns a box ``blockMeshDict`` that
   ``block_mesh(box(...))`` writes before meshing, its patches named by :class:`Patch` (or
   :data:`SIDES`, one per side); ``block_mesh()`` meshes the case's own.
