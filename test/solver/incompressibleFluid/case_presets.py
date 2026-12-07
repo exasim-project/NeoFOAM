@@ -18,6 +18,23 @@ from __future__ import annotations
 from neofoam.framework.solver.configurations import configurations
 from neofoam.io.base import BaseConfig
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
+from neofoam.tooling.casebuild import empty, write
+
+#: A case holding only a ``system/controlDict``: ten steps of 0.1 s, no optional model
+#: enabled. Tests that detect a controlDict-owned model patch in the entries they need.
+CONTROL_ONLY = empty() | write(
+    "system/controlDict",
+    {
+        "application": "pimpleFoam",
+        "startFrom": "startTime",
+        "startTime": 0,
+        "stopAt": "endTime",
+        "endTime": 1,
+        "deltaT": 0.1,
+        "writeControl": "timeStep",
+        "writeInterval": 100,
+    },
+)
 
 # Boundary patch names the cavity preset expects on the mesh.
 CAVITY_PATCHES = ("movingWall", "fixedWalls", "frontAndBack")

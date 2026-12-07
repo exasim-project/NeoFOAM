@@ -25,12 +25,11 @@ from neofoam.solver.incompressibleFluid.models.courant import (
 from neofoam.solver.incompressibleFluid.models.incompressibleFluidModel import (
     incompressibleFluidModel,
 )
-from neofoam.tooling.casebuild import from_template, patch
+from neofoam.tooling.casebuild import patch
+
+from .case_presets import CONTROL_ONLY
 
 courant_mod = importlib.import_module("neofoam.solver.incompressibleFluid.models.courant")
-
-_CASES = Path(__file__).parent / "cases"
-_BASE = _CASES / "control_only"
 
 
 def _courant_runtime(max_co: float = 1.0) -> ModelRuntime:
@@ -122,9 +121,7 @@ def test_config_presence_drives_detection(
     overrides: dict,
     expect_courant: bool,
 ) -> None:
-    case = (from_template(_BASE) | patch("system/controlDict", overrides)).build_at(
-        tmp_path / "case"
-    )
+    case = (CONTROL_ONLY | patch("system/controlDict", overrides)).build_at(tmp_path / "case")
     monkeypatch.chdir(case.path)
 
     detected = {rt.name for rt in incompressibleFluidModel.detect_models(Path("."))}
