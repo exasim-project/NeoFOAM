@@ -40,7 +40,7 @@ pipeline of them, composed onto a template:
 * :func:`alpha_controls` and :func:`iso_advector` — entries of the alpha solver
   dicts.
 
-``cases/pimple`` is a different, deliberately bare case: a ``system/fvSolution``
+:data:`PIMPLE_CASE` is a different, deliberately bare case: a ``system/fvSolution``
 carrying nothing but a ``PIMPLE`` dict, which the control-factory and
 turbulence-schedule tests read by chdir'ing into a variant of it
 (:func:`pimple_case`).
@@ -84,7 +84,17 @@ VOF_FOUR_CELL_CHANNEL_DUCT = from_template(_CASES / "vof_four_cell_channel" / "d
 DAM_BREAK_BOX = from_template(_CASES / "damBreakBox")
 
 #: The bare PIMPLE-dict case the control-factory tests fork (see :func:`pimple_case`).
-PIMPLE_CASE = _CASES / "pimple"
+PIMPLE_CASE = empty() | write(
+    "system/fvSolution",
+    {
+        "PIMPLE": {
+            "momentumPredictor": False,
+            "nOuterCorrectors": 3,
+            "nCorrectors": 1,
+            "nNonOrthogonalCorrectors": 0,
+        }
+    },
+)
 
 #: The alpha solver dicts of ``system/fvSolution``: the controls are read from the
 #: first, the linear solver of the final outer corrector from the second.
@@ -362,7 +372,7 @@ def vof_four_cell_channel_divergent(tmp_path_factory: pytest.TempPathFactory) ->
 
 
 #: The PIMPLE dicts the control-factory / turbulence-schedule tests read, each a
-#: diff of ``cases/pimple`` (nOuterCorrectors 3, nCorrectors 1,
+#: diff of :data:`PIMPLE_CASE` (nOuterCorrectors 3, nCorrectors 1,
 #: nNonOrthogonalCorrectors 0, momentumPredictor no, turbOnFinalIterOnly absent
 #: — interFoam/RAS/damBreakPorousBaffle's shape) as (entries to set, keys to
 #: remove).
@@ -399,13 +409,13 @@ PIMPLE_VARIANTS: dict[str, tuple[dict[str, object], list[str]]] = {
 
 @pytest.fixture(scope="session")
 def pimple_case(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
-    """Build a named :data:`PIMPLE_VARIANTS` fork of ``cases/pimple``; return its path."""
+    """Build a named :data:`PIMPLE_VARIANTS` fork of :data:`PIMPLE_CASE`; return its path."""
 
     def build(name: str) -> Path:
         entries, removals = PIMPLE_VARIANTS[name]
         return (
             (
-                from_template(PIMPLE_CASE)
+                PIMPLE_CASE
                 | patch(
                     "system/fvSolution",
                     {f"PIMPLE.{key}": value for key, value in entries.items()},

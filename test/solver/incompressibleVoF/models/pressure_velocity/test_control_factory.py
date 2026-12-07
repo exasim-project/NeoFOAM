@@ -6,8 +6,8 @@
 The factory reads the ``PIMPLE`` subdict of ``system/fvSolution`` from the cwd,
 so each test chdirs into a real case directory (dict-reading tests load real
 OpenFOAM case files, never a dict-as-string). The synthetic PIMPLE dicts are
-forks of ``cases/pimple`` built by the package conftest's ``pimple_case``
-fixture from :data:`~conftest.PIMPLE_VARIANTS`; that case lives one package up
+forks of ``PIMPLE_CASE`` built by the package conftest's ``pimple_case``
+fixture from :data:`~conftest.PIMPLE_VARIANTS`; they live one package up
 because ``test_turbulence_correction.py`` drives the same controls through the
 solver's turbulence step.
 
