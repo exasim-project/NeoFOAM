@@ -330,20 +330,28 @@ def save_case(
     case_spec: dict[str, Any],
     target_dir: str,
     *,
+    source_dir: str | None = None,
     workspace: Workspace | None = None,
 ) -> SaveResultDTO:
     """Validate ``case_spec`` against the solver's aggregate model, then write.
 
-    ``target_dir`` is confined through ``workspace`` (when given) before any write, so
-    a malformed *or* escaping payload leaves the filesystem untouched.
+    ``source_dir`` is the case ``case_spec`` was loaded from: a file ``target_dir``
+    lacks starts as its copy, so its regex entries are kept. Both directories are
+    confined through ``workspace`` (when given) before any write, so a malformed
+    *or* escaping payload leaves the filesystem untouched.
     """
     target = _confine(target_dir, workspace)
+    source = (
+        _confine_existing(source_dir, workspace, kind="source_dir")
+        if source_dir is not None
+        else None
+    )
     model = build_case_output_model(solver=solver)
     try:
         validated = model(**case_spec)
     except ValidationError as exc:
         raise ValueError(f"invalid case_spec for solver: {exc}") from exc
-    written = _save_case(validated, target)
+    written = _save_case(validated, target, source=source)
     return SaveResultDTO(
         target_dir=str(target),
         written=[str(p) for p in written],

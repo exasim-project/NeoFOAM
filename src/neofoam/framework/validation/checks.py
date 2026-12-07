@@ -15,6 +15,8 @@ import re
 from pathlib import Path
 from typing import Any, Optional, Union
 
+import pybFoam as pyf
+
 from neofoam.framework.solver.configurations import configurations, model_catalog
 from neofoam.framework.validation.registry import (
     CaseContext,
@@ -359,6 +361,14 @@ def _expand_group(name: str) -> list[str]:
 _FINAL_ITERATION_BLOCKS = frozenset({"PIMPLE", "PISO"})
 
 
+def _without_final(fv_solution: Path, fields: set[str]) -> set[str]:
+    """The ``fields`` no solver entry gives a ``<field>Final``, looked up as OpenFOAM does."""
+    if not fields:
+        return set()
+    solvers = pyf.dictionary.read(str(fv_solution)).subDict("solvers")
+    return {name for name in fields if not solvers.found(f"{name}Final")}
+
+
 def check_pimple_final(ctx: CaseContext) -> list[Finding]:
     """Every solved field needs a ``<field>Final`` entry — grouped keys expanded.
 
@@ -366,9 +376,10 @@ def check_pimple_final(ctx: CaseContext) -> list[Finding]:
     neither PIMPLE nor PISO. ``Final`` settings exist for the final outer iteration and
     a steady run has none, so demanding them there false-fails every steady case.
 
-    Base and Final solver keys are expanded to individual fields, so a grouped base
-    ``"(U|k|epsilon)"`` is satisfied by per-field ``UFinal``/``kFinal``/``epsilonFinal``
-    (or a grouped ``"(U|k|epsilon)Final"``) — no literal-string false-fail. In a
+    Base solver keys are expanded to individual fields (``"(U|k|epsilon)"`` gives
+    ``U``, ``k`` and ``epsilon``); each needs an entry pybFoam finds for
+    ``<field>Final``, matched as OpenFOAM matches keys, so a per-field ``UFinal``, a
+    grouped ``"(U|k|epsilon)Final"`` or a ``".*Final"`` pattern all satisfy it. In a
     Boussinesq case the vestigial ``p`` solver (never solved; p_rgh is) needs no Final.
     """
     fv_solution = ctx.case / "system" / "fvSolution"
@@ -389,17 +400,15 @@ def check_pimple_final(ctx: CaseContext) -> list[Finding]:
     if err is not None:
         return [err]
     base_fields: set[str] = set()
-    final_fields: set[str] = set()
     for name in solvers:
         stripped = name.strip().strip('"')
-        if stripped.endswith("Final"):
-            final_fields.update(_expand_group(stripped[: -len("Final")]))
-        else:
+        if not stripped.endswith("Final"):
             base_fields.update(_expand_group(stripped))
+    missing = _without_final(fv_solution, base_fields)
     for field_name in sorted(base_fields):
         if buoyant and field_name == "p":
             continue
-        if field_name not in final_fields:
+        if field_name in missing:
             findings.append(
                 _error(
                     "system/fvSolution",

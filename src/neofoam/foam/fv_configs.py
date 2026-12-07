@@ -336,6 +336,9 @@ class fvSchemes(BaseConfig):
     or more typed fields, scoped to the section the short-name maps
     to (``ddt → ddtSchemes``, ``div → divSchemes``, …). Unknown short
     names pass through unchanged with ``str`` typing.
+
+    A declared entry that only a regex key such as ``"div\\(phi,.*\\)"`` gives
+    loads from it; the regex entry itself is never a key of the config.
     """
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
@@ -399,6 +402,11 @@ class fvSolution(BaseConfig):
     ``solvers`` sub-dictionary; other top-level sections (``PIMPLE``,
     ``SIMPLE``, ``relaxationFactors``, …) pass through via
     ``extra="allow"``.
+
+    The config holds resolved, per-field entries only: a regex solver key such
+    as ``"(U|nuTilda)"`` is never a key of it. A declared field the regex matches
+    loads from it (``solvers.U``), and the regex entry stays in the file on save;
+    an edit of that field is written as a literal ``U`` entry.
     """
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
@@ -406,6 +414,18 @@ class fvSolution(BaseConfig):
     _synthesize_per_spec: ClassVar[bool] = True
     _pending_sections: ClassVar[dict[str, dict[str, Any]]] = {}
     _finalized: ClassVar[bool] = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_absent_sections(cls, data: Any) -> Any:
+        """A section dumped as ``None`` is absent: a PIMPLE case loads no ``SIMPLE`` block."""
+        if not isinstance(data, dict):
+            return data
+        return {
+            key: value
+            for key, value in data.items()
+            if value is not None or key not in cls._pending_sections
+        }
 
     @classmethod
     def form_defaults(cls) -> Optional[dict[str, object]]:

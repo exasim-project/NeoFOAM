@@ -19,7 +19,7 @@ case-fill agent of ``neofoam_ui``); to load or save one config, use its own
 Example::
 
     spec = load_case_from_disk("pitzDaily")
-    save_case(spec, "pitzDaily_copy")
+    save_case(spec, "pitzDaily_copy", source="pitzDaily")
 """
 
 from __future__ import annotations
@@ -246,12 +246,16 @@ def _holds(node: Any, key: _KeyPath) -> bool:
 def save_case(
     case_spec: BaseModel,
     target_case: Union[Path, str],
+    *,
+    source: Optional[Union[Path, str]] = None,
 ) -> list[Path]:
     """Write every populated config in ``case_spec`` to ``target_case``.
 
     Delegates to :func:`neofoam.io.write_configs`, which groups configs that
     target the same file (e.g. ``TransportProperties`` + ``Boussinesq``) and
-    writes each file once, so co-owners don't clobber each other.
+    writes each file once, so co-owners don't clobber each other. Pass the case
+    ``case_spec`` was loaded from as ``source``: a file ``target_case`` lacks starts
+    as its copy, so the entries no config holds (regex keys) are kept.
     """
-    report = write_configs(case_spec_to_configs(case_spec), target_case)
+    report = write_configs(case_spec_to_configs(case_spec), target_case, source=source)
     return [Path(target_case) / file for file in report]

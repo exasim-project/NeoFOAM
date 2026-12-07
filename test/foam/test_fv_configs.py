@@ -19,6 +19,8 @@ Locks in:
   no-op).
 """
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -505,6 +507,20 @@ def test_undeclared_scheme_entry_with_a_half_picked_scheme_is_rejected() -> None
         Sub.model_validate(
             {"divSchemes": {"div(phi,U)": "Gauss upwind", "div(phi,k)": {"type": "Gauss"}}}
         )
+
+
+_PITZ_DAILY = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "val_pitzDaily"
+
+
+def test_fvsolution_loads_a_field_from_the_pattern_key_matching_it() -> None:
+    """``"(U|nuTilda)"`` / ``"(U|nuTilda)Final"`` give ``U`` / ``UFinal``; no pattern is a key."""
+    slice_cls = Model("PatternResolved").config(fvSolution)
+    slice_cls.add("U")
+
+    solvers = slice_cls.load(case_dir=_PITZ_DAILY).model_dump(by_alias=True)["solvers"]
+
+    assert sorted(solvers) == ["U", "UFinal", "p", "pFinal"]
+    assert (solvers["U"]["solver"], solvers["UFinal"]["relTol"]) == ("smoothSolver", 0.0)
 
 
 if __name__ == "__main__":

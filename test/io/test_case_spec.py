@@ -26,6 +26,7 @@ from neofoam.solver.incompressibleFluid.configs import ControlDictConfig
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
 K_EPSILON = REPO_ROOT / "test" / "turbulence" / "setup_kEpsilon"
+NO_FINAL_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "no_final_velocity_solver"
 MOVING_ROW = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "cases" / "movingRow4"
 
 
@@ -92,16 +93,16 @@ def test_load_case_from_disk_reads_every_present_config(tmp_path: Path) -> None:
 
 
 def test_load_case_from_disk_warns_about_a_partly_present_slice() -> None:
-    """``"(U|nuTilda)"`` groups the ``U`` solver, while ``pFinal`` shows a PIMPLE case."""
+    """No key or pattern covers ``UFinal``, while ``pFinal`` shows a PIMPLE case."""
     warnings: list[dict[str, str]] = []
 
-    load_case_from_disk(SOURCE_CASE, warnings=warnings)
+    load_case_from_disk(NO_FINAL_VELOCITY_SOLVER, warnings=warnings)
 
     assert warnings == [
         {
             "file": "system/fvSolution",
             "config": "Pimple_fvSolution",
-            "reason": "missing solvers.U, solvers.UFinal",
+            "reason": "missing solvers.UFinal",
         }
     ]
 
