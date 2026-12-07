@@ -46,7 +46,7 @@ from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, from_templat
 
 _DRIVER = Path(__file__).parent / "_sampling_driver.py"
 
-#: ``cases/cavity3x3``: a 0.1 x 0.1 x 0.01 m box of 3 x 3 x 1 cells, so a cut
+#: ``cases/lid_driven_cavity_3x3``: a 0.1 x 0.1 x 0.01 m box of 3 x 3 x 1 cells, so a cut
 #: normal to x has this area and the cell centres sit at these y.
 _CROSS_SECTION = 0.1 * 0.01
 _CELL_CENTRES_Y = (1 / 60, 3 / 60, 5 / 60)

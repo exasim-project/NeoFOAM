@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _templates import PREPROCESS_CASE
+from _templates import LAMINAR_BOX
 
 from neofoam.framework.tools import ToolRuntime
 from neofoam.io import write_configs
@@ -33,7 +33,7 @@ from neofoam.tools.run import run_preprocess
 
 #: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
 PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
-CASE = PREPROCESS_CASE | copy(PREPROCESS_INPUTS, ".")
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 
 
 def test_block_step_depends_on_foam_time() -> None:

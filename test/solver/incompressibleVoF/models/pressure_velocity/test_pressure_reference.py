@@ -41,7 +41,7 @@ conditions, make the open/closed distinction observable:
   :data:`NO_REFERENCE`, which strips ``pRefCell``/``pRefValue`` from the PIMPLE
   dict entirely.
 
-Both are variants of the package conftest's ``VOF_ROW4`` template — the unit
+Both are variants of the package conftest's ``VOF_FOUR_CELL_CHANNEL`` template — the unit
 box cut into 4 cells along x (cell centres at y = 0.5) with the interFoam
 damBreak properties, so every expected value is hand-derivable:
 

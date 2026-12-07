@@ -9,7 +9,7 @@ OpenFOAM zone list once and carries the results as constant NeoN fields
 end-to-end case cannot serve as one, because a wrong Coriolis sign or a
 misassigned zone face still produces a plausible-looking flow.
 
-``cases/mrfBox`` is a two-block box whose first block is the ``rotor`` cellZone,
+``cases/mrf_rotor_box`` is a two-block box whose first block is the ``rotor`` cellZone,
 with ``yMin`` under ``nonRotatingPatches``, so every face class ``MRFZone``
 distinguishes is exercised: zone-internal faces, *included* patch faces (which
 makeRelative assigns to zero and correctBoundaryVelocity overwrites) and
@@ -35,7 +35,7 @@ from _helpers import FPE_TRAP_OFF, run_worker
 from neofoam.tooling.casebuild import block_mesh, from_template
 
 _HERE = Path(__file__).parent
-_CASE = _HERE / "cases" / "mrfBox"
+_CASE = _HERE / "cases" / "mrf_rotor_box"
 _WORKER = _HERE / "mrf_worker.py"
 
 #: The mesh's patches in polyMesh order — the order both backends flatten their
@@ -76,9 +76,9 @@ def _run(case: Path, backend: str) -> dict[str, np.ndarray]:
 
 @pytest.fixture(scope="module")
 def mrf(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, np.ndarray]]:
-    """``{backend: {quantity: array}}`` for one meshed copy of ``cases/mrfBox``."""
+    """``{backend: {quantity: array}}`` for one meshed copy of ``cases/mrf_rotor_box``."""
     case = (from_template(_CASE) | block_mesh()).build_at(
-        tmp_path_factory.mktemp("mrfBox") / "case"
+        tmp_path_factory.mktemp("mrf_rotor_box") / "case"
     )
 
     return {backend: _run(case.path, backend) for backend in ("openfoam", "neon")}
@@ -91,7 +91,7 @@ def test_neon_mrf_matches_openfoam(quantity: str, mrf: dict[str, Any]) -> None:
         mrf["openfoam"][quantity],
         rtol=RTOL,
         atol=ATOL,
-        err_msg=f"mrfBox: MRF {quantity}",
+        err_msg=f"mrf_rotor_box: MRF {quantity}",
     )
 
 
@@ -112,5 +112,5 @@ def test_frame_acceleration_is_the_rotor_zone_coriolis_term(mrf: dict[str, Any])
         rotor,
         np.broadcast_to(ROTOR_ACCELERATION, rotor.shape),
         rtol=RTOL,
-        err_msg="mrfBox: rotor Coriolis",
+        err_msg="mrf_rotor_box: rotor Coriolis",
     )

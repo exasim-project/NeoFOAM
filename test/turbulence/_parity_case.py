@@ -3,7 +3,7 @@
 
 """Case construction shared by the turbulence tests.
 
-Exactly **one** complete case is committed: ``parity_base/`` (:data:`TURBULENCE_BASE`),
+Exactly **one** complete case is committed: ``turbulence_box/`` (:data:`TURBULENCE_BOX`),
 a wall-free box carrying the solver settings (``controlDict`` / ``fvSchemes`` /
 ``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
 shares, each boundary written out per patch. The walled cases start from it and
@@ -44,7 +44,7 @@ _HERE = Path(__file__).parent
 PARITY_WORKER = _HERE / "_parity_worker.py"
 
 #: The one complete case; every other case starts from it.
-TURBULENCE_BASE = _HERE / "parity_base"
+TURBULENCE_BOX = _HERE / "turbulence_box"
 
 #: The seeded nonuniform ``0/`` fields of :func:`wall_function_case`, whose boundaries
 #: are wall functions on the four x/z faces. Not runnable on their own.
@@ -181,7 +181,7 @@ def parity_case(model: str) -> Pipeline:
     No walls means no wall functions (whose near-wall cell overrides the pure-Python
     model does not replicate); those are :func:`wall_function_case`'s subject.
     """
-    return from_template(TURBULENCE_BASE) | turbulence_properties(model)
+    return from_template(TURBULENCE_BOX) | turbulence_properties(model)
 
 
 def walled_case() -> Pipeline:
@@ -202,7 +202,7 @@ def walled_case() -> Pipeline:
     with its absence (see ``test_near_wall_dist``).
     """
     return (
-        from_template(TURBULENCE_BASE)
+        from_template(TURBULENCE_BOX)
         | box_mesh((4, 4, 4), ("zMin", "zMax"))
         | patch("0/U", internalField="uniform (1 0 0)")
         | patch("system/fvSchemes", remove=["wallDist"])
@@ -225,7 +225,7 @@ def wall_function_case(model: str) -> Pipeline:
     are taken within one run.
     """
     return (
-        from_template(TURBULENCE_BASE)
+        from_template(TURBULENCE_BOX)
         | box_mesh((4, 4, 4), ("xMin", "xMax", "zMin", "zMax"))
         | copy(WALL_FUNCTION_FIELDS, "0")
         | patch("constant/transportProperties", nu=2.0e-3)

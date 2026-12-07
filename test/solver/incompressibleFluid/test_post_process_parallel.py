@@ -161,7 +161,9 @@ def test_a_decomposed_table_equals_the_serial_one(
 
     assert header == expected_header
     assert actual.shape == expected.shape
-    assert_allclose(actual, expected, rtol=_RTOL, err_msg=f"{name}.csv, cavity3x3 on two ranks")
+    assert_allclose(
+        actual, expected, rtol=_RTOL, err_msg=f"{name}.csv, lid_driven_cavity_3x3 on two ranks"
+    )
 
 
 @pytest.mark.skipif(not _mpi_available(), reason="mpirun/decomposePar not available")

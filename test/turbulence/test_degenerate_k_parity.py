@@ -66,7 +66,7 @@ FLOOR = 1e-15
 #: ``scenario -> (rtol, a repaired cell must sit strictly above the floor)``.
 #:
 #: ``near_zero_k``: both solves stop at an absolute residual of 1e-14
-#: (the shared ``parity_base/system/fvSolution``), which for a ``k`` of order 1e-9 is a
+#: (the shared ``turbulence_box/system/fvSolution``), which for a ``k`` of order 1e-9 is a
 #: relative slack of ~1e-5; 1e-4 keeps that headroom without hiding a coefficient-
 #: or term-level disagreement, which would be O(1) here.
 #:

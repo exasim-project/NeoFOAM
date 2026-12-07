@@ -15,8 +15,8 @@ the fact that BUILD returns a complete 19-step graph there is itself the proof
 that every step is deferred: an eager step would abort on the missing mesh.
 
 **BUILD's steps are executed once**, in a worker subprocess (one ``Foam::Time``
-per process), on ``cases/vofRow4/common`` — see ``conftest.py`` for the fixture and the
-case. The expected values are hand-derived from that case:
+per process), on ``cases/vof_four_cell_channel/common`` — see ``conftest.py`` for the fixture and
+the case. The expected values are hand-derived from that case:
 
 * the row is a unit cube cut into 4 cells along x, so cell volume is 0.25,
   every x-face area is 1 and every cell centre sits at y = 0.5;
@@ -234,12 +234,12 @@ def test_turbulence_step_depends_on_the_fields_it_wraps(
 
 
 # --------------------------------------------------------------------------- #
-# The executed pipeline on cases/vofRow4/common                               #
+# The executed pipeline on cases/vof_four_cell_channel/common                               #
 # --------------------------------------------------------------------------- #
 
 
 def test_the_pipeline_builds_every_field_and_model_of_the_vof_solver(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # The models are the three core models under their solver-facing names
     # (``post_processor`` is the one the postProcess model builds), the
@@ -251,7 +251,7 @@ def test_the_pipeline_builds_every_field_and_model_of_the_vof_solver(
     #
     # ctx.fields is keyed by the solver's names; the phase fractions carry the
     # case's phase names (transportProperties: ``phases (water air)``).
-    assert vof_row4.result["field_keys"] == [
+    assert vof_four_cell_channel.result["field_keys"] == [
         "U",
         "alpha1",
         "alpha2",
@@ -266,7 +266,7 @@ def test_the_pipeline_builds_every_field_and_model_of_the_vof_solver(
         "rho",
         "rhoPhi",
     ]
-    assert vof_row4.result["model_keys"] == [
+    assert vof_four_cell_channel.result["model_keys"] == [
         "Uf",
         "alphaPhi1Corr0",
         "alpha_advection",
@@ -284,7 +284,7 @@ def test_the_pipeline_builds_every_field_and_model_of_the_vof_solver(
         "runtime",
         "turbulence",
     ]
-    assert vof_row4.result["registered_names"] == {
+    assert vof_four_cell_channel.result["registered_names"] == {
         "U": "U",
         "alpha1": "alpha.water",
         "alpha2": "alpha.air",
@@ -302,63 +302,63 @@ def test_the_pipeline_builds_every_field_and_model_of_the_vof_solver(
 
 
 def test_alpha_water_is_read_from_the_case_with_its_boundary_conditions(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # 0/alpha.water is the literal (0 0.25 0.75 1) — the mixture reads it — and
     # gives the inlet an inletOutlet BC and the walls zeroGradient; the
     # constructed field carries both, dimensionless.
-    assert vof_row4.internal("alpha1") == [0.0, 0.25, 0.75, 1.0]
-    inlet = vof_row4.written_boundary("alpha.water", "inlet")
-    walls = vof_row4.written_boundary("alpha.water", "walls")
+    assert vof_four_cell_channel.internal("alpha1") == [0.0, 0.25, 0.75, 1.0]
+    inlet = vof_four_cell_channel.written_boundary("alpha.water", "inlet")
+    walls = vof_four_cell_channel.written_boundary("alpha.water", "walls")
     assert (
         str(inlet.getOrDefault[str]("type", "")),
         str(walls.getOrDefault[str]("type", "")),
     ) == ("inletOutlet", "zeroGradient")
-    assert vof_row4.written_dimensions("alpha.water") == [0, 0, 0, 0, 0, 0, 0]
+    assert vof_four_cell_channel.written_dimensions("alpha.water") == [0, 0, 0, 0, 0, 0, 0]
 
 
 def test_velocity_is_read_from_the_cases_zero_directory(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # 0/U is uniform (2 0 0) with dimensions [0 1 -1 0 0 0 0].
-    assert vof_row4.internal("U") == [[2.0, 0.0, 0.0]] * 4
-    assert vof_row4.written_dimensions("U") == [0, 1, -1, 0, 0, 0, 0]
+    assert vof_four_cell_channel.internal("U") == [[2.0, 0.0, 0.0]] * 4
+    assert vof_four_cell_channel.written_dimensions("U") == [0, 1, -1, 0, 0, 0, 0]
 
 
-def test_p_rgh_is_read_from_the_cases_zero_directory(vof_row4: BuiltCase) -> None:
+def test_p_rgh_is_read_from_the_cases_zero_directory(vof_four_cell_channel: BuiltCase) -> None:
     # 0/p_rgh is uniform 100 with dimensions [1 -1 -2 0 0 0 0]. The case is
     # closed, so createFields.H's start-up levelling then shifts it uniformly by
     # pRefValue - p[0] = -95.095, to 100 - 95.095 = 4.905 — a value only a field
     # that was actually read can reach (an unread p_rgh would level to 0).
     assert_allclose(
-        vof_row4.internal("p_rgh"),
+        vof_four_cell_channel.internal("p_rgh"),
         [4.905] * 4,
         rtol=1e-12,
-        err_msg="vofRow4: p_rgh must be 0/p_rgh, levelled against the reference cell",
+        err_msg="vofFourCellChannel: p_rgh must be 0/p_rgh, levelled against the reference cell",
     )
-    assert vof_row4.written_dimensions("p_rgh") == [1, -1, -2, 0, 0, 0, 0]
+    assert vof_four_cell_channel.written_dimensions("p_rgh") == [1, -1, -2, 0, 0, 0, 0]
 
 
-def test_phi_is_the_face_flux_of_the_velocity_field(vof_row4: BuiltCase) -> None:
+def test_phi_is_the_face_flux_of_the_velocity_field(vof_four_cell_channel: BuiltCase) -> None:
     # U = (2 0 0) on x-faces of area 1: every internal face carries +2, and the
     # inlet face carries -2 (Sf points out of the domain).
-    assert vof_row4.internal("phi") == [2.0, 2.0, 2.0]
-    assert vof_row4.written_dimensions("phi") == [0, 3, -1, 0, 0, 0, 0]
-    inlet = vof_row4.written_boundary("phi", "inlet")
+    assert vof_four_cell_channel.internal("phi") == [2.0, 2.0, 2.0]
+    assert vof_four_cell_channel.written_dimensions("phi") == [0, 3, -1, 0, 0, 0, 0]
+    inlet = vof_four_cell_channel.written_boundary("phi", "inlet")
     assert str(inlet.getOrDefault[str]("value", "")) == "uniform -2"
 
 
 @pytest.mark.parametrize(
     "case_fixture, expected_href, expected_gh",
     [
-        # vofRow4 ships no constant/hRef -> readhRef.H's READ_IF_PRESENT default
+        # vofFourCellChannel ships no constant/hRef -> readhRef.H's READ_IF_PRESENT default
         # (dimensions dimLength, value 0), so ghRef is 0 and gh = g&C is
         # -9.81*0.5 at every cell centre.
-        pytest.param("vof_row4", 0.0, -4.905, id="hRef_absent"),
+        pytest.param("vof_four_cell_channel", 0.0, -4.905, id="hRef_absent"),
         # The `HREF` variant writes constant/hRef = 0.3, and gh.H folds it in as
         # ghRef = g & (cmptMag(g)/mag(g))*hRef = (0,-9.81,0) & (0,0.3,0)
         # = -2.943, so gh = g&C - ghRef = -4.905 - (-2.943) = -1.962 everywhere.
-        pytest.param("vof_row4_href", 0.3, -1.962, id="hRef_from_constant"),
+        pytest.param("vof_four_cell_channel_href", 0.3, -1.962, id="hRef_from_constant"),
     ],
 )
 def test_href_and_the_gravitational_head_follow_constant_hRef(
@@ -381,45 +381,45 @@ def test_href_and_the_gravitational_head_follow_constant_hRef(
 
 
 def test_ghf_is_the_gravitational_head_at_the_internal_faces(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # The three internal faces are x-normal, all centred at y = 0.5.
     assert_allclose(
-        vof_row4.internal("ghf"),
+        vof_four_cell_channel.internal("ghf"),
         [-4.905] * 3,
         rtol=1e-12,
-        err_msg="vofRow4: ghf must be g&Cf on the x-normal internal faces",
+        err_msg="vofFourCellChannel: ghf must be g&Cf on the x-normal internal faces",
     )
 
 
 def test_absolute_pressure_is_p_rgh_plus_the_hydrostatic_head(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # p = p_rgh + rho*gh = 100 - 4.905*(1, 250.75, 750.25, 1000), then levelled
     # against the reference cell (createFields.H): pRefCell 0 / pRefValue 0, so
     # the whole field shifts by -95.095.
     assert_allclose(
-        vof_row4.internal("p"),
+        vof_four_cell_channel.internal("p"),
         [0.0, -1225.02375, -3675.07125, -4900.095],
         rtol=1e-12,
-        err_msg="vofRow4: p must be p_rgh + rho*gh, not p_rgh or rho*gh alone",
+        err_msg="vofFourCellChannel: p must be p_rgh + rho*gh, not p_rgh or rho*gh alone",
     )
 
 
 def test_the_pimple_dict_is_read_into_the_controls_and_the_pressure_reference(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # Every p_rgh patch is zeroGradient, so the closed domain needs a reference
     # cell (``needsRef``); system/fvSolution's PIMPLE dict carries pRefCell 0 /
     # pRefValue 0, plus nOuterCorrectors 1, nCorrectors 3, momentumPredictor no.
     # The open/closed distinction itself is pinned in
     # ``models/pressure_velocity/test_pressure_reference.py``.
-    assert vof_row4.result["pressure_reference"] == {
+    assert vof_four_cell_channel.result["pressure_reference"] == {
         "cell": 0,
         "value": 0.0,
         "needs_ref": True,
     }
-    assert vof_row4.result["pimple_control"] == {
+    assert vof_four_cell_channel.result["pimple_control"] == {
         "nOuterCorrectors": 1,
         "nCorrectors": 3,
         "momentumPredictor": False,
@@ -427,14 +427,14 @@ def test_the_pimple_dict_is_read_into_the_controls_and_the_pressure_reference(
 
 
 def test_the_pipeline_seeds_the_turbulence_model_and_the_continuity_error(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
-    assert vof_row4.result["turbulence_type"] == "TwoPhaseTransportModel"
+    assert vof_four_cell_channel.result["turbulence_type"] == "TwoPhaseTransportModel"
     # A one-element list so the continuity operation can accumulate in place.
-    assert vof_row4.result["cumulativeContErr"] == [0.0]
+    assert vof_four_cell_channel.result["cumulativeContErr"] == [0.0]
     # incompressibleVoF writes through OpenFOAM (``runtime.write(True)`` in
     # write_output), not through the Python per-field writer, so no init step
     # sets write=True and ctx.write_fields stays empty. (The write=True flags on
     # the ModelSpec field *declarations* are the case-wizard schema, a different
     # thing.)
-    assert vof_row4.result["write_fields"] == []
+    assert vof_four_cell_channel.result["write_fields"] == []

@@ -16,17 +16,17 @@ from pathlib import Path
 
 import pytest
 from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_worker
-from _templates import PREPROCESS_CASE
+from _templates import LAMINAR_BOX
 from _worker import RESULT
 
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, patch
 
 #: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
 #: preprocess.yaml.
-CAVITY = PREPROCESS_CASE | copy(
+CAVITY = LAMINAR_BOX | copy(
     Path(__file__).parent / "solver" / "incompressibleFluid" / "preprocess_case", "."
 )
-INITIAL_FIELDS = Path(__file__).parent / "_templates" / "preprocess_case" / "0"
+INITIAL_FIELDS = Path(__file__).parent / "_templates" / "laminar_box" / "0"
 ECHO_WORKER = Path(__file__).parent / "_echo_worker.py"
 MUTE_WORKER = Path(__file__).parent / "_worker.py"  # defines emit, never calls it
 

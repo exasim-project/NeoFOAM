@@ -3,7 +3,7 @@
 
 """Spec for the solver-owned telemetry opt-in: controlDict sub-dict + activation.
 
-Every case here is ``cases/controldict_base`` — a bare ``system/controlDict``
+Every case here is ``cases/control_only`` — a bare ``system/controlDict``
 with no ``telemetry`` entry — plus the sub-dict the scenario opts in with,
 written through the dictionary writer by :func:`_case`. The opt-in *is* that
 sub-dict, so a scenario is a mapping, not a committed copy of the whole file;
@@ -30,13 +30,13 @@ from neofoam.solver.incompressibleFluid.incompressibleFluid import (
 from neofoam.telemetry import TelemetryNotInstalledError
 from neofoam.tooling.casebuild import from_template, patch
 
-_BASE = Path(__file__).parent / "cases" / "controldict_base"
+_BASE = Path(__file__).parent / "cases" / "control_only"
 
 HAS_OTEL = importlib.util.find_spec("opentelemetry") is not None
 
 
 def _case(tmp_path: Path, telemetry: Optional[dict] = None) -> Path:
-    """``controldict_base`` in *tmp_path*, with a ``telemetry`` sub-dict if given."""
+    """``control_only`` in *tmp_path*, with a ``telemetry`` sub-dict if given."""
     pipeline = from_template(_BASE)
     if telemetry is not None:
         pipeline = pipeline | patch("system/controlDict", telemetry=telemetry)

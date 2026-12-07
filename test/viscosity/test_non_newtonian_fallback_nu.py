@@ -13,7 +13,7 @@ the *real* pybFoam transport, in a subprocess (one ``Foam::Time`` per process,
 see :mod:`_non_newtonian_nu_worker`).
 
 The case (:data:`NON_NEWTONIAN_CASE`, built from the turbulence tests'
-:data:`~turbulence._parity_case.TURBULENCE_BASE`) is a unit cube of 1 x 1 x 4 uniform
+:data:`~turbulence._parity_case.TURBULENCE_BOX`) is a unit cube of 1 x 1 x 4 uniform
 cells whose two z faces are noSlip walls, carrying a uniform ``U = (1 0 0)``; the single
 cell column in x/y keeps the strain rate purely a z-derivative. With
 ``Gauss linear`` gradients the two interior cells see a uniform neighbourhood, so
@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 from _helpers import run_worker
 from turbulence._parity_case import (
-    TURBULENCE_BASE,
+    TURBULENCE_BOX,
     TURBULENCE_SCHEMES,
     TURBULENCE_SOLVERS,
     box_mesh,
@@ -55,7 +55,7 @@ CROSS_POWER_LAW = {"nu0": 1e-3, "nuInf": 1e-5, "m": 1, "n": 2}
 #: model is only constructed and asked for nu), so the base's turbulence schemes and
 #: every solver entry go.
 NON_NEWTONIAN_CASE = (
-    from_template(TURBULENCE_BASE)
+    from_template(TURBULENCE_BOX)
     | box_mesh((1, 1, 4), ("zMin", "zMax"))
     | patch(
         "0/U",

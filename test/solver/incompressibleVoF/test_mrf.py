@@ -10,7 +10,7 @@ and the wall-velocity correction). This module pins the weighting: drop the
 ``rho`` factor and the term is wrong by three orders of magnitude on the water
 cells of the case below.
 
-**Case.** The package conftest's ``VOF_ROW4`` (four cells across a unit cube, ``0/U`` a
+**Case.** The package conftest's ``VOF_FOUR_CELL_CHANNEL`` (four cells across a unit cube, ``0/U`` a
 uniform ``(2 0 0)``, ``0/alpha.water`` stepping ``0, 0.25, 0.75, 1``) with the
 ``rotor`` variant, which names the block so blockMesh puts every cell in a
 cellZone and adds a ``constant/MRFProperties`` spinning that zone at ``omega 2``
@@ -82,23 +82,25 @@ _ATOL = 1e-9
 
 
 @pytest.fixture(scope="module")
-def vof_row4_rotor(tmp_path_factory: pytest.TempPathFactory) -> dict:
+def vof_four_cell_channel_rotor(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Mesh the ``rotor`` case and assemble its momentum equation both ways."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4Rotor") / "case", _ROTOR, block_mesh())
+    case = build_case(
+        tmp_path_factory.mktemp("vofFourCellChannelRotor") / "case", _ROTOR, block_mesh()
+    )
     return run_worker(_WORKER, case, str(case))
 
 
 def test_the_momentum_source_gains_the_mass_weighted_frame_acceleration(
-    vof_row4_rotor: dict,
+    vof_four_cell_channel_rotor: dict,
 ) -> None:
-    assert vof_row4_rotor["zones"] == 1
-    volumes = np.asarray(vof_row4_rotor["cell_volumes"])[:, None]
+    assert vof_four_cell_channel_rotor["zones"] == 1
+    volumes = np.asarray(vof_four_cell_channel_rotor["cell_volumes"])[:, None]
     rho = (_ALPHA * _RHO_WATER + (1.0 - _ALPHA) * _RHO_AIR)[:, None]
 
     # Against the assembly on the *same* corrected boundary state, so the shift
     # is the frame acceleration and nothing else.
-    shift = np.asarray(vof_row4_rotor["source_with_mrf"]) - np.asarray(
-        vof_row4_rotor["source_without_mrf_corrected_walls"]
+    shift = np.asarray(vof_four_cell_channel_rotor["source_with_mrf"]) - np.asarray(
+        vof_four_cell_channel_rotor["source_without_mrf_corrected_walls"]
     )
     np.testing.assert_allclose(
         shift,

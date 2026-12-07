@@ -53,7 +53,7 @@ from .solved_case import read_table, solved_cavity
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``cases/cavity3x3/system/blockMeshDict``: 3x3x1 uniform cells in a
+#: ``cases/lid_driven_cavity_3x3/system/blockMeshDict``: 3x3x1 uniform cells in a
 #: 0.1 x 0.1 x 0.01 m box, so every cell carries the same volume.
 _CELL_VOLUME = 1e-4 / 9
 

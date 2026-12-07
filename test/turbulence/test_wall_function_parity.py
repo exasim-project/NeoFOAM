@@ -54,7 +54,7 @@ from turbulence._parity_case import PARITY_WORKER, wall_function_case
 #: own case rather than this one.
 #:
 #: Both backends solve the same matrix to an absolute residual of 1e-14
-#: (the shared ``parity_base/system/fvSolution``), so the bound is round-off, not
+#: (the shared ``turbulence_box/system/fvSolution``), so the bound is round-off, not
 #: solver tolerance — ``kEpsilon`` measures 4e-14 of peak. ``kOmegaSST`` measures
 #: 4e-8: its ``F1``/``F2`` blending chain (``tanh``/``pow4``/``sqrt`` over
 #: ``CDkOmega``) is evaluated in a different association order on the two

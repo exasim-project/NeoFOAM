@@ -16,7 +16,7 @@ changed. This module pins the four observable consequences:
 * after a run the mesh has actually moved, and ``gh`` matches ``g & C`` on the
   *moved* cell centres rather than the ones it was built on.
 
-**Cases.** ``cases/vofRow4/common`` (static) and the package conftest's
+**Cases.** ``cases/vof_four_cell_channel/common`` (static) and the package conftest's
 ``moving()`` step — the same 4-cell row plus a ``constant/dynamicMeshDict``
 oscillating the whole mesh along gravity, a quarter period over the 1 s
 ``endTime`` so the mesh sits at its full 0.05 m offset when the run ends. The
@@ -44,7 +44,7 @@ from .conftest import BuiltCase, build_case, moving
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
 
-#: ``cases/vofRow4/common/constant/g``.
+#: ``cases/vof_four_cell_channel/common/constant/g``.
 _GRAVITY_Y = -9.81
 
 #: ``oscillatingLinearMotionCoeffs``: amplitude 0.05 m along y, omega pi/2, so
@@ -60,8 +60,10 @@ _CENTRE_Y0 = 0.5
 @pytest.mark.parametrize(
     "case_fixture, expected_type, expected_dynamic, expected_Uf",
     [
-        pytest.param("vof_row4", "fvMesh", False, None, id="no_dynamicMeshDict"),
-        pytest.param("vof_row4_moving", "dynamicFvMesh", True, "Uf", id="with_dynamicMeshDict"),
+        pytest.param("vof_four_cell_channel", "fvMesh", False, None, id="no_dynamicMeshDict"),
+        pytest.param(
+            "vof_four_cell_channel_moving", "dynamicFvMesh", True, "Uf", id="with_dynamicMeshDict"
+        ),
     ],
 )
 def test_the_dynamicMeshDict_decides_the_mesh_class_and_the_face_velocity(
@@ -82,16 +84,16 @@ def test_the_dynamicMeshDict_decides_the_mesh_class_and_the_face_velocity(
 
 
 def test_correct_phi_defaults_to_mesh_dynamic_and_the_case_dict_overrides_it(
-    vof_row4: BuiltCase, vof_row4_moving: BuiltCase
+    vof_four_cell_channel: BuiltCase, vof_four_cell_channel_moving: BuiltCase
 ) -> None:
     # `correctPhi` defaults to mesh.dynamic(), and the other two to False; the
     # moving case then asks for `correctPhi no` even though the mesh is dynamic.
-    assert vof_row4.result["dynamic_mesh_controls"] == {
+    assert vof_four_cell_channel.result["dynamic_mesh_controls"] == {
         "correctPhi": False,
         "checkMeshCourantNo": False,
         "moveMeshOuterCorrectors": False,
     }
-    assert vof_row4_moving.result["dynamic_mesh_controls"]["correctPhi"] is False
+    assert vof_four_cell_channel_moving.result["dynamic_mesh_controls"]["correctPhi"] is False
 
 
 # --- mesh.update() in the time loop ---------------------------------------
@@ -100,7 +102,9 @@ def test_correct_phi_defaults_to_mesh_dynamic_and_the_case_dict_overrides_it(
 @pytest.fixture(scope="module")
 def moved_mesh(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Run the whole time loop on the moving case; return the final mesh state."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4Moved") / "case", moving(), block_mesh())
+    case = build_case(
+        tmp_path_factory.mktemp("vofFourCellChannelMoved") / "case", moving(), block_mesh()
+    )
     return run_worker(_WORKER, case, str(case))
 
 

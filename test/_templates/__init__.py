@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Case templates for tests, each named after the develop case it was taken from.
+"""Case templates for tests, each named for the case it holds.
 
 A test starts from a template and patches what it needs::
 
-    PREPROCESS_CASE | patch("system/fvSchemes", **{"laplacianSchemes.default": "Gauss linear"})
+    LAMINAR_BOX | patch("system/fvSchemes", **{"laplacianSchemes.default": "Gauss linear"})
 
 Every entry is written out: no regex keys and no ``$``/``#`` macros
 (``test/test_templates.py`` checks this), so ``patch`` can edit any file.
@@ -18,27 +18,29 @@ from neofoam.tooling.casebuild import from_template
 _HERE = Path(__file__).parent
 
 #: Laminar 1 x 0.5 x 0.5 duct (inlet, outlet, walls), 16 x 8 x 8 cells, pimpleFoam, two time
-#: steps; from ``test/solver/incompressibleFluid/preprocess_case`` without its snappyHexMesh input.
-PREPROCESS_CASE = from_template(_HERE / "preprocess_case")
+#: steps; the develop ``test/solver/incompressibleFluid/preprocess_case`` without its snappyHexMesh
+#: input.
+LAMINAR_BOX = from_template(_HERE / "laminar_box")
 
 #: Laplacian test box (``scale 1``, 3 x 3 x 1 cells) with T, U, Gamma, mu and rho; from
-#: ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.
-SETUP_COMPATIBILITY = from_template(_HERE / "setup_compatibility")
+#: develop's ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.
+SCALAR_BOX_3X3 = from_template(_HERE / "scalar_box_3x3")
 
 #: The Laplacian test box on a parallelogram mesh (non-orthogonal faces), 3 subdomains; from
-#: ``test/setup_snGrad``.
-SETUP_SN_GRAD = from_template(_HERE / "setup_snGrad")
+#: develop's ``test/setup_snGrad``.
+SCALAR_BOX_5X5 = from_template(_HERE / "scalar_box_5x5")
 
-#: Laminar lid-driven cavity, 20 x 20 x 1 cells, neoPimpleFoam; from ``test/setup_pimple``.
-SETUP_PIMPLE = from_template(_HERE / "setup_pimple")
+#: Laminar lid-driven cavity, 20 x 20 x 1 cells, neoPimpleFoam; from develop's
+#: ``test/setup_pimple``.
+LID_DRIVEN_CAVITY_20X20 = from_template(_HERE / "lid_driven_cavity_20x20")
 
-#: Turbulent k-epsilon box with wall functions, simpleFoam; from
+#: Turbulent k-epsilon box with wall functions, simpleFoam; from develop's
 #: ``test/turbulence/setup_kEpsilon``. It also holds the ``0/omega`` the k-omega SST case uses.
-SETUP_K_EPSILON = from_template(_HERE / "setup_kEpsilon")
+RAS_BOX = from_template(_HERE / "ras_box")
 
 #: The k-epsilon box run with the Spalart-Allmaras DDES LES model and its own schemes and
-#: solvers; from ``test/setup_pressureVelocityCoupling``.
-SETUP_PRESSURE_VELOCITY_COUPLING = from_template(_HERE / "setup_pressureVelocityCoupling")
+#: solvers; from develop's ``test/setup_pressureVelocityCoupling``.
+LES_BOX = from_template(_HERE / "les_box")
 
 #: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam, and every turbulence field
 #: (k, epsilon, omega, nut, nuTilda); replaces develop's ``test/setup_saddes``.
