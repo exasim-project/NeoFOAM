@@ -8,12 +8,26 @@ a hard dep — no skip). Point counts are exact for structured block meshes
 (``(nx+1)(ny+1)(nz+1)``), so those are the assertions; snappy is proven by refinement
 (more points than the background mesh). Committed cases are staged into ``tmp_path``; the
 snappy case is the cavity's controlDict, fvSchemes and fvSolution with its own
-``blockMeshDict`` and ``snappyHexMeshDict`` laid over them.
+``blockMeshDict`` and ``snappyHexMeshDict`` laid over them. A box's patches are read back
+from the mesh through pybFoam, in the order OpenFOAM holds them.
 """
 
 from pathlib import Path
+from typing import Any
 
-from neofoam.tooling.casebuild import block_mesh, box, copy, empty, from_template, snappy_hex_mesh
+import pybFoam as pyf
+import pytest
+
+from neofoam.tooling.casebuild import (
+    SIDES,
+    Patch,
+    block_mesh,
+    box,
+    copy,
+    empty,
+    from_template,
+    snappy_hex_mesh,
+)
 from neofoam.tooling.casebuild.meshing import BoxMesh
 
 CASES = Path(__file__).parent / "cases"
@@ -28,6 +42,13 @@ def _n_points(case_path: Path) -> int:
         if stripped.isdigit():
             return int(stripped)
     raise AssertionError("no point count in points file")
+
+
+def _patches(case_path: Path) -> list[tuple[str, str]]:
+    """The mesh's patches as ``(name, type)``, in the order of ``constant/polyMesh/boundary``."""
+    run_time = pyf.Time(str(case_path.parent), case_path.name)
+    patches = pyf.fvMesh(run_time).boundaryMesh()
+    return [(str(patches[i].name()), str(patches[i].type())) for i in range(len(patches))]
 
 
 def test_block_mesh_generates_polymesh_from_committed_dict(tmp_path: Path) -> None:
@@ -68,3 +89,64 @@ def test_snappy_refines_the_background_mesh(tmp_path: Path) -> None:
     background = (SNAPPY | block_mesh()).build_at(tmp_path / "bg")
     refined = (SNAPPY | block_mesh() | snappy_hex_mesh()).build_at(tmp_path / "snap")
     assert _n_points(refined.path) > _n_points(background.path)
+
+
+def test_box_default_patches_are_walls_and_front_and_back(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | block_mesh(box(n=(4, 4, 1)))).build_at(tmp_path / "c")
+    assert _patches(case.path) == [("walls", "wall"), ("frontAndBack", "empty")]
+
+
+@pytest.mark.parametrize(
+    ("patches", "expected"),
+    [
+        (
+            {
+                "inlet": Patch("xMin"),
+                "outlet": Patch("xMax"),
+                "walls": Patch("yMin", "yMax", type="wall"),
+                "frontAndBack": Patch("zMin", "zMax", type="empty"),
+            },
+            [("inlet", "patch"), ("outlet", "patch"), ("walls", "wall"), ("frontAndBack", "empty")],
+        ),
+        (
+            {
+                "frontAndBack": Patch("zMin", "zMax", type="empty"),
+                "walls": Patch("yMin", "yMax", type="wall"),
+                "outlet": Patch("xMax"),
+                "inlet": Patch("xMin"),
+            },
+            [("frontAndBack", "empty"), ("walls", "wall"), ("outlet", "patch"), ("inlet", "patch")],
+        ),
+    ],
+    ids=["inlet_first", "front_and_back_first"],
+)
+def test_box_patches_are_named_typed_and_ordered_as_given(
+    tmp_path: Path, patches: dict[str, Any], expected: list[tuple[str, str]]
+) -> None:
+    mesh = box(n=(20, 4, 1), dims=(1.0, 0.2, 0.1), patches=patches)
+    case = (from_template(CAVITY) | block_mesh(mesh)).build_at(tmp_path / "c")
+    assert _patches(case.path) == expected
+
+
+def test_box_sides_gives_each_side_its_own_patch(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | block_mesh(box(n=(4, 4, 4), patches=SIDES))).build_at(
+        tmp_path / "c"
+    )
+    expected = [(side, "patch") for side in ("xMin", "xMax", "yMin", "yMax", "zMin", "zMax")]
+    assert _patches(case.path) == expected
+
+
+@pytest.mark.parametrize(
+    ("patches", "message"),
+    [
+        ({"sides": Patch("xMin", "xMax", "yMin", "yMax", "zMin")}, r"zMax.*no patch"),
+        (
+            {"a": Patch("xMin", "xMax", "yMin"), "b": Patch("yMin", "yMax", "zMin", "zMax")},
+            r"yMin.*more than one patch",
+        ),
+    ],
+    ids=["missing_side", "side_used_twice"],
+)
+def test_box_patches_must_use_every_side_once(patches: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        box(n=(4, 4, 4), patches=patches)
