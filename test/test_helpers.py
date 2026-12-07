@@ -16,11 +16,17 @@ from pathlib import Path
 
 import pytest
 from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_worker
+from _templates import PREPROCESS_CASE
 from _worker import RESULT
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, patch
 
-CAVITY = Path(__file__).parent / "solver" / "incompressibleFluid" / "preprocess_case"
+#: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
+#: preprocess.yaml.
+CAVITY = PREPROCESS_CASE | copy(
+    Path(__file__).parent / "solver" / "incompressibleFluid" / "preprocess_case", "."
+)
+INITIAL_FIELDS = Path(__file__).parent / "_templates" / "preprocess_case" / "0"
 ECHO_WORKER = Path(__file__).parent / "_echo_worker.py"
 MUTE_WORKER = Path(__file__).parent / "_worker.py"  # defines emit, never calls it
 
@@ -29,7 +35,7 @@ END_TIME = 0.0002
 
 @pytest.fixture
 def pipeline() -> Pipeline:
-    return from_template(CAVITY) | block_mesh() | patch("system/controlDict", writeInterval=1)
+    return CAVITY | block_mesh() | patch("system/controlDict", writeInterval=1)
 
 
 @pytest.mark.parametrize("solver", ["pimpleFoam", "incompressibleFluid"])
@@ -55,10 +61,10 @@ def test_run_solver_at_matches_a_time_to_rounding(case: CaseDir) -> None:
 
 def test_run_solver_time_ignores_a_later_time_the_case_held(tmp_path: Path) -> None:
     pipeline = (
-        from_template(CAVITY)
+        CAVITY
         | block_mesh()
         | patch("system/controlDict", writeInterval=1)
-        | copy(CAVITY / "0", "1")
+        | copy(INITIAL_FIELDS, "1")
     )
     case = pipeline.build_at(tmp_path / "case")
 
@@ -82,14 +88,14 @@ def test_run_solver_missing_field_raises_attribute_error(case: CaseDir) -> None:
 
 
 def test_run_solver_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
-    unmeshed = from_template(CAVITY).build_at(tmp_path / "case")
+    unmeshed = CAVITY.build_at(tmp_path / "case")
 
     with pytest.raises(pytest.fail.Exception, match=r"(?s)pimpleFoam failed .*FOAM FATAL"):
         run_solver("pimpleFoam", unmeshed)
 
 
 def test_run_solver_writes_the_log_when_the_solver_fails(tmp_path: Path) -> None:
-    unmeshed = from_template(CAVITY).build_at(tmp_path / "case")
+    unmeshed = CAVITY.build_at(tmp_path / "case")
 
     with pytest.raises(pytest.fail.Exception):
         run_solver("pimpleFoam", unmeshed)
@@ -98,7 +104,7 @@ def test_run_solver_writes_the_log_when_the_solver_fails(tmp_path: Path) -> None
 
 
 def test_run_solver_refuses_a_second_run_of_a_solver_on_one_case(tmp_path: Path) -> None:
-    unmeshed = from_template(CAVITY).build_at(tmp_path / "case")
+    unmeshed = CAVITY.build_at(tmp_path / "case")
     run_solver("pimpleFoam", unmeshed, check=False)
 
     with pytest.raises(pytest.fail.Exception, match="pimpleFoam already ran"):
@@ -106,7 +112,7 @@ def test_run_solver_refuses_a_second_run_of_a_solver_on_one_case(tmp_path: Path)
 
 
 def test_run_solver_runs_a_solver_module_without_run_as_an_executable(tmp_path: Path) -> None:
-    unmeshed = from_template(CAVITY).build_at(tmp_path / "case")
+    unmeshed = CAVITY.build_at(tmp_path / "case")
 
     # neofoam.solver.pisoControl exists but has no run, and no such executable exists.
     with pytest.raises(FileNotFoundError, match="pisoControl"):
@@ -114,7 +120,7 @@ def test_run_solver_runs_a_solver_module_without_run_as_an_executable(tmp_path: 
 
 
 def test_run_solver_without_check_returns_the_failed_run(tmp_path: Path) -> None:
-    unmeshed = from_template(CAVITY).build_at(tmp_path / "case")
+    unmeshed = CAVITY.build_at(tmp_path / "case")
 
     run = run_solver("pimpleFoam", unmeshed, check=False)
 

@@ -14,13 +14,16 @@ in ``test/framework`` — and no lazy step is executed, so no mesh is created.
 from pathlib import Path
 
 import pytest
+from _templates import PREPROCESS_CASE
 
 from neofoam.framework.solver import configurations
 from neofoam.solver.incompressibleFluid import incompressibleFluid
 from neofoam.solver.incompressibleFluid.create_fields import create_init
+from neofoam.tooling.casebuild import copy
 from neofoam.tools.run import detect_tools
 
-CASE = Path(__file__).parent / "preprocess_case"
+#: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
+CASE = PREPROCESS_CASE | copy(Path(__file__).parent / "preprocess_case", ".")
 # A full case with NO ``system/preprocess.yaml`` (the opt-in/OCP boundary): the
 # default disk-read mesh must survive the real create_fields wiring untouched.
 DISK_MESH_CASE = Path(__file__).parent / "val_pitzDaily"
@@ -56,11 +59,12 @@ def test_absent_enable_file_keeps_default_disk_mesh_step(
 
 
 def test_pipeline_replaces_default_mesh_through_create_init(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    case = CASE.build_at(tmp_path / "case").path
     # detect/build read dicts by relative path, so run from the case directory.
-    monkeypatch.chdir(CASE)
-    runner = create_init(case_dir=CASE)
+    monkeypatch.chdir(case)
+    runner = create_init(case_dir=case)
     runner.argv = ["incompressibleFluid"]
     runner.run_load()
     steps = runner.run_build()  # builds InitSteps; no lazy initializer is executed

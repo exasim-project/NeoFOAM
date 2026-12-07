@@ -16,10 +16,11 @@ from typing import Any
 
 import pybFoam as pyf
 import pytest
+from _templates import PREPROCESS_CASE
 from pybFoam.meshing import generate_blockmesh, generate_snappy_hex_mesh
 
 from neofoam.framework.tools import ToolRuntime
-from neofoam.tooling.casebuild import from_template
+from neofoam.tooling.casebuild import copy
 from neofoam.tools import snappy_hex_mesh
 from neofoam.tools.snappy_hex_mesh import (
     SnappyHexMeshDictConfig,
@@ -28,7 +29,9 @@ from neofoam.tools.snappy_hex_mesh import (
     snappyHexMeshTool,
 )
 
-CASE = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+#: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
+PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+CASE = PREPROCESS_CASE | copy(PREPROCESS_INPUTS, ".")
 
 
 def test_snappy_reads_prev_mesh_and_returns_it(
@@ -62,8 +65,8 @@ def test_snappy_reads_prev_mesh_and_returns_it(
 
 @pytest.mark.slow
 def test_snappy_refines_prior_mesh(tmp_path: Path) -> None:
-    assert not (CASE / "constant" / "polyMesh").exists()
-    case_dir = from_template(CASE).build_at(tmp_path / "case")
+    assert not (PREPROCESS_INPUTS / "constant" / "polyMesh").exists()
+    case_dir = CASE.build_at(tmp_path / "case")
     cwd = Path.cwd()
     os.chdir(case_dir.path)
     try:
