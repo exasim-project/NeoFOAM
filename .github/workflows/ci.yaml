@@ -335,9 +335,13 @@ jobs:
 
       # The C++ tests' cases are built by test/_cases/cpp.py with casebuild, which needs the
       # neofoam package and pybFoam; only the pip build provides pybFoam
+      # The same compiler as the CMake build: clang 18+ and GCC mangle C++20 requires-clauses
+      # differently, so bindings built by another compiler miss NeoN's symbols
       - name: Install the NeoFOAM Python package
         env:
           PIP_NEON_ARGS: ${{ steps.neon-args.outputs.pip-args }}
+          CC: ${{ matrix.compiler.CC }}
+          CXX: ${{ matrix.compiler.CXX }}
         run: |
           source /usr/lib/openfoam/openfoam2406/etc/bashrc || true
           args="$PIP_NEON_ARGS"
