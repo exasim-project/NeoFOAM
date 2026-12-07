@@ -1,4 +1,5 @@
 # Version 0.3.0 (unreleased)
+- casebuild: a BC `value` may be a `set_regions()` value, which `field()` evaluates on the patch's face centres and writes as a nonuniform value (as setFields' `boxToFace` does)
 - casebuild: `field(kind=SURFACE)` defines a `surfaceScalarField` / `surfaceVectorField` (e.g. a flux `phi`), its `internal` one value per internal face; `CaseDir.read_field` reads surface fields too
 - casebuild: `field()` needs a mesh only for what reads it (a callable or array `internal`, `ALL_PATCHES`): constants and named patches are written before `block_mesh()`, or in a case that is never meshed; values are written at the `controlDict`'s `writePrecision`
 - casebuild: `box(patches=...)` names, types and orders the box's patches (`Patch("yMin", "yMax", type="wall")`, each side in exactly one patch; `SIDES` gives each side its own); without it the box keeps `walls` and `frontAndBack`
