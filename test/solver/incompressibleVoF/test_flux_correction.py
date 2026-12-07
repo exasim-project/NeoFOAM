@@ -32,11 +32,11 @@ worker is reused as-is: it runs the solver, which is all that is needed here.
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_python
 
 from .conftest import BuiltCase, build_case, moving
 
@@ -54,13 +54,7 @@ def _pcorr_solves(correct_phi: bool, tmp_path_factory: pytest.TempPathFactory) -
     subprocess.run(
         ["blockMesh", "-case", str(run_dir)], check=True, capture_output=True, timeout=300
     )
-    proc = subprocess.run(
-        [sys.executable, str(_WORKER), str(run_dir)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    proc = run_python(_WORKER, run_dir, str(run_dir))
     return proc.stdout.count("Solving for pcorr")
 
 

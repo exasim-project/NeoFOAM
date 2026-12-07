@@ -38,13 +38,12 @@ alone (no time-stepping) reaches both init steps under test.
 
 from __future__ import annotations
 
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 from _cases.cpp import CASES
+from _helpers import FPE_TRAP_OFF, run_python
 
 from neofoam.tooling.casebuild import block_mesh, patch
 
@@ -74,14 +73,7 @@ _INIT_DRIVER = (
 
 def _run_init(case_path: Path) -> subprocess.CompletedProcess[str]:
     """Run the init driver in *case_path* in a subprocess."""
-    return subprocess.run(
-        [sys.executable, "-c", _INIT_DRIVER],
-        cwd=str(case_path),
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    return run_python(_INIT_DRIVER, case_path, check=False, env=FPE_TRAP_OFF)
 
 
 @pytest.mark.slow

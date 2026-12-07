@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run_python
 
 from neofoam.tooling.casebuild import Step, patch
 from turbulence._parity_case import PARITY_WORKER, wall_function_case
@@ -69,11 +69,11 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         pipeline = wall_function_case(model) | dilatation_velocity()
         case = pipeline.build_at(tmp_path_factory.mktemp(model) / "case").path
         # the pipeline wrote the 0/ fields; do not reseed
-        run_python(PARITY_WORKER, case, "mesh", str(case), env=FPE_TRAP_OFF)
+        run_python(PARITY_WORKER, case, "mesh", str(case))
         # pybFoam
-        run_python(PARITY_WORKER, case, "reference", str(case), env=FPE_TRAP_OFF)
+        run_python(PARITY_WORKER, case, "reference", str(case))
         # the NeoN closure
-        run_python(PARITY_WORKER, case, "subject", str(case), env=FPE_TRAP_OFF)
+        run_python(PARITY_WORKER, case, "subject", str(case))
         cases[model] = case
     return cases
 

@@ -26,7 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run_python
 
 from turbulence._parity_case import PARITY_WORKER, walled_case
 
@@ -47,9 +47,9 @@ def test_kepsilon_near_wall_dist_without_fvschemes_walldist_entry(tmp_path: Path
     # Guard the case: the point of it is the absent scheme block.
     assert "wallDist\n{" not in (case / "system" / "fvSchemes").read_text()
 
-    run_python(PARITY_WORKER, case, "mesh", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "mesh", str(case))
     # builds the closure: no wallDist entry needed
-    run_python(PARITY_WORKER, case, "near_wall_dist", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "near_wall_dist", str(case))
 
     near_wall_dist = np.load(case / "near_wall_dist.npz")
     for patch in WALL_PATCHES:

@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run_python
 
 from turbulence._parity_case import PARITY_WORKER, wall_function_case
 
@@ -91,11 +91,11 @@ def test_wall_cells_match_pybfoam_after_one_correct(
     case = wall_function_case(model).build_at(tmp_path / "case").path
 
     # the case ships its own 0/ fields; do not reseed
-    run_python(PARITY_WORKER, case, "mesh", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "mesh", str(case))
     # pybFoam wall functions
-    run_python(PARITY_WORKER, case, "reference", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "reference", str(case))
     # the NeoN closure's wall functions
-    run_python(PARITY_WORKER, case, "subject", str(case), env=FPE_TRAP_OFF)
+    run_python(PARITY_WORKER, case, "subject", str(case))
 
     for name in fields:
         reference = np.load(case / f"reference_{name}.npy")
