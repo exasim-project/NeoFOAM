@@ -3,8 +3,8 @@
 
 """Builds the OpenFOAM viscosity fallback on a real non-Newtonian case.
 
-Run as ``python _non_newtonian_nu_worker.py <case_dir>``; writes
-``<case_dir>/nu.json``. A subprocess because one process owns exactly one
+Run as ``python _non_newtonian_nu_worker.py <case_dir>``; emits its
+result through ``_worker.emit``. A subprocess because one process owns exactly one
 ``Foam::Time``, and the fallback needs a live mesh-bound
 ``singlePhaseTransportModel`` — the object whose ``nu()`` binding is what
 :mod:`test_non_newtonian_fallback_nu` is about.
@@ -17,7 +17,6 @@ The four calls under ``run`` are exactly the ones
 from __future__ import annotations
 
 import gc
-import json
 import os
 import sys
 from pathlib import Path
@@ -25,6 +24,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _worker import emit
 from pybFoam import volVectorField
 from pybFoam.turbulence import singlePhaseTransportModel
 
@@ -65,7 +65,7 @@ def run(case_dir: Path) -> dict[str, Any]:
 def main() -> None:
     case_dir = Path(sys.argv[1]).resolve()
     os.chdir(case_dir)
-    (case_dir / "nu.json").write_text(json.dumps(run(case_dir)))
+    emit(run(case_dir))
 
 
 if __name__ == "__main__":
