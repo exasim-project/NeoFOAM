@@ -39,7 +39,9 @@ SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzD
 NO_FINAL_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "no_final_velocity_solver"
 EPSILON_WITHOUT_K = Path(__file__).parent / "cases" / "epsilon_without_k"
 COUPLED_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "coupled_velocity_solver"
-MOVING_ROW = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "cases" / "movingRow4"
+MOVING_ROW = (
+    REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "cases" / "moving_four_cell_channel"
+)
 PATTERN_KEYS_CASE = REPO_ROOT / "tutorials" / "pitzDaily"
 
 

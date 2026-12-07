@@ -29,7 +29,7 @@ from neofoam.solver.incompressibleFluid.models.max_delta_t import (
 from neofoam.tooling.casebuild import from_template, patch
 
 _CASES = Path(__file__).parent / "cases"
-_BASE = _CASES / "controldict_base"
+_BASE = _CASES / "control_only"
 
 
 def _max_runtime(cap: float = 0.5) -> ModelRuntime:

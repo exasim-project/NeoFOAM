@@ -8,12 +8,12 @@ macros), each carrying the interFoam damBreak physical properties (``rho1 =
 1000``, ``rho2 = 1``, ``g = (0 -9.81 0)``) so every field a test builds has an
 exact, hand-derivable value:
 
-* :data:`VOF_ROW4` (``cases/vofRow4/common``) — a closed unit cube cut into 4
-  cells along x (cell volume 0.25, x-face area 1). Most VoF tests run on it,
+* :data:`VOF_FOUR_CELL_CHANNEL` (``cases/vof_four_cell_channel/common``) — a closed unit cube cut
+  into 4 cells along x (cell volume 0.25, x-face area 1). Most VoF tests run on it,
   through :func:`build_case`. Its ``system/decomposeParDict`` is read only by
   the parallel pressure-reference test;
-* :data:`VOF_ROW4_DUCT` (``cases/vofRow4/duct``) — the same row re-cut as an
-  open duct (an ``outlet`` with a fixed pressure, so no pressure reference) whose
+* :data:`VOF_FOUR_CELL_CHANNEL_DUCT` (``cases/vof_four_cell_channel/duct``) — the same row re-cut
+  as an open duct (an ``outlet`` with a fixed pressure, so no pressure reference) whose
   first two cells form the ``source`` cellZone (``test_fv_options.py``);
 * :data:`DAM_BREAK_BOX` (``cases/damBreakBox``) — a closed 4x4x1 box holding a
   water column in its two left-hand columns (``test_post_process.py``).
@@ -75,10 +75,10 @@ _CASES = _HERE / "cases"
 _WORKER = _HERE / "_create_fields_worker.py"
 
 #: The closed 4-cell row (see the module docstring).
-VOF_ROW4 = from_template(_CASES / "vofRow4" / "common")
+VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common")
 
 #: The 4-cell row as an open duct with a ``source`` cellZone on its first two cells.
-VOF_ROW4_DUCT = from_template(_CASES / "vofRow4" / "duct")
+VOF_FOUR_CELL_CHANNEL_DUCT = from_template(_CASES / "vof_four_cell_channel" / "duct")
 
 #: The closed 4x4x1 box with a water column in its two left-hand columns.
 DAM_BREAK_BOX = from_template(_CASES / "damBreakBox")
@@ -266,14 +266,14 @@ CLOSED_BOX = (
 
 
 def build_case(dest: Path, *steps: Union[Step, Pipeline]) -> Path:
-    """Materialize :data:`VOF_ROW4` plus *steps* at *dest*.
+    """Materialize :data:`VOF_FOUR_CELL_CHANNEL` plus *steps* at *dest*.
 
     Use it instead of ``shutil.copytree`` of the checked-in case (TEST_STYLE
     rule 4: never mutate the checked-in files)::
 
         case = build_case(tmp_path / "case", moving(), alpha_controls(cAlpha=0))
     """
-    return pipe(VOF_ROW4, *steps).build_at(dest).path
+    return pipe(VOF_FOUR_CELL_CHANNEL, *steps).build_at(dest).path
 
 
 @dataclass
@@ -312,7 +312,7 @@ class BuiltCase:
 def _run_pipeline(
     tmp_path_factory: pytest.TempPathFactory, name: str, *steps: Union[Step, Pipeline]
 ) -> BuiltCase:
-    """Compose :data:`VOF_ROW4` (+ *steps*), mesh it and run the staged init."""
+    """Compose :data:`VOF_FOUR_CELL_CHANNEL` (+ *steps*), mesh it and run the staged init."""
     case = build_case(tmp_path_factory.mktemp(name) / "case", *steps)
     subprocess.run(
         ["blockMesh", "-case", str(case)],
@@ -332,33 +332,33 @@ def _run_pipeline(
 
 
 @pytest.fixture(scope="session")
-def vof_row4(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
-    """Mesh the plain :data:`VOF_ROW4` case and run the staged init, once."""
-    return _run_pipeline(tmp_path_factory, "vofRow4")
+def vof_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+    """Mesh the plain :data:`VOF_FOUR_CELL_CHANNEL` case and run the staged init, once."""
+    return _run_pipeline(tmp_path_factory, "vof_four_cell_channel")
 
 
 @pytest.fixture(scope="session")
-def vof_row4_href(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+def vof_four_cell_channel_href(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The :data:`HREF` variant (``constant/hRef`` = 0.3), through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofRow4Href", HREF)
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelHref", HREF)
 
 
 @pytest.fixture(scope="session")
-def vof_row4_moving(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+def vof_four_cell_channel_moving(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The moving case (has a ``constant/dynamicMeshDict``), through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofRow4Moving", moving())
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelMoving", moving())
 
 
 @pytest.fixture(scope="session")
-def vof_row4_porous(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+def vof_four_cell_channel_porous(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The :data:`POROUS` variant under isoAdvector, through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofRow4Porous", POROUS, iso_advector())
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelPorous", POROUS, iso_advector())
 
 
 @pytest.fixture(scope="session")
-def vof_row4_divergent(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+def vof_four_cell_channel_divergent(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The :data:`DIVERGENT` variant (non-solenoidal ``0/U``), through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofRow4Divergent", DIVERGENT)
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelDivergent", DIVERGENT)
 
 
 #: The PIMPLE dicts the control-factory / turbulence-schedule tests read, each a

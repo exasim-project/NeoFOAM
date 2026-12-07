@@ -13,7 +13,7 @@ from typing import Any
 
 import pybFoam as pyf
 import pytest
-from _templates import PREPROCESS_CASE
+from _templates import LAMINAR_BOX
 from pybFoam.meshing import checkMesh as real_check
 from pybFoam.meshing import generate_blockmesh
 
@@ -25,7 +25,7 @@ from neofoam.tools.check_mesh import CheckMeshStep, checkMeshTool
 
 #: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
 PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
-CASE = PREPROCESS_CASE | copy(PREPROCESS_INPUTS, ".")
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 
 
 def _check_step(**cfg_kwargs: Any) -> Any:

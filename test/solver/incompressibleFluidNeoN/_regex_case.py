@@ -28,7 +28,7 @@ REGEX_DELTA = _HERE / "cases" / "regexSolverKeys"
 
 
 def regex_solver_keys_case() -> Pipeline:
-    """The ``setup_pimple`` template with the regex-keyed ``system/fvSolution`` laid over it."""
+    """``lid_driven_cavity_20x20`` with the regex-keyed ``system/fvSolution`` laid over it."""
 
     def overlay(case: CaseDir) -> None:
         shutil.copytree(REGEX_DELTA, case.path, dirs_exist_ok=True)

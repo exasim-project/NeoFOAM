@@ -12,9 +12,9 @@ so this module pins three things: the model activates on that file and nothing
 else, the rotating patch faces pick up the frame wall velocity, and the momentum
 source gains the frame acceleration *inside the rotating cell zone only*.
 
-**Cases.** The ``cases/row4`` base — four unit cells in a row along x, the first
+**Cases.** The ``cases/four_cell_channel`` base — four unit cells in a row along x, the first
 two in a ``modelZone`` cellZone, with ``0/U`` a uniform ``(1 0 0)`` (see
-``row4_cases.py``) — under the ``mrf`` variant, whose
+``four_cell_channel_cases.py``) — under the ``mrf`` variant, whose
 ``constant/MRFProperties`` spins that zone at ``omega 2`` about ``(0 0 1)``
 through the origin; and the same variant on top of ``transient``, i.e. driven by
 PIMPLE instead of SIMPLE, because the two algorithms carry their own copy of the
@@ -46,7 +46,7 @@ from _helpers import run_worker
 from neofoam.solver.incompressibleFluid.models.mrf import mrf
 from neofoam.tooling.casebuild import block_mesh
 
-from .row4_cases import row4
+from .four_cell_channel_cases import four_cell_channel
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_mrf_worker.py"
@@ -66,7 +66,9 @@ _ATOL = 1e-14
     params=[("mrf",), ("transient", "mrf")],
     ids=["steady_simple", "transient_pimple"],
 )
-def rotor_row4(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> dict:
+def rotor_four_cell_channel(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> dict:
     """Mesh the case and assemble its momentum equation both ways.
 
     Parametrized over the two algorithms that own a momentum hook: the ``mrf``
@@ -76,8 +78,8 @@ def rotor_row4(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
     the extra coverage is a parametrize entry, not a test body.
     """
     case = (
-        (row4(*request.param) | block_mesh())
-        .build_at(tmp_path_factory.mktemp("mrfRow4") / "case")
+        (four_cell_channel(*request.param) | block_mesh())
+        .build_at(tmp_path_factory.mktemp("mrfFourCellChannel") / "case")
         .path
     )
     return run_worker(_WORKER, case, str(case))
@@ -97,7 +99,7 @@ def rotor_row4(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
 def test_only_constant_mrf_properties_activates_the_model(
     variants: tuple[str, ...], active: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.chdir(row4(*variants).build_at(tmp_path / "case").path)
+    monkeypatch.chdir(four_cell_channel(*variants).build_at(tmp_path / "case").path)
 
     assert mrf.run_detect() is active
 
@@ -105,47 +107,49 @@ def test_only_constant_mrf_properties_activates_the_model(
 # --- MRF.correctBoundaryVelocity(U) ---------------------------------------
 
 
-def test_only_the_rotating_wall_faces_get_the_frame_velocity(rotor_row4: dict) -> None:
-    centres = np.asarray(rotor_row4["walls_face_centres"])
+def test_only_the_rotating_wall_faces_get_the_frame_velocity(rotor_four_cell_channel: dict) -> None:
+    centres = np.asarray(rotor_four_cell_channel["walls_face_centres"])
     in_zone = centres[:, 0] < _ROTOR_X_MAX
     outside = centres[:, 0] > _ROTOR_X_MAX
-    after = np.asarray(rotor_row4["walls_U_after"])
+    after = np.asarray(rotor_four_cell_channel["walls_U_after"])
 
     np.testing.assert_allclose(
         after[in_zone],
         np.cross(_OMEGA, centres[in_zone]),
         rtol=0,
         atol=_ATOL,
-        err_msg="row4+mrf: rotating wall faces do not carry Omega x Cf",
+        err_msg="four_cell_channel+mrf: rotating wall faces do not carry Omega x Cf",
     )
     # Outside the zone the faces keep the no-slip value they came in with.
     np.testing.assert_array_equal(
         after[outside],
-        np.asarray(rotor_row4["walls_U_before"])[outside],
-        err_msg="row4+mrf: correctBoundaryVelocity reached outside the modelZone",
+        np.asarray(rotor_four_cell_channel["walls_U_before"])[outside],
+        err_msg="four_cell_channel+mrf: correctBoundaryVelocity reached outside the modelZone",
     )
 
 
 # --- MRF.DDt(U) in the momentum equation ----------------------------------
 
 
-def test_the_momentum_source_gains_the_coriolis_term_in_the_zone_only(rotor_row4: dict) -> None:
-    centres = np.asarray(rotor_row4["cell_centres"])
+def test_the_momentum_source_gains_the_coriolis_term_in_the_zone_only(
+    rotor_four_cell_channel: dict,
+) -> None:
+    centres = np.asarray(rotor_four_cell_channel["cell_centres"])
     in_zone = centres[:, 0] < _ROTOR_X_MAX
     outside = centres[:, 0] > _ROTOR_X_MAX
-    volumes = np.asarray(rotor_row4["cell_volumes"])[in_zone, None]
+    volumes = np.asarray(rotor_four_cell_channel["cell_volumes"])[in_zone, None]
 
     # Against the assembly on the *same* corrected boundary state, so the shift
     # is the frame acceleration and nothing else.
-    with_mrf = np.asarray(rotor_row4["source_with_mrf"])
-    without_mrf = np.asarray(rotor_row4["source_without_mrf_corrected_walls"])
+    with_mrf = np.asarray(rotor_four_cell_channel["source_with_mrf"])
+    without_mrf = np.asarray(rotor_four_cell_channel["source_without_mrf_corrected_walls"])
     # U is the uniform (1 0 0) of 0/U in every cell, so Omega x U is one vector.
     np.testing.assert_allclose(
         (with_mrf - without_mrf)[in_zone],
         -volumes * np.cross(_OMEGA, [1.0, 0.0, 0.0]),
         rtol=0,
         atol=_ATOL,
-        err_msg="row4+mrf: the momentum source does not carry -V*(Omega x U)",
+        err_msg="four_cell_channel+mrf: the momentum source does not carry -V*(Omega x U)",
     )
     # Outside the zone bit-identical, not merely close: there ``addCoriolis``
     # writes nothing, which is the same guarantee that keeps a case with no
@@ -153,5 +157,5 @@ def test_the_momentum_source_gains_the_coriolis_term_in_the_zone_only(rotor_row4
     np.testing.assert_array_equal(
         with_mrf[outside],
         without_mrf[outside],
-        err_msg="row4+mrf: the momentum source changed outside the modelZone",
+        err_msg="four_cell_channel+mrf: the momentum source changed outside the modelZone",
     )

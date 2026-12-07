@@ -5,7 +5,7 @@
 
 Run as ``python _alpha_phi_un_worker.py <case_dir>``; emits
 its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``, so
-this gets its own worker rather than sharing ``conftest.py``'s ``vof_row4``
+this gets its own worker rather than sharing ``conftest.py``'s ``vof_four_cell_channel``
 fixture: BUILD only zero-initialises and registers ``alphaPhiUn``
 (``shared_field_build_steps``) — it never solves — so the fixture alone cannot
 show the "updated after an alpha solve" half of the spec.

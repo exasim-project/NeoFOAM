@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The ``cases/row4`` family: one full case plus per-variant build steps.
+"""The ``cases/four_cell_channel`` family: one full case plus per-variant build steps.
 
-``cases/row4/common`` is the whole case — four unit cells in a row along x, the
+``cases/four_cell_channel/common`` is the whole case — four unit cells in a row along x, the
 first two in a ``modelZone`` cellZone, run steady (``simpleFoam``/``SIMPLE``,
 ``momentumPredictor no``). Unit cells make the cell volume exactly 1, so an
 ``fvMatrix`` source contribution equals the field value it came from and every
 expectation the tests assert is derivable by hand.
 
 A *variant* is a named tuple of :mod:`neofoam.tooling.casebuild` steps composed
-onto that base with ``|`` (:func:`row4`):
+onto that base with ``|`` (:func:`four_cell_channel`):
 
 * ``transient``      — the same case driven by ``pimpleFoam``/``PIMPLE`` with an
   ``Euler`` ddt, for the algorithm that owns its own copy of a momentum hook.
@@ -27,7 +27,7 @@ adds a dictionary (the ``fv::options`` / MRF ones) says so as a ``write`` step,
 whose path also pins *which* of the two locations ``fv::options`` searches the
 file sits in.
 
-``cases/movingRow4`` is deliberately *not* part of this family: it is a
+``cases/moving_four_cell_channel`` is deliberately *not* part of this family: it is a
 different mesh (one block, no cell zone, ``slip`` side walls) with its own
 numerics, and shares only the two ``constant/`` property dictionaries.
 """
@@ -38,12 +38,12 @@ from pathlib import Path
 
 from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch, write
 
-_ROW4 = Path(__file__).parent / "cases" / "row4"
+_FOUR_CELL_CHANNEL = Path(__file__).parent / "cases" / "four_cell_channel"
 
 
 # ``pFinal``/``UFinal`` are the base ``solvers`` ``p``/``U`` entries at
 # ``relTol 0`` — what a running pressure corrector looks up on the final outer
-# iteration (see ``cases/row4/common/system/fvSolution``).
+# iteration (see ``cases/four_cell_channel/common/system/fvSolution``).
 _P_FINAL = {
     "solver": "GAMG",
     "tolerance": 1e-07,
@@ -152,9 +152,9 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
 }
 
 
-def row4(*variants: str) -> Pipeline:
-    """``cases/row4/common`` composed with the named *variants*, in order."""
-    pipeline = from_template(_ROW4 / "common")
+def four_cell_channel(*variants: str) -> Pipeline:
+    """``cases/four_cell_channel/common`` composed with the named *variants*, in order."""
+    pipeline = from_template(_FOUR_CELL_CHANNEL / "common")
     for name in variants:
         for step in _VARIANTS[name]:
             pipeline = pipeline | step

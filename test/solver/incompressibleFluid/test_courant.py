@@ -30,7 +30,7 @@ from neofoam.tooling.casebuild import from_template, patch
 courant_mod = importlib.import_module("neofoam.solver.incompressibleFluid.models.courant")
 
 _CASES = Path(__file__).parent / "cases"
-_BASE = _CASES / "controldict_base"
+_BASE = _CASES / "control_only"
 
 
 def _courant_runtime(max_co: float = 1.0) -> ModelRuntime:

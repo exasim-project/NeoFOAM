@@ -29,7 +29,9 @@ from .case_presets import CAVITY_PATCHES, lid_driven_cavity
 
 def test_cavity_preset_runs_one_iteration(tmp_path: Path) -> None:
     repo_root = Path(__file__).parent.parent.parent.parent
-    cavity_template = repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "cavity3x3"
+    cavity_template = (
+        repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "lid_driven_cavity_3x3"
+    )
 
     # Build case: copy template (has blockMeshDict), write configs, then mesh.
     # Configs must be written before block_mesh() so fvSchemes/fvSolution are on disk.

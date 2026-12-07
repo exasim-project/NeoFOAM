@@ -11,7 +11,7 @@ and ``movingWallVelocity`` were missing, which is what stopped 8 of the
 incompressibleFluid tutorials on the NeoN backend before a single time step.
 
 The case (``localPatchTypes``, built by :func:`_box` from the turbulence tests'
-:data:`~turbulence._parity_case.TURBULENCE_BASE`) is a unit cube of 2 x 2 x 2 cells
+:data:`~turbulence._parity_case.TURBULENCE_BOX`) is a unit cube of 2 x 2 x 2 cells
 whose six axis-aligned patches carry one of those types each, written exactly as the
 tutorials write them (``simpleCar``'s ramped intake, ``TJunction``'s ``p0`` time
 table, ``oscillatingInletACMI2D``'s wall ``value``). Axis-aligned patches make the
@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from turbulence._parity_case import (
-    TURBULENCE_BASE,
+    TURBULENCE_BOX,
     TURBULENCE_SCHEMES,
     TURBULENCE_SOLVERS,
     box_mesh,
@@ -95,7 +95,7 @@ def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) ->
     solvers go: nothing here reads them.
     """
     return (
-        from_template(TURBULENCE_BASE)
+        from_template(TURBULENCE_BOX)
         | box_mesh((2, 2, 2), WALLS)
         | patch("0/U", velocity, internalField="uniform (1 2 3)")
         | _pressure(pressure)

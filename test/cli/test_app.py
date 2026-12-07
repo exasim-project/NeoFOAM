@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 import typer
-from _templates import PREPROCESS_CASE
+from _templates import LAMINAR_BOX
 from typer.testing import CliRunner
 
 import neofoam.tools.run as run_mod
@@ -27,7 +27,7 @@ from neofoam.tools.run import run_preprocess
 
 #: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
 PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
-CASE = PREPROCESS_CASE | copy(PREPROCESS_INPUTS, ".")
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 PLUGIN_MODULES = Path(__file__).parent / "cases" / "plugin_modules"
 
 

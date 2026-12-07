@@ -39,7 +39,9 @@ os.environ["FOAM_SIGFPE"] = ""
 
 def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
     repo_root = Path(__file__).parent.parent.parent.parent
-    cavity_template = repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "cavity3x3"
+    cavity_template = (
+        repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "lid_driven_cavity_3x3"
+    )
 
     case = (
         from_template(cavity_template)

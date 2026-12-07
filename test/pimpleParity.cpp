@@ -4,9 +4,9 @@
 // End-to-end CPU-serial OpenFOAM parity test (the acceptance bar).
 //
 // This test runs the REAL OpenFOAM pimpleFoam binary live on the shared, in-envelope
-// lid-driven-cavity case (test/_templates/setup_pimple, extended to convergence), preserves the
-// converged INTERNAL p/U reference in a sidecar BEFORE the in-process neoPimpleFoam loop runs
-// (the in-process loop would otherwise overwrite the endTime time dir), runs the
+// lid-driven-cavity case (test/_templates/lid_driven_cavity_20x20, extended to convergence),
+// preserves the converged INTERNAL p/U reference in a sidecar BEFORE the in-process neoPimpleFoam
+// loop runs (the in-process loop would otherwise overwrite the endTime time dir), runs the
 // neoPimpleFoam outer-PIMPLE / inner-PISO loop in-process on the same cavity, and asserts the
 // converged INTERNAL p/U fields agree at ~1e-10 via Catch2 EqualsInternal +
 // ApproxScalar/ApproxVector. Linear-solver tolerances in fvSolution are set tighter than the

@@ -14,7 +14,7 @@ in ``test/framework`` — and no lazy step is executed, so no mesh is created.
 from pathlib import Path
 
 import pytest
-from _templates import PREPROCESS_CASE
+from _templates import LAMINAR_BOX
 
 from neofoam.framework.solver import configurations
 from neofoam.solver.incompressibleFluid import incompressibleFluid
@@ -23,7 +23,7 @@ from neofoam.tooling.casebuild import copy
 from neofoam.tools.run import detect_tools
 
 #: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
-CASE = PREPROCESS_CASE | copy(Path(__file__).parent / "preprocess_case", ".")
+CASE = LAMINAR_BOX | copy(Path(__file__).parent / "preprocess_case", ".")
 # A full case with NO ``system/preprocess.yaml`` (the opt-in/OCP boundary): the
 # default disk-read mesh must survive the real create_fields wiring untouched.
 DISK_MESH_CASE = Path(__file__).parent / "val_pitzDaily"

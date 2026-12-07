@@ -7,7 +7,7 @@ Run as ``python _prev_corr_worker.py <case_dir>``; emits
 its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``, and
 the whole point of the cache is that it survives *between* alpha passes, so it
 takes a real initialised case driven over three time steps rather than the
-one-shot ``vof_row4`` fixture. Three, not two: this case's first pass is
+one-shot ``vof_four_cell_channel`` fixture. Three, not two: this case's first pass is
 Courant-limited to a zero correction, so a cached correction only becomes
 non-zero — and only starts changing anything — from the third.
 

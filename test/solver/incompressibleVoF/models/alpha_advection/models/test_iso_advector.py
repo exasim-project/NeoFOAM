@@ -22,7 +22,7 @@ Two levels, mirroring ``test/solver/incompressibleVoF/test_create_fields.py``:
   one ``Foam::Time`` per process, so it runs in a worker subprocess). That the
   worker returns at all is the proof that ``isoAdvection`` constructed.
 
-The porous case is the conftest's 4-cell ``VOF_ROW4`` row switched to
+The porous case is the conftest's 4-cell ``VOF_FOUR_CELL_CHANNEL`` row switched to
 ``advectionScheme isoAdvector`` (the conftest's ``iso_advector`` step) plus the
 ``POROUS`` variant's ``constant/porosityProperties`` (``porosityEnabled true``)
 and per-cell ``0/porosity`` of ``(1 0.75 0.5 0.25)`` — read back exactly, so no
@@ -71,7 +71,7 @@ from ....conftest import POROUS, BuiltCase, build_case, iso_advector, moving
 _ADVECTION_CASES = Path(__file__).parents[1] / "cases"
 _ISO_ADVECTOR_WORKER = Path(__file__).parent / "_iso_advector_worker.py"
 
-#: The case variants this module runs, as casebuild steps on ``VOF_ROW4``.
+#: The case variants this module runs, as casebuild steps on ``VOF_FOUR_CELL_CHANNEL``.
 _POROUS: tuple[Step | Pipeline, ...] = (POROUS, iso_advector())
 _MOVING: tuple[Step | Pipeline, ...] = (moving(), iso_advector(n_alpha_sub_cycles=3))
 
@@ -136,15 +136,15 @@ def test_advector_depends_on_the_porosity_field(
 
 
 def test_isoadvection_is_constructed_on_a_porous_case(
-    vof_row4_porous: BuiltCase,
+    vof_four_cell_channel_porous: BuiltCase,
 ) -> None:
     # isoAdvection aborts the process when porosity is enabled and the field is
     # not in the registry, so a live advector model is the whole point; and
     # 0/porosity is the literal (1 0.75 0.5 0.25), registered under its own name
     # (isoAdvection looks it up as "porosity", not by the Context key).
-    assert "advector" in vof_row4_porous.result["model_keys"]
-    assert vof_row4_porous.internal("porosity") == [1.0, 0.75, 0.5, 0.25]
-    assert vof_row4_porous.result["registered_names"]["porosity"] == "porosity"
+    assert "advector" in vof_four_cell_channel_porous.result["model_keys"]
+    assert vof_four_cell_channel_porous.internal("porosity") == [1.0, 0.75, 0.5, 0.25]
+    assert vof_four_cell_channel_porous.result["registered_names"]["porosity"] == "porosity"
 
 
 # --- alphaControls.H: the one control interIsoFoam reads -------------------

@@ -14,7 +14,7 @@ import types
 from pathlib import Path
 
 import pytest
-from _templates import PREPROCESS_CASE
+from _templates import LAMINAR_BOX
 
 import neofoam.tools.run as run_mod
 from neofoam.tooling.casebuild import copy, write
@@ -26,9 +26,9 @@ from neofoam.tools.snappy_hex_mesh import SnappyHexMeshStep
 
 #: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
 PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
-CASE = PREPROCESS_CASE | copy(PREPROCESS_INPUTS, ".")
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 #: The same case with an empty tool list: its blockMeshDict is listed nowhere.
-UNLISTED = PREPROCESS_CASE | write("system/preprocess.yaml", "tools: []\n")
+UNLISTED = LAMINAR_BOX | write("system/preprocess.yaml", "tools: []\n")
 
 
 def test_case_dir_from_argv_reads_case_flag() -> None:

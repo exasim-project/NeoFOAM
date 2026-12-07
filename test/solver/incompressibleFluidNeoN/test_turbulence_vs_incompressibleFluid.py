@@ -10,7 +10,7 @@ byte-identical copies of one seeded box case, then compares the final internal
 fields (velocity, pressure and the turbulence fields the model owns) cell-by-cell.
 
 The case is the turbulence tests' no-wall-function box
-(:data:`~turbulence._parity_case.TURBULENCE_BASE`, one ``wall`` patch so wallDist is
+(:data:`~turbulence._parity_case.TURBULENCE_BOX`, one ``wall`` patch so wallDist is
 defined) with the committed seeded ``0/`` fields of ``cases/turbulentBox/0``
 (divergence-free random ``U`` + random ``k``/``epsilon``/``nuTilda``/``omega``) and
 every linear solve driven to a very tight tolerance — both backends then discretise
@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
-from turbulence._parity_case import TURBULENCE_BASE, turbulence_properties
+from turbulence._parity_case import TURBULENCE_BOX, turbulence_properties
 
 from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template, patch
 
@@ -95,7 +95,7 @@ def _case(model: str, dest: Path) -> CaseDir:
     fall-through to ``default``).
     """
     return (
-        from_template(TURBULENCE_BASE)
+        from_template(TURBULENCE_BOX)
         | copy(_SEEDED_FIELDS, "0")
         | patch("system/controlDict", endTime=1e-03, writeInterval=20, writePrecision=16)
         | patch(

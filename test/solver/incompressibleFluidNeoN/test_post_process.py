@@ -10,7 +10,7 @@ field (a host copy of its internal vector, not ``internalField()``), that the
 cell geometry comes off the adapter's ``MeshAdapter`` on ``Context.mesh``, and
 that the number in the CSV is the volume integral of the field as it was written.
 
-**The case.** The ``setup_pimple`` template under the ``casebuild`` pipeline, the same
+**The case.** The ``lid_driven_cavity_20x20`` template under the ``casebuild`` pipeline, the same
 cavity ``test_cavity_run.py`` runs: 20x20x1 uniform cells in a 0.1 m box, so
 every cell carries the same volume. Three steps of 0.005 s with
 ``writeInterval 1`` so the last time directory and the last CSV row describe the
@@ -50,8 +50,8 @@ from solver.incompressibleFluid.solved_case import read_table
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``test/_templates/setup_pimple/system/blockMeshDict``: 20x20x1 cells, ``scale 0.1`` on a
-#: unit box, so every cell is (0.1/20) x (0.1/20) x 0.1 m.
+#: ``test/_templates/lid_driven_cavity_20x20/system/blockMeshDict``: 20x20x1 cells, ``scale 0.1``
+#: on a unit box, so every cell is (0.1/20) x (0.1/20) x 0.1 m.
 _CELL_VOLUME = 0.1 / 20 * 0.1 / 20 * 0.1
 
 #: Three steps of the case's ``deltaT 0.005``.

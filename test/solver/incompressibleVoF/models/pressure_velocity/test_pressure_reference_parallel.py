@@ -21,7 +21,7 @@ non-owning rank apply the *same* shift.
 
 **The case.** The closed 4-cell row of the conftest's ``CLOSED_BOX`` with the
 reference given as a *point* rather than a cell index
-(:data:`PARALLEL_SAFE_REFERENCE`), and with ``VOF_ROW4``'s
+(:data:`PARALLEL_SAFE_REFERENCE`), and with ``VOF_FOUR_CELL_CHANNEL``'s
 ``system/decomposeParDict`` putting
 the reference cell on rank 1 — the non-master, the harder half of both
 reductions. The physical set-up is

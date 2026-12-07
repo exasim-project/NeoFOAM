@@ -11,11 +11,11 @@ the solver loads the case's declaration, steps ``post_process`` last in its own
 of the phase fraction as it was written.
 
 **The case.** The conftest's ``DAM_BREAK_BOX`` template (``cases/damBreakBox``):
-the interFoam damBreak physical properties and dictionaries of ``VOF_ROW4`` on a
+the interFoam damBreak physical properties and dictionaries of ``VOF_FOUR_CELL_CHANNEL`` on a
 4x4x1 unit box
 whose only patches are ``noSlip`` walls and one ``empty`` pair, plus a water
 column filling the two left-hand cell columns. It is the smallest VoF case that
-both *moves* and *conserves*: ``VOF_ROW4`` is a through-flow (water
+both *moves* and *conserves*: ``VOF_FOUR_CELL_CHANNEL`` is a through-flow (water
 enters at the inlet) and its closed sibling ``CLOSED_BOX`` is one cell tall, where a horizontal
 density step is exactly hydrostatic and nothing ever moves. Here the column
 collapses to the right under gravity, while every boundary flux is zero — so

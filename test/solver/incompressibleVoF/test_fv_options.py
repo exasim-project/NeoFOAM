@@ -14,7 +14,7 @@ makes the source magnitude below sufficient evidence that the right overload is
 wired. ``pEqn.H`` then calls ``fvOptions.correct(U)`` a second time, after the
 velocity reconstruction, and that call is this module's other subject.
 
-**Cases.** Both start from the package conftest's ``VOF_ROW4_DUCT`` template —
+**Cases.** Both start from the package conftest's ``VOF_FOUR_CELL_CHANNEL_DUCT`` template —
 the 4-cell unit cube re-cut as an open duct, split into two blocks so the
 ``source`` cellZone holds only the two cells at ``x < 0.5``, with an inlet at
 ``x = 0`` and a fixed-pressure outlet at ``x = 1`` so the pressure corrector has
@@ -54,7 +54,7 @@ from _helpers import run_worker
 
 from neofoam.tooling.casebuild import Pipeline, block_mesh, empty, patch, write
 
-from .conftest import VOF_ROW4_DUCT
+from .conftest import VOF_FOUR_CELL_CHANNEL_DUCT
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_fv_options_worker.py"
@@ -120,7 +120,7 @@ _VARIANTS: dict[str, Pipeline] = {
 
 def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
     """Compose and mesh the duct case, then run one momentum+continuity pass per variant."""
-    pipeline = VOF_ROW4_DUCT | _VARIANTS[name] | block_mesh()
+    pipeline = VOF_FOUR_CELL_CHANNEL_DUCT | _VARIANTS[name] | block_mesh()
     case = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
     return {
         variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
@@ -128,13 +128,13 @@ def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, 
 
 
 @pytest.fixture(scope="module")
-def vof_row4_source(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
+def vof_four_cell_channel_source(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
     """Run the semi-implicit-source case both ways."""
     return _run_case("source", tmp_path_factory)
 
 
 @pytest.fixture(scope="module")
-def vof_row4_limited(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
+def vof_four_cell_channel_limited(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
     """Run the ``limitVelocity`` case, whose only effect is ``correct(U)``."""
     return _run_case("limited", tmp_path_factory)
 
@@ -147,14 +147,14 @@ def _in_zone(run: dict) -> np.ndarray:
 
 
 def test_the_momentum_source_carries_the_declared_source_inside_the_zone_only(
-    vof_row4_source: dict[str, dict],
+    vof_four_cell_channel_source: dict[str, dict],
 ) -> None:
-    assert vof_row4_source["with"]["options"] == 1
-    in_zone = _in_zone(vof_row4_source["with"])
-    volumes = np.asarray(vof_row4_source["with"]["cell_volumes"])[in_zone, None]
+    assert vof_four_cell_channel_source["with"]["options"] == 1
+    in_zone = _in_zone(vof_four_cell_channel_source["with"])
+    volumes = np.asarray(vof_four_cell_channel_source["with"]["cell_volumes"])[in_zone, None]
 
-    shift = np.asarray(vof_row4_source["with"]["source"]) - np.asarray(
-        vof_row4_source["without"]["source"]
+    shift = np.asarray(vof_four_cell_channel_source["with"]["source"]) - np.asarray(
+        vof_four_cell_channel_source["without"]["source"]
     )
     np.testing.assert_allclose(
         shift[in_zone],
@@ -168,8 +168,8 @@ def test_the_momentum_source_carries_the_declared_source_inside_the_zone_only(
     # nothing, which is the same guarantee that keeps a case with no fvOptions
     # dictionary assembling exactly the matrix it always did.
     np.testing.assert_array_equal(
-        np.asarray(vof_row4_source["with"]["source"])[~in_zone],
-        np.asarray(vof_row4_source["without"]["source"])[~in_zone],
+        np.asarray(vof_four_cell_channel_source["with"]["source"])[~in_zone],
+        np.asarray(vof_four_cell_channel_source["without"]["source"])[~in_zone],
         err_msg="source: the momentum source changed outside the source zone",
     )
 
@@ -178,24 +178,24 @@ def test_the_momentum_source_carries_the_declared_source_inside_the_zone_only(
 
 
 def test_a_correction_leaves_the_momentum_matrix_alone(
-    vof_row4_limited: dict[str, dict],
+    vof_four_cell_channel_limited: dict[str, dict],
 ) -> None:
     # limitVelocity implements neither addSup nor constrain, so the two
     # assemblies must be the same matrix — which is what makes the velocity
     # differences below attributable to correct(U) and to nothing else.
     np.testing.assert_array_equal(
-        np.asarray(vof_row4_limited["with"]["source"]),
-        np.asarray(vof_row4_limited["without"]["source"]),
+        np.asarray(vof_four_cell_channel_limited["with"]["source"]),
+        np.asarray(vof_four_cell_channel_limited["without"]["source"]),
         err_msg="limited: a correction changed the momentum matrix",
     )
 
 
 def test_the_momentum_solve_is_followed_by_the_clamp_inside_the_zone_only(
-    vof_row4_limited: dict[str, dict],
+    vof_four_cell_channel_limited: dict[str, dict],
 ) -> None:
-    in_zone = _in_zone(vof_row4_limited["with"])
-    unlimited = np.asarray(vof_row4_limited["without"]["U_after_momentum"])[in_zone]
-    limited = np.asarray(vof_row4_limited["with"]["U_after_momentum"])[in_zone]
+    in_zone = _in_zone(vof_four_cell_channel_limited["with"])
+    unlimited = np.asarray(vof_four_cell_channel_limited["without"]["U_after_momentum"])[in_zone]
+    limited = np.asarray(vof_four_cell_channel_limited["with"]["U_after_momentum"])[in_zone]
 
     # Both runs solved the same matrix from the same initial guess, so
     # ``unlimited`` is exactly the velocity the clamp saw.
@@ -209,25 +209,25 @@ def test_the_momentum_solve_is_followed_by_the_clamp_inside_the_zone_only(
     )
 
     np.testing.assert_array_equal(
-        np.asarray(vof_row4_limited["with"]["U_after_momentum"])[~in_zone],
-        np.asarray(vof_row4_limited["without"]["U_after_momentum"])[~in_zone],
+        np.asarray(vof_four_cell_channel_limited["with"]["U_after_momentum"])[~in_zone],
+        np.asarray(vof_four_cell_channel_limited["without"]["U_after_momentum"])[~in_zone],
         err_msg="limited: correct(U) reached outside the source zone",
     )
 
 
 def test_the_pressure_corrector_is_followed_by_the_clamp_inside_the_zone(
-    vof_row4_limited: dict[str, dict],
+    vof_four_cell_channel_limited: dict[str, dict],
 ) -> None:
     # pEqn.H's own fvOptions.correct(U): the corrector overwrites U with
     # ``HbyA + rAU*reconstruct(...)``, which knows nothing about the limit, so
     # without the second call the zone would come out of continuity unclamped —
     # as the variant without fvOptions does.
-    in_zone = _in_zone(vof_row4_limited["with"])
+    in_zone = _in_zone(vof_four_cell_channel_limited["with"])
     uncorrected = np.linalg.norm(
-        np.asarray(vof_row4_limited["without"]["U_after_continuity"])[in_zone], axis=1
+        np.asarray(vof_four_cell_channel_limited["without"]["U_after_continuity"])[in_zone], axis=1
     )
     corrected = np.linalg.norm(
-        np.asarray(vof_row4_limited["with"]["U_after_continuity"])[in_zone], axis=1
+        np.asarray(vof_four_cell_channel_limited["with"]["U_after_continuity"])[in_zone], axis=1
     )
 
     assert np.all(uncorrected > _U_MAX)
