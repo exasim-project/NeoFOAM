@@ -7,12 +7,13 @@ Two levels, because the three stages have very different costs:
 
 **LOAD / BUILD are pure description** — they read ``system/fvSolution`` and
 return :class:`InitStep` objects; nothing is constructed. So they are driven
-in-process against the two real advection fvSolutions already checked in under
-``models/alpha_advection/cases/`` (the interFoam damBreak one, no
-``advectionScheme`` key, and this repo's ``damBreak_isoAdvector`` one). Those
-directories hold *nothing but* ``system/fvSolution`` — no mesh, no ``0/`` — so
-the fact that BUILD returns a complete 19-step graph there is itself the proof
-that every step is deferred: an eager step would abort on the missing mesh.
+in-process against two real advection fvSolutions: the interFoam damBreak one
+under ``models/alpha_advection/cases/damBreak_mules`` (no ``advectionScheme``
+key) and this repo's ``tutorials/damBreak_isoAdvector``. Neither has a mesh or
+a ``0/`` directory (``damBreak_mules`` holds *nothing but*
+``system/fvSolution``), so the fact that BUILD returns a complete 19-step graph
+there is itself the proof that every step is deferred: an eager step would
+abort on the missing mesh.
 
 **BUILD's steps are executed once**, in a worker subprocess (one ``Foam::Time``
 per process), on ``cases/vof_four_cell_channel/common`` — see ``conftest.py`` for the fixture and
@@ -60,6 +61,7 @@ from .conftest import BuiltCase
 
 _ADVECTION_CASES = Path(__file__).parent / "models" / "alpha_advection" / "cases"
 _MULES_CASE = _ADVECTION_CASES / "damBreak_mules"
+_ISO_ADVECTOR_CASE = Path(__file__).parents[3] / "tutorials" / "damBreak_isoAdvector"
 
 # The graph ``create_init`` emits for a MULES case: the argList/runtime/mesh
 # triple, the ``ctx.time`` view onto that runtime, the three core models, the
@@ -118,16 +120,16 @@ def test_create_init_is_the_solver_runner_with_all_three_stages() -> None:
 
 
 @pytest.mark.parametrize(
-    "case_name, pass_case_dir, expected",
+    "case, pass_case_dir, expected",
     [
         # The damBreak fvSolution has no advectionScheme key -> the MULES
         # default; VoF always couples with PIMPLE. Advection first: it runs
         # before PIMPLE in every outer corrector. ``postProcess_main`` is the
         # third, case-independent core model (the in-situ tables).
-        pytest.param("damBreak_mules", True, ["MULES", "Pimple", "postProcess_main"], id="mules"),
+        pytest.param(_MULES_CASE, True, ["MULES", "Pimple", "postProcess_main"], id="mules"),
         # ``advectionScheme isoAdvector;`` swaps the advection member, nothing else.
         pytest.param(
-            "damBreak_isoAdvector",
+            _ISO_ADVECTOR_CASE,
             True,
             ["isoAdvector", "Pimple", "postProcess_main"],
             id="isoAdvector",
@@ -135,18 +137,15 @@ def test_create_init_is_the_solver_runner_with_all_three_stages() -> None:
         # ``case_dir=None`` -> Path("."). Only optional-model detection is handed
         # that path, and no optional model is registered today, so this pins the
         # default resolving at all (not a case-dir-specific outcome).
-        pytest.param(
-            "damBreak_mules", False, ["MULES", "Pimple", "postProcess_main"], id="cwd_default"
-        ),
+        pytest.param(_MULES_CASE, False, ["MULES", "Pimple", "postProcess_main"], id="cwd_default"),
     ],
 )
 def test_load_selects_the_advection_scheme_the_case_asks_for(
     monkeypatch: pytest.MonkeyPatch,
-    case_name: str,
+    case: Path,
     pass_case_dir: bool,
     expected: list[str],
 ) -> None:
-    case = _ADVECTION_CASES / case_name
     monkeypatch.chdir(case)
     runner = create_init(case_dir=case) if pass_case_dir else create_init()
     assert [model.name for model in runner.run_load().core_models] == expected
@@ -206,7 +205,7 @@ def test_build_of_an_isoadvector_case_adds_the_advector_model(
 ) -> None:
     # isoAdvector owns the same shared fields plus one persistent model, and
     # none of MULES' own ``alphaPhi1Corr0`` compression-flux cache.
-    case = _ADVECTION_CASES / "damBreak_isoAdvector"
+    case = _ISO_ADVECTOR_CASE
     monkeypatch.chdir(case)
     runner = create_init(case_dir=case)
     runner.run_load()

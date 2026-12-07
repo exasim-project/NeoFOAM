@@ -14,9 +14,9 @@ porous case cannot construct at all.
 Two levels, mirroring ``test/solver/incompressibleVoF/test_create_fields.py``:
 
 * the **step list** (is the read there, and is the advector ordered behind it?)
-  is pure description and is asserted in-process, against the two real
-  fvSolutions under ``../cases/`` — the porosity-free ``damBreak_isoAdvector``
-  pins that a case without ``constant/porosityProperties`` gets no extra step;
+  is pure description and is asserted in-process — the porosity-free
+  ``tutorials/damBreak_isoAdvector`` pins that a case without
+  ``constant/porosityProperties`` gets no extra step;
 * the **field it produces** comes from one executed pipeline of
   the porous case (see ``test/solver/incompressibleVoF/conftest.py``:
   one ``Foam::Time`` per process, so it runs in a worker subprocess). That the
@@ -69,7 +69,7 @@ from neofoam.tooling.casebuild import Pipeline, Step, block_mesh
 
 from ....conftest import POROUS, BuiltCase, build_case, iso_advector, moving
 
-_ADVECTION_CASES = Path(__file__).parents[1] / "cases"
+_ISO_ADVECTOR = Path(__file__).parents[6] / "tutorials" / "damBreak_isoAdvector"
 _ISO_ADVECTOR_WORKER = Path(__file__).parent / "_iso_advector_worker.py"
 
 #: The case variants this module runs, as casebuild steps on ``VOF_FOUR_CELL_CHANNEL``.
@@ -112,7 +112,7 @@ def test_porosity_is_off_and_unread_when_the_case_has_no_porosity_properties(
     # The dictionary is optional, so the runtime loads the default: an absent file
     # is the same answer as ``porosityEnabled no``, not a FileNotFoundError — and
     # BUILD then emits no read step at all.
-    case = _ADVECTION_CASES / "damBreak_isoAdvector"
+    case = _ISO_ADVECTOR
     assert not (case / "constant" / "porosityProperties").exists()
     monkeypatch.chdir(case)
     assert advectionModel.detect_and_create().config.porosityEnabled is False
@@ -269,8 +269,7 @@ def test_n_alpha_sub_cycles_ignores_mules_only_entries(
 ) -> None:
     # isoAdvector reads nAlphaSubCycles only; a MULES-only entry it never uses
     # (here not even a valid Switch) must not stop the run.
-    case = Path(__file__).parent.parent / "cases" / "damBreak_isoAdvector"
-    shutil.copytree(case, tmp_path, dirs_exist_ok=True)
+    shutil.copytree(_ISO_ADVECTOR, tmp_path, dirs_exist_ok=True)
     fv_solution_path = tmp_path / "system" / "fvSolution"
     text = fv_solution_path.read_text()
     fv_solution_path.write_text(
