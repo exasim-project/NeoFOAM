@@ -3,7 +3,7 @@
 
 """End-to-end cavity run test for the framework ``incompressibleFluidNeoN`` solver.
 
-Builds the lid-driven-cavity case (``test/setup_pimple``) with the ``casebuild``
+Builds the lid-driven-cavity case (``CASES["setup_pimple"]``) with the ``casebuild``
 pipeline — short-transient ``controlDict`` timings + ``blockMesh`` — then runs the
 framework solver in an isolated subprocess (NeoN/Kokkos + OpenFOAM keep per-process
 global state that does not survive a second in-process run), and asserts the run
@@ -15,9 +15,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+from _cases.cpp import CASES
 from _helpers import FPE_TRAP_OFF, run_solver
 
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 # Short transient: fixed steps (deltaT 0.005) over 100 steps exercises the full
 # outer-PIMPLE / inner-PISO machinery while staying fast.
@@ -27,10 +28,8 @@ N_STEPS = 100  # END_TIME / deltaT
 
 def test_incompressibleFluidNeoN_cavity_runs(tmp_path: Path) -> None:
     """The framework NeoN solver completes the cavity case with finite fields."""
-    repo_root = Path(__file__).parents[3]
-    source_case = repo_root / "test" / "setup_pimple"
     case = (
-        from_template(source_case)
+        CASES["setup_pimple"]
         | patch("system/controlDict", endTime=END_TIME, writeInterval=N_STEPS)
         | block_mesh()
     ).build_at(tmp_path / "cavity")

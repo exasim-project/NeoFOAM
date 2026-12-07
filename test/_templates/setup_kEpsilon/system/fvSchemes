@@ -1,0 +1,64 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSchemes;
+}
+
+ddtSchemes
+{
+    default         none;
+    ddt(U)          Euler;
+    ddt(k)          Euler;
+    ddt(epsilon)    Euler;
+}
+
+gradSchemes
+{
+    default         none;
+    grad(p)         Gauss linear;
+    grad(U)         Gauss linear;
+    grad(k)         Gauss linear;
+    grad(epsilon)   Gauss linear;
+}
+
+divSchemes
+{
+    default                         none;
+    div(phi,U)                      Gauss upwind;
+    div(phi,k)                      Gauss upwind;
+    div(phi,epsilon)                Gauss upwind;
+    div((nuEff*dev2(T(grad(U)))))   Gauss linear;
+}
+
+laplacianSchemes
+{
+    default                     none;
+    laplacian(nu,U)             Gauss linear uncorrected;
+    laplacian(rAUf,p)           Gauss linear uncorrected;
+    laplacian(nuEff,U)          Gauss linear uncorrected;
+    laplacian(DkEff,k)          Gauss linear uncorrected;
+    laplacian(DepsilonEff,epsilon) Gauss linear uncorrected;
+}
+
+interpolationSchemes
+{
+    default     linear;
+    flux(U)     linear;
+}
+
+snGradSchemes
+{
+    default     uncorrected;
+}
+
+fluxRequired
+{
+    p;
+}
+
+wallDist
+{
+    method      meshWave;
+}

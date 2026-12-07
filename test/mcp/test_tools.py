@@ -8,6 +8,7 @@ from typing import Any
 
 import pybFoam as pyf
 import pytest
+from _cases.cpp import CASES
 
 from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.tools.graph import PreprocessConfig
@@ -36,7 +37,6 @@ from neofoam.tooling.workflow.patch_set import PatchSet
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
 NO_FINAL_VELOCITY_SOLVER = REPO_ROOT / "test" / "io" / "cases" / "no_final_velocity_solver"
-CLEAN_CASE = REPO_ROOT / "test" / "setup_pimple"
 TUBE_BANK = Path(__file__).parent / "cases" / "tube_bank"
 
 
@@ -507,9 +507,10 @@ def test_load_case_surfaces_dropped_configs_as_warnings(solver: Any, tmp_path: P
     assert hit.config == "TransportPropertiesConfig" and hit.reason
 
 
-def test_load_case_has_no_warnings_for_a_clean_case(solver: Any) -> None:
+def test_load_case_has_no_warnings_for_a_clean_case(solver: Any, tmp_path: Path) -> None:
     """A case that spells every PIMPLE key out round-trips with an empty warnings list (F5)."""
-    assert tools.load_case(solver, str(CLEAN_CASE)).warnings == []
+    clean_case = CASES["setup_pimple"].build_at(tmp_path / "case").path
+    assert tools.load_case(solver, str(clean_case)).warnings == []
 
 
 def test_load_case_warns_about_a_slice_with_missing_keys(solver: Any) -> None:

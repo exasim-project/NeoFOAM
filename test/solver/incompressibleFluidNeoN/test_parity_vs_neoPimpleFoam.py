@@ -4,7 +4,7 @@
 """Port-fidelity test: framework ``incompressibleFluidNeoN`` vs legacy ``neoPimpleFoam``.
 
 Runs the legacy imperative Python port and the framework solver on
-byte-identical copies of the lid-driven-cavity case (``test/setup_pimple``),
+byte-identical copies of the lid-driven-cavity case (``CASES["setup_pimple"]``),
 then asserts their converged internal ``p``/``U`` fields agree to ~machine
 precision.
 
@@ -30,6 +30,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _cases.cpp import CASES
 
 _FIELD_READER = Path(__file__).parent.parent / "pyfoam_field_reader.py"
 
@@ -138,8 +139,7 @@ def _load_internal_fields(
 )
 def test_framework_solver_matches_legacy_neoPimpleFoam(tmp_path: Path) -> None:
     """The framework port reproduces the legacy Python neoPimpleFoam to ~machine eps."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "test" / "setup_pimple"
+    source_case = CASES["setup_pimple"].build_at(tmp_path / "setup_pimple").path
 
     legacy_case = tmp_path / "legacy"
     framework_case = tmp_path / "framework"

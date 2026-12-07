@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pybFoam as pyf
 import pytest
+from _cases.cpp import CASES
 
 from neofoam.framework.solver.configurations import configurations
 from neofoam.io.case_spec import (
@@ -35,7 +36,6 @@ from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
-K_EPSILON = REPO_ROOT / "test" / "turbulence" / "setup_kEpsilon"
 NO_FINAL_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "no_final_velocity_solver"
 EPSILON_WITHOUT_K = Path(__file__).parent / "cases" / "epsilon_without_k"
 COUPLED_VELOCITY_SOLVER = Path(__file__).parent / "cases" / "coupled_velocity_solver"
@@ -238,11 +238,12 @@ def test_load_case_takes_a_regex_key_for_no_slice() -> None:
     assert "boussinesq_fvSolution" not in [warning["config"] for warning in warnings]
 
 
-def test_load_case_takes_default_none_for_no_boussinesq_slice() -> None:
+def test_load_case_takes_default_none_for_no_boussinesq_slice(tmp_path: Path) -> None:
     """``ddtSchemes { default none; }`` is no failed value of the slice's ``default`` key."""
+    k_epsilon = CASES["setup_kEpsilon"].build_at(tmp_path / "setup_kEpsilon").path
     warnings: list[dict[str, str]] = []
 
-    load_case(K_EPSILON, warnings=warnings)
+    load_case(k_epsilon, warnings=warnings)
 
     assert "boussinesq_fvSchemes" not in [warning["config"] for warning in warnings]
 

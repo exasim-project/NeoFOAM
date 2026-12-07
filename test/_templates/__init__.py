@@ -20,3 +20,17 @@ _HERE = Path(__file__).parent
 #: Laminar 1 x 0.5 x 0.5 duct (inlet, outlet, walls), 16 x 8 x 8 cells, pimpleFoam, two time
 #: steps; from ``test/solver/incompressibleFluid/preprocess_case`` without its snappyHexMesh input.
 PREPROCESS_CASE = from_template(_HERE / "preprocess_case")
+
+#: Laplacian test box (``scale 1``, 3 x 3 x 1 cells) with T, U, Gamma, mu and rho; from
+#: ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.
+SETUP_COMPATIBILITY = from_template(_HERE / "setup_compatibility")
+
+#: Laminar lid-driven cavity, 20 x 20 x 1 cells, neoPimpleFoam; from ``test/setup_pimple``.
+SETUP_PIMPLE = from_template(_HERE / "setup_pimple")
+
+#: Turbulent k-epsilon box with wall functions, simpleFoam; from
+#: ``test/turbulence/setup_kEpsilon``.
+SETUP_K_EPSILON = from_template(_HERE / "setup_kEpsilon")
+
+#: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam; from ``test/setup_saddes``.
+SETUP_SADDES = from_template(_HERE / "setup_saddes")
