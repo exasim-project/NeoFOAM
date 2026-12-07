@@ -5,8 +5,8 @@
 
 Describe a case as a start state (:func:`empty` / :func:`from_template`) composed with
 ordered steps — a meshing strategy (:func:`block_mesh`, :func:`box`,
-:func:`snappy_hex_mesh`), :func:`patch`, :func:`configs` — via ``|``, then materialize
-it with ``.build_at(dest)``::
+:func:`snappy_hex_mesh`), :func:`patch`, :func:`write`, :func:`copy`, :func:`configs` —
+via ``|``, then materialize it with ``.build_at(dest)``::
 
     case = (
         from_template(src) | block_mesh()
@@ -23,8 +23,10 @@ Interface (``__all__`` — grouped by role):
 * **Compose & materialize** (the narrow core): :class:`Pipeline`, :class:`CaseDir`,
   :data:`Step`, :func:`empty`, :func:`from_template`. ``|`` composes,
   ``.build_at(dest)`` materializes — one meaning each; everything else is a step.
-* **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch`,
-  :func:`configs`, :func:`block_mesh`, :func:`box`, :func:`snappy_hex_mesh`.
+* **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch` edits
+  entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
+  committed file or directory, :func:`configs`, :func:`block_mesh`, :func:`box`,
+  :func:`snappy_hex_mesh`.
 * **Read back**: :meth:`CaseDir.read_field` — a method on the case you hold, not a
   free function, so it is discoverable from the value.
 
@@ -43,7 +45,7 @@ from neofoam.tooling.casebuild.pipeline import (
     empty,
     from_template,
 )
-from neofoam.tooling.casebuild.steps import configs, patch
+from neofoam.tooling.casebuild.steps import configs, copy, patch, write
 
 __all__ = [
     "CaseDir",
@@ -52,7 +54,9 @@ __all__ = [
     "empty",
     "from_template",
     "configs",
+    "copy",
     "patch",
+    "write",
     "block_mesh",
     "box",
     "snappy_hex_mesh",

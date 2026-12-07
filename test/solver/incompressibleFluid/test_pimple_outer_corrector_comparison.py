@@ -18,6 +18,11 @@ the same case at the settings that expose them, all three at once:
   outer iteration (``pimpleFoam.C``'s ``if (pimple.turbCorr())``), not once
   after the loop.
 
+The tutorial's ``fvSolution`` derives ``pFinal`` and ``"(U|k|epsilon)Final"`` with
+``$p``/``$U``, which ``patch`` refuses to rewrite. The test copies its own
+``_pimple_outer_corrector_fvSolution`` instead: the tutorial's file with those entries
+written out to the same values, and the tutorial stays as users see it.
+
 The two runs differ only by round-off, so anything above ``LIMITS`` is a control
 deviation.
 """
@@ -26,10 +31,12 @@ import subprocess
 from pathlib import Path
 
 from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, copy, from_template, patch
 
 from .._run_case import cwd
 from .comparison_helpers import FieldLimits, assert_fields_match
+
+_EXPLICIT_FV_SOLUTION = Path(__file__).parent / "_pimple_outer_corrector_fvSolution"
 
 LIMITS: FieldLimits = {
     "U": {"range": 1e-8},
@@ -69,6 +76,7 @@ def test_outer_corrector_loop_matches_native_pimpleFoam(tmp_path: Path) -> None:
         case = (
             from_template(source_case)
             | block_mesh()
+            | copy(_EXPLICIT_FV_SOLUTION, "system/fvSolution")
             | patch("system/controlDict", _CONTROL_DICT)
             | patch("system/fvSolution", _FV_SOLUTION)
         ).build_at(tmp_path / name)
