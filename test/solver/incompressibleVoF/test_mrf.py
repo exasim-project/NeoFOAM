@@ -29,13 +29,13 @@ a factor of ~1000.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
+
+from neofoam.tooling.casebuild import block_mesh
 
 from .conftest import VOF_ROW4, build_case, overlay
 
@@ -61,12 +61,10 @@ _ATOL = 1e-9
 @pytest.fixture(scope="module")
 def vof_row4_rotor(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Mesh the ``rotor`` case and assemble its momentum equation both ways."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4Rotor") / "case", overlay(VOF_ROW4 / "rotor"))
-    subprocess.run(["blockMesh", "-case", str(case)], check=True, capture_output=True, timeout=300)
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case)], check=True, capture_output=True, timeout=600
+    case = build_case(
+        tmp_path_factory.mktemp("vofRow4Rotor") / "case", overlay(VOF_ROW4 / "rotor"), block_mesh()
     )
-    return json.loads((case / "mrf.json").read_text())
+    return run_worker(_WORKER, case, str(case))
 
 
 def test_the_momentum_source_gains_the_mass_weighted_frame_acceleration(

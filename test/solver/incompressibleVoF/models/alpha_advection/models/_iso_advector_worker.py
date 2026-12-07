@@ -3,8 +3,8 @@
 
 """Record what one isoAdvector ``alpha_advection`` call does to ``Time`` and ``U``.
 
-Run as ``python _iso_advector_worker.py <case_dir>``; writes
-``<case_dir>/iso_advector.json``. A process owns exactly one ``Foam::Time``,
+Run as ``python _iso_advector_worker.py <case_dir>``; emits
+its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``,
 hence a worker: the dump is about what happens *inside* one call.
 
 The advector is swapped for a recorder that logs the ``Foam::Time`` state and
@@ -16,7 +16,6 @@ real ``Foam::isoAdvection`` — that instant is the one isoAdvection interpolate
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -24,6 +23,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _worker import emit
 from pybFoam import fvc, volVectorField
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
@@ -114,4 +114,4 @@ def run(case_dir: Path) -> dict[str, Any]:
 if __name__ == "__main__":
     case = Path(sys.argv[1]).resolve()
     os.chdir(case)
-    (case / "iso_advector.json").write_text(json.dumps(run(case), indent=1))
+    emit(run(case))

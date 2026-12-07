@@ -3,8 +3,8 @@
 
 """Record the alpha off-centring a Crank-Nicolson case produces, step by step.
 
-Run as ``python _crank_nicolson_worker.py <case_dir>``; writes
-``<case_dir>/crank_nicolson.json``. A process owns exactly one ``Foam::Time``,
+Run as ``python _crank_nicolson_worker.py <case_dir>``; emits
+its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``,
 hence a worker: the off-centring depends on how far the run has advanced, so it
 takes a real initialised case driven over two time steps.
 
@@ -15,11 +15,12 @@ second ``oc_coeff`` entry.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
+
+from _worker import emit
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.mules import (
@@ -65,4 +66,4 @@ def run(case_dir: Path) -> dict[str, Any]:
 if __name__ == "__main__":
     case = Path(sys.argv[1]).resolve()
     os.chdir(case)
-    (case / "crank_nicolson.json").write_text(json.dumps(run(case), indent=1))
+    emit(run(case))

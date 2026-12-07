@@ -35,12 +35,11 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _helpers import run_worker
 from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import from_template
@@ -224,13 +223,7 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     case = _stage(tmp_path_factory.mktemp("row4") / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": SCENARIOS}))
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case), str(request)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return dict(json.loads((case / "result.json").read_text()))
+    return run_worker(_WORKER, case, str(case), str(request))
 
 
 # --- 1. adjustTimeStep no / absent: early return -----------------------------

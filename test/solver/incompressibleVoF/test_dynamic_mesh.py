@@ -31,13 +31,13 @@ The staged-init assertions read the session-scoped pipeline dumps from
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
+
+from neofoam.tooling.casebuild import block_mesh
 
 from .conftest import BuiltCase, build_case, moving
 
@@ -100,12 +100,8 @@ def test_correct_phi_defaults_to_mesh_dynamic_and_the_case_dict_overrides_it(
 @pytest.fixture(scope="module")
 def moved_mesh(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Run the whole time loop on the moving case; return the final mesh state."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4Moved") / "case", moving())
-    subprocess.run(["blockMesh", "-case", str(case)], check=True, capture_output=True, timeout=300)
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case)], check=True, capture_output=True, timeout=600
-    )
-    return json.loads((case / "dynamic_mesh.json").read_text())
+    case = build_case(tmp_path_factory.mktemp("vofRow4Moved") / "case", moving(), block_mesh())
+    return run_worker(_WORKER, case, str(case))
 
 
 def test_the_time_loop_moves_the_mesh_and_rebuilds_the_buoyancy_head(

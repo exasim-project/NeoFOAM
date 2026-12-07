@@ -3,8 +3,8 @@
 
 """Run the VoF staged init once and exercise the pressure-reference helpers.
 
-Run as ``python _pressure_reference_worker.py <case_dir>``; writes
-``<case_dir>/pressure_reference.json``. A process owns exactly one
+Run as ``python _pressure_reference_worker.py <case_dir>``; emits its
+result through ``_worker.emit``. A process owns exactly one
 ``Foam::Time``, so the closed and the open case each need their own process —
 this worker is the single pass one of them gets.
 
@@ -22,14 +22,13 @@ own ``if (p_rgh.needReference())`` block.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-import numpy as np
+from _worker import emit, internal
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference import (
@@ -37,11 +36,6 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_referenc
     need_reference,
     update_absolute_pressure,
 )
-
-
-def _internal(field: Any) -> Any:
-    """Internal field values as plain Python lists."""
-    return np.asarray(field.internalField()).tolist()
 
 
 def run(case_dir: Path) -> dict[str, Any]:
@@ -61,10 +55,10 @@ def run(case_dir: Path) -> dict[str, Any]:
         # independently of the flag the init step stored, so the test can pin
         # the helper itself.
         "need_reference": need_reference(reference.cell),
-        "rho": _internal(rho),
-        "gh": _internal(gh),
-        "p_rgh_before": _internal(p_rgh),
-        "p_before": _internal(p),
+        "rho": internal(rho),
+        "gh": internal(gh),
+        "p_rgh_before": internal(p_rgh),
+        "p_before": internal(p),
         # getRefCellValue on every cell of a known field (hand-derivable) plus
         # the "no rank owns a reference cell" case, which OpenFOAM's
         # returnReduce(0, sumOp) answers with 0.
@@ -84,8 +78,8 @@ def run(case_dir: Path) -> dict[str, Any]:
         needs_reference=reference.needs_ref,
     )
 
-    result["p_after"] = _internal(p)
-    result["p_rgh_after"] = _internal(p_rgh)
+    result["p_after"] = internal(p)
+    result["p_rgh_after"] = internal(p_rgh)
     result["ref_cell_value_of_p_after"] = get_ref_cell_value(p, reference.cell)
     return result
 
@@ -93,7 +87,7 @@ def run(case_dir: Path) -> dict[str, Any]:
 def main() -> None:
     case_dir = Path(sys.argv[1]).resolve()
     os.chdir(case_dir)
-    (case_dir / "pressure_reference.json").write_text(json.dumps(run(case_dir), indent=1))
+    emit(run(case_dir))
 
 
 if __name__ == "__main__":

@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _helpers import run_worker
 from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import from_template
@@ -110,13 +111,7 @@ def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str,
     case = _stage(mesh, tmp_path / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": scenarios}))
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case), str(request)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return dict(json.loads((case / "result.json").read_text()))
+    return run_worker(_WORKER, case, str(case), str(request))
 
 
 def _run_interfoam(case: Path) -> Path:
