@@ -8,7 +8,7 @@ FoamFile
 
 solvers
 {
-    "pcorr.*"
+    pcorr
     {
         solver          PCG;
         preconditioner  DIC;
@@ -16,7 +16,7 @@ solvers
         relTol          0;
     }
 
-    "p.*"
+    pcorrFinal
     {
         solver          PCG;
         preconditioner  DIC;
@@ -24,7 +24,31 @@ solvers
         relTol          0;
     }
 
-    "U.*"
+    p
+    {
+        solver          PCG;
+        preconditioner  DIC;
+        tolerance       1e-10;
+        relTol          0;
+    }
+
+    pFinal
+    {
+        solver          PCG;
+        preconditioner  DIC;
+        tolerance       1e-10;
+        relTol          0;
+    }
+
+    U
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-10;
+        relTol          0;
+    }
+
+    UFinal
     {
         solver          smoothSolver;
         smoother        symGaussSeidel;
