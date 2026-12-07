@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 NeoFOAM authors
+
+"""The ``field`` step, which defines or updates a field of a meshed case, and its values.
+
+``field`` reads the case's mesh in-process (one ``pyf.Time`` plus ``fvMesh``) for the cell
+count, the patch names and the cell centres a callable value reads, then writes the field
+file through :class:`~neofoam.io.DictFile`. :func:`set_regions` builds a callable value from
+the setFields selectors (:class:`~neofoam.postprocess.Box`, :class:`~neofoam.postprocess.Sphere`).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, ClassVar, Optional, Union
+
+import numpy as np
+import pybFoam as pyf
+from pydantic import BaseModel
+
+from neofoam.fields.value_types import NonUniform, to_nonuniform_literal, to_uniform_literal
+from neofoam.io import DictFile
+from neofoam.io.strategies.openfoam_strategy import foam_header
+from neofoam.postprocess.nodes.selectors import Selector
+from neofoam.postprocess.sources.geometry import CellGeometry
+from neofoam.tooling.casebuild.pipeline import CaseDir, Step
+from neofoam.tooling.casebuild.reader import _case_environment
+from neofoam.tooling.casebuild.steps import _require_no_macro, write
+
+#: One value per cell, or what computes them from the mesh.
+CellValues = Union["np.ndarray[Any, Any]", Callable[[pyf.fvMesh], "np.ndarray[Any, Any]"]]
+
+#: A uniform value: a scalar or a 3-vector.
+UniformValue = Union[float, tuple[float, float, float]]
+
+
+@dataclass(frozen=True)
+class Dim:
+    """OpenFOAM dimensions: the exponents of ``[M, L, T, Θ, N, I, J]``.
+
+    Pass one to :func:`field` as ``dimensions=``; a plain sequence of seven integers works
+    too::
+
+        field("T", dimensions=Dim.TEMPERATURE, internal=300.0)
+        Dim(length=2, time=-2)  # kinematic pressure, Dim.PRESSURE_KINEMATIC
+    """
+
+    mass: int = 0
+    length: int = 0
+    time: int = 0
+    temperature: int = 0
+    moles: int = 0
+    current: int = 0
+    luminous: int = 0
+
+    NONE: ClassVar[Dim]
+    VELOCITY: ClassVar[Dim]
+    PRESSURE_KINEMATIC: ClassVar[Dim]
+    TEMPERATURE: ClassVar[Dim]
+
+    @property
+    def exponents(self) -> list[int]:
+        """The exponents in OpenFOAM's order ``[M, L, T, Θ, N, I, J]``."""
+        return [
+            self.mass,
+            self.length,
+            self.time,
+            self.temperature,
+            self.moles,
+            self.current,
+            self.luminous,
+        ]
+
+
+Dim.NONE = Dim()
+Dim.VELOCITY = Dim(length=1, time=-1)
+Dim.PRESSURE_KINEMATIC = Dim(length=2, time=-2)
+Dim.TEMPERATURE = Dim(temperature=1)
+
+
+class AllPatches:
+    """The type of :data:`ALL_PATCHES`, the ``bc`` key for every patch of the mesh."""
+
+    def __repr__(self) -> str:
+        return "ALL_PATCHES"
+
+
+#: The ``bc`` key for every patch of the mesh; a patch named next to it wins. It is
+#: expanded to the patch names when written, so no regex key lands in the file.
+ALL_PATCHES = AllPatches()
+
+
+def field(
+    name: str,
+    *,
+    internal: Union[UniformValue, CellValues, None] = None,
+    bc: Optional[Mapping[Union[str, AllPatches], BaseModel]] = None,
+    dimensions: Union[Dim, Sequence[int], None] = None,
+    time: float = 0.0,
+) -> Step:
+    """Define the field *name*, or update the one the case holds, at *time*.
+
+    A missing ``<time>/<name>`` is defined: it needs *dimensions* and *internal*, and its
+    class (``volScalarField`` / ``volVectorField``) follows the value. An existing file
+    changes only in what is named: *bc* merges into its ``boundaryField``, each named patch
+    replaced whole and every other patch kept. *internal* is a uniform scalar or 3-vector, an
+    array of one value per cell, or a callable of the ``fvMesh`` returning one (see
+    :func:`set_regions`). BC values are constants. The step reads the mesh, so it comes after
+    the meshing step::
+
+        from_template(src) | block_mesh(box(n=(20, 10, 1))) | field(
+            "T", dimensions=Dim.TEMPERATURE, internal=300.0,
+            bc={ALL_PATCHES: ZeroGradientBC(), "inlet": FixedValueBC(value=350.0)},
+        )
+
+    Values are written at OpenFOAM's default precision of 6 significant digits.
+    """
+
+    def step(case: CaseDir) -> None:
+        with _case_mesh(case) as (run_time, mesh):
+            path = case.path / _time_name(run_time, time) / name
+            value = None if internal is None else _cell_value(internal, mesh, name)
+            if not path.is_file():
+                _define(case, path, value, dimensions)
+            _require_no_macro(path)
+            entries = DictFile(path)
+            if dimensions is not None:
+                entries.set("dimensions", _dimensions_literal(dimensions))
+            if value is not None:
+                entries.set("internalField", _value_literal(value))
+            for patch, condition in _patch_conditions(bc or {}, mesh).items():
+                entries.set(("boundaryField", patch), condition)
+            entries.write()
+
+    return step
+
+
+def set_regions(
+    default: UniformValue, *regions: tuple[Selector, UniformValue]
+) -> Callable[[pyf.fvMesh], np.ndarray[Any, Any]]:
+    """A callable ``internal`` value for :func:`field`: *default*, then each region's value.
+
+    Each region is a setFields selector (``Box``, ``Sphere``, combined with ``&``, ``|``,
+    ``~``) and the value of the cells whose centres it holds; a later region wins::
+
+        field("alpha.water", dimensions=Dim.NONE, internal=set_regions(
+            0.0, (Box(min=(0, 0, -1), max=(0.15, 0.3, 1)), 1.0),
+        ))
+    """
+
+    def values(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
+        positions = CellGeometry(mesh).positions()
+        result = np.full((len(positions), *np.shape(default)), default, dtype=float)
+        for selector, value in regions:
+            # a selector answers with the kernels' 0/1 labels; indexing wants booleans.
+            result[np.asarray(selector.select(positions)).astype(bool)] = value
+        return result
+
+    return values
+
+
+@contextmanager
+def _case_mesh(case: CaseDir) -> Iterator[tuple[pyf.Time, pyf.fvMesh]]:
+    """The case's ``Time`` and ``fvMesh``, with ``FOAM_CASE``/``FOAM_CASENAME`` set meanwhile."""
+    if not (case.path / "constant" / "polyMesh").is_dir():
+        raise FileNotFoundError(
+            f"{case.path}: field() reads the mesh, which is not there; put it after block_mesh()"
+        )
+    with _case_environment(case.path):
+        run_time = pyf.Time(str(case.path.parent), case.path.name)
+        yield run_time, pyf.fvMesh(run_time)
+
+
+def _time_name(run_time: pyf.Time, time: float) -> str:
+    """The folder OpenFOAM names *time*, under the case's ``timeFormat``/``timePrecision``."""
+    # pybFoam's Time cannot be set to a value, only stepped by deltaT.
+    if time != run_time.value():
+        run_time.setDeltaT(time - run_time.value(), False)
+        run_time.increment()
+    return str(run_time.timeName())
+
+
+def _cell_value(
+    internal: Union[UniformValue, CellValues], mesh: pyf.fvMesh, name: str
+) -> Union[UniformValue, NonUniform]:
+    """A uniform value as it is, per-cell values checked against the mesh's cell count."""
+    if isinstance(internal, (int, float, tuple)):
+        return internal
+    values = np.asarray(internal(mesh) if callable(internal) else internal, dtype=float)
+    if len(values) != mesh.nCells():
+        raise ValueError(
+            f"field {name!r}: internal has {len(values)} values but the mesh has "
+            f"{mesh.nCells()} cells"
+        )
+    return NonUniform(nonuniform=values.tolist())
+
+
+def _value_literal(value: Union[UniformValue, NonUniform]) -> str:
+    """The ``internalField`` literal: ``uniform`` or ``nonuniform List<…>``."""
+    if isinstance(value, NonUniform):
+        return to_nonuniform_literal(value.nonuniform)
+    return str(to_uniform_literal(value))
+
+
+def _is_vector(value: Union[UniformValue, NonUniform]) -> bool:
+    if isinstance(value, NonUniform):
+        return bool(value.nonuniform) and isinstance(value.nonuniform[0], list)
+    return isinstance(value, tuple)
+
+
+def _define(
+    case: CaseDir,
+    path: Path,
+    value: Union[UniformValue, NonUniform, None],
+    dimensions: Union[Dim, Sequence[int], None],
+) -> None:
+    """Write the header of a new field file, whose class follows *value*."""
+    if dimensions is None or value is None:
+        raise ValueError(
+            f"{path}: field() defines this new field, which needs dimensions= (e.g. Dim.NONE) "
+            "and internal="
+        )
+    header = {
+        **foam_header(path),
+        "class": "volVectorField" if _is_vector(value) else "volScalarField",
+        "object": path.name,
+    }
+    write(str(path.relative_to(case.path)), {"FoamFile": header})(case)
+
+
+def _dimensions_literal(dimensions: Union[Dim, Sequence[int]]) -> str:
+    exponents = dimensions.exponents if isinstance(dimensions, Dim) else list(dimensions)
+    return "[" + " ".join(str(exponent) for exponent in exponents) + "]"
+
+
+def _patch_conditions(
+    bc: Mapping[Union[str, AllPatches], BaseModel], mesh: pyf.fvMesh
+) -> dict[str, dict[str, Any]]:
+    """Each patch's ``boundaryField`` entry, :data:`ALL_PATCHES` expanded to the mesh's patches."""
+    conditions: dict[str, dict[str, Any]] = {}
+    if ALL_PATCHES in bc:
+        every = _condition(bc[ALL_PATCHES])
+        patches = mesh.boundaryMesh()
+        for index in range(len(patches)):
+            patch = patches[index]
+            # As OpenFOAM's ".*" key does, an empty patch gets its own empty condition.
+            empty = str(patch.type()) == "empty"
+            conditions[str(patch.name())] = {"type": "empty"} if empty else every
+    conditions.update({key: _condition(model) for key, model in bc.items() if isinstance(key, str)})
+    return conditions
+
+
+def _condition(model: BaseModel) -> dict[str, Any]:
+    """A boundary condition's entries, its values as OpenFOAM literals."""
+    return model.model_dump(context={"format": "openfoam"}, exclude_none=True)
