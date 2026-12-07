@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The ``field`` step, which defines or updates a field of a meshed case, and its values.
+"""The ``field`` step, which defines or updates a field of a case, and its values.
 
-``field`` reads the case's mesh in-process (one ``pyf.Time`` plus ``fvMesh``) for the cell
-count, the patch names and the cell centres a callable value reads, then writes the field
-file through :class:`~neofoam.io.DictFile`. :func:`set_regions` builds a callable value from
-the setFields selectors (:class:`~neofoam.postprocess.Box`, :class:`~neofoam.postprocess.Sphere`).
+``field`` reads the case's mesh in-process (one ``pyf.Time`` plus ``fvMesh``), when there is
+one, for the cell count, the patch names and the cell centres a callable value reads, then
+writes the field file through :class:`~neofoam.io.DictFile`. :func:`set_regions` builds a
+callable value from the setFields selectors (:class:`~neofoam.postprocess.Box`,
+:class:`~neofoam.postprocess.Sphere`).
 """
 
 from __future__ import annotations
@@ -108,15 +109,17 @@ def field(
     changes only in what is named: *bc* merges into its ``boundaryField``, each named patch
     replaced whole and every other patch kept. *internal* is a uniform scalar or 3-vector, an
     array of one value per cell, or a callable of the ``fvMesh`` returning one (see
-    :func:`set_regions`). BC values are constants. The step reads the mesh, so it comes after
-    the meshing step::
+    :func:`set_regions`). BC values are constants. Constants and named patches need no mesh;
+    a callable or array *internal* and :data:`ALL_PATCHES` read it, so such a step comes
+    after the meshing step::
 
         from_template(src) | block_mesh(box(n=(20, 10, 1))) | field(
             "T", dimensions=Dim.TEMPERATURE, internal=300.0,
             bc={ALL_PATCHES: ZeroGradientBC(), "inlet": FixedValueBC(value=350.0)},
         )
 
-    Values are written at OpenFOAM's default precision of 6 significant digits.
+    Values are written at the ``writePrecision`` of the case's ``controlDict``, or at
+    OpenFOAM's default of 6 significant digits without one.
     """
 
     def step(case: CaseDir) -> None:
@@ -131,7 +134,7 @@ def field(
                 entries.set("dimensions", _dimensions_literal(dimensions))
             if value is not None:
                 entries.set("internalField", _value_literal(value))
-            for patch, condition in _patch_conditions(bc or {}, mesh).items():
+            for patch, condition in _patch_conditions(bc or {}, mesh, name).items():
                 entries.set(("boundaryField", patch), condition)
             entries.write()
 
@@ -163,19 +166,30 @@ def set_regions(
 
 
 @contextmanager
-def _case_mesh(case: CaseDir) -> Iterator[tuple[pyf.Time, pyf.fvMesh]]:
-    """The case's ``Time`` and ``fvMesh``, with ``FOAM_CASE``/``FOAM_CASENAME`` set meanwhile."""
-    if not (case.path / "constant" / "polyMesh").is_dir():
-        raise FileNotFoundError(
-            f"{case.path}: field() reads the mesh, which is not there; put it after block_mesh()"
-        )
+def _case_mesh(case: CaseDir) -> Iterator[tuple[Optional[pyf.Time], Optional[pyf.fvMesh]]]:
+    """The case's ``Time`` and ``fvMesh`` where it has them, with ``FOAM_CASE`` set meanwhile."""
     with _case_environment(case.path):
+        if not (case.path / "system" / "controlDict").is_file():
+            yield None, None
+            return
+        # Constructing the Time also sets the write precision from the controlDict.
         run_time = pyf.Time(str(case.path.parent), case.path.name)
-        yield run_time, pyf.fvMesh(run_time)
+        meshed = (case.path / "constant" / "polyMesh").is_dir()
+        yield run_time, pyf.fvMesh(run_time) if meshed else None
 
 
-def _time_name(run_time: pyf.Time, time: float) -> str:
+def _require_mesh(mesh: Optional[pyf.fvMesh], name: str, reason: str) -> pyf.fvMesh:
+    """The mesh, or a ValueError saying that *reason* needs it."""
+    if mesh is None:
+        raise ValueError(f"field({name!r}): {reason} needs the mesh; put it after block_mesh()")
+    return mesh
+
+
+def _time_name(run_time: Optional[pyf.Time], time: float) -> str:
     """The folder OpenFOAM names *time*, under the case's ``timeFormat``/``timePrecision``."""
+    if run_time is None:
+        # OpenFOAM's defaults: timeFormat general, timePrecision 6.
+        return f"{time:.6g}"
     # pybFoam's Time cannot be set to a value, only stepped by deltaT.
     if time != run_time.value():
         run_time.setDeltaT(time - run_time.value(), False)
@@ -184,12 +198,17 @@ def _time_name(run_time: pyf.Time, time: float) -> str:
 
 
 def _cell_value(
-    internal: Union[UniformValue, CellValues], mesh: pyf.fvMesh, name: str
+    internal: Union[UniformValue, CellValues], mesh: Optional[pyf.fvMesh], name: str
 ) -> Union[UniformValue, NonUniform]:
     """A uniform value as it is, per-cell values checked against the mesh's cell count."""
     if isinstance(internal, (int, float, tuple)):
         return internal
-    values = np.asarray(internal(mesh) if callable(internal) else internal, dtype=float)
+    if callable(internal):
+        mesh = _require_mesh(mesh, name, "a callable")
+        values = np.asarray(internal(mesh), dtype=float)
+    else:
+        mesh = _require_mesh(mesh, name, "an array")
+        values = np.asarray(internal, dtype=float)
     if len(values) != mesh.nCells():
         raise ValueError(
             f"field {name!r}: internal has {len(values)} values but the mesh has "
@@ -237,13 +256,13 @@ def _dimensions_literal(dimensions: Union[Dim, Sequence[int]]) -> str:
 
 
 def _patch_conditions(
-    bc: Mapping[Union[str, AllPatches], BaseModel], mesh: pyf.fvMesh
+    bc: Mapping[Union[str, AllPatches], BaseModel], mesh: Optional[pyf.fvMesh], name: str
 ) -> dict[str, dict[str, Any]]:
     """Each patch's ``boundaryField`` entry, :data:`ALL_PATCHES` expanded to the mesh's patches."""
     conditions: dict[str, dict[str, Any]] = {}
     if ALL_PATCHES in bc:
         every = _condition(bc[ALL_PATCHES])
-        patches = mesh.boundaryMesh()
+        patches = _require_mesh(mesh, name, "ALL_PATCHES").boundaryMesh()
         for index in range(len(patches)):
             patch = patches[index]
             # As OpenFOAM's ".*" key does, an empty patch gets its own empty condition.
