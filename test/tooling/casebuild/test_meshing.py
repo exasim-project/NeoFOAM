@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for the injectable meshing strategies: ``block_mesh``, ``box``, ``snappy_hex_mesh``.
+"""Unit tests for the meshing strategies: ``block_mesh`` (of a ``box``), ``snappy_hex_mesh``.
 
 Each runs a real in-process mesh via the reused ``neofoam.tools`` mesh tools (pybFoam is
 a hard dep — no skip). Point counts are exact for structured block meshes
@@ -14,6 +14,7 @@ snappy case is the cavity's controlDict, fvSchemes and fvSolution with its own
 from pathlib import Path
 
 from neofoam.tooling.casebuild import block_mesh, box, copy, empty, from_template, snappy_hex_mesh
+from neofoam.tooling.casebuild.meshing import BoxMesh
 
 CASES = Path(__file__).parent / "cases"
 CAVITY = CASES / "cavity"
@@ -37,8 +38,30 @@ def test_block_mesh_generates_polymesh_from_committed_dict(tmp_path: Path) -> No
 
 def test_box_synthesizes_dict_at_requested_resolution(tmp_path: Path) -> None:
     # box overwrites the committed 3x3x1 blockMeshDict with a 5x5x1 one.
-    case = (from_template(CAVITY) | box(n=(5, 5, 1))).build_at(tmp_path / "c")
+    case = (from_template(CAVITY) | block_mesh(box(n=(5, 5, 1)))).build_at(tmp_path / "c")
     assert _n_points(case.path) == (5 + 1) * (5 + 1) * (1 + 1)  # 72, not the committed 32
+
+
+def test_block_mesh_of_a_box_writes_the_dict_and_meshes_it(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | block_mesh(box(n=(10, 1, 1), dims=(1, 0.1, 0.1)))).build_at(
+        tmp_path / "c"
+    )
+    assert "(10 1 1)" in (case.path / "system" / "blockMeshDict").read_text()
+    assert _n_points(case.path) == (10 + 1) * (1 + 1) * (1 + 1)
+
+
+def test_block_mesh_of_a_box_replaces_the_templates_dict(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | block_mesh(box(n=(4, 2, 1)))).build_at(tmp_path / "c")
+    written = (case.path / "system" / "blockMeshDict").read_text()
+    assert written == box(n=(4, 2, 1)).render()
+    assert written != (CAVITY / "system" / "blockMeshDict").read_text()
+
+
+def test_box_is_a_value_not_a_step() -> None:
+    # A value with no case to write to: only block_mesh writes its dict.
+    mesh = box(n=(5, 5, 1))
+    assert isinstance(mesh, BoxMesh)
+    assert not callable(mesh)
 
 
 def test_snappy_refines_the_background_mesh(tmp_path: Path) -> None:

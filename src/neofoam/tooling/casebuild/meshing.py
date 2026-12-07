@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Injectable meshing strategies as pipeline steps: ``block_mesh``, ``box``, ``snappy_hex_mesh``.
+"""Injectable meshing strategies as pipeline steps: ``block_mesh``, ``snappy_hex_mesh``.
 
 There is deliberately no default meshing verb — a case's mesh is chosen by injecting
 one of these steps. Each reuses the shared ``neofoam.tools`` mesh tools
@@ -15,9 +15,10 @@ option is absolutized against the case so the Foam ``Time`` can use the two-arg
 :func:`run_tool` is the single in-process tool engine: these steps and the sweep
 runner (:mod:`neofoam.tooling.workflow.sweep_runner`) both drive mesh tools through it.
 
-``block_mesh`` reads a committed ``blockMeshDict``; ``box`` synthesizes one from
-``n``/``dims`` (the OpenFOAM ``blocks``/``boundary`` grammar can't be built through the
-typed ``dictionary`` API, so it is emitted as text); ``snappy_hex_mesh`` refines the mesh
+``block_mesh`` reads the case's ``blockMeshDict``, or first writes the one a :func:`box`
+value synthesizes from ``n``/``dims`` (the OpenFOAM ``blocks``/``boundary`` grammar can't
+be built through the typed ``dictionary`` API, so it is emitted as text); ``box`` is a
+value, not a step. ``snappy_hex_mesh`` refines the mesh
 a prior ``block_mesh`` left on disk (reconstructed via ``pyf.fvMesh``).
 """
 
@@ -91,10 +92,23 @@ def run_tool(
         step.initializer(ctx)
 
 
-def block_mesh(*, dict_file: str = "system/blockMeshDict", verbose: bool = False) -> Step:
-    """Generate the base mesh from a committed ``blockMeshDict`` (via ``blockMeshTool``)."""
+def block_mesh(
+    mesh: Optional[BoxMesh] = None,
+    *,
+    dict_file: str = "system/blockMeshDict",
+    verbose: bool = False,
+) -> Step:
+    """Generate the base mesh with ``blockMeshTool``.
+
+    Without *mesh*, from the ``blockMeshDict`` the case holds; with *mesh* (e.g. :func:`box`),
+    write its ``blockMeshDict`` first, replacing the case's.
+    """
 
     def step(case: CaseDir) -> None:
+        if mesh is not None:
+            target = case.path / dict_file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(mesh.render())
         run_tool(case, blockMeshTool, options={"dict_file": dict_file, "verbose": verbose})
 
     return step
@@ -127,19 +141,18 @@ def snappy_hex_mesh(
     return step
 
 
-class BoxMeshStep(BaseModel):
-    """Parameters for a synthesized axis-aligned box ``blockMeshDict``."""
+class BoxMesh(BaseModel):
+    """An axis-aligned box ``blockMeshDict``, origin-anchored; pass it to :func:`block_mesh`."""
 
     n: tuple[int, int, int] = (3, 3, 1)
     dims: tuple[float, float, float] = (0.1, 0.1, 0.1)
 
-
-def _render_box_blockmeshdict(cfg: BoxMeshStep) -> str:
-    """Emit a ``blockMeshDict`` for an origin-anchored box (front/back ``empty`` when 2D)."""
-    lx, ly, lz = cfg.dims
-    nx, ny, nz = cfg.n
-    fb_type = "empty" if nz == 1 else "wall"
-    return f"""FoamFile
+    def render(self) -> str:
+        """The ``blockMeshDict`` text (front/back ``empty`` when 2D)."""
+        lx, ly, lz = self.dims
+        nx, ny, nz = self.n
+        fb_type = "empty" if nz == 1 else "wall"
+        return f"""FoamFile
 {{
     version     2.0;
     format      ascii;
@@ -173,20 +186,11 @@ def box(
     *,
     n: tuple[int, int, int] = (3, 3, 1),
     dims: tuple[float, float, float] = (0.1, 0.1, 0.1),
-    dict_file: str = "system/blockMeshDict",
-) -> Step:
-    """Synthesize a box ``blockMeshDict`` from *n*/*dims*, write it, then ``block_mesh`` it.
+) -> BoxMesh:
+    """A box of *n* cells over *dims*, for ``block_mesh(box(...))``.
 
     Lets a test vary resolution by argument instead of committing dict variants. The case
     must still carry ``controlDict``/``fvSchemes``/``fvSolution`` (OpenFOAM mesh
-    prerequisites) — as with :func:`block_mesh`.
+    prerequisites).
     """
-    cfg = BoxMeshStep(n=n, dims=dims)
-
-    def step(case: CaseDir) -> None:
-        target = case.path / dict_file
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(_render_box_blockmeshdict(cfg))
-        run_tool(case, blockMeshTool, options={"dict_file": str(target)})
-
-    return step
+    return BoxMesh(n=n, dims=dims)
