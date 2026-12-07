@@ -24,16 +24,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _cases.cpp import CASES
 from _helpers import FPE_TRAP_OFF, run_worker
 
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 from .incompressibleFluid.solved_case import built_cavity
 from .incompressibleVoF.conftest import build_case, overlay
 
 _HERE = Path(__file__).parent
 _ENABLE_OVERLAY = _HERE / "cases" / "plugin_optional_family"
-_PIMPLE_TEMPLATE = _HERE.parent / "setup_pimple"
 _VOF_BOX = _HERE / "incompressibleVoF" / "cases" / "damBreakBox"
 
 
@@ -50,7 +50,7 @@ def _adaptive_cavity(dest: Path) -> Path:
 def _neon_cavity(dest: Path) -> Path:
     # Without residualControl the outer loop cannot stop early: always nOuterCorrectors passes.
     pipeline = (
-        from_template(_PIMPLE_TEMPLATE)
+        CASES["setup_pimple"]
         | patch("system/controlDict", endTime=0.005)
         | patch("system/fvSolution", remove=["PIMPLE.residualControl"])
         | block_mesh()

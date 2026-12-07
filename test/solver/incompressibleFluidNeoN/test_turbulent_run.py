@@ -4,7 +4,7 @@
 """SA-DDES run test for the framework ``incompressibleFluidNeoN`` solver.
 
 Mirror of ``test/solver/test_neoPimpleFoam_turbulent.py`` for the framework
-port: the committed seeded-pitzDaily case (``test/setup_saddes``) selects the
+port: the committed seeded-pitzDaily case (``test/_templates/setup_saddes``) selects the
 LES SpalartAllmarasDDES model via ``constant/turbulenceProperties``; each step
 solves momentum + pressure *and* the SA ``nuTilda`` transport, and the NeoN
 write hook persists ``nut`` / ``nuTilda`` through ``turb.write``.
@@ -22,8 +22,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
+from _templates import SETUP_SADDES
 
-from neofoam.tooling.casebuild import block_mesh, from_template
+from neofoam.tooling.casebuild import block_mesh
 
 
 @pytest.mark.xfail(
@@ -35,9 +36,7 @@ from neofoam.tooling.casebuild import block_mesh, from_template
 )
 def test_incompressibleFluidNeoN_SA_DDES_runs(tmp_path: Path) -> None:
     """The SA-DDES turbulence path runs end-to-end and nut/nuTilda land on disk."""
-    repo_root = Path(__file__).parents[3]
-    source_case = repo_root / "test" / "setup_saddes"
-    case = (from_template(source_case) | block_mesh()).build_at(tmp_path / "sa_ddes")
+    case = (SETUP_SADDES | block_mesh()).build_at(tmp_path / "sa_ddes")
 
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     nut = neon.nut

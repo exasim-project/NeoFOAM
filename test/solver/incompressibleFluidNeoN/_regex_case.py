@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The regex-keyed case, composed as a one-file delta over ``test/setup_pimple``.
+"""The regex-keyed case, composed as a one-file delta over ``CASES["setup_pimple"]``.
 
 Only ``system/fvSolution`` differs from the laminar lid-driven cavity the other
 runs here use, so only that file is committed (``cases/regexSolverKeys/``) and it
@@ -17,21 +17,20 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, from_template
+from _cases.cpp import CASES
+
+from neofoam.tooling.casebuild import CaseDir, Pipeline
 
 _HERE = Path(__file__).parent
-
-#: The complete case the delta is laid over.
-SETUP_PIMPLE = _HERE.parents[1] / "setup_pimple"
 
 #: Everything the regex case changes: ``system/fvSolution``. Not runnable alone.
 REGEX_DELTA = _HERE / "cases" / "regexSolverKeys"
 
 
 def regex_solver_keys_case() -> Pipeline:
-    """``test/setup_pimple`` with the regex-keyed ``system/fvSolution`` laid over it."""
+    """The ``setup_pimple`` template with the regex-keyed ``system/fvSolution`` laid over it."""
 
     def overlay(case: CaseDir) -> None:
         shutil.copytree(REGEX_DELTA, case.path, dirs_exist_ok=True)
 
-    return from_template(SETUP_PIMPLE) | overlay
+    return CASES["setup_pimple"] | overlay
