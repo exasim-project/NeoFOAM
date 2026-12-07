@@ -688,6 +688,18 @@ and side-effect-only steps that other declarations depend on.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="neofoam.framework.model.runtime.ModelRuntime.run_build_func">
+<span class="sig-name descname"><span class="pre">run_build_func</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'InitStep'</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/framework/model/runtime.html#ModelRuntime.run_build_func"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.framework.model.runtime.ModelRuntime.run_build_func" title="Link to this definition">¶</a></dt>
+<dd><p>The steps <code class="docutils literal notranslate"><span class="pre">&#64;spec.build</span></code> returns, without the field synthesis.</p>
+<p>For solvers that read or create a model’s declared fields themselves;
+<a class="reference internal" href="#neofoam.framework.model.runtime.ModelRuntime.run_build" title="neofoam.framework.model.runtime.ModelRuntime.run_build"><code class="xref py py-meth docutils literal notranslate"><span class="pre">run_build()</span></code></a> adds the synthesized field steps in front. Every
+parameter is opt-in: <code class="docutils literal notranslate"><span class="pre">self</span></code> is this runtime (where a <code class="docutils literal notranslate"><span class="pre">&#64;build</span></code>
+stashes the handle its contributions read), a <code class="docutils literal notranslate"><span class="pre">BaseConfig</span></code>-typed one
+is the matching config of <code class="docutils literal notranslate"><span class="pre">self.config</span></code>, and the first remaining one,
+whatever it is called, is the whole loaded config.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="neofoam.framework.model.runtime.ModelRuntime.run_resolve">
 <span class="sig-name descname"><span class="pre">run_resolve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ctx</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="neofoam.framework.initialization.config_context.html#neofoam.framework.initialization.config_context.ConfigContext" title="neofoam.framework.initialization.config_context.ConfigContext"><span class="pre">ConfigContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/framework/model/runtime.html#ModelRuntime.run_resolve"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.framework.model.runtime.ModelRuntime.run_resolve" title="Link to this definition">¶</a></dt>
 <dd><p>Call spec’s resolve func; store the returned updated config.</p>
@@ -759,6 +771,7 @@ and side-effect-only steps that other declarations depend on.</p>
 <li><a class="reference internal" href="#neofoam.framework.model.runtime.ModelRuntime.native_operations"><code class="docutils literal notranslate"><span class="pre">ModelRuntime.native_operations()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.framework.model.runtime.ModelRuntime.operations"><code class="docutils literal notranslate"><span class="pre">ModelRuntime.operations</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.framework.model.runtime.ModelRuntime.run_build"><code class="docutils literal notranslate"><span class="pre">ModelRuntime.run_build()</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.framework.model.runtime.ModelRuntime.run_build_func"><code class="docutils literal notranslate"><span class="pre">ModelRuntime.run_build_func()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.framework.model.runtime.ModelRuntime.run_resolve"><code class="docutils literal notranslate"><span class="pre">ModelRuntime.run_resolve()</span></code></a></li>
 </ul>
 </li>

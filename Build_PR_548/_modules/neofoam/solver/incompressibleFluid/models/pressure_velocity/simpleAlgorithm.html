@@ -707,8 +707,7 @@
 <span class="n">SimpleFvSolution</span><span class="o">.</span><span class="n">add_controls</span><span class="p">(</span><span class="s2">"SIMPLE"</span><span class="p">,</span> <span class="n">pRefCell</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span> <span class="n">pRefValue</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
 
 <span class="c1"># Declared so ``configurations(solver)`` and the MCP export the key set.</span>
-<span class="c1"># Loading is unaffected: its runtime is built without ``instantiate`` and never</span>
-<span class="c1"># auto-loads its configs — ``control_factory`` drives instantiation.</span>
+<span class="c1"># The runtime loads it with the spec's other configs (``PressureVelocityAlgorithm``).</span>
 <span class="n">simple</span><span class="o">.</span><span class="n">config</span><span class="p">(</span><span class="n">SimpleAlgorithmConfig</span><span class="p">)</span>
 
 <span class="c1"># 0/&lt;name&gt; field declarations SIMPLE owns (same arm sets as PIMPLE).</span>
@@ -761,7 +760,7 @@
 <div class="viewcode-block" id="build">
 <a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleFluid.models.pressure_velocity.simpleAlgorithm.html#neofoam.solver.incompressibleFluid.models.pressure_velocity.simpleAlgorithm.build">[docs]</a>
 <span class="nd">@simple</span><span class="o">.</span><span class="n">build</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="bp">self</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="bp">self</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">controls</span><span class="p">:</span> <span class="n">SimpleAlgorithmConfig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Lazy initializers for SIMPLE state (non-field bits only).</span>
 
 <span class="sd">    ``U`` / ``p`` are auto-synthesized from the ``simple.field(...)``</span>
@@ -794,7 +793,7 @@
 
     <span class="k">return</span> <span class="p">[</span>
         <span class="n">field</span><span class="p">(</span><span class="s2">"phi"</span><span class="p">,</span> <span class="n">create_phi</span><span class="p">,</span> <span class="n">depends_on</span><span class="o">=</span><span class="p">[</span><span class="s2">"fields.U"</span><span class="p">],</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-        <span class="n">model</span><span class="p">(</span><span class="s2">"simple_control"</span><span class="p">,</span> <span class="n">create_simple_control</span><span class="p">,</span> <span class="n">depends_on</span><span class="o">=</span><span class="p">[</span><span class="s2">"mesh"</span><span class="p">]),</span>
+        <span class="n">model</span><span class="p">(</span><span class="s2">"simple_control"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">_ctx</span><span class="p">:</span> <span class="n">create_simple_control</span><span class="p">(</span><span class="n">controls</span><span class="p">),</span> <span class="n">depends_on</span><span class="o">=</span><span class="p">[</span><span class="s2">"mesh"</span><span class="p">]),</span>
         <span class="n">model</span><span class="p">(</span><span class="s2">"cumulativeContErr"</span><span class="p">,</span> <span class="n">create_cumulative_cont_err</span><span class="p">),</span>
         <span class="n">model</span><span class="p">(</span>
             <span class="s2">"pressure_reference"</span><span class="p">,</span>

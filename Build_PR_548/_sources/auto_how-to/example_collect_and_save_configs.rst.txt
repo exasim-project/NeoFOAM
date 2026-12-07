@@ -265,7 +265,7 @@ a plain turbulent case — PIMPLE only, no optional models.
 
  .. code-block:: none
 
-    instances: ['TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'CourantConfig']
+    instances: ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'CourantConfig']
     classes  : ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'CourantConfig']
 
 
@@ -299,6 +299,32 @@ validated content.
 
  .. code-block:: none
 
+
+    Pimple_fvSchemes  ->  system/fvSchemes
+    /home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+      PydanticSerializationUnexpectedValue(Expected `_ddtSchemes` - serialized value may not be as expected [field_name='ddtSchemes', input_value={'default': 'Euler'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_divSchemes` - serialized value may not be as expected [field_name='divSchemes', input_value={'div(phi,U)': 'Gauss lin...div(R)': 'Gauss linear'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_gradSchemes` - serialized value may not be as expected [field_name='gradSchemes', input_value={'default': 'Gauss linear'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_laplacianSchemes` - serialized value may not be as expected [field_name='laplacianSchemes', input_value={'laplacian(nuEff,U)': 'G...Gauss linear corrected'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_interpolationSchemes` - serialized value may not be as expected [field_name='interpolationSchemes', input_value={'default': 'linear'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_snGradSchemes` - serialized value may not be as expected [field_name='snGradSchemes', input_value={'default': 'corrected'}, input_type=dict])
+      return self.__pydantic_serializer__.to_python(
+      values : {'ddtSchemes': {'default': 'Euler'}, 'divSchemes': {'div(phi,U)': 'Gauss linearUpwind grad(U)', 'div((nuEff*dev2(T(grad(U)))))': 'Gauss linear', 'default': 'none', 'turbulence': 'Gauss upwind', 'div(phi,k)': 'Gauss upwind', 'div(phi,epsilon)': 'Gauss upwind', 'div(phi,nuTilda)': 'Gauss upwind', 'div(phi,R)': 'Gauss upwind', 'div(R)': 'Gauss linear'}, 'gradSchemes': {'default': 'Gauss linear'}, 'laplacianSchemes': {'laplacian(nuEff,U)': 'Gauss linear corrected', 'laplacian(rAU,p)': 'Gauss linear corrected', 'default': 'Gauss linear corrected', 'laplacian(DkEff,k)': 'Gauss linear corrected', 'laplacian(DepsilonEff,epsilon)': 'Gauss linear corrected', 'laplacian(DnuTildaEff,nuTilda)': 'Gauss linear corrected'}, 'interpolationSchemes': {'default': 'linear'}, 'snGradSchemes': {'default': 'corrected'}, 'FoamFile': {'version': '2', 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSchemes'}}
+
+    Pimple_fvSolution  ->  system/fvSolution
+    /home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+      PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'nNonOrthogonalCorrector...'0', 'nCorrectors': '2'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_solvers` - serialized value may not be as expected [field_name='solvers', input_value={'U': {'solver': 'smoothS...her': 'DICGaussSeidel'}}, input_type=dict])
+      return self.__pydantic_serializer__.to_python(
+      values : {'PIMPLE': {'nNonOrthogonalCorrectors': '0', 'nCorrectors': '2'}, 'solvers': {'U': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': '1e-05', 'relTol': '0.1'}, 'UFinal': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': '1e-05', 'relTol': '0'}, 'p': {'solver': 'GAMG', 'tolerance': '1e-07', 'relTol': '0.01', 'smoother': 'DICGaussSeidel'}, 'pFinal': {'solver': 'GAMG', 'tolerance': '1e-07', 'relTol': '0', 'smoother': 'DICGaussSeidel'}}, 'FoamFile': {'version': '2', 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSolution'}}
+
+    PimpleAlgorithmConfig  ->  system/fvSolution
+      subdict: PIMPLE
+      values : {'nOuterCorrectors': 1, 'nCorrectors': 2, 'nNonOrthogonalCorrectors': 0, 'momentumPredictor': True, 'turbCorr': True, 'turbOnFinalIterOnly': True, 'finalOnLastPimpleIterOnly': False}
+
+    DynamicMeshControls  ->  system/fvSolution
+      subdict: PIMPLE
+      values : {'correctPhi': None, 'checkMeshCourantNo': False, 'moveMeshOuterCorrectors': False}
 
     TimeControlConfig  ->  system/controlDict
       values : {'writeControl': 'adjustable', 'writeInterval': 0.01, 'startTime': 0.0, 'endTime': 0.3, 'deltaT': 0.0001}
@@ -390,6 +416,10 @@ an IO strategy are skipped with a warning rather than raising.
  .. code-block:: none
 
     wrote:
+       system/fvSchemes
+       system/fvSolution
+       system/fvSolution
+       system/fvSolution
        system/controlDict
        system/controlDict
        system/controlDict
@@ -429,7 +459,7 @@ collection: ``BoussinesqConfig`` as an instance, plus the boussinesq
 
  .. code-block:: none
 
-    instances: ['TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'BoussinesqConfig']
+    instances: ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'BoussinesqConfig']
     classes  : ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'BoussinesqConfig', 'GravityConfig', 'boussinesq_fvSchemes', 'boussinesq_fvSolution', 'p_rghFieldConfig', 'TFieldConfig', 'alphatFieldConfig']
 
 
@@ -460,6 +490,23 @@ transport config. We print its values so nothing is lost.
 
 
 
+
+.. rst-class:: sphx-glr-script-out
+
+ .. code-block:: none
+
+    /home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+      PydanticSerializationUnexpectedValue(Expected `_ddtSchemes` - serialized value may not be as expected [field_name='ddtSchemes', input_value={'default': 'Euler'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_divSchemes` - serialized value may not be as expected [field_name='divSchemes', input_value={'div(phi,U)': 'Gauss upw...div(R)': 'Gauss linear'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_gradSchemes` - serialized value may not be as expected [field_name='gradSchemes', input_value={'default': 'Gauss linear'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_laplacianSchemes` - serialized value may not be as expected [field_name='laplacianSchemes', input_value={'default': 'Gauss linear uncorrected'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_interpolationSchemes` - serialized value may not be as expected [field_name='interpolationSchemes', input_value={'default': 'linear'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_snGradSchemes` - serialized value may not be as expected [field_name='snGradSchemes', input_value={'default': 'uncorrected'}, input_type=dict])
+      return self.__pydantic_serializer__.to_python(
+    /home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+      PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'pRefCell': 0, 'pRefValu...hogonalCorrectors': '0'}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_solvers` - serialized value may not be as expected [field_name='solvers', input_value={'U': {'solver': 'PBiCGSt...'1e-08', 'relTol': '0'}}, input_type=dict])
+      return self.__pydantic_serializer__.to_python(
 
 
 
@@ -602,7 +649,7 @@ See also
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.072 seconds)
+   **Total running time of the script:** (0 minutes 0.047 seconds)
 
 
 .. _sphx_glr_download_auto_how-to_example_collect_and_save_configs.py:

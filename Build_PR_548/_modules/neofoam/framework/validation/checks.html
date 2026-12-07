@@ -646,6 +646,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.solver.configurations</span><span class="w"> </span><span class="kn">import</span> <span class="n">configurations</span><span class="p">,</span> <span class="n">model_catalog</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.validation.registry</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">CaseContext</span><span class="p">,</span>
@@ -1008,6 +1010,14 @@
 <span class="n">_FINAL_ITERATION_BLOCKS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"PIMPLE"</span><span class="p">,</span> <span class="s2">"PISO"</span><span class="p">})</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_without_final</span><span class="p">(</span><span class="n">fv_solution</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``fields`` no solver entry gives a ``&lt;field&gt;Final``, looked up as OpenFOAM does."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">fields</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">solvers</span> <span class="o">=</span> <span class="n">pyf</span><span class="o">.</span><span class="n">dictionary</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">fv_solution</span><span class="p">))</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="s2">"solvers"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">fields</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">solvers</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">Final"</span><span class="p">)}</span>
+
+
 <div class="viewcode-block" id="check_pimple_final">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.framework.validation.checks.html#neofoam.framework.validation.checks.check_pimple_final">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_pimple_final</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">CaseContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
@@ -1017,9 +1027,10 @@
 <span class="sd">    neither PIMPLE nor PISO. ``Final`` settings exist for the final outer iteration and</span>
 <span class="sd">    a steady run has none, so demanding them there false-fails every steady case.</span>
 
-<span class="sd">    Base and Final solver keys are expanded to individual fields, so a grouped base</span>
-<span class="sd">    ``"(U|k|epsilon)"`` is satisfied by per-field ``UFinal``/``kFinal``/``epsilonFinal``</span>
-<span class="sd">    (or a grouped ``"(U|k|epsilon)Final"``) — no literal-string false-fail. In a</span>
+<span class="sd">    Base solver keys are expanded to individual fields (``"(U|k|epsilon)"`` gives</span>
+<span class="sd">    ``U``, ``k`` and ``epsilon``); each needs an entry pybFoam finds for</span>
+<span class="sd">    ``&lt;field&gt;Final``, matched as OpenFOAM matches keys, so a per-field ``UFinal``, a</span>
+<span class="sd">    grouped ``"(U|k|epsilon)Final"`` or a ``".*Final"`` pattern all satisfy it. In a</span>
 <span class="sd">    Boussinesq case the vestigial ``p`` solver (never solved; p_rgh is) needs no Final.</span>
 <span class="sd">    """</span>
     <span class="n">fv_solution</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">case</span> <span class="o">/</span> <span class="s2">"system"</span> <span class="o">/</span> <span class="s2">"fvSolution"</span>
@@ -1040,17 +1051,15 @@
     <span class="k">if</span> <span class="n">err</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">err</span><span class="p">]</span>
     <span class="n">base_fields</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-    <span class="n">final_fields</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">solvers</span><span class="p">:</span>
         <span class="n">stripped</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s1">'"'</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">stripped</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"Final"</span><span class="p">):</span>
-            <span class="n">final_fields</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_expand_group</span><span class="p">(</span><span class="n">stripped</span><span class="p">[:</span> <span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="s2">"Final"</span><span class="p">)]))</span>
-        <span class="k">else</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">stripped</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"Final"</span><span class="p">):</span>
             <span class="n">base_fields</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_expand_group</span><span class="p">(</span><span class="n">stripped</span><span class="p">))</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="n">_without_final</span><span class="p">(</span><span class="n">fv_solution</span><span class="p">,</span> <span class="n">base_fields</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">field_name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">base_fields</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">buoyant</span> <span class="ow">and</span> <span class="n">field_name</span> <span class="o">==</span> <span class="s2">"p"</span><span class="p">:</span>
             <span class="k">continue</span>
-        <span class="k">if</span> <span class="n">field_name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">final_fields</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">field_name</span> <span class="ow">in</span> <span class="n">missing</span><span class="p">:</span>
             <span class="n">findings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">_error</span><span class="p">(</span>
                     <span class="s2">"system/fvSolution"</span><span class="p">,</span>

@@ -636,10 +636,8 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Any</span><span class="p">,</span>
     <span class="n">Callable</span><span class="p">,</span>
@@ -670,20 +668,29 @@
     <span class="s2">"y"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"n"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"t"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"f"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"none"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">}</span>  <span class="c1"># fmt: skip</span>
 
-<span class="c1"># NeoN getters, tried in turn: the binding cannot say which type an entry holds.</span>
-<span class="n">_NEON_GETTERS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"get_string"</span><span class="p">,</span> <span class="s2">"get_int"</span><span class="p">,</span> <span class="s2">"get_double"</span><span class="p">,</span> <span class="s2">"get_bool"</span><span class="p">,</span> <span class="s2">"get_token_list"</span><span class="p">,</span> <span class="s2">"get_vec3"</span><span class="p">)</span>
-<span class="n">_NEON_TOKEN_GETTERS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"get_string"</span><span class="p">,</span> <span class="s2">"get_int"</span><span class="p">,</span> <span class="s2">"get_double"</span><span class="p">,</span> <span class="s2">"get_bool"</span><span class="p">)</span>
+<span class="c1"># The getter for each type name that NeoN's ``entryType`` reports.</span>
+<span class="n">_NEON_GETTERS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"string"</span><span class="p">:</span> <span class="s2">"get_string"</span><span class="p">,</span> <span class="s2">"int"</span><span class="p">:</span> <span class="s2">"get_int"</span><span class="p">,</span> <span class="s2">"double"</span><span class="p">:</span> <span class="s2">"get_double"</span><span class="p">,</span> <span class="s2">"bool"</span><span class="p">:</span> <span class="s2">"get_bool"</span><span class="p">,</span>
+    <span class="s2">"TokenList"</span><span class="p">:</span> <span class="s2">"get_token_list"</span><span class="p">,</span> <span class="s2">"Vec3"</span><span class="p">:</span> <span class="s2">"get_vec3"</span><span class="p">,</span>
+<span class="p">}</span>  <span class="c1"># fmt: skip</span>
+<span class="n">_NEON_TOKEN_GETTERS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"string"</span><span class="p">:</span> <span class="s2">"get_string"</span><span class="p">,</span> <span class="s2">"int"</span><span class="p">:</span> <span class="s2">"get_int"</span><span class="p">,</span> <span class="s2">"double"</span><span class="p">:</span> <span class="s2">"get_double"</span><span class="p">,</span> <span class="s2">"bool"</span><span class="p">:</span> <span class="s2">"get_bool"</span><span class="p">,</span>
+<span class="p">}</span>  <span class="c1"># fmt: skip</span>
+
+<span class="c1"># The Python type of each single-token kind that pybFoam's ``entryType`` reports.</span>
+<span class="n">_PYFOAM_KINDS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"label"</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="s2">"scalar"</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="s2">"bool"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="s2">"word"</span><span class="p">:</span> <span class="nb">str</span><span class="p">}</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_Backend</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""What ``Dictionary`` needs from a native dictionary."""</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">keys</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span> <span class="o">...</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">keys</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span> <span class="o">...</span>  <span class="c1"># as stored: regex keys quoted</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span> <span class="o">...</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span> <span class="o">...</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">sub</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span> <span class="o">...</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span> <span class="o">...</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">text</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span> <span class="o">...</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">typed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">typ</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span> <span class="o">...</span>  <span class="c1"># a native typed read, or _MISSING</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_read_scalar</span><span class="p">(</span><span class="n">raw</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -694,6 +701,13 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_pattern</span><span class="p">(</span><span class="n">stored</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A quoted key is an OpenFOAM regex key (``"(U|k|epsilon)"``)."""</span>
     <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">stored</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">stored</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'"'</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pyfoam_key</span><span class="p">(</span><span class="n">stored</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The pybFoam key for a stored key: a quoted one is the regex entry it spells."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>  <span class="c1"># noqa: PLC0415</span>
+
+    <span class="k">return</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Pattern</span><span class="p">(</span><span class="n">stored</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="k">if</span> <span class="n">_is_pattern</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="k">else</span> <span class="n">stored</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_match</span><span class="p">(</span><span class="n">stored_keys</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -725,19 +739,6 @@
     <span class="k">if</span> <span class="n">stripped</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"("</span><span class="p">)</span> <span class="ow">and</span> <span class="n">stripped</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">")"</span><span class="p">):</span>
         <span class="n">stripped</span> <span class="o">=</span> <span class="n">stripped</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">stripped</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_natural</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The typed Python value of one entry's text: int, float, list[str] or str."""</span>
-    <span class="n">words</span> <span class="o">=</span> <span class="n">_tokens</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">text</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"("</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">words</span>
-    <span class="k">for</span> <span class="n">parse</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">):</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">parse</span><span class="p">(</span><span class="n">words</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
-        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-            <span class="k">continue</span>
-    <span class="k">return</span> <span class="n">words</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_parse_bool</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -794,47 +795,51 @@
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Entry </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> = </span><span class="si">{</span><span class="n">_render</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> is not a </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">err</span>
 
 
-<span class="nd">@contextmanager</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_quiet_stderr</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Mute fd 2: each wrong NeoN getter logs a ``bad_any_cast`` line before it raises."""</span>
-    <span class="n">saved</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">dup</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">devnull</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">devnull</span><span class="p">:</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">dup2</span><span class="p">(</span><span class="n">devnull</span><span class="o">.</span><span class="n">fileno</span><span class="p">(),</span> <span class="mi">2</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">yield</span>
-    <span class="k">finally</span><span class="p">:</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">dup2</span><span class="p">(</span><span class="n">saved</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">saved</span><span class="p">)</span>
-
-
 <span class="k">class</span><span class="w"> </span><span class="nc">_PyFoamBackend</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A ``pybFoam.dictionary``: it does OpenFOAM's regex lookup itself."""</span>
+<span class="w">    </span><span class="sd">"""A ``pybFoam.dictionary``: it does OpenFOAM's regex lookup itself.</span>
+
+<span class="sd">    A quoted key (``'"(U|k)"'``) addresses the regex entry itself, as ``keys``</span>
+<span class="sd">    spells it here; pybFoam reaches that entry only through a ``Pattern``.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">native</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">native</span> <span class="o">=</span> <span class="n">native</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">keys</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-        <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">toc</span><span class="p">()]</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">k</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s1">'"</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s1">"'</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">keys</span><span class="p">()]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-        <span class="k">return</span> <span class="n">key</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">stored</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">stored</span> <span class="ow">and</span> <span class="sa">f</span><span class="s1">'"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1">"'</span> <span class="ow">in</span> <span class="n">stored</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s1">'"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1">"'</span>
+        <span class="k">return</span> <span class="n">key</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="n">_pyfoam_key</span><span class="p">(</span><span class="n">key</span><span class="p">))</span> <span class="k">else</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">is_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">_pyfoam_key</span><span class="p">(</span><span class="n">key</span><span class="p">)))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">sub</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">_pyfoam_key</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">_natural</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
+        <span class="n">native_key</span> <span class="o">=</span> <span class="n">_pyfoam_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">entryType</span><span class="p">(</span><span class="n">native_key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">_PYFOAM_KINDS</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="n">_PYFOAM_KINDS</span><span class="p">[</span><span class="n">kind</span><span class="p">]](</span><span class="n">native_key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"string"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># stays a str, even "1.0"</span>
+        <span class="c1"># "list": several tokens (Gauss linear, (0 0 1), a dimensioned value) as words.</span>
+        <span class="k">return</span> <span class="n">_tokens</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">text</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="c1"># get[str] on a sub-dict aborts the process; Dictionary checks is_dict first.</span>
-        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="nb">str</span><span class="p">](</span><span class="n">key</span><span class="p">))</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="nb">str</span><span class="p">](</span><span class="n">_pyfoam_key</span><span class="p">(</span><span class="n">key</span><span class="p">)))</span>  <span class="c1"># a quoted string comes back unquoted</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">typed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">typ</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+        <span class="c1"># Typed reads convert value() in Python: get[float] cannot read a dimensioned scalar.</span>
+        <span class="k">return</span> <span class="n">_MISSING</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_NeonBackend</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A ``neon.Dictionary``: values are typed, but the binding has no type query."""</span>
+<span class="w">    </span><span class="sd">"""A ``neon.Dictionary``: values are typed, and ``entryType`` says which type."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">native</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">native</span> <span class="o">=</span> <span class="n">native</span>
@@ -846,39 +851,38 @@
         <span class="k">return</span> <span class="n">_match</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">(),</span> <span class="n">key</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">is_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span>
-        <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">isDict</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">sub</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-        <span class="k">with</span> <span class="n">_quiet_stderr</span><span class="p">():</span>
-            <span class="k">for</span> <span class="n">getter</span> <span class="ow">in</span> <span class="n">_NEON_GETTERS</span><span class="p">:</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="n">value</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="p">,</span> <span class="n">getter</span><span class="p">)(</span><span class="n">key</span><span class="p">)</span>
-                <span class="k">except</span> <span class="ne">RuntimeError</span><span class="p">:</span>
-                    <span class="k">continue</span>
-                <span class="k">return</span> <span class="n">_neon_tokens</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">getter</span> <span class="o">==</span> <span class="s2">"get_token_list"</span> <span class="k">else</span> <span class="n">value</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Entry </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> holds a type the NeoN bindings cannot read"</span><span class="p">)</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">entryType</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NEON_GETTERS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Entry </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> holds a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">, which the NeoN bindings cannot read"</span><span class="p">)</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="p">,</span> <span class="n">_NEON_GETTERS</span><span class="p">[</span><span class="n">kind</span><span class="p">])(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_neon_tokens</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"TokenList"</span> <span class="k">else</span> <span class="n">value</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">text</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_render</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">typed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">typ</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""``get[typ]`` of the binding; ``_MISSING`` where it cannot read the entry as one,</span>
+<span class="sd">        e.g. a ``TokenList`` as ``str`` or ``Vec3``, which ``Dictionary`` converts itself."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">get</span><span class="p">[</span><span class="n">typ</span><span class="p">](</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_MISSING</span>
+
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_neon_tokens</span><span class="p">(</span><span class="n">tokens</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""A ``neon.TokenList`` as a list of typed tokens (called with stderr muted)."""</span>
+<span class="w">    </span><span class="sd">"""A ``neon.TokenList`` as a list of typed tokens."""</span>
     <span class="n">out</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">tokens</span><span class="o">.</span><span class="n">size</span><span class="p">()):</span>
-        <span class="k">for</span> <span class="n">getter</span> <span class="ow">in</span> <span class="n">_NEON_TOKEN_GETTERS</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">tokens</span><span class="p">,</span> <span class="n">getter</span><span class="p">)(</span><span class="n">i</span><span class="p">))</span>
-            <span class="k">except</span> <span class="ne">RuntimeError</span><span class="p">:</span>
-                <span class="k">continue</span>
-            <span class="k">break</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">tokens</span><span class="o">.</span><span class="n">type_name</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NEON_TOKEN_GETTERS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Token </span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2"> holds a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">, which the NeoN bindings cannot read"</span><span class="p">)</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">tokens</span><span class="p">,</span> <span class="n">_NEON_TOKEN_GETTERS</span><span class="p">[</span><span class="n">kind</span><span class="p">])(</span><span class="n">i</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">out</span>
 
 
@@ -905,6 +909,9 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">text</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_render</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">native</span><span class="p">[</span><span class="n">key</span><span class="p">])</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">typed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">typ</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_MISSING</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_backend_for</span><span class="p">(</span><span class="n">native</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Backend</span><span class="p">:</span>
@@ -1001,7 +1008,7 @@
         <span class="k">return</span> <span class="kc">True</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-        <span class="c1"># Unquoted, as pybFoam's toc() spells regex keys; NeoN stores them quoted.</span>
+        <span class="c1"># Regex keys unquoted, as pybFoam's toc() spells them; to_python keeps the quotes.</span>
         <span class="k">return</span> <span class="p">(</span><span class="n">k</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">_is_pattern</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">else</span> <span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__len__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -1013,8 +1020,16 @@
 <div class="viewcode-block" id="Dictionary.to_python">
 <a class="viewcode-back" href="../../../reference/api/neofoam.io.dictionary.html#neofoam.io.dictionary.Dictionary.to_python">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">to_python</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""A nested plain ``dict`` with typed leaves (int, float, str, list, ...)."""</span>
-        <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span><span class="o">.</span><span class="n">to_python</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">Dictionary</span><span class="p">)</span> <span class="k">else</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span></div>
+<span class="w">        </span><span class="sd">"""A nested plain ``dict`` with typed leaves (int, float, str, list, ...).</span>
+
+<span class="sd">        Regex keys stay quoted (``'"(U|k|epsilon)"'``), so :meth:`from_python` keeps them</span>
+<span class="sd">        regex keys.</span>
+<span class="sd">        """</span>
+        <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">stored</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="p">[</span><span class="n">stored</span><span class="p">]</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">stored</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">to_python</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Dictionary</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
+        <span class="k">return</span> <span class="n">out</span></div>
 
 
 <div class="viewcode-block" id="Dictionary.from_python">
@@ -1050,19 +1065,12 @@
             <span class="k">if</span> <span class="n">typ</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">Dictionary</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Entry </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> is a sub-dictionary, not </span><span class="si">{</span><span class="n">_type_name</span><span class="p">(</span><span class="n">typ</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">Dictionary</span><span class="p">(</span><span class="n">parent</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">stored</span><span class="p">))</span>  <span class="c1"># type: ignore[return-value]</span>
+        <span class="n">native</span> <span class="o">=</span> <span class="n">parent</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">typed</span><span class="p">(</span><span class="n">stored</span><span class="p">,</span> <span class="n">typ</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">native</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">_MISSING</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">native</span>  <span class="c1"># type: ignore[no-any-return]</span>
         <span class="k">if</span> <span class="n">typ</span> <span class="ow">is</span> <span class="nb">str</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">parent</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span>  <span class="c1"># type: ignore[return-value]</span>
-        <span class="k">if</span> <span class="n">_type_name</span><span class="p">(</span><span class="n">typ</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"TokenList"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">parent</span><span class="o">.</span><span class="n">_backend</span><span class="p">,</span> <span class="n">_NeonBackend</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">parent</span><span class="o">.</span><span class="n">_native_token_list</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span>  <span class="c1"># type: ignore[no-any-return]</span>
-        <span class="k">return</span> <span class="n">_convert</span><span class="p">(</span><span class="n">parent</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">stored</span><span class="p">),</span> <span class="n">typ</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_native_token_list</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stored</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""A NeoN entry as its own ``TokenList`` (keeps numeric tokens typed)."""</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">with</span> <span class="n">_quiet_stderr</span><span class="p">():</span>
-                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_native</span><span class="o">.</span><span class="n">get_token_list</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">RuntimeError</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">_token_list</span><span class="p">(</span><span class="n">_tokens</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">stored</span><span class="p">)))</span></div>
+        <span class="k">return</span> <span class="n">_convert</span><span class="p">(</span><span class="n">parent</span><span class="o">.</span><span class="n">_backend</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">stored</span><span class="p">),</span> <span class="n">typ</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span></div>
 
 
 
@@ -1106,15 +1114,14 @@
     <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>  <span class="c1"># noqa: PLC0415</span>
 
     <span class="n">out</span> <span class="o">=</span> <span class="n">pyf</span><span class="o">.</span><span class="n">dictionary</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">stored</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">_pyfoam_key</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
             <span class="n">out</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_to_pybfoam</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
             <span class="n">out</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">pyf</span><span class="o">.</span><span class="n">wordList</span><span class="p">([</span><span class="n">_render</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]))</span>
-        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
-            <span class="n">out</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Word</span><span class="p">(</span><span class="s2">"yes"</span> <span class="k">if</span> <span class="n">value</span> <span class="k">else</span> <span class="s2">"no"</span><span class="p">))</span>
-        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
-            <span class="n">out</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">out</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Word</span><span class="p">(</span><span class="n">_render</span><span class="p">(</span><span class="n">value</span><span class="p">)))</span>
     <span class="k">return</span> <span class="n">out</span>

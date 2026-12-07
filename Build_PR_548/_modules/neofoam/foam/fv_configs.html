@@ -969,6 +969,9 @@
 <span class="sd">    or more typed fields, scoped to the section the short-name maps</span>
 <span class="sd">    to (``ddt → ddtSchemes``, ``div → divSchemes``, …). Unknown short</span>
 <span class="sd">    names pass through unchanged with ``str`` typing.</span>
+
+<span class="sd">    A declared entry that only a regex key such as ``"div\\(phi,.*\\)"`` gives</span>
+<span class="sd">    loads from it; the regex entry itself is never a key of the config.</span>
 <span class="sd">    """</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">extra</span><span class="o">=</span><span class="s2">"allow"</span><span class="p">,</span> <span class="n">populate_by_name</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1041,6 +1044,11 @@
 <span class="sd">    ``solvers`` sub-dictionary; other top-level sections (``PIMPLE``,</span>
 <span class="sd">    ``SIMPLE``, ``relaxationFactors``, …) pass through via</span>
 <span class="sd">    ``extra="allow"``.</span>
+
+<span class="sd">    The config holds resolved, per-field entries only: a regex solver key such</span>
+<span class="sd">    as ``"(U|nuTilda)"`` is never a key of it. A declared field the regex matches</span>
+<span class="sd">    loads from it (``solvers.U``), and the regex entry stays in the file on save;</span>
+<span class="sd">    an edit of that field is written as a literal ``U`` entry.</span>
 <span class="sd">    """</span>
 
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">extra</span><span class="o">=</span><span class="s2">"allow"</span><span class="p">,</span> <span class="n">populate_by_name</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1048,6 +1056,18 @@
     <span class="n">_synthesize_per_spec</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="n">_pending_sections</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">_finalized</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"before"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_drop_absent_sections</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A section dumped as ``None`` is absent: a PIMPLE case loads no ``SIMPLE`` block."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">data</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="n">key</span><span class="p">:</span> <span class="n">value</span>
+            <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_pending_sections</span>
+        <span class="p">}</span>
 
 <div class="viewcode-block" id="fvSolution.form_defaults">
 <a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.form_defaults">[docs]</a>

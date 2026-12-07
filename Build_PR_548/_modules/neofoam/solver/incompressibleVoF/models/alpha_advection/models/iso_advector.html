@@ -655,7 +655,6 @@
 <span class="sd">the sub-steps, and closes the step with ``rho = alpha1*rho1 + alpha2*rho2``.</span>
 <span class="sd">"""</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
@@ -699,26 +698,16 @@
 
 <span class="sd">    When it is on, ``isoAdvection``'s constructor looks a ``porosity`` field up</span>
 <span class="sd">    in the object registry, so the field read has to be ordered ahead of the</span>
-<span class="sd">    advector. Most cases ship no such file, hence the guarded load in</span>
-<span class="sd">    :func:`_porosity_enabled`.</span>
+<span class="sd">    advector. Most cases ship no such file; the runtime then loads the default.</span>
 <span class="sd">    """</span>
 
     <span class="n">porosityEnabled</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
 
 
 
-<span class="c1"># Declared so the switch is part of this model's exported schema set; loading is</span>
-<span class="c1"># unaffected — its runtime is built without ``instantiate`` and never auto-loads its</span>
-<span class="c1"># configs, the guarded read below drives instantiation.</span>
+<span class="c1"># Declared so the switch is part of this model's exported schema set; the runtime</span>
+<span class="c1"># loads it, with the defaults when the case ships no such file.</span>
 <span class="n">iso_advector</span><span class="o">.</span><span class="n">config</span><span class="p">(</span><span class="n">PorosityPropertiesConfig</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_porosity_enabled</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether ``constant/porosityProperties`` switches porosity on; the file is</span>
-<span class="sd">    optional, so its absence short-circuits instead of raising."""</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"constant/porosityProperties"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="k">return</span> <span class="kc">False</span>
-    <span class="k">return</span> <span class="n">PorosityPropertiesConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">porosityEnabled</span>
 
 
 <span class="c1"># ---------------------------------------------------------------------------</span>
@@ -727,7 +716,7 @@
 
 
 <span class="nd">@iso_advector</span><span class="o">.</span><span class="n">build</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="bp">self</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">object</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="bp">self</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">porosity</span><span class="p">:</span> <span class="n">PorosityPropertiesConfig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">object</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Register the shared VoF fields plus the persistent isoAdvection advector.</span>
 
 <span class="sd">    The advector holds references to alpha1/phi/U and is reused each step, so it</span>
@@ -743,7 +732,7 @@
 
     <span class="n">steps</span> <span class="o">=</span> <span class="n">shared_field_build_steps</span><span class="p">()</span>
     <span class="n">advector_depends_on</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"fields.alpha1"</span><span class="p">,</span> <span class="s2">"fields.phi"</span><span class="p">,</span> <span class="s2">"fields.U"</span><span class="p">]</span>
-    <span class="k">if</span> <span class="n">_porosity_enabled</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">porosity</span><span class="o">.</span><span class="n">porosityEnabled</span><span class="p">:</span>
         <span class="c1"># createPorosity.H: isoAdvection's constructor looks "porosity" up in the</span>
         <span class="c1"># object registry and aborts when the switch is on but the field is absent,</span>
         <span class="c1"># so the read has to be ordered ahead of the advector.</span>

@@ -125,7 +125,6 @@ GPU job pushed to the LRZ GitLab mirror. GitHub deletes the branch itself on mer
 * ``neon_from_source`` — Build NeoN from source with debug options instead of installing the nightly
   conda package.
 * ``skip-changelog`` — Skip the changelog check.
-* ``skip-validation`` — Skip the solver validation runs in the LRZ GitLab build-and-test job.
 * ``skip-nvidia``, ``skip-amd``, ``skip-intel`` — Skip the GPU jobs on the respective vendor's hardware.
 
 These labels allow developers to customize the CI process according to their needs.

@@ -798,7 +798,7 @@ a plain turbulent case — PIMPLE only, no optional models.</p>
 </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">instances:</span><span class="s2">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="nb">type</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <a class="sphx-glr-backref-module-neofoam-framework-initialization sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../reference/api/neofoam.framework.initialization.staged.spec.html#neofoam.framework.initialization.staged.spec.LoadResult" title="neofoam.framework.initialization.LoadResult"><span class="n">pitz_result</span></a><span class="o">.</span><span class="n">configs</span><span class="p">]</span><span class="p">)</span><span class="w">
 </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">classes  :</span><span class="s2">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <a class="sphx-glr-backref-module-neofoam-framework-initialization sphx-glr-backref-type-py-property reference internal" href="../reference/api/neofoam.framework.initialization.staged.spec.html#neofoam.framework.initialization.staged.spec.LoadResult.config_classes" title="neofoam.framework.initialization.LoadResult.config_classes"><span class="n">pitz_result</span><span class="o">.</span><span class="n">config_classes</span></a><span class="p">]</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>instances: ['TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'CourantConfig']
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>instances: ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'CourantConfig']
 classes  : ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'CourantConfig']
 </pre></div>
 </div>
@@ -814,7 +814,33 @@ validated content.</p>
 </span>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">  subdict: </span><span class="si">{</span><a class="sphx-glr-backref-module-neofoam-io sphx-glr-backref-type-py-property reference internal" href="../reference/api/neofoam.io.base.html#neofoam.io.base.BaseConfig.subdict" title="neofoam.io.BaseConfig.subdict"><span class="n">cfg</span><span class="o">.</span><span class="n">subdict</span></a><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
 </span>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">  values : </span><span class="si">{</span><span class="n">cfg</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>TimeControlConfig  -&gt;  system/controlDict
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>Pimple_fvSchemes  -&gt;  system/fvSchemes
+/home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+  PydanticSerializationUnexpectedValue(Expected `_ddtSchemes` - serialized value may not be as expected [field_name='ddtSchemes', input_value={'default': 'Euler'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_divSchemes` - serialized value may not be as expected [field_name='divSchemes', input_value={'div(phi,U)': 'Gauss lin...div(R)': 'Gauss linear'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_gradSchemes` - serialized value may not be as expected [field_name='gradSchemes', input_value={'default': 'Gauss linear'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_laplacianSchemes` - serialized value may not be as expected [field_name='laplacianSchemes', input_value={'laplacian(nuEff,U)': 'G...Gauss linear corrected'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_interpolationSchemes` - serialized value may not be as expected [field_name='interpolationSchemes', input_value={'default': 'linear'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_snGradSchemes` - serialized value may not be as expected [field_name='snGradSchemes', input_value={'default': 'corrected'}, input_type=dict])
+  return self.__pydantic_serializer__.to_python(
+  values : {'ddtSchemes': {'default': 'Euler'}, 'divSchemes': {'div(phi,U)': 'Gauss linearUpwind grad(U)', 'div((nuEff*dev2(T(grad(U)))))': 'Gauss linear', 'default': 'none', 'turbulence': 'Gauss upwind', 'div(phi,k)': 'Gauss upwind', 'div(phi,epsilon)': 'Gauss upwind', 'div(phi,nuTilda)': 'Gauss upwind', 'div(phi,R)': 'Gauss upwind', 'div(R)': 'Gauss linear'}, 'gradSchemes': {'default': 'Gauss linear'}, 'laplacianSchemes': {'laplacian(nuEff,U)': 'Gauss linear corrected', 'laplacian(rAU,p)': 'Gauss linear corrected', 'default': 'Gauss linear corrected', 'laplacian(DkEff,k)': 'Gauss linear corrected', 'laplacian(DepsilonEff,epsilon)': 'Gauss linear corrected', 'laplacian(DnuTildaEff,nuTilda)': 'Gauss linear corrected'}, 'interpolationSchemes': {'default': 'linear'}, 'snGradSchemes': {'default': 'corrected'}, 'FoamFile': {'version': '2', 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSchemes'}}
+
+Pimple_fvSolution  -&gt;  system/fvSolution
+/home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+  PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'nNonOrthogonalCorrector...'0', 'nCorrectors': '2'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_solvers` - serialized value may not be as expected [field_name='solvers', input_value={'U': {'solver': 'smoothS...her': 'DICGaussSeidel'}}, input_type=dict])
+  return self.__pydantic_serializer__.to_python(
+  values : {'PIMPLE': {'nNonOrthogonalCorrectors': '0', 'nCorrectors': '2'}, 'solvers': {'U': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': '1e-05', 'relTol': '0.1'}, 'UFinal': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': '1e-05', 'relTol': '0'}, 'p': {'solver': 'GAMG', 'tolerance': '1e-07', 'relTol': '0.01', 'smoother': 'DICGaussSeidel'}, 'pFinal': {'solver': 'GAMG', 'tolerance': '1e-07', 'relTol': '0', 'smoother': 'DICGaussSeidel'}}, 'FoamFile': {'version': '2', 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSolution'}}
+
+PimpleAlgorithmConfig  -&gt;  system/fvSolution
+  subdict: PIMPLE
+  values : {'nOuterCorrectors': 1, 'nCorrectors': 2, 'nNonOrthogonalCorrectors': 0, 'momentumPredictor': True, 'turbCorr': True, 'turbOnFinalIterOnly': True, 'finalOnLastPimpleIterOnly': False}
+
+DynamicMeshControls  -&gt;  system/fvSolution
+  subdict: PIMPLE
+  values : {'correctPhi': None, 'checkMeshCourantNo': False, 'moveMeshOuterCorrectors': False}
+
+TimeControlConfig  -&gt;  system/controlDict
   values : {'writeControl': 'adjustable', 'writeInterval': 0.01, 'startTime': 0.0, 'endTime': 0.3, 'deltaT': 0.0001}
 
 WriteControlConfig  -&gt;  system/controlDict
@@ -868,6 +894,10 @@ an IO strategy are skipped with a warning rather than raising.</p>
 </span>    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">  </span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">pitz_out</span><span class="p">)</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
 <div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>wrote:
+   system/fvSchemes
+   system/fvSolution
+   system/fvSolution
+   system/fvSolution
    system/controlDict
    system/controlDict
    system/controlDict
@@ -889,7 +919,7 @@ collection: <code class="docutils literal notranslate"><span class="pre">Boussin
 </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">instances:</span><span class="s2">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="nb">type</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <a class="sphx-glr-backref-module-neofoam-framework-initialization sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../reference/api/neofoam.framework.initialization.staged.spec.html#neofoam.framework.initialization.staged.spec.LoadResult" title="neofoam.framework.initialization.LoadResult"><span class="n">hot_result</span></a><span class="o">.</span><span class="n">configs</span><span class="p">]</span><span class="p">)</span><span class="w">
 </span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">classes  :</span><span class="s2">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <a class="sphx-glr-backref-module-neofoam-framework-initialization sphx-glr-backref-type-py-property reference internal" href="../reference/api/neofoam.framework.initialization.staged.spec.html#neofoam.framework.initialization.staged.spec.LoadResult.config_classes" title="neofoam.framework.initialization.LoadResult.config_classes"><span class="n">hot_result</span><span class="o">.</span><span class="n">config_classes</span></a><span class="p">]</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>instances: ['TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'BoussinesqConfig']
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>instances: ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'BoussinesqConfig']
 classes  : ['Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'TimeControlConfig', 'WriteControlConfig', 'ControlDictConfig', 'TransportPropertiesConfig', 'BoussinesqConfig', 'GravityConfig', 'boussinesq_fvSchemes', 'boussinesq_fvSolution', 'p_rghFieldConfig', 'TFieldConfig', 'alphatFieldConfig']
 </pre></div>
 </div>
@@ -907,6 +937,20 @@ transport config. We print its values so nothing is lost.</p>
 </span>    <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span><span class="o">.</span><span class="n">io_config</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span><span class="w">
 </span>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> (print-only): </span><span class="si">{</span><span class="n">cfg</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>/home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+  PydanticSerializationUnexpectedValue(Expected `_ddtSchemes` - serialized value may not be as expected [field_name='ddtSchemes', input_value={'default': 'Euler'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_divSchemes` - serialized value may not be as expected [field_name='divSchemes', input_value={'div(phi,U)': 'Gauss upw...div(R)': 'Gauss linear'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_gradSchemes` - serialized value may not be as expected [field_name='gradSchemes', input_value={'default': 'Gauss linear'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_laplacianSchemes` - serialized value may not be as expected [field_name='laplacianSchemes', input_value={'default': 'Gauss linear uncorrected'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_interpolationSchemes` - serialized value may not be as expected [field_name='interpolationSchemes', input_value={'default': 'linear'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_snGradSchemes` - serialized value may not be as expected [field_name='snGradSchemes', input_value={'default': 'uncorrected'}, input_type=dict])
+  return self.__pydantic_serializer__.to_python(
+/home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
+  PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'pRefCell': 0, 'pRefValu...hogonalCorrectors': '0'}, input_type=dict])
+  PydanticSerializationUnexpectedValue(Expected `_solvers` - serialized value may not be as expected [field_name='solvers', input_value={'U': {'solver': 'PBiCGSt...'1e-08', 'relTol': '0'}}, input_type=dict])
+  return self.__pydantic_serializer__.to_python(
+</pre></div>
+</div>
 </section>
 <section id="read-and-write-0-name-fields-with-load-fields-save-fields">
 <h2>Read and write <code class="docutils literal notranslate"><span class="pre">0/&lt;name&gt;</span></code> fields with <code class="docutils literal notranslate"><span class="pre">load_fields</span></code> / <code class="docutils literal notranslate"><span class="pre">save_fields</span></code><a class="headerlink" href="#read-and-write-0-name-fields-with-load-fields-save-fields" title="Link to this heading">¶</a></h2>
@@ -995,7 +1039,7 @@ config file.</p></li>
 </span><span class="k">for</span> <span class="n">_tmp</span> <span class="ow">in</span> <span class="p">(</span><span class="n">pitz</span><span class="p">,</span> <span class="n">hot</span><span class="p">,</span> <span class="n">pitz_out</span><span class="p">,</span> <span class="n">hot_out</span><span class="p">,</span> <span class="n">hot_fields_out</span><span class="p">,</span> <span class="n">scaffold</span><span class="p">)</span><span class="p">:</span><span class="w">
 </span>    <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">_tmp</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.072 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.047 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-how-to-example-collect-and-save-configs-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/acaee67517a3d144b2ef0c657aaccab9/example_collect_and_save_configs.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">example_collect_and_save_configs.ipynb</span></code></a></p>

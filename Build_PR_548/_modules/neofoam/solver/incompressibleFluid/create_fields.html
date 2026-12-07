@@ -801,9 +801,10 @@
         <span class="c1">#</span>
         <span class="c1"># The PIMPLE ``fvSchemes`` / ``fvSolution`` slices are *declared* on</span>
         <span class="c1"># the ``pimple`` spec, so ``LoadResult.config_classes`` lists them as</span>
-        <span class="c1"># part of the schema set. Their instances are not loaded here: the</span>
-        <span class="c1"># OpenFOAM reader does not yet parse the typed scheme values</span>
-        <span class="c1"># (``DivScheme`` …) / ``dict`` solver entries those slices carry.</span>
+        <span class="c1"># part of the schema set. ``pressure_model`` loads their instances</span>
+        <span class="c1"># leniently (``validate=False``), so the typed scheme values</span>
+        <span class="c1"># (``DivScheme`` …) / ``dict`` solver entries stay unparsed until</span>
+        <span class="c1"># ``LoadResult.validate()``.</span>
         <span class="n">core_models</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">pressure_model</span><span class="p">,</span>
             <span class="n">solution_loop_model</span><span class="p">,</span>

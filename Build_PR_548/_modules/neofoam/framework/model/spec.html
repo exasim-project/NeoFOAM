@@ -1009,7 +1009,9 @@
 <span class="sd">        1. If ``@load`` registered → call it (with ``case_dir`` + ``instance_id``).</span>
 <span class="sd">        2. Else if one or more ``@config(Cls)`` registered → auto-load every</span>
 <span class="sd">           class via its ``@IOStrategy`` binding. Aggregates to a</span>
-<span class="sd">           ``SimpleNamespace`` when ≥ 2 are registered.</span>
+<span class="sd">           ``SimpleNamespace`` when ≥ 2 are registered. A class whose file or</span>
+<span class="sd">           sub-dict the case lacks reads its schema defaults, as an empty</span>
+<span class="sd">           block would.</span>
 <span class="sd">        3. Else → error.</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_load_func</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -1018,10 +1020,7 @@
             <span class="k">return</span> <span class="n">ModelRuntime</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">rt_name</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_config_classes</span><span class="p">:</span>
-            <span class="n">loaded</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="bp">cls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>  <span class="c1"># type: ignore[attr-defined]</span>
-                <span class="k">for</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_config_classes</span>
-            <span class="p">]</span>
+            <span class="n">loaded</span> <span class="o">=</span> <span class="p">[</span><span class="n">_load_or_defaults</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">)</span> <span class="k">for</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_config_classes</span><span class="p">]</span>
             <span class="n">config</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_aggregate_configs</span><span class="p">(</span><span class="n">loaded</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">config</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">config</span> <span class="o">=</span> <span class="n">loaded</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">loaded</span> <span class="k">else</span> <span class="kc">None</span>
@@ -1052,18 +1051,8 @@
         <span class="n">ops</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Operation</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">docs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">func</span><span class="p">,</span> <span class="n">metadata</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_operations</span><span class="p">:</span>
-            <span class="n">discovered</span> <span class="o">=</span> <span class="n">_discover_configs_from_signature</span><span class="p">(</span><span class="n">func</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">discovered</span><span class="p">:</span>
-                <span class="n">wrapped</span> <span class="o">=</span> <span class="n">_create_runtime_config_wrapper</span><span class="p">(</span>
-                    <span class="n">func</span><span class="p">,</span> <span class="n">discovered</span><span class="p">,</span> <span class="n">runtime</span><span class="p">,</span> <span class="n">runtime</span><span class="o">.</span><span class="n">dependency_resolver</span>
-                <span class="p">)</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">wrapped</span> <span class="o">=</span> <span class="n">wrap_with_dependency_resolution</span><span class="p">(</span>
-                    <span class="n">func</span><span class="p">,</span> <span class="n">runtime</span><span class="p">,</span> <span class="n">runtime</span><span class="o">.</span><span class="n">dependency_resolver</span>
-                <span class="p">)</span>
-
             <span class="n">op</span> <span class="o">=</span> <span class="n">Operation</span><span class="p">(</span>
-                <span class="n">func</span><span class="o">=</span><span class="n">SequentialOp</span><span class="p">(</span><span class="n">wrapped</span><span class="p">),</span>
+                <span class="n">func</span><span class="o">=</span><span class="n">SequentialOp</span><span class="p">(</span><span class="n">_wrap_operation</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="n">runtime</span><span class="p">)),</span>
                 <span class="n">metadata</span><span class="o">=</span><span class="n">OperationMetadata</span><span class="p">(</span>
                     <span class="n">op_name</span><span class="o">=</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
                     <span class="n">operation_number</span><span class="o">=</span><span class="p">(</span>
@@ -1119,9 +1108,11 @@
 <span class="w">        </span><span class="sd">"""Wrap ``func`` with the dependency resolution of ``runtime``.</span>
 
 <span class="sd">        For ``@operation_collection`` bodies, which bypass the spec's default</span>
-<span class="sd">        operation wrapping and must wrap each exposed operation themselves.</span>
+<span class="sd">        operation wrapping and must wrap each exposed operation themselves. A</span>
+<span class="sd">        ``BaseConfig``-typed parameter receives the matching config of</span>
+<span class="sd">        ``runtime.config``, as in an ``@operation``.</span>
 <span class="sd">        """</span>
-        <span class="k">return</span> <span class="n">wrap_with_dependency_resolution</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="n">runtime</span><span class="p">,</span> <span class="n">runtime</span><span class="o">.</span><span class="n">dependency_resolver</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_wrap_operation</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="n">runtime</span><span class="p">)</span></div>
 
 
     <span class="c1"># ------------------------------------------------------------------</span>
@@ -1188,6 +1179,27 @@
 <span class="w">    </span><span class="sd">"""Factory: create a named ModelSpec."""</span>
     <span class="k">return</span> <span class="n">ModelSpec</span><span class="p">(</span><span class="n">name</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_load_or_defaults</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A declared config read from the case; its schema defaults without its file or block."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>  <span class="c1"># type: ignore[attr-defined]</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_construct</span><span class="p">()</span>  <span class="c1"># type: ignore[attr-defined]</span>
+    <span class="k">except</span> <span class="ne">KeyError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s1">'"Subdict '</span><span class="p">):</span>
+            <span class="k">raise</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_construct</span><span class="p">()</span>  <span class="c1"># type: ignore[attr-defined]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_wrap_operation</span><span class="p">(</span><span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">runtime</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Wrap an operation of *runtime*: configs by type, everything else by its resolver."""</span>
+    <span class="n">resolver</span> <span class="o">=</span> <span class="n">runtime</span><span class="o">.</span><span class="n">dependency_resolver</span>
+    <span class="n">discovered</span> <span class="o">=</span> <span class="n">_discover_configs_from_signature</span><span class="p">(</span><span class="n">func</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">discovered</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_create_runtime_config_wrapper</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="n">discovered</span><span class="p">,</span> <span class="n">runtime</span><span class="p">,</span> <span class="n">resolver</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">wrap_with_dependency_resolution</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="n">runtime</span><span class="p">,</span> <span class="n">resolver</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_func_doc</span><span class="p">(</span><span class="n">op</span><span class="p">:</span> <span class="n">Operation</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>

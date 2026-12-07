@@ -640,11 +640,12 @@
 <span class="sd">tutorial cases that specify it still run.</span>
 <span class="sd">"""</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.foam.algorithm_configs</span><span class="w"> </span><span class="kn">import</span> <span class="n">PisoAlgorithmConfig</span><span class="p">,</span> <span class="n">PisoDynamicMeshControls</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModelRuntime</span><span class="p">,</span> <span class="n">ModelSpec</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dictionary</span>
 
@@ -652,29 +653,26 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.simpleAlgorithm</span><span class="w"> </span><span class="kn">import</span> <span class="n">simple</span>
 
 
-<div class="viewcode-block" id="PressureVelocitySettings">
-<a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleFluid.models.pressure_velocity.base.html#neofoam.solver.incompressibleFluid.models.pressure_velocity.base.PressureVelocitySettings">[docs]</a>
-<span class="nd">@dataclass</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">PressureVelocitySettings</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""One run's settings, kept off the spec that regions and runs share.</span>
-
-<span class="sd">    Use it as the ``config`` of a pressure-velocity runtime; obtain it through</span>
-<span class="sd">    :meth:`PressureVelocityAlgorithm.create` or ``detect_and_create`` instead of</span>
-<span class="sd">    building one. Belongs to one run and is not thread-safe: the boussinesq model's</span>
-<span class="sd">    resolve sets ``use_boussinesq``, which dispatches the buoyant variants.</span>
-
-<span class="sd">    Example::</span>
-
-<span class="sd">        settings = PressureVelocityAlgorithm.create(algorithm_type="PIMPLE").config</span>
-<span class="sd">    """</span>
-
-    <span class="n">algorithm_type</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">use_boussinesq</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
-
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_runtime</span><span class="p">(</span><span class="n">spec</span><span class="p">:</span> <span class="n">ModelSpec</span><span class="p">,</span> <span class="n">algorithm_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ModelRuntime</span><span class="p">:</span>
-    <span class="k">return</span> <span class="n">ModelRuntime</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">spec</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">spec</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">PressureVelocitySettings</span><span class="p">(</span><span class="n">algorithm_type</span><span class="p">))</span>
+<span class="w">    </span><span class="sd">"""A runtime of *spec*: the case's declared configs plus this run's settings."""</span>
+    <span class="n">runtime</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">instantiate</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">algorithm_type</span> <span class="o">==</span> <span class="s2">"PISO"</span><span class="p">:</span>
+        <span class="n">_read_the_piso_block</span><span class="p">(</span><span class="n">runtime</span><span class="o">.</span><span class="n">config</span><span class="p">)</span>
+    <span class="c1"># The settings join the config namespace, not the spec that regions and runs</span>
+    <span class="c1"># share; the boussinesq resolve sets ``use_boussinesq`` to dispatch the</span>
+    <span class="c1"># buoyant variants, so a runtime belongs to one run.</span>
+    <span class="n">runtime</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">algorithm_type</span> <span class="o">=</span> <span class="n">algorithm_type</span>
+    <span class="n">runtime</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">use_boussinesq</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">runtime</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_the_piso_block</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Replace the PIMPLE controls with the ``PISO`` block a pisoFoam case ships."""</span>
+    <span class="c1"># PISO is a single-outer-loop PIMPLE: ``nOuterCorrectors`` is pinned, not read.</span>
+    <span class="c1"># Only the PIMPLE classes are declared (a declared config is also written).</span>
+    <span class="n">controls</span> <span class="o">=</span> <span class="n">PisoAlgorithmConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">config</span><span class="o">.</span><span class="n">pimple_algorithm_config</span> <span class="o">=</span> <span class="n">controls</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"nOuterCorrectors"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
+    <span class="n">config</span><span class="o">.</span><span class="n">dynamic_mesh_controls</span> <span class="o">=</span> <span class="n">PisoDynamicMeshControls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="PressureVelocityAlgorithm">

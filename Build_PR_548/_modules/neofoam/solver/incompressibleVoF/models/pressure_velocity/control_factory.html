@@ -634,9 +634,10 @@
 
 <span class="sd">"""Factory helpers that build the Python-native PIMPLE control (VoF solver).</span>
 
-<span class="sd">Reads the PIMPLE subdict of ``system/fvSolution`` through its typed config and</span>
-<span class="sd">returns a :class:`~neofoam.algorithms.solution_loop.control.PimpleControl` so the</span>
-<span class="sd">loop logic stays in Python (mirrors the incompressibleFluid control factory).</span>
+<span class="sd">Turns the PIMPLE subdict of ``system/fvSolution``, as the pressure-velocity</span>
+<span class="sd">runtime loaded it through its typed config, into a</span>
+<span class="sd">:class:`~neofoam.algorithms.solution_loop.control.PimpleControl` so the loop</span>
+<span class="sd">logic stays in Python (mirrors the incompressibleFluid control factory).</span>
 
 <span class="sd">When the case sets ``frozenFlow yes`` the pressure-velocity solve is switched</span>
 <span class="sd">off entirely and the factory returns a :class:`FrozenFlowControl` instead.</span>
@@ -732,29 +733,27 @@
 
 <div class="viewcode-block" id="create_dynamic_mesh_controls">
 <a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory.html#neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory.create_dynamic_mesh_controls">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">create_dynamic_mesh_controls</span><span class="p">(</span><span class="n">context</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">DynamicMeshControls</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">create_dynamic_mesh_controls</span><span class="p">(</span><span class="n">controls</span><span class="p">:</span> <span class="n">DynamicMeshControls</span><span class="p">,</span> <span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DynamicMeshControls</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The PIMPLE dict's mesh-motion switches (transcription of ``createDyMControls.H``).</span>
 
-<span class="sd">    Native re-reads them every time step (``readDyMControls.H``); read once here</span>
-<span class="sd">    because no tutorial rewrites them mid-run. ``correctPhi`` defaults to</span>
+<span class="sd">    Native re-reads them every time step (``readDyMControls.H``); read once at</span>
+<span class="sd">    load because no tutorial rewrites them mid-run. ``correctPhi`` defaults to</span>
 <span class="sd">    ``mesh.dynamic()``, resolved here where the mesh is in hand.</span>
 <span class="sd">    """</span>
-    <span class="n">controls</span> <span class="o">=</span> <span class="n">DynamicMeshControls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">controls</span><span class="o">.</span><span class="n">resolved</span><span class="p">(</span><span class="n">mesh_dynamic</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">context</span><span class="p">[</span><span class="s2">"mesh"</span><span class="p">]</span><span class="o">.</span><span class="n">dynamic</span><span class="p">()))</span></div>
+    <span class="k">return</span> <span class="n">controls</span><span class="o">.</span><span class="n">resolved</span><span class="p">(</span><span class="n">mesh_dynamic</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">dynamic</span><span class="p">()))</span></div>
 
 
 
 <div class="viewcode-block" id="create_pimple_control">
 <a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory.html#neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory.create_pimple_control">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">create_pimple_control</span><span class="p">(</span>
-    <span class="n">_context</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="n">config</span><span class="p">:</span> <span class="n">VofPimpleAlgorithmConfig</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">PimpleControl</span><span class="p">,</span> <span class="n">FrozenFlowControl</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Create the PIMPLE control from the PIMPLE subdict.</span>
+<span class="w">    </span><span class="sd">"""Create the PIMPLE control from the PIMPLE subdict the runtime loaded.</span>
 
 <span class="sd">    ``frozenFlow yes`` (default ``no``) switches the pressure-velocity solve off</span>
 <span class="sd">    entirely and yields a :class:`FrozenFlowControl` instead.</span>
 <span class="sd">    """</span>
-    <span class="n">config</span> <span class="o">=</span> <span class="n">VofPimpleAlgorithmConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">config</span><span class="o">.</span><span class="n">frozenFlow</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">FrozenFlowControl</span><span class="p">(</span><span class="n">nNonOrthogonalCorrectors</span><span class="o">=</span><span class="n">config</span><span class="o">.</span><span class="n">nNonOrthogonalCorrectors</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">PimpleControl</span><span class="p">(</span>
