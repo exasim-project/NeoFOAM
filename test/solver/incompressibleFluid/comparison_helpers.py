@@ -24,10 +24,17 @@ import numpy as np
 from foamlib import FoamFile
 
 from neofoam.solver.incompressibleFluid import run
+from neofoam.tooling.casebuild import CaseDir, write
 
 from .._run_case import cwd
 
-from neofoam.tooling.casebuild import CaseDir
+#: Two subdomains so the parallel tests run on a CI runner with only two cores.
+#: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
+#: the cavity and hotRoom cases alike.
+DECOMPOSE_IN_TWO = write(
+    "system/decomposeParDict",
+    {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
+)
 
 #: The two incompressible solvers the comparison suites run on the same case.
 SOLVERS = ("incompressibleFluid", "incompressibleFluidNeoN")

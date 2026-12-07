@@ -25,8 +25,15 @@ pytest.importorskip("opentelemetry")
 import sys
 
 from neofoam.solver.incompressibleFluid import run  # noqa: E402
+from neofoam.tooling.casebuild import CaseDir  # noqa: E402
 
-from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver, setup_case  # noqa: E402
+from .comparison_helpers import (  # noqa: E402
+    DECOMPOSE_IN_TWO,
+    NEON_PRESSURE_AMG,
+    SOLVERS,
+    run_solver,
+    setup_case,
+)
 
 # Match the hotRoom comparison test: intermediate deltas legitimately
 # underflow on the first iteration of an in-process run.
@@ -166,9 +173,8 @@ def test_second_in_process_run_reconfigures_cleanly(tmp_path: Path) -> None:
 
 # --- MPI ------------------------------------------------------------------------
 
-# The two-subdomain decomposeParDict and the ``-parallel`` driver live in real
-# files (shared with test_pitzDaily_comparison) rather than inline strings.
-_DECOMPOSE_PAR_DICT = Path(__file__).parent / "_parallel_decomposeParDict"
+# The ``-parallel`` driver lives in a real file (shared with test_post_process_parallel)
+# rather than an inline string; the two-subdomain decomposeParDict is DECOMPOSE_IN_TWO.
 _PARALLEL_DRIVER = Path(__file__).parent / "_parallel_driver.py"
 
 
@@ -179,7 +185,7 @@ def _mpi_available() -> bool:
 @pytest.mark.skipif(not _mpi_available(), reason="mpirun/decomposePar not available")
 def test_hotRoom_telemetry_parallel_writes_one_file_per_rank(tmp_path: Path) -> None:
     case = _prepare_case(tmp_path / "hotRoom_parallel")
-    shutil.copyfile(_DECOMPOSE_PAR_DICT, case / "system" / "decomposeParDict")
+    DECOMPOSE_IN_TWO(CaseDir(case))
 
     result = subprocess.run(
         ["decomposePar", "-case", str(case)],
