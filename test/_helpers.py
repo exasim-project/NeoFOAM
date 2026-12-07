@@ -176,7 +176,8 @@ class Run:
     """A finished solver run: its case, output and exit code, and its fields as attributes.
 
     ``run.U`` is the internal field of ``U`` at :attr:`time` as a numpy array,
-    read once in a subprocess of its own. ``run.at(0.5).U`` reads an earlier time.
+    read once, in the pytest process, on a ``Time`` and mesh of its own.
+    ``run.at(0.5).U`` reads an earlier time.
     :attr:`time` is the last time the solver wrote; if it wrote none, it is the case's
     latest initial time, so a test asserts ``run.time`` before it compares fields.
     """

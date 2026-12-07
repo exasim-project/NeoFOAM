@@ -56,11 +56,10 @@ class CaseDir:
     def read_field(self, name: str, *, time: str = "latest") -> "np.ndarray[Any, Any]":
         """Read field *name*'s internal field back as a numpy array.
 
-        Delegates to :func:`neofoam.tooling.casebuild.reader.read_field`, which runs
-        the read in a fresh subprocess (constructing ``Foam::Time`` twice in one
-        interpreter corrupts OpenFOAM global state). Imported lazily so ``pipeline.py``
-        stays free of numpy/subprocess at module top — reading is a separate concern
-        from building.
+        A one-field :func:`neofoam.tooling.casebuild.open_fields`, read in this
+        process; use ``open_fields`` to read several fields of one time. Imported
+        lazily so ``pipeline.py`` stays free of numpy/pybFoam at module top — reading
+        is a separate concern from building.
         """
         from neofoam.tooling.casebuild.reader import read_field  # noqa: PLC0415  # reader cycle
 

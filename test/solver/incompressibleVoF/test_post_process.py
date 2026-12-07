@@ -39,8 +39,7 @@ every cell holds exactly 1/16.
 **Subprocess per run.** One ``Foam::Time`` per process, as everywhere else in
 these tests, so the solver runs in a fresh interpreter (``_helpers.run_python``)
 with OpenFOAM's floating-point trap on.
-The reference read of ``alpha.water`` gets its own process again via
-``CaseDir.read_field``.
+The reference read of ``alpha.water`` goes through ``CaseDir.read_field``.
 
 **Placement.** That ``post_process`` is stepped *after* ``write_output`` is what
 the CSV rows mean, and a solved case cannot show it (nothing mutates the fields
