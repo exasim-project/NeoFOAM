@@ -11,7 +11,7 @@ has not produced yet, which moves ``p_rgh``, then ``phi``, then alpha.
 
 The step is driven here exactly as the solver's inner loop drives it: a real
 :class:`PimpleControl` built by the production factory from a real case dict
-(the ``outer3`` / ``turb_every_outer`` forks of ``cases/pimple``, which differ
+(the ``outer3`` / ``turb_every_outer`` forks of the conftest's ``PIMPLE_CASE``, which differ
 in the single ``turbOnFinalIterOnly`` key), stepped through one full outer loop.
 The turbulence model itself is a counter — what is under test is the schedule,
 not what ``correct()`` computes, and a live two-phase turbulence model would
