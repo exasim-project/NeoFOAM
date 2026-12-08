@@ -179,8 +179,8 @@ SIDES: Mapping[str, Patch] = MappingProxyType({side: Patch(side) for side in get
 class BoxMesh(BaseModel):
     """An axis-aligned box ``blockMeshDict``, origin-anchored; pass it to :func:`block_mesh`."""
 
-    n: tuple[int, int, int] = (3, 3, 1)
-    dims: tuple[float, float, float] = (0.1, 0.1, 0.1)
+    n: tuple[int, int, int]
+    dims: tuple[float, float, float]
     patches: Optional[dict[str, Patch]] = None
 
     @field_validator("patches")
@@ -224,7 +224,7 @@ class BoxMesh(BaseModel):
     object      blockMeshDict;
 }}
 
-convertToMeters 1;
+scale 1;
 
 vertices
 (
@@ -247,8 +247,8 @@ mergePatchPairs ();
 
 def box(
     *,
-    n: tuple[int, int, int] = (3, 3, 1),
-    dims: tuple[float, float, float] = (0.1, 0.1, 0.1),
+    n: tuple[int, int, int],
+    dims: tuple[float, float, float],
     patches: Optional[Mapping[str, Patch]] = None,
 ) -> BoxMesh:
     """A box of *n* cells over *dims*, for ``block_mesh(box(...))``.

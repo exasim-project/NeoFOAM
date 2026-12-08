@@ -3,8 +3,8 @@
 
 """Unit tests for the ``field`` step and its ``set_regions`` values.
 
-Every case is the laminar box template meshed as ``box(n=(4, 2, 1))``: 8 cells of
-0.025 x 0.05 x 0.1 (cell ``i + 4 j`` is centred at ``(0.0125 + 0.025 i, 0.025 + 0.05 j,
+Every case is the laminar box template meshed as ``box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1))``:
+8 cells of 0.025 x 0.05 x 0.1 (cell ``i + 4 j`` is centred at ``(0.0125 + 0.025 i, 0.025 + 0.05 j,
 0.05)``), patches ``walls`` and the ``empty`` ``frontAndBack``. The template's ``0/U``
 still names its duct patches (``inlet``, ``outlet``, ``walls``), which shows an update
 leaving the patches it does not name alone.
@@ -45,7 +45,7 @@ from neofoam.tooling.casebuild import (
     set_regions,
 )
 
-MESHED = LAMINAR_BOX | block_mesh(box(n=(4, 2, 1)))
+MESHED = LAMINAR_BOX | block_mesh(box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1)))
 
 FLOORED = LAMINAR_BOX | block_mesh(
     box(
@@ -223,7 +223,7 @@ def test_field_writes_at_the_write_precision_of_the_control_dict(tmp_path: Path)
     pipeline = (
         LAMINAR_BOX
         | patch("system/controlDict", writePrecision=17)
-        | block_mesh(box(n=(4, 2, 1)))
+        | block_mesh(box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1)))
         | field(
             "T",
             dimensions=Dim.TEMPERATURE,

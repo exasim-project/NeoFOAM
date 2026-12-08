@@ -20,6 +20,7 @@ import pytest
 
 from neofoam.tooling.casebuild import (
     SIDES,
+    BoxMesh,
     Patch,
     block_mesh,
     box,
@@ -28,7 +29,6 @@ from neofoam.tooling.casebuild import (
     from_template,
     snappy_hex_mesh,
 )
-from neofoam.tooling.casebuild.meshing import BoxMesh
 
 CASES = Path(__file__).parent / "cases"
 CAVITY = CASES / "cavity"
@@ -59,7 +59,9 @@ def test_block_mesh_generates_polymesh_from_committed_dict(tmp_path: Path) -> No
 
 def test_box_synthesizes_dict_at_requested_resolution(tmp_path: Path) -> None:
     # box overwrites the committed 3x3x1 blockMeshDict with a 5x5x1 one.
-    case = (from_template(CAVITY) | block_mesh(box(n=(5, 5, 1)))).build_at(tmp_path / "c")
+    case = (from_template(CAVITY) | block_mesh(box(n=(5, 5, 1), dims=(0.1, 0.1, 0.1)))).build_at(
+        tmp_path / "c"
+    )
     assert _n_points(case.path) == (5 + 1) * (5 + 1) * (1 + 1)  # 72, not the committed 32
 
 
@@ -72,15 +74,17 @@ def test_block_mesh_of_a_box_writes_the_dict_and_meshes_it(tmp_path: Path) -> No
 
 
 def test_block_mesh_of_a_box_replaces_the_templates_dict(tmp_path: Path) -> None:
-    case = (from_template(CAVITY) | block_mesh(box(n=(4, 2, 1)))).build_at(tmp_path / "c")
+    case = (from_template(CAVITY) | block_mesh(box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1)))).build_at(
+        tmp_path / "c"
+    )
     written = (case.path / "system" / "blockMeshDict").read_text()
-    assert written == box(n=(4, 2, 1)).render()
+    assert written == box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1)).render()
     assert written != (CAVITY / "system" / "blockMeshDict").read_text()
 
 
 def test_box_is_a_value_not_a_step() -> None:
     # A value with no case to write to: only block_mesh or write writes its dict.
-    mesh = box(n=(5, 5, 1))
+    mesh = box(n=(5, 5, 1), dims=(0.1, 0.1, 0.1))
     assert isinstance(mesh, BoxMesh)
     assert not callable(mesh)
 
@@ -92,7 +96,9 @@ def test_snappy_refines_the_background_mesh(tmp_path: Path) -> None:
 
 
 def test_box_default_patches_are_walls_and_front_and_back(tmp_path: Path) -> None:
-    case = (from_template(CAVITY) | block_mesh(box(n=(4, 4, 1)))).build_at(tmp_path / "c")
+    case = (from_template(CAVITY) | block_mesh(box(n=(4, 4, 1), dims=(0.1, 0.1, 0.1)))).build_at(
+        tmp_path / "c"
+    )
     assert _patches(case.path) == [("walls", "wall"), ("frontAndBack", "empty")]
 
 
@@ -129,9 +135,9 @@ def test_box_patches_are_named_typed_and_ordered_as_given(
 
 
 def test_box_sides_gives_each_side_its_own_patch(tmp_path: Path) -> None:
-    case = (from_template(CAVITY) | block_mesh(box(n=(4, 4, 4), patches=SIDES))).build_at(
-        tmp_path / "c"
-    )
+    case = (
+        from_template(CAVITY) | block_mesh(box(n=(4, 4, 4), dims=(0.1, 0.1, 0.1), patches=SIDES))
+    ).build_at(tmp_path / "c")
     expected = [(side, "patch") for side in ("xMin", "xMax", "yMin", "yMax", "zMin", "zMax")]
     assert _patches(case.path) == expected
 
@@ -149,4 +155,4 @@ def test_box_sides_gives_each_side_its_own_patch(tmp_path: Path) -> None:
 )
 def test_box_patches_must_use_every_side_once(patches: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        box(n=(4, 4, 4), patches=patches)
+        box(n=(4, 4, 4), dims=(0.1, 0.1, 0.1), patches=patches)

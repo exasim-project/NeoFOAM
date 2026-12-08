@@ -25,7 +25,7 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 import numpy as np
 import pybFoam as pyf
@@ -39,8 +39,11 @@ from pybFoam import (
 from neofoam.tooling.casebuild.pipeline import CaseDir
 
 
-def _resolve_time_dir(case: Path, time: str) -> Path:
-    """Return the time directory to read: the latest numeric dir, or a named one."""
+def _resolve_time_dir(case: Path, time: Union[float, str]) -> Path:
+    """Return the time directory to read: the latest numeric dir, a named one, or a time's."""
+    if isinstance(time, (int, float)):
+        # OpenFOAM's default timeFormat general and timePrecision 6 name the folder.
+        return case / f"{time:.6g}"
     if time != "latest":
         return case / time
     numeric = [d for d in case.iterdir() if d.is_dir() and d.name.replace(".", "", 1).isdigit()]
@@ -103,8 +106,8 @@ class Fields:
 
 
 @contextmanager
-def open_fields(case: CaseDir, *, time: str = "latest") -> Iterator[Fields]:
-    """Open the fields of *case* at *time* (``"latest"`` or a time folder name).
+def open_fields(case: CaseDir, *, time: Union[float, str] = "latest") -> Iterator[Fields]:
+    """Open the fields of *case* at *time* (``"latest"``, a time folder name, or a time).
 
     Use it to read several fields of one time folder on one ``Time`` and mesh; for a
     single field :meth:`CaseDir.read_field` is shorter. ``FOAM_CASE`` and
@@ -132,8 +135,10 @@ def open_fields(case: CaseDir, *, time: str = "latest") -> Iterator[Fields]:
                 del runtime
 
 
-def read_field(case: CaseDir, name: str, *, time: str = "latest") -> np.ndarray[Any, Any]:
-    """Read field *name*'s internal field from *case* (``time`` = ``"latest"`` or a dir).
+def read_field(
+    case: CaseDir, name: str, *, time: Union[float, str] = "latest"
+) -> np.ndarray[Any, Any]:
+    """Read field *name*'s internal field from *case* (``time`` as in :func:`open_fields`).
 
     A one-field :func:`open_fields`. Returns the internal field as a numpy array
     (``(N,)`` scalar, ``(N, 3)`` vector).

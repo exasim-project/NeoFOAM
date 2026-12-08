@@ -103,7 +103,7 @@ def test_patch_creates_quoted_regex_key_via_dotted_address(tmp_path: Path) -> No
     case = _staged(tmp_path)  # cavity: solvers {} is empty
     patch(
         "system/fvSolution",
-        **{'solvers.".*Final"': {"solver": "PBiCGStab", "relTol": 0}},
+        {'solvers.".*Final"': {"solver": "PBiCGStab", "relTol": 0}},
     )(case)
     solvers = _solvers(case)
     assert _keys(solvers) == [".*Final"]  # one key, stored as the parsed pattern
@@ -119,12 +119,13 @@ def test_patch_creates_quoted_regex_key_via_nested_mapping(tmp_path: Path) -> No
 def test_patch_writes_regex_key_with_its_quotes_verbatim(tmp_path: Path) -> None:
     # Without the quotes the written file is not even re-readable, so assert on text.
     case = _staged(tmp_path)
-    patch("system/fvSolution", **{'solvers.".*Final"': {"solver": "PBiCGStab"}})(case)
+    patch("system/fvSolution", {'solvers.".*Final"': {"solver": "PBiCGStab"}})(case)
     assert '".*Final"' in (case.path / "system" / "fvSolution").read_text()
 
 
 def test_patch_unquoted_dotted_key_descends_into_subdicts(tmp_path: Path) -> None:
     case = _staged(tmp_path, REGEX_KEYS)
+    # A dotted key is a keyword argument too, though only the mapping spells it plainly.
     patch("system/fvSolution", **{"solvers.p.relTol": 0.05})(case)
     p = _solvers(case).subDict("p")
     assert p.get[float]("relTol") == pytest.approx(0.05)
@@ -133,7 +134,7 @@ def test_patch_unquoted_dotted_key_descends_into_subdicts(tmp_path: Path) -> Non
 
 def test_patch_updates_existing_regex_key_without_duplicating_it(tmp_path: Path) -> None:
     case = _staged(tmp_path, REGEX_KEYS)
-    patch("system/fvSolution", **{'solvers.".*Final"': {"solver": "PCG", "relTol": 0}})(case)
+    patch("system/fvSolution", {'solvers.".*Final"': {"solver": "PCG", "relTol": 0}})(case)
     solvers = _solvers(case)
     assert _keys(solvers) == ["p", ".*Final", "(U|k|epsilon)"]  # no second ".*Final"
     assert solvers.subDict(pyf.Pattern(".*Final")).get[pyf.Word]("solver") == "PCG"
@@ -148,7 +149,7 @@ def test_patch_removes_quoted_regex_key(tmp_path: Path) -> None:
 def test_patch_dotted_key_under_a_missing_sub_dict_raises(tmp_path: Path) -> None:
     case = _staged(tmp_path)  # cavity's fvSolution has no PIMPLE sub-dict
     with pytest.raises(KeyError, match=r"fvSolution: no sub-dict 'PIMPLE' to set 'nCorrectors'"):
-        patch("system/fvSolution", **{"PIMPLE.nCorrectors": 3})(case)
+        patch("system/fvSolution", {"PIMPLE.nCorrectors": 3})(case)
 
 
 def test_patch_tuple_key_sets_a_leaf_under_a_literal_dotted_key(tmp_path: Path) -> None:
@@ -191,7 +192,7 @@ def test_configs_writes_config_file(tmp_path: Path) -> None:
 
 def test_patch_sets_a_scalar_under_a_quoted_regex_key(tmp_path: Path) -> None:
     case = _staged(tmp_path, REGEX_KEYS)
-    patch("system/fvSolution", **{'relaxationFactors.equations.".*"': 0.5})(case)
+    patch("system/fvSolution", {'relaxationFactors.equations.".*"': 0.5})(case)
     relaxation = pyf.dictionary.read(str(case.path / "system" / "fvSolution"))
     equations = relaxation.subDict("relaxationFactors").subDict("equations")
     assert _keys(equations) == [".*"]  # the regex entry itself, not a second key
@@ -225,7 +226,7 @@ def test_patch_rejects_a_file_holding_a_macro(tmp_path: Path, rel_path: str, mac
 
 def test_patch_ignores_macro_text_in_comments_and_quoted_keys(tmp_path: Path) -> None:
     case = _staged(tmp_path, MACROS)
-    patch("system/fvSchemes", **{"ddtSchemes.default": "CrankNicolson 0.5"})(case)
+    patch("system/fvSchemes", {"ddtSchemes.default": "CrankNicolson 0.5"})(case)
     d = pyf.dictionary.read(str(case.path / "system" / "fvSchemes"))
     assert d.subDict("ddtSchemes").get[str]("default") == "CrankNicolson 0.5"
 
@@ -263,8 +264,9 @@ def test_write_mapping_foamfile_entry_replaces_the_header(tmp_path: Path) -> Non
 
 def test_write_box_writes_its_dict_without_meshing(tmp_path: Path) -> None:
     case = _staged(tmp_path)
-    write("system/blockMeshDict", box(n=(4, 2, 1)))(case)
-    assert (case.path / "system" / "blockMeshDict").read_text() == box(n=(4, 2, 1)).render()
+    mesh = box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1))
+    write("system/blockMeshDict", mesh)(case)
+    assert (case.path / "system" / "blockMeshDict").read_text() == mesh.render()
     assert not (case.path / "constant" / "polyMesh").exists()
 
 

@@ -108,10 +108,11 @@ def patch(
     (its inverse -- forking one base in the "key absent" direction without
     committing a second template, e.g.
     ``patch("system/controlDict", remove=["adjustTimeStep"])``). Both accept
-    dotted keys addressing sub-dicts, e.g.
-    ``patch("system/fvSolution", **{"PIMPLE.nCorrectors": 2})``; a double-quoted
+    dotted keys addressing sub-dicts; pass them in the mapping
+    (``patch("system/fvSolution", {"PIMPLE.nCorrectors": 2})``) and keep keyword
+    arguments for bare keys (``patch("system/controlDict", endTime=0.1)``). A double-quoted
     regex key is one literal segment, dots included, and addresses that regex
-    entry itself (``patch(..., **{'relaxationFactors.equations."(U|k)"': 0.7})``);
+    entry itself (``patch(..., {'relaxationFactors.equations."(U|k)"': 0.7})``);
     a bare key addresses only the literal entry. A tuple key is an explicit address
     whose segments are taken literally, neither split at dots nor read as a regex,
     for a literal key that holds a dot
@@ -173,7 +174,7 @@ def write(rel_path: str, content: Union[str, Mapping[str, object], BoxMesh]) -> 
     written as it is. A mapping is written as the entries of a new dictionary, keyed
     as in :func:`patch`; an OpenFOAM file gets a ``FoamFile`` header (``class
     dictionary``), which a ``FoamFile`` entry of the mapping replaces. A
-    :class:`~neofoam.tooling.casebuild.meshing.BoxMesh` (:func:`box`) is written as its
+    :class:`~neofoam.tooling.casebuild.BoxMesh` (:func:`box`) is written as its
     ``blockMeshDict`` without meshing, for a case meshed later; ``block_mesh(box(...))``
     writes and meshes::
 

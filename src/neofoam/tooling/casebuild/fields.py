@@ -126,7 +126,7 @@ def field(
     callable *internal*, :data:`ALL_PATCHES` and a :func:`set_regions` BC value read it, so
     such a step comes after the meshing step::
 
-        from_template(src) | block_mesh(box(n=(20, 10, 1))) | field(
+        from_template(src) | block_mesh(box(n=(20, 10, 1), dims=(1.0, 0.5, 0.1))) | field(
             "T", dimensions=Dim.TEMPERATURE, internal=300.0,
             bc={ALL_PATCHES: ZeroGradientBC(), "inlet": FixedValueBC(value=350.0)},
         )
