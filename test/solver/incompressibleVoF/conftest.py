@@ -64,7 +64,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 import numpy as np
 import pybFoam as pyf
@@ -82,11 +82,9 @@ from neofoam.fields.bc import (
     PressureInletOutletVelocityBC,
     ZeroGradientBC,
 )
-from neofoam.io import DictFile
 from neofoam.postprocess import Box
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
-    CaseDir,
     Dim,
     Patch,
     Pipeline,
@@ -233,21 +231,16 @@ _P_RGH_RAMP = np.array([100.0, 200.0, 300.0, 400.0])
 _FIXED_FLUX_WALL = FixedFluxPressureBC(value=0.0)
 
 
-def _set_alpha_controls(dict_file: DictFile, entries: dict[str, object]) -> None:
-    for solver in _ALPHA_DICTS:
-        for key, value in entries.items():
-            dict_file.set(("solvers", solver, key), value)
+def _alpha_entries(entries: dict[str, object]) -> dict[Union[str, tuple[str, ...]], object]:
+    """*entries* addressed in each alpha solver dict (literal keys: they hold a dot)."""
+    return {
+        ("solvers", solver, key): value for solver in _ALPHA_DICTS for key, value in entries.items()
+    }
 
 
 def alpha_controls(**entries: object) -> Step:
     """Set entries of ``system/fvSolution``'s ``alpha.water`` and ``alpha.waterFinal`` dicts."""
-
-    def step(case: CaseDir) -> None:
-        dict_file = DictFile(case.path / "system" / "fvSolution")
-        _set_alpha_controls(dict_file, entries)
-        dict_file.write()
-
-    return step
+    return patch("system/fvSolution", _alpha_entries(entries))
 
 
 def iso_advector(*, n_alpha_sub_cycles: int = 1) -> Step:
@@ -268,13 +261,9 @@ def iso_advector(*, n_alpha_sub_cycles: int = 1) -> Step:
         "nAlphaSubCycles": n_alpha_sub_cycles,
     }
 
-    def step(case: CaseDir) -> None:
-        dict_file = DictFile(case.path / "system" / "fvSolution")
-        dict_file.set("advectionScheme", "isoAdvector")
-        _set_alpha_controls(dict_file, controls)
-        dict_file.write()
-
-    return step
+    return patch(
+        "system/fvSolution", {"advectionScheme": "isoAdvector", **_alpha_entries(controls)}
+    )
 
 
 def moving(*, correct_phi: bool = False) -> Pipeline:
