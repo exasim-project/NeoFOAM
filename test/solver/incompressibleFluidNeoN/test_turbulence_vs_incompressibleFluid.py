@@ -31,7 +31,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
 from _templates.meshes import TURBULENCE_CUBE
@@ -46,6 +45,7 @@ from neofoam.tooling.casebuild import (
     field,
     patch,
 )
+from solver.incompressibleFluidNeoN._peak_scaled import assert_fields_match_to_peak
 
 #: Every pressure / velocity solve to 1e-13, as the closures' already are to 1e-14.
 _TIGHT_SOLVERS = {
@@ -130,10 +130,6 @@ def test_neon_turbulence_solver_matches_incompressibleFluid(
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in fields:
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
-            f"{model}: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon, incompressibleFluid, fields, rel=RTOL, abs_scale=ATOL_SCALE, label=model
+    )

@@ -59,7 +59,6 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
 from _templates import PITZ_DAILY
@@ -76,6 +75,7 @@ from neofoam.tooling.casebuild import (
     write,
 )
 from solver.incompressibleFluid.comparison_helpers import relative_l2_error
+from solver.incompressibleFluidNeoN._peak_scaled import assert_fields_match_to_peak
 
 # Relative L2 bound of the reference against native simpleFoam (module docstring).
 _NATIVE_REL_L2_TOL = 1e-10
@@ -244,13 +244,9 @@ def test_neon_steady_two_iterations_roundoff(model: str, tmp_path: Path) -> None
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in fields:
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=rtol, abs=atol_scale * peak), (
-            f"{model}: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon, incompressibleFluid, fields, rel=rtol, abs_scale=atol_scale, label=model
+    )
 
 
 @pytest.mark.parametrize("model", list(MODELS), ids=list(MODELS))
@@ -262,13 +258,9 @@ def test_neon_steady_converged_matches_incompressibleFluid(model: str, tmp_path:
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in fields:
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=rtol, abs=atol_scale * peak), (
-            f"{model}: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon, incompressibleFluid, fields, rel=rtol, abs_scale=atol_scale, label=model
+    )
 
 
 @pytest.mark.skipif(shutil.which("simpleFoam") is None, reason="native simpleFoam not on PATH")
@@ -314,13 +306,14 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in ("U", "p", "k", "epsilon", "nut"):
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
-            f"kEpsilon_regexEquations: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon,
+        incompressibleFluid,
+        ("U", "p", "k", "epsilon", "nut"),
+        rel=RTOL,
+        abs_scale=ATOL_SCALE,
+        label="kEpsilon_regexEquations",
+    )
 
 
 def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
@@ -346,10 +339,11 @@ def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in ("U", "p", "k", "epsilon", "nut"):
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
-            f"kEpsilon_simplec2: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon,
+        incompressibleFluid,
+        ("U", "p", "k", "epsilon", "nut"),
+        rel=RTOL,
+        abs_scale=ATOL_SCALE,
+        label="kEpsilon_simplec2",
+    )
