@@ -30,8 +30,9 @@ Interface (``__all__`` — grouped by role):
   :func:`snappy_hex_mesh`, and :func:`field`, which defines or updates a field of the case
   (after the meshing step when a value or :data:`ALL_PATCHES` reads the mesh).
 * **Values** passed to a step: :func:`box` returns a box ``blockMeshDict`` that
-  ``block_mesh(box(...))`` writes before meshing, its patches named by :class:`Patch` (or
-  :data:`SIDES`, one per side); ``block_mesh()`` meshes the case's own.
+  ``block_mesh(box(...))`` writes before meshing (``write("system/blockMeshDict", box(...))``
+  writes it alone), its patches named by :class:`Patch` (or :data:`SIDES`, one per side);
+  ``block_mesh()`` meshes the case's own.
   :func:`set_regions` returns a per-cell value for ``field(internal=...)`` from setFields
   selectors, :class:`Dim` the field's ``dimensions``, :data:`ALL_PATCHES` the ``bc`` key
   for every patch of the mesh, and :data:`VOLUME` / :data:`SURFACE` the field's ``kind``.

@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from neofoam.io import DictFile, write_configs
 from neofoam.io.strategies.openfoam_strategy import foam_header
+from neofoam.tooling.casebuild.meshing import BoxMesh
 from neofoam.tooling.casebuild.pipeline import CaseDir, Step
 
 # One address segment: a double-quoted OpenFOAM regex key, or a run without dots.
@@ -124,7 +125,7 @@ def _empty_text(path: Path) -> str:
     return f"FoamFile\n{{\n{entries}}}\n"
 
 
-def write(rel_path: str, content: Union[str, Mapping[str, object]]) -> Step:
+def write(rel_path: str, content: Union[str, Mapping[str, object], BoxMesh]) -> Step:
     """Write the whole file at *rel_path*, replacing it if it exists.
 
     Use it for a file the start of the pipeline lacks (``constant/dynamicMeshDict``,
@@ -132,14 +133,21 @@ def write(rel_path: str, content: Union[str, Mapping[str, object]]) -> Step:
     entries of an existing file, :func:`copy` brings a committed one. A ``str`` is
     written as it is. A mapping is written as the entries of a new dictionary, keyed
     as in :func:`patch`; an OpenFOAM file gets a ``FoamFile`` header (``class
-    dictionary``), which a ``FoamFile`` entry of the mapping replaces::
+    dictionary``), which a ``FoamFile`` entry of the mapping replaces. A
+    :class:`~neofoam.tooling.casebuild.meshing.BoxMesh` (:func:`box`) is written as its
+    ``blockMeshDict`` without meshing, for a case meshed later; ``block_mesh(box(...))``
+    writes and meshes::
 
         write("constant/dynamicMeshDict", {"dynamicFvMesh": "staticFvMesh"})
+        write("system/blockMeshDict", box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0)))
     """
 
     def step(case: CaseDir) -> None:
         path = case.path / rel_path
         path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, BoxMesh):
+            path.write_text(content.render())
+            return
         if isinstance(content, str):
             path.write_text(content)
             return

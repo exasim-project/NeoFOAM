@@ -34,7 +34,7 @@ import yaml
 
 from neofoam.framework.solver.configurations import configurations
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
-from neofoam.tooling.casebuild import CaseDir, configs, copy, patch, write
+from neofoam.tooling.casebuild import CaseDir, box, configs, copy, patch, write
 
 CAVITY = Path(__file__).parent / "cases" / "cavity"
 REGEX_KEYS = Path(__file__).parent / "cases" / "regexKeys"
@@ -213,6 +213,13 @@ def test_write_mapping_foamfile_entry_replaces_the_header(tmp_path: Path) -> Non
     header = pyf.dictionary.read(str(case.path / "constant" / "g")).subDict("FoamFile")
     assert _keys(header) == ["class"]  # replaced, not merged into the default header
     assert header.get[pyf.Word]("class") == "uniformDimensionedVectorField"
+
+
+def test_write_box_writes_its_dict_without_meshing(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    write("system/blockMeshDict", box(n=(4, 2, 1)))(case)
+    assert (case.path / "system" / "blockMeshDict").read_text() == box(n=(4, 2, 1)).render()
+    assert not (case.path / "constant" / "polyMesh").exists()
 
 
 @pytest.mark.parametrize(
