@@ -5,9 +5,9 @@
 
 Each entry is named after the develop ``test/setup_*`` directory it replaces. A file a
 case shares with its template is not committed again: small differences are ``patch``
-steps, a short file that differs throughout is written whole with ``write``, and a
-nonuniform field or a dictionary under test is committed under ``test/_cases/<case>/``
-and copied in.
+steps, a short file that differs throughout is written whole with ``write``, a field
+(nonuniform ones included) is written with ``field``, and a dictionary under test is
+committed under ``test/_cases/<case>/`` and copied in.
 A case that needs more than five steps is a template of its own (``scalar_box_5x5`` for
 ``setup_snGrad``, ``les_box`` for ``setup_pressureVelocityCoupling``).
 
@@ -24,6 +24,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
 from _templates import (
     LES_BOX,
     LID_DRIVEN_CAVITY_20X20,
@@ -33,8 +34,14 @@ from _templates import (
 )
 from _templates.meshes import DDT_CORR_CUBE, RAS_CUBE, scalar_square
 
-from neofoam.fields.bc import CalculatedBC, FixedValueBC, WallFunctionBC
-from neofoam.tooling.casebuild import Pipeline, copy, field, patch, write
+from neofoam.fields.bc import (
+    CalculatedBC,
+    EmptyBC,
+    FixedValueBC,
+    WallFunctionBC,
+    ZeroGradientBC,
+)
+from neofoam.tooling.casebuild import SURFACE, Dim, Pipeline, copy, field, patch, write
 
 _HERE = Path(__file__).parent
 
@@ -65,6 +72,21 @@ CASES: dict[str, Pipeline] = {
         | copy(_OPERATOR, ".")
         | write("system/blockMeshDict", scalar_square(5, size=0.1))
         | patch("system/fvSchemes", **{"gradSchemes.limited": "cellLimited Gauss linear 1"})
+        # One value per cell (5 x 5) and per internal face (40). CTest meshes the case after
+        # it is built, so field() cannot check the counts.
+        | field(
+            "T",
+            dimensions=Dim.TEMPERATURE,
+            internal=np.arange(25.0),
+            bc={"fixedWalls": ZeroGradientBC(), "frontAndBack": EmptyBC()},
+        )
+        | field(
+            "phi",
+            kind=SURFACE,
+            dimensions=Dim.NONE,
+            internal=np.arange(40.0),
+            bc={"fixedWalls": CalculatedBC(value=0.0), "frontAndBack": EmptyBC()},
+        )
     ),
     "setup_backwardDdt": (
         SCALAR_BOX_3X3
