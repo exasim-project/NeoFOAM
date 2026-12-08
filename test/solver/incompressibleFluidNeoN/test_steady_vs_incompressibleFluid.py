@@ -64,12 +64,14 @@ import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
 from _templates import PITZ_DAILY
 
+from neofoam.fields.bc import FixedValueBC, WallFunctionBC
 from neofoam.tooling.casebuild import (
     CaseDir,
     Pipeline,
     Step,
     block_mesh,
     empty,
+    field,
     patch,
     write,
 )
@@ -115,30 +117,28 @@ def _ras(model: str) -> dict[str, object]:
     }
 
 
-_NUTK_WALLS = {
-    f"boundaryField.{wall}.type": "nutkWallFunction" for wall in ("upperWall", "lowerWall")
-}
+_NUTK_WALLS = field(
+    "nut",
+    bc=dict.fromkeys(
+        ("upperWall", "lowerWall"), WallFunctionBC(type="nutkWallFunction", value=0.0)
+    ),
+)
 
 #: Per model, the turbulenceProperties and the wall-function 0/ fields that differ
 #: from ``PITZ_DAILY`` (2 patches each).
 MODEL_STEPS = {
-    "kEpsilon": empty()
-    | write("constant/turbulenceProperties", _ras("kEpsilon"))
-    | patch("0/nut", _NUTK_WALLS),
+    "kEpsilon": empty() | write("constant/turbulenceProperties", _ras("kEpsilon")) | _NUTK_WALLS,
     "SpalartAllmaras": empty()
     | write("constant/turbulenceProperties", _ras("SpalartAllmaras"))
-    | patch(
-        "0/nuTilda",
-        {
-            "internalField": "uniform 4e-4",
-            "boundaryField.inlet.value": "uniform 4e-4",
-            "boundaryField.upperWall": {"type": "fixedValue", "value": "uniform 0"},
-            "boundaryField.lowerWall": {"type": "fixedValue", "value": "uniform 0"},
+    | field(
+        "nuTilda",
+        internal=4e-4,
+        bc={
+            "inlet": FixedValueBC(value=4e-4),
+            **dict.fromkeys(("upperWall", "lowerWall"), FixedValueBC(value=0.0)),
         },
     ),
-    "kOmegaSST": empty()
-    | write("constant/turbulenceProperties", _ras("kOmegaSST"))
-    | patch("0/nut", _NUTK_WALLS),
+    "kOmegaSST": empty() | write("constant/turbulenceProperties", _ras("kOmegaSST")) | _NUTK_WALLS,
 }
 
 
