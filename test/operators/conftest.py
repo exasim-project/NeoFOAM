@@ -32,13 +32,13 @@ from typing import TYPE_CHECKING, Iterator
 import backends
 import pytest
 from _helpers import FPE_TRAP_OFF, run_python
+from _templates.meshes import ONE_WALL
 from backends import Worker
 
 from neofoam.fields.bc import ZeroGradientBC
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     Dim,
-    Patch,
     Pipeline,
     block_mesh,
     box,
@@ -61,10 +61,8 @@ MESH_NAMES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
 EXECUTORS = ["Serial", "GPU"]
 
 
-#: The unit cubes ``box()`` meshes, by cells per side: one ``walls`` patch, its faces in
-#: the order the committed meshes list them.
+#: The unit cubes ``box()`` meshes, by cells per side, each side in one ``walls`` patch.
 _CUBES = {"cartesian_nx5": 5, "cartesian_nx20": 20}
-_ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type="wall")}
 
 #: The placeholder fields, by name: their dimensions and uniform value.
 _FIELDS: dict[str, tuple[Dim, float | tuple[float, float, float]]] = {
@@ -81,7 +79,7 @@ def _meshing(mesh: str) -> Pipeline:
     if mesh in _CUBES:
         cells = _CUBES[mesh]
         return empty() | block_mesh(
-            box(n=(cells, cells, cells), dims=(1.0, 1.0, 1.0), patches=_ONE_WALL)
+            box(n=(cells, cells, cells), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
         )
     return empty() | copy(CASES_DIR / mesh / "blockMeshDict", "system/blockMeshDict") | block_mesh()
 
