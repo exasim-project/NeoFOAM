@@ -10,7 +10,7 @@ the solver loads the case's declaration, steps ``post_process`` last in its own
 (solver-owned) time loop, and that the number in the CSV is the volume integral
 of the phase fraction as it was written.
 
-**The case.** The conftest's ``DAM_BREAK_BOX`` template (``cases/damBreakBox``):
+**The case.** The conftest's ``DAM_BREAK_BOX`` pipeline:
 the interFoam damBreak physical properties and dictionaries of ``VOF_FOUR_CELL_CHANNEL`` on a
 4x4x1 unit box
 whose only patches are ``noSlip`` walls and one ``empty`` pair, plus a water
@@ -61,14 +61,14 @@ from neofoam.framework.context import Context
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleVoF.incompressibleVoF import execution_graph
-from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, patch
+from neofoam.tooling.casebuild import CaseDir, copy, patch
 
 from ..incompressibleFluid.solved_case import read_table
 from .conftest import DAM_BREAK_BOX
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``cases/damBreakBox``: a unit box cut into 4x4x1 cells.
+#: ``DAM_BREAK_BOX``: a unit box cut into 4x4x1 cells.
 _CELL_VOLUME = 1.0 / 16.0
 
 #: Eight of the sixteen cells start full of water.
@@ -99,9 +99,7 @@ def solved_box(dest: Path, *, declarations_dir: Optional[Path] = None) -> CaseDi
     pipeline = DAM_BREAK_BOX
     if declarations_dir is not None:
         pipeline = pipeline | copy(declarations_dir, ".")
-    pipeline = (
-        pipeline | patch("system/controlDict", endTime=_END_TIME, deltaT=_DELTA_T) | block_mesh()
-    )
+    pipeline = pipeline | patch("system/controlDict", endTime=_END_TIME, deltaT=_DELTA_T)
     case = pipeline.build_at(dest)
 
     run_python(_SOLVER_DRIVER, case)
