@@ -18,8 +18,10 @@ import re
 import subprocess
 from pathlib import Path
 
+from _templates.control import run_for
+
 from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, from_template
 
 from .._run_case import cwd
 
@@ -48,16 +50,7 @@ def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
 
     # Build custom case: copy, mesh, patch timing.
     custom_case = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
+        from_template(source_case) | block_mesh() | run_for(end_time, every=write_interval)
     ).build_at(tmp_path / "hotRoom_custom_solver")
 
     # setFields has no casebuild step yet.
@@ -71,16 +64,7 @@ def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
 
     # Build native case: copy, mesh, patch timing.
     native_case = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
+        from_template(source_case) | block_mesh() | run_for(end_time, every=write_interval)
     ).build_at(tmp_path / "hotRoom_native_solver")
 
     # setFields has no casebuild step yet.

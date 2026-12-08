@@ -3,8 +3,9 @@
 
 """Case templates for tests, each named for the case it holds.
 
-The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds from, carry no
-``system/controlDict``: CTest copies in the one CMake generates for each case.
+Each other template writes its ``system/controlDict`` from ``control.CONTROL`` and the
+entries it changes. The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds
+from, get none: CTest copies in the one CMake generates for each case.
 
 Each template's box mesh is a value of ``meshes.py``, written as its ``system/blockMeshDict``
 without meshing; ``block_mesh()`` meshes it. A template commits only ``system/`` and
@@ -21,6 +22,7 @@ Every entry is written out: no regex keys and no ``$``/``#`` macros
 
 from pathlib import Path
 
+from _templates.control import CONTROL
 from _templates.meshes import CAVITY_20X20, LAMINAR_DUCT, RAS_CUBE, scalar_square
 from _templates.physics import LAMINAR
 from neofoam.fields.bc import (
@@ -48,6 +50,17 @@ _SPECIFIC_DISSIPATION_RATE = Dim(time=-1)
 #: input.
 LAMINAR_BOX = (
     from_template(_HERE / "laminar_box")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "pimpleFoam",
+            "endTime": 0.0002,
+            "deltaT": 0.0001,
+            "writeInterval": 100,
+            "adjustTimeStep": False,
+        },
+    )
     | write("system/blockMeshDict", LAMINAR_DUCT)
     | LAMINAR
     | configs(TransportPropertiesConfig(nu=0.01))
@@ -106,6 +119,19 @@ SCALAR_BOX_5X5 = (
 #: ``test/setup_pimple``.
 LID_DRIVEN_CAVITY_20X20 = (
     from_template(_HERE / "lid_driven_cavity_20x20")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "neoPimpleFoam",
+            "executor": "Serial",
+            "allocator": "default",
+            "endTime": 2,
+            "deltaT": 0.005,
+            "writeInterval": 400,
+            "writePrecision": 15,
+        },
+    )
     | write("system/blockMeshDict", CAVITY_20X20)
     | LAMINAR
     | field(
@@ -254,6 +280,19 @@ _PITZ_DAILY_WALLS = ("upperWall", "lowerWall")
 #: (k, epsilon, omega, nut, nuTilda); replaces develop's ``test/setup_saddes``.
 PITZ_DAILY = (
     from_template(_HERE / "pitz_daily")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "pimpleFoam",
+            "startFrom": "latestTime",
+            "endTime": 0.001,
+            "deltaT": 5e-05,
+            "writeInterval": 20,
+            "adjustTimeStep": False,
+            "maxCo": 5,
+        },
+    )
     | configs(TransportPropertiesConfig(nu=1e-05))
     | field(
         "epsilon",

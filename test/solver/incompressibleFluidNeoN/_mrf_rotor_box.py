@@ -5,15 +5,27 @@
 
 from pathlib import Path
 
+from _templates.control import CONTROL
 from _templates.physics import LAMINAR
 
 from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
-from neofoam.tooling.casebuild import SIDES, Dim, configs, field, from_template
+from neofoam.tooling.casebuild import SIDES, Dim, configs, field, from_template, write
 from neofoam.viscosity.config import TransportPropertiesConfig
 
 #: The complete steady case: a uniform (1 2 3) velocity, fixed on every side, at rest pressure.
 MRF_ROTOR_BOX = (
     from_template(Path(__file__).parent / "cases" / "mrf_rotor_box")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "simpleFoam",
+            "endTime": 1,
+            "deltaT": 1,
+            "writeInterval": 1,
+            "writePrecision": 17,
+        },
+    )
     | LAMINAR
     | configs(TransportPropertiesConfig(nu=1e-05))
     | field(

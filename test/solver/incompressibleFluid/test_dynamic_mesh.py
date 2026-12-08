@@ -47,6 +47,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import run_worker
+from _templates.control import CONTROL
 from _templates.physics import LAMINAR
 
 from neofoam.fields.bc import SlipBC
@@ -58,6 +59,7 @@ from neofoam.tooling.casebuild import (
     configs,
     field,
     from_template,
+    write,
 )
 from neofoam.viscosity.config import TransportPropertiesConfig
 
@@ -80,6 +82,18 @@ _MOVING_ROW = box(
 #: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
 _CASE = (
     from_template(_HERE / "cases" / "moving_four_cell_channel")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "pimpleFoam",
+            "endTime": 1,
+            "deltaT": 0.25,
+            "writeInterval": 4,
+            "writePrecision": 17,
+            "timePrecision": 16,
+        },
+    )
     | LAMINAR
     | configs(TransportPropertiesConfig(nu=0.01))
     | FOUR_CELL_CHANNEL_FIELDS

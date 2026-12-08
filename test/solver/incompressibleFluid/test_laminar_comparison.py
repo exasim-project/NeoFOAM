@@ -21,8 +21,9 @@ from pathlib import Path
 
 import pytest
 from _helpers import run_solver
+from _templates.control import run_for
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template
 
 PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
 
@@ -41,7 +42,6 @@ SAME_TO_ROUND_OFF = 1e-10  # relative to each cell's value
 ROUND_OFF_NEAR_ZERO = 1e-15  # absolute, where a field passes through zero
 
 END_TIME = 0.01
-_CONTROL_DICT = {"endTime": END_TIME, "writeControl": "adjustable", "writeInterval": END_TIME}
 
 
 @pytest.fixture
@@ -49,7 +49,7 @@ def pipeline() -> Pipeline:
     return (
         from_template(PITZDAILY)
         | block_mesh()
-        | patch("system/controlDict", _CONTROL_DICT)
+        | run_for(END_TIME)
         | copy(_LAMINAR_TURBULENCE_PROPERTIES, "constant/turbulenceProperties")
     )
 

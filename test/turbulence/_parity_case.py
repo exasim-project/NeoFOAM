@@ -33,6 +33,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _templates.control import CONTROL
 from _templates.meshes import TURBULENCE_CUBE, unit_cube
 
 from neofoam.fields.bc import CalculatedBC, NoSlipBC, WallFunctionBC, ZeroGradientBC
@@ -66,6 +67,17 @@ _ZERO_GRADIENT = dict.fromkeys(SIDES, ZeroGradientBC())
 #: The one complete case; every other case starts from it.
 TURBULENCE_BOX = (
     from_template(_HERE / "turbulence_box")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "pimpleFoam",
+            "endTime": 5e-05,
+            "deltaT": 5e-05,
+            "writeInterval": 1,
+            "writePrecision": 12,
+        },
+    )
     | configs(TransportPropertiesConfig(nu=1e-05))
     | field("epsilon", dimensions=Dim(length=2, time=-3), internal=14.855, bc=_ZERO_GRADIENT)
     | field("k", dimensions=Dim(length=2, time=-2), internal=0.375, bc=_ZERO_GRADIENT)

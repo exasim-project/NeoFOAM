@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Iterator
 import backends
 import pytest
 from _helpers import FPE_TRAP_OFF, run_python
+from _templates.control import CONTROL
 from _templates.meshes import ONE_WALL
 from backends import Worker
 
@@ -46,6 +47,8 @@ from neofoam.tooling.casebuild import (
     empty,
     field,
     from_template,
+    patch,
+    write,
 )
 
 if TYPE_CHECKING:
@@ -86,7 +89,26 @@ def _meshing(mesh: str) -> Pipeline:
 
 def _stage_case(mesh: str, dest: Path) -> Path:
     """The common dictionaries on *mesh*, meshed, with the placeholder fields."""
-    pipeline = from_template(CASES_DIR / "common") | _meshing(mesh)
+    pipeline = (
+        from_template(CASES_DIR / "common")
+        | write(
+            "system/controlDict",
+            CONTROL
+            | {
+                "application": "none",
+                "endTime": 1,
+                "deltaT": 1,
+                "writeControl": "runTime",
+                "writeInterval": 1,
+                # 17 significant digits: the seeded fields round-trip bit-identically, so
+                # both backends read exactly the values the stager computed.
+                "writePrecision": 17,
+                "timePrecision": 16,
+            },
+        )
+        | patch("system/controlDict", remove=["purgeWrite", "writeCompression"])
+        | _meshing(mesh)
+    )
     for name, (dimensions, value) in _FIELDS.items():
         pipeline = pipeline | field(
             name, dimensions=dimensions, internal=value, bc={ALL_PATCHES: ZeroGradientBC()}

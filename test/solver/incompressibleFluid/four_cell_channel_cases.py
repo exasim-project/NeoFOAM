@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from _templates.control import CONTROL
 from _templates.physics import LAMINAR
 
 from neofoam.fields.bc import EmptyBC, FixedValueBC, NoSlipBC, ZeroGradientBC
@@ -193,6 +194,16 @@ def four_cell_channel(*variants: str) -> Pipeline:
     """``cases/four_cell_channel/common`` composed with the named *variants*, in order."""
     pipeline = (
         from_template(_FOUR_CELL_CHANNEL / "common")
+        | write(
+            "system/controlDict",
+            CONTROL
+            | {
+                "application": "simpleFoam",
+                "endTime": 1,
+                "deltaT": 1,
+                "writeInterval": 1,
+            },
+        )
         | LAMINAR
         | configs(TransportPropertiesConfig(nu=0.01))
         | FOUR_CELL_CHANNEL_FIELDS
