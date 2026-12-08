@@ -42,17 +42,24 @@ The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _helpers import run_worker
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh
+from neofoam.fields.bc import SlipBC
+from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, field, from_template
 
 _HERE = Path(__file__).parent
-_CASE = _HERE / "cases" / "moving_four_cell_channel"
+
+#: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
+_CASE = (
+    from_template(_HERE / "cases" / "moving_four_cell_channel")
+    | copy(_HERE / "cases" / "four_cell_channel" / "common" / "0", "0")
+    | field("U", bc={"walls": SlipBC()})
+    | field("p", bc={"walls": SlipBC()})
+)
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
 
 #: ``constant/dynamicMeshDict``: ``linearMotion`` at 0.25 m/s along x.
@@ -79,16 +86,14 @@ def _run(case: Path) -> dict:
 @pytest.fixture(scope="module")
 def moving_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """The moving duct, run to its end time."""
-    case = tmp_path_factory.mktemp("moving_four_cell_channel") / "case"
-    shutil.copytree(_CASE, case)
+    case = _CASE.build_at(tmp_path_factory.mktemp("moving_four_cell_channel") / "case").path
     return _run(case)
 
 
 @pytest.fixture(scope="module")
 def static_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """The same duct with only ``constant/dynamicMeshDict`` removed."""
-    case = tmp_path_factory.mktemp("staticFourCellChannel") / "case"
-    shutil.copytree(_CASE, case)
+    case = _CASE.build_at(tmp_path_factory.mktemp("staticFourCellChannel") / "case").path
     (case / "constant" / "dynamicMeshDict").unlink()
     return _run(case)
 
