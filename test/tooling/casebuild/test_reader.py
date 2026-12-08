@@ -122,6 +122,10 @@ def test_open_fields_reads_a_later_time_folder(written: CaseDir) -> None:
     np.testing.assert_array_equal(p, P_AT_HALF)
 
 
+def test_read_field_reads_the_folder_a_float_time_names(written: CaseDir) -> None:
+    np.testing.assert_array_equal(written.read_field("p", time=0.5), P_AT_HALF)
+
+
 def test_open_fields_reads_two_cases_one_after_the_other(written: CaseDir, tmp_path: Path) -> None:
     other = (from_template(CAVITY) | overlay(FAN_CURVE_BOUNDARY) | block_mesh()).build_at(
         tmp_path / "other"

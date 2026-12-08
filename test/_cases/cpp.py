@@ -71,7 +71,7 @@ CASES: dict[str, Pipeline] = {
         SCALAR_BOX_3X3
         | copy(_OPERATOR, ".")
         | write("system/blockMeshDict", scalar_square(5, size=0.1))
-        | patch("system/fvSchemes", **{"gradSchemes.limited": "cellLimited Gauss linear 1"})
+        | patch("system/fvSchemes", {"gradSchemes.limited": "cellLimited Gauss linear 1"})
         # One value per cell (5 x 5) and per internal face (40). CTest meshes the case after
         # it is built, so field() cannot check the counts.
         | field(
@@ -98,7 +98,7 @@ CASES: dict[str, Pipeline] = {
         )
         | patch(
             "system/fvSchemes",
-            **{
+            {
                 "ddtSchemes.ddt(T)": "backward",
                 "ddtSchemes.ddt(rho,U)": "backward",
                 "ddtSchemes.ddt(rho,T)": "backward",
@@ -108,7 +108,7 @@ CASES: dict[str, Pipeline] = {
         )
         | patch(
             "system/fvSolution",
-            **{
+            {
                 "solvers.T": {
                     "solver": "smoothSolver",
                     "smoother": "GaussSeidel",
@@ -122,12 +122,7 @@ CASES: dict[str, Pipeline] = {
         SCALAR_BOX_3X3
         | patch(
             "system/fvSchemes",
-            remove=[
-                "divSchemes.div(phi,U)",
-                "laplacianSchemes.laplacian(Gamma,T)",
-                "laplacianSchemes.laplacian(mu,U)",
-            ],
-            **{
+            {
                 "ddtSchemes.ddt(nfT)": "Euler",
                 "ddtSchemes.type": "Runge-Kutta",
                 "ddtSchemes.Runge-Kutta-Method": "Forward-Euler",
@@ -135,14 +130,18 @@ CASES: dict[str, Pipeline] = {
                 "divSchemes.div(phi,T)": "Gauss upwind",
                 "divSchemes.div(phi,nfT)": "Gauss upwind",
             },
+            remove=[
+                "divSchemes.div(phi,U)",
+                "laplacianSchemes.laplacian(Gamma,T)",
+                "laplacianSchemes.laplacian(mu,U)",
+            ],
         )
         | patch("0/T", internalField="uniform 0")
         | patch("0/U", internalField="uniform (0 0 0)")
         | write("system/blockMeshDict", scalar_square(50))
         | patch(
             "system/fvSolution",
-            remove=["SIMPLE"],
-            **{
+            {
                 "solvers.T": {
                     "solver": "PBiCGStab",
                     "preconditioner": "DILU",
@@ -150,6 +149,7 @@ CASES: dict[str, Pipeline] = {
                     "relTol": 0,
                 }
             },
+            remove=["SIMPLE"],
         )
     ),
     "setup_snGrad": SCALAR_BOX_5X5,
@@ -191,12 +191,12 @@ CASES: dict[str, Pipeline] = {
         | patch("constant/transportProperties", remove=["transportModel"])
         | patch(
             "system/fvSchemes",
+            {"ddtSchemes.ddt(nfU)": "BDF1"},
             remove=[
                 "ddtSchemes.ddt(U)",
                 "divSchemes.div((nuEff*dev2(T(grad(U)))))",
                 "laplacianSchemes.laplacian(rAUf,p)",
             ],
-            **{"ddtSchemes.ddt(nfU)": "BDF1"},
         )
     ),
     "setup_kEpsilon": RAS_BOX,
@@ -213,26 +213,26 @@ CASES: dict[str, Pipeline] = {
         RAS_BOX
         | field("k", bc={"fixedWalls": FixedValueBC(value=9.375e-4)})
         | field("nut", bc={"fixedWalls": CalculatedBC(value=9.375e-6)})
-        | patch("constant/turbulenceProperties", **{"RAS.RASModel": "kOmegaSST"})
+        | patch("constant/turbulenceProperties", {"RAS.RASModel": "kOmegaSST"})
         | patch(
             "system/fvSchemes",
+            {
+                "ddtSchemes.ddt(omega)": "Euler",
+                "gradSchemes.grad(omega)": "Gauss linear",
+                "divSchemes.div(phi,omega)": "Gauss upwind",
+                "laplacianSchemes.laplacian(DomegaEff,omega)": "Gauss linear uncorrected",
+            },
             remove=[
                 "ddtSchemes.ddt(epsilon)",
                 "gradSchemes.grad(epsilon)",
                 "divSchemes.div(phi,epsilon)",
                 "laplacianSchemes.laplacian(DepsilonEff,epsilon)",
             ],
-            **{
-                "ddtSchemes.ddt(omega)": "Euler",
-                "gradSchemes.grad(omega)": "Gauss linear",
-                "divSchemes.div(phi,omega)": "Gauss upwind",
-                "laplacianSchemes.laplacian(DomegaEff,omega)": "Gauss linear uncorrected",
-            },
         )
         | patch(
             "system/fvSolution",
+            {"solvers.omega": _TURBULENCE_SOLVER, "solvers.omegaFinal": _TURBULENCE_SOLVER},
             remove=["solvers.epsilon", "solvers.epsilonFinal"],
-            **{"solvers.omega": _TURBULENCE_SOLVER, "solvers.omegaFinal": _TURBULENCE_SOLVER},
         )
     ),
     "setup_pressureVelocityCoupling": LES_BOX,

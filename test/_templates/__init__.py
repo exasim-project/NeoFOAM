@@ -3,18 +3,50 @@
 
 """Case templates for tests, each named for the case it holds.
 
-Each other template writes its ``system/controlDict`` from ``control.CONTROL`` and the
-entries it changes. The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds
-from, get none: CTest copies in the one CMake generates for each case.
+Pick one from the catalogue; ``used by`` names the folders under ``test/`` whose tests build
+from it (``cpp``: ``_cases/cpp.py``, ``helpers``: ``test_helpers.py``):
 
-Each template's box mesh is a value of ``meshes.py``, written as its ``system/blockMeshDict``
-without meshing; ``block_mesh()`` meshes it. A template commits only ``system/`` and
-``constant/``: its ``0/`` fields are written by ``field()`` steps, each boundary condition
-named per patch, so no mesh is needed to build it.
+=======================  =============  ============  =============  ===========  ================
+template                 mesh (cells)   patches       ``0/``         controlDict  used by
+=======================  =============  ============  =============  ===========  ================
+LAMINAR_BOX              LAMINAR_DUCT   inlet,        p, U           yes          tools, cli,
+                         16x8x8         outlet,                                   helpers,
+                                        walls                                     casebuild, solver
+LID_DRIVEN_CAVITY_20X20  CAVITY_20X20   movingWall,   p, U           yes          cpp
+                         20x20x1        fixedWalls,
+                                        frontAndBack
+PITZ_DAILY               committed      inlet,        epsilon, k,    yes          solver
+                         5 blocks       outlet,       nut, nuTilda,
+                                        upperWall,    omega, p, U
+                                        lowerWall,
+                                        frontAndBack
+RAS_BOX                  RAS_CUBE       fixedWalls,   epsilon, k,    no           cpp
+                         3x3x3          inlet,        nut, omega,
+                                        outlet        p, U
+LES_BOX                  RAS_CUBE       fixedWalls,   nut, nuTilda,  no           cpp
+                         3x3x3          inlet,        p, U
+                                        outlet
+SCALAR_BOX_3X3           scalar_square  fixedWalls,   T, U           no           cpp
+                         3x3x1          frontAndBack
+SCALAR_BOX_5X5           committed      fixedWalls,   T, U           no           cpp
+                         5x5x1          frontAndBack
+=======================  =============  ============  =============  ===========  ================
 
-A test starts from a template and patches what it needs::
+None is meshed: ``block_mesh()`` meshes the ``blockMeshDict`` it writes or commits.
 
-    LAMINAR_BOX | patch("system/fvSchemes", **{"laplacianSchemes.default": "Gauss linear"})
+The templates with a ``system/controlDict`` write it from ``control.CONTROL`` and the
+entries they change. The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds
+from, get none: CTest copies in the one CMake generates for each case. Without one,
+``field()`` writes at OpenFOAM's default of 6 significant digits.
+
+A template whose mesh is one box takes it from ``meshes.py`` and writes it as its
+``system/blockMeshDict`` without meshing; the others commit their ``blockMeshDict``. A
+template commits only ``system/`` and ``constant/``: its ``0/`` fields are written by
+``field()`` steps, each boundary condition named per patch, so no mesh is needed to build it.
+
+A test starts from a template and patches what it needs, dotted keys in the mapping::
+
+    LAMINAR_BOX | patch("system/fvSchemes", {"laplacianSchemes.default": "Gauss linear"})
 
 Every entry is written out: no regex keys and no ``$``/``#`` macros
 (``test/test_templates.py`` checks this), so ``patch`` can edit any file.

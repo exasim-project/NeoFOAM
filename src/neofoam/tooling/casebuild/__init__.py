@@ -30,9 +30,10 @@ Interface (``__all__`` — grouped by role):
   :func:`snappy_hex_mesh`, :func:`set_fields`, which runs OpenFOAM's ``setFields``, and
   :func:`field`, which defines or updates a field of the case
   (after the meshing step when a value or :data:`ALL_PATCHES` reads the mesh).
-* **Values** passed to a step: :func:`box` returns a box ``blockMeshDict`` that
-  ``block_mesh(box(...))`` writes before meshing (``write("system/blockMeshDict", box(...))``
-  writes it alone), its patches named by :class:`Patch` (or :data:`SIDES`, one per side);
+* **Values** passed to a step: :func:`box` returns a :class:`BoxMesh`, a box
+  ``blockMeshDict`` that ``block_mesh(box(...))`` writes before meshing
+  (``write("system/blockMeshDict", box(...))`` writes it alone), its patches named by
+  :class:`Patch` over the sides :data:`Side` names (or :data:`SIDES`, one per side);
   ``block_mesh()`` meshes the case's own.
   :func:`set_regions` returns a per-cell value for ``field(internal=...)`` from setFields
   selectors, :class:`Dim` the field's ``dimensions``, :data:`ALL_PATCHES` the ``bc`` key
@@ -42,8 +43,7 @@ Interface (``__all__`` — grouped by role):
   is the one-field shortcut on the case you hold.
 
 Internals, off the interface but importable from their modules: the ``run_tool``
-``ToolSpec`` driver behind the meshing steps (``casebuild.meshing``), the
-``BoxMesh`` value :func:`box` returns (``casebuild.meshing``), and the ``read_field`` free
+``ToolSpec`` driver behind the meshing steps (``casebuild.meshing``), and the ``read_field`` free
 function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
 
@@ -55,7 +55,15 @@ from neofoam.tooling.casebuild.fields import (
     field,
     set_regions,
 )
-from neofoam.tooling.casebuild.meshing import SIDES, Patch, block_mesh, box, snappy_hex_mesh
+from neofoam.tooling.casebuild.meshing import (
+    SIDES,
+    BoxMesh,
+    Patch,
+    Side,
+    block_mesh,
+    box,
+    snappy_hex_mesh,
+)
 from neofoam.tooling.casebuild.pipeline import (
     CaseDir,
     Pipeline,
@@ -80,7 +88,9 @@ __all__ = [
     "block_mesh",
     "snappy_hex_mesh",
     "box",
+    "BoxMesh",
     "Patch",
+    "Side",
     "SIDES",
     "field",
     "set_regions",
