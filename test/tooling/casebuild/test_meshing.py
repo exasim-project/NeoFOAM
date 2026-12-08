@@ -6,16 +6,18 @@
 Each runs a real in-process mesh via the reused ``neofoam.tools`` mesh tools (pybFoam is
 a hard dep — no skip). Point counts are exact for structured block meshes
 (``(nx+1)(ny+1)(nz+1)``), so those are the assertions; snappy is proven by refinement
-(more points than the background mesh). Committed cases are staged into ``tmp_path``.
+(more points than the background mesh). Committed cases are staged into ``tmp_path``; the
+snappy case is the cavity's controlDict, fvSchemes and fvSolution with its own
+``blockMeshDict`` and ``snappyHexMeshDict`` laid over them.
 """
 
 from pathlib import Path
 
-from neofoam.tooling.casebuild import block_mesh, box, from_template, snappy_hex_mesh
+from neofoam.tooling.casebuild import block_mesh, box, copy, empty, from_template, snappy_hex_mesh
 
 CASES = Path(__file__).parent / "cases"
 CAVITY = CASES / "cavity"
-SNAPPY = CASES / "snappy"
+SNAPPY = empty() | copy(CAVITY / "system", "system") | copy(CASES / "snappy", ".")
 
 
 def _n_points(case_path: Path) -> int:
@@ -40,6 +42,6 @@ def test_box_synthesizes_dict_at_requested_resolution(tmp_path: Path) -> None:
 
 
 def test_snappy_refines_the_background_mesh(tmp_path: Path) -> None:
-    background = (from_template(SNAPPY) | block_mesh()).build_at(tmp_path / "bg")
-    refined = (from_template(SNAPPY) | block_mesh() | snappy_hex_mesh()).build_at(tmp_path / "snap")
+    background = (SNAPPY | block_mesh()).build_at(tmp_path / "bg")
+    refined = (SNAPPY | block_mesh() | snappy_hex_mesh()).build_at(tmp_path / "snap")
     assert _n_points(refined.path) > _n_points(background.path)

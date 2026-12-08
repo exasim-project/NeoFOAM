@@ -35,12 +35,10 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from _helpers import FPE_TRAP_OFF, run_python
 from solver.incompressibleFluid.case_presets import lid_driven_cavity
 from solver.incompressibleFluid.solved_case import CAVITY_TEMPLATE
 
@@ -48,7 +46,7 @@ from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, from_templat
 
 _DRIVER = Path(__file__).parent / "_sampling_driver.py"
 
-#: ``cases/cavity3x3``: a 0.1 x 0.1 x 0.01 m box of 3 x 3 x 1 cells, so a cut
+#: ``cases/lid_driven_cavity_3x3``: a 0.1 x 0.1 x 0.01 m box of 3 x 3 x 1 cells, so a cut
 #: normal to x has this area and the cell centres sit at these y.
 _CROSS_SECTION = 0.1 * 0.01
 _CELL_CENTRES_Y = (1 / 60, 3 / 60, 5 / 60)
@@ -70,14 +68,7 @@ def sampled(tmp_path_factory: pytest.TempPathFactory) -> dict[str, float]:
     ).build_at(tmp_path_factory.mktemp("sampling") / "cavity")
     out = case.path / "sampled.json"
 
-    run = subprocess.run(
-        [sys.executable, str(_DRIVER), str(case.path), str(out)],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-    )
-    assert run.returncode == 0, f"sampling driver aborted:\n{run.stdout[-2000:]}\n{run.stderr}"
+    run_python(_DRIVER, case, str(case.path), str(out), env=FPE_TRAP_OFF)
     return dict(json.loads(out.read_text()))
 
 

@@ -35,17 +35,14 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import from_template
-
-from .conftest import overlay
+from neofoam.tooling.casebuild import copy, from_template
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases" / "alphaCourant"
@@ -210,7 +207,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
 
 def _stage(dest: Path) -> Path:
     """Compose the checked-in row4 case inputs; the worker meshes on top."""
-    (from_template(_CASES / "common") | overlay(_CASES / "row4")).build_at(dest)
+    (from_template(_CASES / "common") | copy(_CASES / "row4", ".")).build_at(dest)
     # Pristine copy of the base controlDict: the worker rewrites
     # system/controlDict from this template every scenario, so no scenario's
     # keys leak into the next one.
@@ -224,13 +221,7 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     case = _stage(tmp_path_factory.mktemp("row4") / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": SCENARIOS}))
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case), str(request)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return dict(json.loads((case / "result.json").read_text()))
+    return run_worker(_WORKER, case, str(case), str(request))
 
 
 # --- 1. adjustTimeStep no / absent: early return -----------------------------

@@ -6,89 +6,47 @@
 Both solvers run on the bundled ``tutorials/pitzDaily`` case for a short
 time interval. The volScalar/volVectorField outputs are loaded from disk
 and compared numerically; the solvers should match to round-off.
+
+Tolerance: ``pytest.approx`` takes ``max(rel * |expected|, abs)`` per cell, which is
+never looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
 """
 
-import subprocess
 from pathlib import Path
 
 import pytest
+from _helpers import run_solver
 
-from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, from_template, patch
 
-from .._run_case import cwd
-from .comparison_helpers import (
-    compare_solver_fields,
-)
+PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
 
-FIELDS_TO_COMPARE = [
-    ("U", "volVectorField"),
-    ("p", "volScalarField"),
-    ("k", "volScalarField"),
-    ("epsilon", "volScalarField"),
-]
+SAME_TO_ROUND_OFF = 1e-10  # relative to each cell's value
+ROUND_OFF_NEAR_ZERO = 1e-15  # absolute, where a field passes through zero
+
+END_TIME = 0.01
+_CONTROL_DICT = {"endTime": END_TIME, "writeControl": "adjustable", "writeInterval": END_TIME}
 
 
-def test_pitzDaily_solver_comparison(tmp_path: Path) -> None:
+@pytest.fixture
+def pipeline() -> Pipeline:
+    return from_template(PITZDAILY) | block_mesh() | patch("system/controlDict", _CONTROL_DICT)
+
+
+def test_pitzDaily_solver_comparison(case: CaseDir) -> None:
     """Compare incompressibleFluid against native pimpleFoam on pitzDaily."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "tutorials" / "pitzDaily"
+    pimpleFoam = run_solver("pimpleFoam", case)
+    incompressibleFluid = run_solver("incompressibleFluid", case)
 
-    end_time = 0.01
-    write_interval = 0.01
-
-    # Build cases using casebuild pipeline
-    test_case_custom = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
-    ).build_at(tmp_path / "pitzDaily_custom_solver")
-
-    test_case_native = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-            },
-        )
-    ).build_at(tmp_path / "pitzDaily_native_solver")
-
-    # Run custom solver
-    with cwd(test_case_custom.path):
-        run(["incompressibleFluid"])
-
-    # Run native solver
-    result = subprocess.run(
-        ["pimpleFoam", "-case", str(test_case_native.path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
+    assert incompressibleFluid.time == pimpleFoam.time == END_TIME
+    assert incompressibleFluid.U == pytest.approx(
+        pimpleFoam.U, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
     )
-    assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
-
-    # Compare fields
-    all_match, failed_fields, failed_details = compare_solver_fields(
-        test_case_custom.path,
-        test_case_native.path,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-15,
+    assert incompressibleFluid.p == pytest.approx(
+        pimpleFoam.p, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
     )
-
-    if not all_match:
-        parts = []
-        for fname in failed_fields:
-            max_abs, max_rel = failed_details.get(fname, (float("nan"), float("nan")))
-            parts.append(f"{fname}(abs={max_abs:.3e}, rel={max_rel:.3e})")
-        pytest.fail("Field values differ between solvers: " + ", ".join(parts))
+    assert incompressibleFluid.k == pytest.approx(
+        pimpleFoam.k, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
+    )
+    assert incompressibleFluid.epsilon == pytest.approx(
+        pimpleFoam.epsilon, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
+    )

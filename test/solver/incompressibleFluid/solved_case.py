@@ -5,7 +5,7 @@
 
 Test-only helper (not shipped). Three e2e modules — this package's
 ``test_post_process.py`` and ``test/postprocess/test_sources_e2e.py`` /
-``test_residuals_e2e.py`` — all need the same case: ``cases/cavity3x3`` under
+``test_residuals_e2e.py`` — all need the same case: ``cases/lid_driven_cavity_3x3`` under
 the :func:`case_presets.lid_driven_cavity` preset, a checked-in declaration
 directory copied over it, blockMesh, and the solver run to the end. One copy is
 what keeps the three from drifting apart, as they already had over
@@ -14,7 +14,7 @@ what keeps the three from drifting apart, as they already had over
 ``sys.path`` for both packages.
 
 **Subprocess per run.** One ``Foam::Time`` per process, so the solver runs in a
-fresh interpreter with ``FOAM_SIGFPE`` off, as everywhere else in these tests.
+fresh interpreter (``_helpers.run_python``) with OpenFOAM's floating-point trap on.
 
 **``writePrecision 12``.** Every e2e expectation is recomputed from the *written*
 time directory, so its ASCII round-trip is the whole error budget; twelve digits
@@ -25,22 +25,20 @@ from __future__ import annotations
 
 import csv
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Optional
+
+from _helpers import run_python
 
 from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, configs, from_template, patch
 
 from .case_presets import lid_driven_cavity
 
-#: ``cases/cavity3x3``: 3x3x1 uniform cells in a 0.1 x 0.1 x 0.01 m box, lid on
+#: ``cases/lid_driven_cavity_3x3``: 3x3x1 uniform cells in a 0.1 x 0.1 x 0.01 m box, lid on
 #: ``movingWall``. blockMesh numbers its cells with ``x`` fastest.
-CAVITY_TEMPLATE = Path(__file__).parent / "cases" / "cavity3x3"
+CAVITY_TEMPLATE = Path(__file__).parent / "cases" / "lid_driven_cavity_3x3"
 
 _SOLVER_DRIVER = """
-import os
-os.environ["FOAM_SIGFPE"] = ""
 from neofoam.solver.incompressibleFluid import run
 run(["incompressibleFluid"])
 """
@@ -105,17 +103,7 @@ def solved_cavity(
 
 def solve_serially(case: CaseDir) -> None:
     """Run ``incompressibleFluid`` to the end in ``case``, in a fresh interpreter."""
-    solve = subprocess.run(
-        [sys.executable, "-c", _SOLVER_DRIVER],
-        cwd=case.path,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert solve.returncode == 0, (
-        f"incompressibleFluid aborted on {case.path.name}:\n"
-        f"{solve.stdout[-2000:]}\n{solve.stderr[-2000:]}"
-    )
+    run_python(_SOLVER_DRIVER, case)
 
 
 def read_table(case: CaseDir, name: str) -> tuple[list[str], list[list[str]]]:

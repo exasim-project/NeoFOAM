@@ -17,7 +17,7 @@ OpenFOAM's own regex dict-key matching (``found``/``subDict`` default to
   vary content through the format's reader/writer, never text-patch a copy),
   mirroring ``test_selection.py``'s technique.
 
-The ``alphaPhiUn`` tests exercise ``cases/vofRow4/common``'s executed pipeline
+The ``alphaPhiUn`` tests exercise ``cases/vof_four_cell_channel/common``'s executed pipeline
 plus one live ``alpha_advection`` call, through ``_alpha_phi_un_worker.py`` (its
 own ``Foam::Time`` — see TEST_STYLE's "one Foam::Time per process").
 
@@ -51,24 +51,22 @@ question, answered against native interFoam in
 ``test/solver/incompressibleVoF/test_cranknicolson_alpha_ddt.py``.
 """
 
-import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from _helpers import run_worker
 from pybFoam import dictionary
 
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.mules import (
     alpha_ddt_off_centring,
     read_alpha_controls,
 )
-from neofoam.tooling.casebuild import Step, patch
+from neofoam.tooling.casebuild import Step, block_mesh, patch
 
 from ....conftest import alpha_controls, build_case
 
-#: The case variants this module runs, as casebuild steps on ``vofRow4/common``.
+#: The case variants this module runs, as casebuild steps on ``vofFourCellChannel/common``.
 _SUB_CYCLE: tuple[Step, ...] = (alpha_controls(nAlphaSubCycles=3),)
 _CRANK_NICOLSON: tuple[Step, ...] = (
     patch("system/fvSchemes", **{"ddtSchemes.default": "CrankNicolson 0.5"}),
@@ -83,26 +81,6 @@ _PREV_CORR_WORKER = Path(__file__).parent / "_prev_corr_worker.py"
 _CRANK_NICOLSON_WORKER = Path(__file__).parent / "_crank_nicolson_worker.py"
 
 _CASES = Path(__file__).parent.parent / "cases"
-
-
-def _run_worker(case: Path, worker: Path, dump: str) -> dict:
-    """Mesh *case*, run *worker* in its own process and read back its JSON dump."""
-    subprocess.run(
-        ["blockMesh", "-case", str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    subprocess.run(
-        [sys.executable, str(worker), str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    result: dict = json.loads((case / dump).read_text())
-    return result
 
 
 def test_read_alpha_controls_resolves_the_regex_key_and_defaults_the_rest(
@@ -167,8 +145,10 @@ def test_read_alpha_controls_falls_back_to_defaults_for_missing_keys(
 @pytest.fixture(scope="module")
 def alpha_phi_un_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Run the VoF pipeline on the base case and one ``alpha_advection`` call."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4_alphaPhiUn") / "case")
-    return _run_worker(case, _ALPHA_PHI_UN_WORKER, "alpha_phi_un.json")
+    case = build_case(
+        tmp_path_factory.mktemp("vofFourCellChannel_alphaPhiUn") / "case", block_mesh()
+    )
+    return run_worker(_ALPHA_PHI_UN_WORKER, case, str(case))
 
 
 def test_alpha_phi_un_is_filled_in_place_by_the_alpha_solve(
@@ -179,7 +159,7 @@ def test_alpha_phi_un_is_filled_in_place_by_the_alpha_solve(
     ``still_registered_name`` proves the fix: a fresh same-named field would
     have self-deregistered from the objectRegistry (the ``failed lookup of
     alphaPhiUn`` bug); the solve must assign into the persistent one instead.
-    The filled value is not just "changed" — on vofRow4's real
+    The filled value is not just "changed" — on vofFourCellChannel's real
     rho1=1000/rho2=1/g=(0 -9.81 0) damBreak setup it is a fixed, hand-verified
     number.
     """
@@ -200,8 +180,10 @@ def test_alpha_phi_un_is_filled_in_place_by_the_alpha_solve(
 @pytest.fixture(scope="module")
 def sub_cycle_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """One ``alpha_advection`` call on a 3-sub-cycle case; the Time state it saw."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4SubCycle") / "case", *_SUB_CYCLE)
-    return _run_worker(case, _SUB_CYCLE_WORKER, "sub_cycle.json")
+    case = build_case(
+        tmp_path_factory.mktemp("vofFourCellChannelSubCycle") / "case", *_SUB_CYCLE, block_mesh()
+    )
+    return run_worker(_SUB_CYCLE_WORKER, case, str(case))
 
 
 def test_the_sub_cycle_advances_a_real_foam_time_once_per_sub_step(
@@ -251,8 +233,8 @@ def test_the_mixture_is_corrected_once_more_after_the_alpha_block(
     than measured. It is not once *per* sub-cycle: nine inner corrections at
     ``deltaT/3``, then a single one back on the real time step.
     """
-    case = build_case(tmp_path / "case", *case_steps)
-    run = _run_worker(case, _MIXTURE_CORRECT_WORKER, "mixture_correct.json")
+    case = build_case(tmp_path / "case", *case_steps, block_mesh())
+    run = run_worker(_MIXTURE_CORRECT_WORKER, case, str(case))
 
     assert run["delta_t_at_each_correct"] == pytest.approx(expected_delta_t_at_each_correct)
 
@@ -269,8 +251,12 @@ def prev_corr_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[d
     """
     runs: dict[str, list[dict]] = {}
     for label, steps in (("off", ()), ("on", _PREV_CORR)):
-        case = build_case(tmp_path_factory.mktemp(f"vofRow4PrevCorr_{label}") / "case", *steps)
-        runs[label] = _run_worker(case, _PREV_CORR_WORKER, "prev_corr.json")["passes"]
+        case = build_case(
+            tmp_path_factory.mktemp(f"vofFourCellChannelPrevCorr_{label}") / "case",
+            *steps,
+            block_mesh(),
+        )
+        runs[label] = run_worker(_PREV_CORR_WORKER, case, str(case))["passes"]
     return runs
 
 
@@ -381,8 +367,12 @@ def test_alpha_ddt_off_centring_rejects_what_mules_has_no_branch_for(
 @pytest.fixture(scope="module")
 def crank_nicolson_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Two time steps under ``CrankNicolson 0.5``; the ocCoeff each one read."""
-    case = build_case(tmp_path_factory.mktemp("vofRow4CrankNicolson") / "case", *_CRANK_NICOLSON)
-    return _run_worker(case, _CRANK_NICOLSON_WORKER, "crank_nicolson.json")
+    case = build_case(
+        tmp_path_factory.mktemp("vofFourCellChannelCrankNicolson") / "case",
+        *_CRANK_NICOLSON,
+        block_mesh(),
+    )
+    return run_worker(_CRANK_NICOLSON_WORKER, case, str(case))
 
 
 def test_the_first_time_step_of_a_crank_nicolson_run_is_off_centred_as_euler(
@@ -404,8 +394,8 @@ def test_alpha_advection_rejects_sub_cycling_a_crank_nicolson_case(
     refuse it rather than silently integrate the sub-steps as Euler (which is
     what makes the combination look like it works).
     """
-    case = build_case(tmp_path / "case", *_CRANK_NICOLSON_SUB_CYCLE)
-    run = _run_worker(case, _CRANK_NICOLSON_WORKER, "crank_nicolson.json")
+    case = build_case(tmp_path / "case", *_CRANK_NICOLSON_SUB_CYCLE, block_mesh())
+    run = run_worker(_CRANK_NICOLSON_WORKER, case, str(case))
 
     assert run["oc_coeffs"] == []
     assert "Sub-cycling is not supported" in run["error"]

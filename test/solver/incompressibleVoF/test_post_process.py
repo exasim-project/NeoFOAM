@@ -10,13 +10,13 @@ the solver loads the case's declaration, steps ``post_process`` last in its own
 (solver-owned) time loop, and that the number in the CSV is the volume integral
 of the phase fraction as it was written.
 
-**The case.** ``cases/damBreakBox`` overlays ``cases/vofRow4/common`` — the same
-interFoam damBreak physical properties and dictionaries — with a 4x4x1 unit box
+**The case.** The conftest's ``DAM_BREAK_BOX`` template (``cases/damBreakBox``):
+the interFoam damBreak physical properties and dictionaries of ``VOF_FOUR_CELL_CHANNEL`` on a
+4x4x1 unit box
 whose only patches are ``noSlip`` walls and one ``empty`` pair, plus a water
 column filling the two left-hand cell columns. It is the smallest VoF case that
-both *moves* and *conserves*: ``cases/vofRow4/common`` is a through-flow (water
-enters at the inlet) and its closed sibling
-``models/pressure_velocity/cases/closed`` is one cell tall, where a horizontal
+both *moves* and *conserves*: ``VOF_FOUR_CELL_CHANNEL`` is a through-flow (water
+enters at the inlet) and its closed sibling ``CLOSED_BOX`` is one cell tall, where a horizontal
 density step is exactly hydrostatic and nothing ever moves. Here the column
 collapses to the right under gravity, while every boundary flux is zero — so
 ``volIntegrate(alpha.water)`` is a genuine mass-conservation check on a field
@@ -25,11 +25,11 @@ that is genuinely changing.
 **Tolerances.** Two different budgets:
 
 * the *drift* over the run is bounded by the alpha equation's own linear-solver
-  tolerance, ``1e-8`` in ``system/fvSolution``'s ``"alpha.water.*"`` dict, once
+  tolerance, ``1e-8`` in ``system/fvSolution``'s ``alpha.water`` dicts, once
   per step for five steps — hence ``_CONSERVATION_RTOL`` of 1e-7. Measured drift
   on this case is 5.7e-10, two decades inside it.
 * the *last row against a recomputation from disk* is limited only by the ASCII
-  round-trip of the written field; ``cases/vofRow4/common`` writes
+  round-trip of the written field; the case writes
   ``writePrecision 17``, so ``_READBACK_RTOL`` of 1e-12 is loose by orders of
   magnitude and only covers the summation order.
 
@@ -37,9 +37,9 @@ The cell volume is a pre-written literal: a unit box cut into 4x4x1 cells, so
 every cell holds exactly 1/16.
 
 **Subprocess per run.** One ``Foam::Time`` per process, as everywhere else in
-these tests, so the solver runs in a fresh interpreter with ``FOAM_SIGFPE`` off.
-The reference read of ``alpha.water`` gets its own process again via
-``CaseDir.read_field``.
+these tests, so the solver runs in a fresh interpreter (``_helpers.run_python``)
+with OpenFOAM's floating-point trap on.
+The reference read of ``alpha.water`` goes through ``CaseDir.read_field``.
 
 **Placement.** That ``post_process`` is stepped *after* ``write_output`` is what
 the CSV rows mean, and a solved case cannot show it (nothing mutates the fields
@@ -49,23 +49,22 @@ core models the graph step reads faked down to their names and op names.
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
 import pytest
+from _helpers import run_python
 from numpy.testing import assert_allclose
 
 from neofoam.framework.context import Context
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleVoF.incompressibleVoF import execution_graph
-from neofoam.tooling.casebuild import CaseDir, block_mesh, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, patch
 
 from ..incompressibleFluid.solved_case import read_table
-from .conftest import build_case, overlay
+from .conftest import DAM_BREAK_BOX
 
 _CASES = Path(__file__).parent / "cases"
 
@@ -86,41 +85,26 @@ _CONSERVATION_RTOL = 1e-7
 _READBACK_RTOL = 1e-12
 
 _SOLVER_DRIVER = """
-import os
-os.environ["FOAM_SIGFPE"] = ""
 from neofoam.solver.incompressibleVoF import run
 run(["incompressibleVoF"])
 """
 
 
 def solved_box(dest: Path, *, declarations_dir: Optional[Path] = None) -> CaseDir:
-    """Build ``cases/damBreakBox`` at *dest*, overlay *declarations_dir*, solve it.
+    """Build :data:`DAM_BREAK_BOX` at *dest*, copy *declarations_dir* in, solve it.
 
     Pass the directory holding the case's ``system/postProcess.yaml`` as
     *declarations_dir*, or leave it out for a case that declares no table.
     """
-    layers = [_CASES / "damBreakBox"]
+    pipeline = DAM_BREAK_BOX
     if declarations_dir is not None:
-        layers.append(declarations_dir)
-    case = CaseDir(
-        build_case(
-            dest,
-            overlay(*layers),
-            patch("system/controlDict", endTime=_END_TIME, deltaT=_DELTA_T),
-            block_mesh(),
-        )
+        pipeline = pipeline | copy(declarations_dir, ".")
+    pipeline = (
+        pipeline | patch("system/controlDict", endTime=_END_TIME, deltaT=_DELTA_T) | block_mesh()
     )
+    case = pipeline.build_at(dest)
 
-    solve = subprocess.run(
-        [sys.executable, "-c", _SOLVER_DRIVER],
-        cwd=case.path,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert solve.returncode == 0, (
-        f"incompressibleVoF aborted on {dest.name}:\n{solve.stdout[-2000:]}\n{solve.stderr[-2000:]}"
-    )
+    run_python(_SOLVER_DRIVER, case)
     return case
 
 

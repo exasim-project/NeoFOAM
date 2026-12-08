@@ -41,8 +41,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_python
 
-from turbulence._parity_case import run_worker, wall_function_case
+from turbulence._parity_case import PARITY_WORKER, wall_function_case
 
 #: ``(model, fields it owns, agreement bound as a fraction of the field's peak)``.
 #: Both models use ``kqRWallFunction`` for ``k`` and ``nutkWallFunction`` for
@@ -53,7 +54,7 @@ from turbulence._parity_case import run_worker, wall_function_case
 #: own case rather than this one.
 #:
 #: Both backends solve the same matrix to an absolute residual of 1e-14
-#: (the shared ``parity_base/system/fvSolution``), so the bound is round-off, not
+#: (the shared ``turbulence_box/system/fvSolution``), so the bound is round-off, not
 #: solver tolerance — ``kEpsilon`` measures 4e-14 of peak. ``kOmegaSST`` measures
 #: 4e-8: its ``F1``/``F2`` blending chain (``tanh``/``pow4``/``sqrt`` over
 #: ``CDkOmega``) is evaluated in a different association order on the two
@@ -89,9 +90,12 @@ def test_wall_cells_match_pybfoam_after_one_correct(
     """One ``correct`` step leaves the NeoN wall cells equal to pybFoam's."""
     case = wall_function_case(model).build_at(tmp_path / "case").path
 
-    run_worker("mesh", case)  # the case ships its own 0/ fields; do not reseed
-    run_worker("reference", case)  # pybFoam wall functions
-    run_worker("subject", case)  # the NeoN closure's wall functions
+    # the case ships its own 0/ fields; do not reseed
+    run_python(PARITY_WORKER, case, "mesh", str(case))
+    # pybFoam wall functions
+    run_python(PARITY_WORKER, case, "reference", str(case))
+    # the NeoN closure's wall functions
+    run_python(PARITY_WORKER, case, "subject", str(case))
 
     for name in fields:
         reference = np.load(case / f"reference_{name}.npy")

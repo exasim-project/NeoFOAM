@@ -8,7 +8,6 @@ no case runs; a fresh Typer group keeps the real ``solver`` group untouched.
 """
 
 import os
-import shutil
 import sys
 from collections.abc import Iterator
 from importlib import metadata
@@ -16,15 +15,19 @@ from pathlib import Path
 
 import pytest
 import typer
+from _templates import LAMINAR_BOX
 from typer.testing import CliRunner
 
 import neofoam.tools.run as run_mod
 from neofoam.cli.app import _add_plugin_commands, _add_plugin_solvers, app
 from neofoam.core.entry_points import CLI_GROUP, PLUGIN_GROUP, SOLVER_GROUP
 from neofoam.solver.incompressibleFluid.create_fields import create_init
+from neofoam.tooling.casebuild import copy
 from neofoam.tools.run import run_preprocess
 
-CASE = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+#: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
+PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 PLUGIN_MODULES = Path(__file__).parent / "cases" / "plugin_modules"
 
 
@@ -71,11 +74,12 @@ def _solver_group(*builtin: str) -> typer.Typer:
     return solvers
 
 
-def test_pipeline_detected_without_flag() -> None:
+def test_pipeline_detected_without_flag(tmp_path: Path) -> None:
+    case = CASE.build_at(tmp_path / "case").path
     cwd = Path.cwd()
-    os.chdir(CASE)
+    os.chdir(case)
     try:
-        runner = create_init(CASE)
+        runner = create_init(case)
         runner.argv = ["incompressibleFluid"]
         runner.run_load()
     finally:
@@ -87,11 +91,12 @@ def test_pipeline_detected_without_flag() -> None:
     ]
 
 
-def test_no_preprocess_flag_skips_detection() -> None:
+def test_no_preprocess_flag_skips_detection(tmp_path: Path) -> None:
+    case = CASE.build_at(tmp_path / "case").path
     cwd = Path.cwd()
-    os.chdir(CASE)
+    os.chdir(case)
     try:
-        runner = create_init(CASE)
+        runner = create_init(case)
         runner.argv = ["incompressibleFluid", "--no-preprocess"]
         runner.run_load()
     finally:
@@ -128,8 +133,7 @@ def test_solver_command_rejects_postprocess_with_a_clear_error() -> None:
 
 
 def test_preprocess_command_runs_pipeline_only(tmp_path: Path) -> None:
-    case = tmp_path / "case"
-    shutil.copytree(CASE, case)
+    case = CASE.build_at(tmp_path / "case").path
     cwd = Path.cwd()
     os.chdir(case)
     try:

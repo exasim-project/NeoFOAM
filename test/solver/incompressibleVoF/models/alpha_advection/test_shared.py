@@ -8,7 +8,7 @@ Two levels, mirroring ``test/solver/incompressibleVoF/test_create_fields.py``:
 * the **step list** (names, categories, dependency edges) is pure description
   and is asserted in-process;
 * the **values** those steps produce come from the one executed pipeline of
-  ``cases/vofRow4/common`` (see ``test/solver/incompressibleVoF/conftest.py`` — one
+  ``cases/vof_four_cell_channel/common`` (see ``test/solver/incompressibleVoF/conftest.py`` — one
   ``Foam::Time`` per process, so it runs in a worker subprocess and dumps JSON).
   These steps are reached exactly as production reaches them: through
   ``create_init(...).run()`` with MULES selected.
@@ -72,56 +72,56 @@ def test_shared_steps_are_the_fields_with_their_edges_and_no_writes() -> None:
 
 
 def test_the_phase_fractions_and_densities_are_the_mixtures_own(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # alpha1/alpha2 are not read again — they are the mixture's fields, named
     # after the case's ``phases (water air)`` — and the two densities come from
     # constant/transportProperties (water rho 1000, air rho 1).
-    assert vof_row4.result["mixture"]["alpha1_name"] == "alpha.water"
-    assert vof_row4.result["mixture"]["alpha2_name"] == "alpha.air"
+    assert vof_four_cell_channel.result["mixture"]["alpha1_name"] == "alpha.water"
+    assert vof_four_cell_channel.result["mixture"]["alpha2_name"] == "alpha.air"
     assert (
-        vof_row4.result["mixture"]["rho1"],
-        vof_row4.result["mixture"]["rho2"],
+        vof_four_cell_channel.result["mixture"]["rho1"],
+        vof_four_cell_channel.result["mixture"]["rho2"],
     ) == (1000.0, 1.0)
 
 
-def test_alpha2_is_the_complement_of_alpha1(vof_row4: BuiltCase) -> None:
+def test_alpha2_is_the_complement_of_alpha1(vof_four_cell_channel: BuiltCase) -> None:
     # 0/alpha.water is (0 0.25 0.75 1).
-    assert vof_row4.internal("alpha2") == [1.0, 0.75, 0.25, 0.0]
+    assert vof_four_cell_channel.internal("alpha2") == [1.0, 0.75, 0.25, 0.0]
 
 
-def test_rho_is_the_alpha_weighted_mixture_density(vof_row4: BuiltCase) -> None:
+def test_rho_is_the_alpha_weighted_mixture_density(vof_four_cell_channel: BuiltCase) -> None:
     # rho = alpha1*rho1 + alpha2*rho2 = 999*alpha1 + 1. Swapping rho1/rho2 would
     # give (1000, 750.25, 250.75, 1), so the weighting is pinned, not just the
     # end points.
     assert_allclose(
-        vof_row4.internal("rho"),
+        vof_four_cell_channel.internal("rho"),
         [1.0, 250.75, 750.25, 1000.0],
         rtol=1e-12,
-        err_msg="vofRow4: rho must be alpha1*rho1 + alpha2*rho2",
+        err_msg="vofFourCellChannel: rho must be alpha1*rho1 + alpha2*rho2",
     )
 
 
 def test_rho_phi_is_the_interpolated_density_times_the_face_flux(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # rhoPhi = interpolate(rho)*phi on the 3 internal faces: the uniform mesh
     # halves the neighbouring rho values and phi = 2 doubles them again, so each
     # face carries rho_own + rho_nei.
     assert_allclose(
-        vof_row4.internal("rhoPhi"),
+        vof_four_cell_channel.internal("rhoPhi"),
         [251.75, 1001.0, 1750.25],
         rtol=1e-12,
-        err_msg="vofRow4: rhoPhi must be fvc.interpolate(rho)*phi",
+        err_msg="vofFourCellChannel: rhoPhi must be fvc.interpolate(rho)*phi",
     )
 
 
 def test_alpha_phi_un_is_registered_under_its_final_name_and_starts_at_zero(
-    vof_row4: BuiltCase,
+    vof_four_cell_channel: BuiltCase,
 ) -> None:
     # createAlphaFluxes.H: registered under the literal name "alphaPhiUn" so
     # e.g. the scalarTransport functionObject's ``phase`` lookup finds it, and
     # zero-initialised (dimensionedScalar(phi.dimensions(), Zero)); MULES fills
     # it in place during the alpha solve, not at build time.
-    assert vof_row4.result["registered_names"]["alphaPhiUn"] == "alphaPhiUn"
-    assert vof_row4.internal("alphaPhiUn") == [0.0, 0.0, 0.0]
+    assert vof_four_cell_channel.result["registered_names"]["alphaPhiUn"] == "alphaPhiUn"
+    assert vof_four_cell_channel.internal("alphaPhiUn") == [0.0, 0.0, 0.0]

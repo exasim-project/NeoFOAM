@@ -9,7 +9,7 @@ through the Python port and the bindings: ``TurbulenceModel::create`` selects th
 time step solves the momentum + pressure system *and* the SA ``nuTilda``
 transport PDE, then updates ``nut``.
 
-The case is the ready-to-run SA-DDES setup committed under ``test/setup_saddes``
+The case is the ready-to-run SA-DDES setup ``test/_templates/pitz_daily``
 (a seeded pitzDaily); the ``casebuild`` pipeline copies it and meshes it — the
 solver settings live in the case dicts, not in this file.
 
@@ -24,41 +24,27 @@ metric (two independent solver stacks drift even for laminar flow — see the
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
+from _helpers import FPE_TRAP_OFF, run_python
+from _templates import PITZ_DAILY
 
-from neofoam.tooling.casebuild import block_mesh, from_template
+from neofoam.tooling.casebuild import block_mesh
 
 
 def test_neoPimpleFoam_SA_DDES_runs_and_develops_turbulence(tmp_path: Path) -> None:
     """The SA-DDES turbulence path runs end-to-end and nut grows from its seed."""
-    repo_root = Path(__file__).parents[2]
-    source_case = repo_root / "test" / "setup_saddes"
-    case = (from_template(source_case) | block_mesh()).build_at(tmp_path / "sa_ddes")
+    case = (PITZ_DAILY | block_mesh()).build_at(tmp_path / "sa_ddes")
 
     # Run in an isolated subprocess: NeoN/Kokkos + OpenFOAM hold per-process global
     # state that does not survive a second in-process solver run. FOAM_SIGFPE is
     # disabled so the signal handler does not abort the wild early SA transient.
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
-            " NeoPimpleFoam(['neoPimpleFoam']).run()",
-        ],
-        cwd=str(case.path),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"neoPimpleFoam (SA-DDES) failed (rc={result.returncode}):\n{result.stderr[-3000:]}"
+    run_python(
+        "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
+        " NeoPimpleFoam(['neoPimpleFoam']).run()",
+        case,
+        env=FPE_TRAP_OFF,
     )
 
     nut = case.read_field("nut")

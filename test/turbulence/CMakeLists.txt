@@ -4,7 +4,7 @@
 # --- Generate controlDicts ---
 
 neofoam_generate_controldict(
-  turbulence/setup_kOmegaSST
+  setup_kOmegaSST
   APPLICATION
   simpleFoam
   END_TIME
@@ -13,7 +13,7 @@ neofoam_generate_controldict(
   0.01)
 
 neofoam_generate_controldict(
-  turbulence/setup_kEpsilon
+  setup_kEpsilon
   APPLICATION
   simpleFoam
   END_TIME
@@ -24,7 +24,7 @@ neofoam_generate_controldict(
   "libs    ( \"libturbulenceModels.so\" );")
 
 neofoam_generate_controldict(
-  turbulence/setup_epsilonWallFunction
+  setup_epsilonWallFunction
   APPLICATION
   simpleFoam
   END_TIME
@@ -37,9 +37,8 @@ neofoam_generate_controldict(
 # --- Tests ---
 
 neofoam_unit_test(spalartAllmarasDDES setup_pressureVelocityCoupling SOURCE spalartAllmarasDDES.cpp)
-neofoam_unit_test(kOmegaSST turbulence/setup_kOmegaSST SOURCE kOmegaSST.cpp)
-neofoam_unit_test(kEpsilon turbulence/setup_kEpsilon SOURCE kEpsilon.cpp)
-neofoam_unit_test(kqRWallFunction turbulence/setup_kEpsilon SOURCE kqRWallFunction.cpp)
-neofoam_unit_test(omegaWallFunction turbulence/setup_kOmegaSST SOURCE omegaWallFunction.cpp)
-neofoam_unit_test(epsilonWallFunction turbulence/setup_epsilonWallFunction SOURCE
-                  epsilonWallFunction.cpp)
+neofoam_unit_test(kOmegaSST setup_kOmegaSST SOURCE kOmegaSST.cpp)
+neofoam_unit_test(kEpsilon setup_kEpsilon SOURCE kEpsilon.cpp)
+neofoam_unit_test(kqRWallFunction setup_kEpsilon SOURCE kqRWallFunction.cpp)
+neofoam_unit_test(omegaWallFunction setup_kOmegaSST SOURCE omegaWallFunction.cpp)
+neofoam_unit_test(epsilonWallFunction setup_epsilonWallFunction SOURCE epsilonWallFunction.cpp)

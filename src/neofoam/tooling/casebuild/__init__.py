@@ -5,8 +5,8 @@
 
 Describe a case as a start state (:func:`empty` / :func:`from_template`) composed with
 ordered steps — a meshing strategy (:func:`block_mesh`, :func:`box`,
-:func:`snappy_hex_mesh`), :func:`patch`, :func:`configs` — via ``|``, then materialize
-it with ``.build_at(dest)``::
+:func:`snappy_hex_mesh`), :func:`patch`, :func:`write`, :func:`copy`, :func:`configs` —
+via ``|``, then materialize it with ``.build_at(dest)``::
 
     case = (
         from_template(src) | block_mesh()
@@ -15,22 +15,27 @@ it with ``.build_at(dest)``::
 
 A :class:`Pipeline` is a value — nothing touches disk until ``.build_at()`` — so it can be
 materialized repeatedly, and ``base | step`` forks a materialized :class:`CaseDir`.
+``template | modifications`` appends the steps of a pipeline started from :func:`empty`,
+so a set of modifications can be reused across templates.
 
 Interface (``__all__`` — grouped by role):
 
 * **Compose & materialize** (the narrow core): :class:`Pipeline`, :class:`CaseDir`,
   :data:`Step`, :func:`empty`, :func:`from_template`. ``|`` composes,
   ``.build_at(dest)`` materializes — one meaning each; everything else is a step.
-* **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch`,
-  :func:`configs`, :func:`block_mesh`, :func:`box`, :func:`snappy_hex_mesh`.
-* **Read back**: :meth:`CaseDir.read_field` — a method on the case you hold, not a
-  free function, so it is discoverable from the value.
+* **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch` edits
+  entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
+  committed file or directory, :func:`configs`, :func:`block_mesh`, :func:`box`,
+  :func:`snappy_hex_mesh`.
+* **Read back**: :func:`open_fields` opens one time folder of a case and reads its
+  fields by name on one ``Time`` and mesh, in this process; :meth:`CaseDir.read_field`
+  is the one-field shortcut on the case you hold.
 
 Internals, off the interface but importable from their modules: the ``run_tool``
 ``ToolSpec`` driver behind the meshing steps (``casebuild.meshing``), the
 ``BoxMeshStep`` parameter model (``casebuild.meshing``), the ``pipe`` function
 (a second spelling of ``|`` — ``casebuild.pipeline``), and the ``read_field`` free
-function ``CaseDir.read_field`` delegates to (``casebuild.reader``).
+function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
 
 from neofoam.tooling.casebuild.meshing import block_mesh, box, snappy_hex_mesh
@@ -41,7 +46,8 @@ from neofoam.tooling.casebuild.pipeline import (
     empty,
     from_template,
 )
-from neofoam.tooling.casebuild.steps import configs, patch
+from neofoam.tooling.casebuild.reader import open_fields
+from neofoam.tooling.casebuild.steps import configs, copy, patch, write
 
 __all__ = [
     "CaseDir",
@@ -50,8 +56,11 @@ __all__ = [
     "empty",
     "from_template",
     "configs",
+    "copy",
     "patch",
+    "write",
     "block_mesh",
     "box",
     "snappy_hex_mesh",
+    "open_fields",
 ]

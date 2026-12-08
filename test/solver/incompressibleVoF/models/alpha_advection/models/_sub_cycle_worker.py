@@ -3,8 +3,8 @@
 
 """Record the ``Foam::Time`` state every alpha sub-cycle pass sees.
 
-Run as ``python _sub_cycle_worker.py <case_dir>``; writes
-``<case_dir>/sub_cycle.json``. A process owns exactly one ``Foam::Time``, hence
+Run as ``python _sub_cycle_worker.py <case_dir>``; emits
+its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``, hence
 a worker: the whole point of the dump is what ``Time`` does *inside* one
 ``alpha_advection`` call, which needs a real initialised case.
 
@@ -15,11 +15,12 @@ so what it sees is exactly what a ``waveAlpha``/``waveVelocity`` patch would.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
+
+from _worker import emit
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models import mules
@@ -81,4 +82,4 @@ def run(case_dir: Path) -> dict[str, Any]:
 if __name__ == "__main__":
     case = Path(sys.argv[1]).resolve()
     os.chdir(case)
-    (case / "sub_cycle.json").write_text(json.dumps(run(case), indent=1))
+    emit(run(case))

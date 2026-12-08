@@ -18,37 +18,39 @@ the same case at the settings that expose them, all three at once:
   outer iteration (``pimpleFoam.C``'s ``if (pimple.turbCorr())``), not once
   after the loop.
 
+The tutorial's ``fvSolution`` derives ``pFinal`` and ``"(U|k|epsilon)Final"`` with
+``$p``/``$U``, which ``patch`` refuses to rewrite. The test copies its own
+``_pimple_outer_corrector_fvSolution`` instead: the tutorial's file with those entries
+written out to the same values, and the tutorial stays as users see it.
+
 Tolerance: the same round-off band as the sibling pitzDaily comparison
-(``rtol 1e-10``) — with identical solver settings and identical iteration
+(``rel 1e-10``, ``abs 1e-15``) — with identical solver settings and identical iteration
 sequence the two runs execute the same arithmetic, so anything above round-off
-is a control deviation.
+is a control deviation. ``pytest.approx`` takes ``max(rel * |expected|, abs)`` per cell,
+which is never looser than the ``rtol + atol`` sum of the ``allclose`` it replaces.
 """
 
-import subprocess
 from pathlib import Path
 
 import pytest
+from _helpers import run_solver
 
-from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
 
-from .._run_case import cwd
-from .comparison_helpers import compare_solver_fields
+PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
+_EXPLICIT_FV_SOLUTION = Path(__file__).parent / "_pimple_outer_corrector_fvSolution"
 
-FIELDS_TO_COMPARE = [
-    ("U", "volVectorField"),
-    ("p", "volScalarField"),
-    ("k", "volScalarField"),
-    ("epsilon", "volScalarField"),
-]
+SAME_TO_ROUND_OFF = 1e-10  # relative to each cell's value
+ROUND_OFF_NEAR_ZERO = 1e-15  # absolute, where a field passes through zero
 
 # 10 steps at the tutorial's deltaT: all three deviations show up in the very
 # first time step, and a short run keeps the *failing* direction cheap too (a
 # wrongly relaxed / wrongly converged pressure loop turns into a slow crawl).
+END_TIME = 0.001
 _CONTROL_DICT = {
-    "endTime": 0.001,
+    "endTime": END_TIME,
     "writeControl": "adjustable",
-    "writeInterval": 0.001,
+    "writeInterval": END_TIME,
 }
 
 _FV_SOLUTION = {
@@ -64,44 +66,32 @@ _FV_SOLUTION = {
 }
 
 
-def test_outer_corrector_loop_matches_native_pimpleFoam(tmp_path: Path) -> None:
+@pytest.fixture
+def pipeline() -> Pipeline:
+    return (
+        from_template(PITZDAILY)
+        | block_mesh()
+        | copy(_EXPLICIT_FV_SOLUTION, "system/fvSolution")
+        | patch("system/controlDict", _CONTROL_DICT)
+        | patch("system/fvSolution", _FV_SOLUTION)
+    )
+
+
+def test_outer_corrector_loop_matches_native_pimpleFoam(case: CaseDir) -> None:
     """incompressibleFluid vs pimpleFoam with non-orthogonal + relaxed outer correctors."""
-    source_case = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
+    pimpleFoam = run_solver("pimpleFoam", case)
+    incompressibleFluid = run_solver("incompressibleFluid", case)
 
-    def build(name: str) -> Path:
-        case = (
-            from_template(source_case)
-            | block_mesh()
-            | patch("system/controlDict", _CONTROL_DICT)
-            | patch("system/fvSolution", _FV_SOLUTION)
-        ).build_at(tmp_path / name)
-        return case.path
-
-    custom_case = build("pimple_correctors_custom")
-    native_case = build("pimple_correctors_native")
-
-    with cwd(custom_case):
-        run(["incompressibleFluid"])
-
-    result = subprocess.run(
-        ["pimpleFoam", "-case", str(native_case)],
-        capture_output=True,
-        text=True,
-        timeout=120,
+    assert incompressibleFluid.time == pimpleFoam.time == END_TIME
+    assert incompressibleFluid.U == pytest.approx(
+        pimpleFoam.U, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
     )
-    assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
-
-    all_match, failed_fields, failed_details = compare_solver_fields(
-        custom_case,
-        native_case,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-15,
+    assert incompressibleFluid.p == pytest.approx(
+        pimpleFoam.p, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
     )
-
-    if not all_match:
-        parts = []
-        for fname in failed_fields:
-            max_abs, max_rel = failed_details.get(fname, (float("nan"), float("nan")))
-            parts.append(f"{fname}(abs={max_abs:.3e}, rel={max_rel:.3e})")
-        pytest.fail("Field values differ between solvers: " + ", ".join(parts))
+    assert incompressibleFluid.k == pytest.approx(
+        pimpleFoam.k, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
+    )
+    assert incompressibleFluid.epsilon == pytest.approx(
+        pimpleFoam.epsilon, rel=SAME_TO_ROUND_OFF, abs=ROUND_OFF_NEAR_ZERO
+    )

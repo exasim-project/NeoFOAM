@@ -10,7 +10,7 @@ field (a host copy of its internal vector, not ``internalField()``), that the
 cell geometry comes off the adapter's ``MeshAdapter`` on ``Context.mesh``, and
 that the number in the CSV is the volume integral of the field as it was written.
 
-**The case.** ``test/setup_pimple`` under the ``casebuild`` pipeline, the same
+**The case.** The ``lid_driven_cavity_20x20`` template under the ``casebuild`` pipeline, the same
 cavity ``test_cavity_run.py`` runs: 20x20x1 uniform cells in a 0.1 m box, so
 every cell carries the same volume. Three steps of 0.005 s with
 ``writeInterval 1`` so the last time directory and the last CSV row describe the
@@ -29,16 +29,15 @@ the graph step reads faked down to their spec name and op names — case-free.
 
 from __future__ import annotations
 
-import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
+from _cases.cpp import CASES
+from _helpers import FPE_TRAP_OFF, run_python
 
 from neofoam.framework.context import Context
 from neofoam.framework.model import ModelRuntime
@@ -46,13 +45,13 @@ from neofoam.framework.operations import Operation, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleFluidNeoN import config_classes
 from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import execution_graph
-from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, patch
 from solver.incompressibleFluid.solved_case import read_table
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``test/setup_pimple/system/blockMeshDict``: 20x20x1 cells, ``scale 0.1`` on a
-#: unit box, so every cell is (0.1/20) x (0.1/20) x 0.1 m.
+#: ``test/_templates/lid_driven_cavity_20x20/system/blockMeshDict``: 20x20x1 cells, ``scale 0.1``
+#: on a unit box, so every cell is (0.1/20) x (0.1/20) x 0.1 m.
 _CELL_VOLUME = 0.1 / 20 * 0.1 / 20 * 0.1
 
 #: Three steps of the case's ``deltaT 0.005``.
@@ -75,28 +74,16 @@ def _overlay(source: Path) -> Any:
 def cavity_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
     """The NeoN cavity solved for three steps with ``cases/postprocess_yaml`` on it."""
     case = (
-        from_template(Path(__file__).parents[2] / "setup_pimple")
+        CASES["setup_pimple"]
         | patch("system/controlDict", endTime=_END_TIME, writeInterval=1)
         | _overlay(_CASES / "postprocess_yaml")
         | block_mesh()
     ).build_at(tmp_path_factory.mktemp("postprocess") / "cavity")
 
-    solve = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
-        ],
-        cwd=str(case.path),
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert solve.returncode == 0, (
-        f"incompressibleFluidNeoN aborted on {case.path.name}:\n"
-        f"{solve.stdout[-2000:]}\n{solve.stderr[-2000:]}"
+    run_python(
+        "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
+        case,
+        env=FPE_TRAP_OFF,
     )
     return case
 

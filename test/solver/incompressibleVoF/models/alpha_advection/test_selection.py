@@ -11,8 +11,7 @@ using real ``system/fvSolution`` files:
 - ``cases/damBreak_mules`` is ``$FOAM_TUTORIALS/multiphase/interFoam/laminar/
   damBreak/damBreak/system/fvSolution`` (no ``advectionScheme`` key — the
   MULES default path).
-- ``cases/damBreak_isoAdvector`` is this repo's own
-  ``tutorials/damBreak_isoAdvector/system/fvSolution`` (the same tutorial
+- ``tutorials/damBreak_isoAdvector`` is this repo's own tutorial (the one
   ``test_damBreak_comparison.py``'s isoAdvector entry runs), which carries an explicit
   ``advectionScheme isoAdvector;`` plus isoAdvector controls
   (``reconstructionScheme`` etc.) in its ``solvers."alpha.water.*"`` sub-dict.
@@ -38,6 +37,7 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.selection import (
 )
 
 _CASES = Path(__file__).parent / "cases"
+_ISO_ADVECTOR = Path(__file__).parents[5] / "tutorials" / "damBreak_isoAdvector"
 
 
 def test_model_name_reads_the_configured_scheme_and_defaults_to_mules() -> None:
@@ -61,18 +61,18 @@ def test_select_advection_scheme_raises_for_an_unknown_name() -> None:
 
 
 @pytest.mark.parametrize(
-    "case_name, expected",
+    "case, expected",
     [
         # The interFoam damBreak fvSolution has no ``advectionScheme`` key.
-        pytest.param("damBreak_mules", "MULES", id="MULES"),
+        pytest.param(_CASES / "damBreak_mules", "MULES", id="MULES"),
         # The damBreak_isoAdvector one has ``advectionScheme isoAdvector;``.
-        pytest.param("damBreak_isoAdvector", "isoAdvector", id="isoAdvector"),
+        pytest.param(_ISO_ADVECTOR, "isoAdvector", id="isoAdvector"),
     ],
 )
 def test_select_from_case_reads_the_scheme_out_of_the_real_case(
-    monkeypatch: pytest.MonkeyPatch, case_name: str, expected: str
+    monkeypatch: pytest.MonkeyPatch, case: Path, expected: str
 ) -> None:
-    monkeypatch.chdir(_CASES / case_name)
+    monkeypatch.chdir(case)
     assert select_from_case().name == expected
 
 
@@ -108,7 +108,7 @@ def test_select_from_case_selects_isoadvector_from_reconstructionScheme_without_
     the key stripped from a copy of the real isoAdvector fvSolution, the
     ``reconstructionScheme``/``isoFaceTol``/``surfCellTol``/``nAlphaBounds``
     controls in ``solvers."alpha.water.*"`` alone must still select isoAdvector."""
-    shutil.copytree(_CASES / "damBreak_isoAdvector", tmp_path, dirs_exist_ok=True)
+    shutil.copytree(_ISO_ADVECTOR, tmp_path, dirs_exist_ok=True)
     fv_solution_path = tmp_path / "system" / "fvSolution"
     fv_solution = dictionary.read(str(fv_solution_path))
     fv_solution.remove("advectionScheme")
@@ -124,7 +124,7 @@ def test_select_from_case_explicit_advectionScheme_overrides_the_alpha_controls(
 ) -> None:
     """An explicit ``advectionScheme MULES;`` wins even though the ``alpha.water``
     solver sub-dict carries isoAdvector controls."""
-    shutil.copytree(_CASES / "damBreak_isoAdvector", tmp_path, dirs_exist_ok=True)
+    shutil.copytree(_ISO_ADVECTOR, tmp_path, dirs_exist_ok=True)
     fv_solution_path = tmp_path / "system" / "fvSolution"
     fv_solution = dictionary.read(str(fv_solution_path))
     fv_solution.set("advectionScheme", "MULES")

@@ -4,7 +4,7 @@
 """Run one momentum + continuity pass, with or without the case's ``fv::options``.
 
 One ``Foam::Time`` per process, so the staged init runs here and the test reads
-the JSON. Both operations are the *production* ones, the only difference being
+what it emits. Both operations are the *production* ones, the only difference being
 the injected momentum / pressure extensions — the ones the case's own models
 resolve to, against the empty seams a case without an ``fvOptions``
 dictionary would get.
@@ -20,13 +20,13 @@ Usage: ``python _fv_options_worker.py <case-dir> {with,without}``; writes
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from _worker import emit
 
 from neofoam.framework.model import BoundExtension
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
@@ -97,16 +97,13 @@ if __name__ == "__main__":
     )
     U_after_continuity = np.asarray(U.internalField()).copy().tolist()
 
-    (case_dir / f"fv_options-{variant}.json").write_text(
-        json.dumps(
-            {
-                "options": len(ctx.models["fv_options"]),
-                "cell_centres": np.asarray(ctx.mesh.C().internalField()).tolist(),
-                "cell_volumes": np.asarray(ctx.mesh.V()).tolist(),
-                "source": source,
-                "U_after_momentum": U_after_momentum,
-                "U_after_continuity": U_after_continuity,
-            },
-            indent=1,
-        )
+    emit(
+        {
+            "options": len(ctx.models["fv_options"]),
+            "cell_centres": np.asarray(ctx.mesh.C().internalField()).tolist(),
+            "cell_volumes": np.asarray(ctx.mesh.V()).tolist(),
+            "source": source,
+            "U_after_momentum": U_after_momentum,
+            "U_after_continuity": U_after_continuity,
+        }
     )

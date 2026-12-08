@@ -1,0 +1,32 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      nut;
+}
+
+dimensions      [0 2 -1 0 0 0 0];
+
+internalField   uniform 5e-5;
+
+boundaryField
+{
+    fixedWalls
+    {
+        type            nutUSpaldingWallFunction;
+        tolerance       1e-09;
+        value           uniform 5e-5;
+    }
+
+    inlet
+    {
+        type            zeroGradient;
+    }
+
+    outlet
+    {
+        type            fixedValue;
+        value           uniform 0.1;
+    }
+}

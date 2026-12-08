@@ -4,7 +4,7 @@
 """Port-fidelity test: framework ``incompressibleFluidNeoN`` vs legacy ``neoPimpleFoam``.
 
 Runs the legacy imperative Python port and the framework solver on
-byte-identical copies of the lid-driven-cavity case (``test/setup_pimple``),
+byte-identical copies of the lid-driven-cavity case (``CASES["setup_pimple"]``),
 then asserts their converged internal ``p``/``U`` fields agree to ~machine
 precision.
 
@@ -15,9 +15,7 @@ must be essentially identical (in practice bitwise-equal). This is the port's
 acceptance gate.
 
 Each solver runs in its own subprocess (NeoN/Kokkos + OpenFOAM per-process
-global state), and each case is read back in its own subprocess too
-(``pyfoam_field_reader``): constructing a second ``Foam::Time`` in one
-interpreter corrupts reads.
+global state); each case is read back with ``CaseDir.read_field``.
 """
 
 from __future__ import annotations
@@ -25,39 +23,23 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _cases.cpp import CASES
+from _helpers import FPE_TRAP_OFF, run_python
 
-_FIELD_READER = Path(__file__).parent.parent / "pyfoam_field_reader.py"
+from neofoam.tooling.casebuild import CaseDir
 
 # Disable OpenFOAM's floating-point-exception trap before pybFoam is imported
-# (in the field-reader subprocess).
+# (by the field reader).
 os.environ.setdefault("FOAM_SIGFPE", "false")
 
 # Short transient: fixed steps (deltaT 0.005) over 100 steps exercises the full
 # outer-PIMPLE / inner-PISO machinery while staying fast.
 END_TIME = 0.5
 N_STEPS = 100  # END_TIME / deltaT
-
-
-def _run_solver(code: str, case: Path, label: str) -> None:
-    """Run a solver snippet in an isolated subprocess in ``case``."""
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=str(case),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"{label} failed (rc={result.returncode}):\n"
-        f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
 
 
 def _set_timings(case: Path) -> None:
@@ -101,31 +83,10 @@ def _final_time_dir(case: Path) -> Path:
 
 
 def _load_internal_fields(
-    case: Path, time_dir: Path, field_names: tuple[str, ...], out_dir: Path
+    case: Path, time_dir: Path, field_names: tuple[str, ...]
 ) -> dict[str, np.ndarray]:
-    """Read vol*Field internal fields via pybFoam, isolated in a subprocess."""
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(_FIELD_READER),
-            str(case),
-            str(time_dir),
-            str(out_dir),
-            *field_names,
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, (
-        f"field read failed (rc={result.returncode}):\n{result.stderr[-3000:]}"
-    )
-    return {name: np.load(out_dir / f"{name}.npy") for name in field_names}
+    """Read vol*Field internal fields via pybFoam, each on a ``Foam::Time`` of its own."""
+    return {name: CaseDir(case).read_field(name, time=time_dir.name) for name in field_names}
 
 
 @pytest.mark.skip(
@@ -138,24 +99,23 @@ def _load_internal_fields(
 )
 def test_framework_solver_matches_legacy_neoPimpleFoam(tmp_path: Path) -> None:
     """The framework port reproduces the legacy Python neoPimpleFoam to ~machine eps."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "test" / "setup_pimple"
+    source_case = CASES["setup_pimple"].build_at(tmp_path / "setup_pimple").path
 
     legacy_case = tmp_path / "legacy"
     framework_case = tmp_path / "framework"
     _prepare_case(source_case, legacy_case)
     _prepare_case(source_case, framework_case)
 
-    _run_solver(
+    run_python(
         "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
         " NeoPimpleFoam(['neoPimpleFoam']).run()",
         legacy_case,
-        "legacy neoPimpleFoam",
+        env=FPE_TRAP_OFF,
     )
-    _run_solver(
+    run_python(
         "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
         framework_case,
-        "framework incompressibleFluidNeoN",
+        env=FPE_TRAP_OFF,
     )
 
     legacy_final = _final_time_dir(legacy_case)
@@ -165,10 +125,8 @@ def test_framework_solver_matches_legacy_neoPimpleFoam(tmp_path: Path) -> None:
     )
 
     fields = ("p", "U")
-    legacy_vals = _load_internal_fields(legacy_case, legacy_final, fields, tmp_path / "legacy_read")
-    framework_vals = _load_internal_fields(
-        framework_case, framework_final, fields, tmp_path / "framework_read"
-    )
+    legacy_vals = _load_internal_fields(legacy_case, legacy_final, fields)
+    framework_vals = _load_internal_fields(framework_case, framework_final, fields)
 
     # Same C++ kernels, same orchestration; only the loop plumbing differs ->
     # agreement to ~machine eps on this fixed-step case.

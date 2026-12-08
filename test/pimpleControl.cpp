@@ -102,11 +102,11 @@ TEST_CASE("PimpleControl loop count", "[pimpleControl][loopcount]")
 
     SECTION("setup_pimple-shaped PIMPLE block reads cleanly (nOuterCorrectors 3, bare-int relTol)")
     {
-        // Mirrors test/setup_pimple/system/fvSolution after convert(): nOuterCorrectors as a
-        // label and a residualControl{ p{ tolerance 1e-6; relTol 0; } U{...} } sub-dict where
-        // `relTol 0;` is a bare integer (int-vs-scalar typing risk). The control reads it
-        // via the int-tolerant asScalar path without bad_any_cast. This is intentionally an
-        // inline dict, not a loaded RunTime: building a second MeshAdapter here would leak
+        // Mirrors test/_templates/lid_driven_cavity_20x20/system/fvSolution after convert():
+        // nOuterCorrectors as a label and a residualControl{ p{ tolerance 1e-6; relTol 0; } U{...}
+        // } sub-dict where `relTol 0;` is a bare integer (int-vs-scalar typing risk). The control
+        // reads it via the int-tolerant asScalar path without bad_any_cast. This is intentionally
+        // an inline dict, not a loaded RunTime: building a second MeshAdapter here would leak
         // Kokkos-backed allocations torn down after NeoN::finalize() (a teardown SIGSEGV).
         auto dict = makePimpleDict(3);
         addResidualControl(dict, "p", NeoN::scalar(1e-6), int(0));

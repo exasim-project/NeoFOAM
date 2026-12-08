@@ -9,7 +9,7 @@ own boundary values on the patch's own face areas, and that a probe lands its
 points where the spec put them. ``cases/sources/system/postProcess.yaml``
 declares one table per source shape and the solver evaluates them all in one run.
 
-**The mesh.** ``cases/cavity3x3/system/blockMeshDict`` (reused from
+**The mesh.** ``cases/lid_driven_cavity_3x3/system/blockMeshDict`` (reused from
 ``test/solver/incompressibleFluid``) is 3x3x1 uniform cells in a
 0.1 x 0.1 x 0.01 m box, with the lid on ``movingWall``. blockMesh numbers cells
 with ``x`` fastest, so cells 6..8 are the row under the lid, and ``p`` is
@@ -22,7 +22,7 @@ solving it in a fresh interpreter is
 :func:`solver.incompressibleFluid.solved_case.solved_cavity`, shared with the
 solver-side ``test_post_process.py``; pytest puts ``test/`` on ``sys.path`` for
 both packages, so it is imported by its package path rather than copied. The
-reference read of ``p`` gets its own process again via ``CaseDir.read_field``.
+reference read of ``p`` goes through ``CaseDir.read_field``.
 
 **Tolerances.** ``_RTOL`` is the ASCII round-trip of the written ``0.003/p`` at
 the helper's ``writePrecision 12``, with two decades of headroom. The probe's

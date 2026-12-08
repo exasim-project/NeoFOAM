@@ -4,7 +4,7 @@
 """An MCP client edits the linear solvers of a NeoN case's ``system/fvSolution``.
 
 The steps are the ones a client takes through the server's own tools: read the config
-schema, load the case, change one block of ``solvers``, save. ``test/setup_pimple`` uses
+schema, load the case, change one block of ``solvers``, save. ``CASES["setup_pimple"]`` uses
 OpenFOAM names and ``tutorials/pitzDaily`` groups its fields under pattern keys, so the
 load also proves an existing file is accepted as written. The saved file is read back
 with pybFoam, which returns every leaf as text, and with OpenFOAM's ``foamDictionary``,
@@ -28,12 +28,13 @@ import pytest
 
 pytest.importorskip("fastmcp")
 
+from _cases.cpp import CASES
+
 from neofoam.io.strategies.openfoam_strategy import _to_python  # noqa: E402
 from neofoam.mcp.server import config_schema, load_case, save_case  # noqa: E402
 
 _SOLVER = "incompressibleFluidNeoN"
 _SLICE = "pimple_neo_n_fv_solution"
-_SOURCE_CASE = Path(__file__).parents[1] / "setup_pimple"
 _PATTERN_KEYS_CASE = Path(__file__).parents[2] / "tutorials" / "pitzDaily"
 _COUPLED_CASE = Path(__file__).parents[1] / "io" / "cases" / "coupled_velocity_solver"
 
@@ -65,7 +66,7 @@ def _solver_schema() -> dict[str, Any]:
 
 @pytest.fixture
 def case(tmp_path: Path) -> Path:
-    return Path(shutil.copytree(_SOURCE_CASE, tmp_path / "case"))
+    return CASES["setup_pimple"].build_at(tmp_path / "case").path
 
 
 @pytest.fixture

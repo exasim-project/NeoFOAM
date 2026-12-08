@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Case construction and subprocess plumbing shared by the turbulence tests.
+"""Case construction shared by the turbulence tests.
 
-Exactly **one** complete case is committed: ``parity_base/`` — a wall-free box
-carrying the solver settings (``controlDict`` / ``fvSchemes`` / ``fvSolution``), the
-transport properties and the uniform ``0/`` templates every case here shares. The
-walled cases commit only what *differs* from it — their ``blockMeshDict`` and the
-``0/`` fields that carry wall functions — and are composed onto it with
-``neofoam.tooling.casebuild``: :func:`overlay` lays the delta tree down and
-``patch`` edits an inherited dictionary in place.
+Exactly **one** complete case is committed: ``turbulence_box/`` (:data:`TURBULENCE_BOX`),
+a wall-free box carrying the solver settings (``controlDict`` / ``fvSchemes`` /
+``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
+shares, each boundary written out per patch. The walled cases start from it and
+``patch`` what differs: their mesh's block and patch types (:func:`box_mesh`) and the
+``0/`` fields. Only the seeded nonuniform ``0/`` fields of the wall-function case stay
+committed (``wall_function_base/0``), laid over the base with
+:func:`~neofoam.tooling.casebuild.copy`. The six-face box cases of other test areas
+(``fields``, ``viscosity``, the NeoN solver comparison) start from the same base.
 
 No ``constant/turbulenceProperties`` is committed at all: :func:`turbulence_properties`
 writes one from :data:`COEFFS`, so every coefficient appears exactly once, in Python,
@@ -17,37 +19,78 @@ next to the tests that assert it — and the dictionary both backends run *is* t
 those assertions are written against.
 
 Nothing here constructs a ``Foam::Time`` (only dictionary reads/writes): a process may
-own exactly one, so meshing and every model build happen in :mod:`_parity_worker`,
-driven by :func:`run_worker`.
+own exactly one, so meshing and every model build happen in :data:`PARITY_WORKER`, run
+per role with ``_helpers.run_python``.
 """
 
 from __future__ import annotations
 
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 from neofoam.tooling.casebuild import (
-    CaseDir,
     Pipeline,
     Step,
     configs,
+    copy,
     from_template,
     patch,
 )
 from neofoam.turbulence.config import RASProperties, TurbulencePropertiesConfig
 
 _HERE = Path(__file__).parent
-_WORKER = _HERE / "_parity_worker.py"
+
+#: The worker the tests run once per role, with the trap on: ``run_python(PARITY_WORKER,
+#: case, role, str(case))``. It writes its result as ``.npy`` files in the case.
+PARITY_WORKER = _HERE / "_parity_worker.py"
 
 #: The one complete case; every other case starts from it.
-PARITY_BASE = _HERE / "parity_base"
+TURBULENCE_BOX = _HERE / "turbulence_box"
 
-#: Deltas over :data:`PARITY_BASE` — a mesh with walls plus the ``0/`` fields whose
-#: boundaries are wall functions. Not runnable on their own.
-WALLED_DELTA = _HERE / "walled_base"
-WALL_FUNCTION_DELTA = _HERE / "wall_function_base"
+#: The seeded nonuniform ``0/`` fields of :func:`wall_function_case`, whose boundaries
+#: are wall functions on the four x/z faces. Not runnable on their own.
+WALL_FUNCTION_FIELDS = _HERE / "wall_function_base" / "0"
+
+#: The base's ``fvSchemes`` entries that only the turbulence closures use, for the cases
+#: that solve no turbulence and drop them.
+TURBULENCE_SCHEMES = [
+    "divSchemes.div(phi,k)",
+    "divSchemes.div(phi,epsilon)",
+    "divSchemes.div(phi,omega)",
+    "divSchemes.div(phi,nuTilda)",
+    "divSchemes.div((nuEff*dev2(T(grad(U)))))",
+    "wallDist",
+]
+
+#: The base's turbulence-field ``fvSolution`` solvers, for the same cases.
+TURBULENCE_SOLVERS = [
+    f"solvers.{field}{suffix}"
+    for field in ("k", "epsilon", "nuTilda", "omega")
+    for suffix in ("", "Final")
+]
+
+
+def _boundary(walls: tuple[str, ...]) -> str:
+    """The unit cube's six patches as a ``blockMeshDict`` ``boundary`` list; *walls* are walls."""
+    faces = {
+        "xMin": "(0 4 7 3)",
+        "xMax": "(1 2 6 5)",
+        "yMin": "(0 1 5 4)",
+        "yMax": "(3 7 6 2)",
+        "zMin": "(0 3 2 1)",
+        "zMax": "(4 5 6 7)",
+    }
+    patches = " ".join(
+        f"{name} {{ type {'wall' if name in walls else 'patch'}; faces ( {face} ); }}"
+        for name, face in faces.items()
+    )
+    return f"( {patches} )"
+
+
+def box_mesh(cells: tuple[int, int, int], walls: tuple[str, ...]) -> Step:
+    """Mesh the base's unit cube with *cells* uniform cells; the patches *walls* are walls."""
+    nx, ny, nz = cells
+    blocks = f"( hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1) )"
+    return patch("system/blockMeshDict", blocks=blocks, boundary=_boundary(walls))
 
 
 # --------------------------------------------------------------------------- #
@@ -132,30 +175,26 @@ def turbulence_properties(name: str) -> Step:
 # --------------------------------------------------------------------------- #
 
 
-def overlay(src: Path) -> Step:
-    """Lay a delta tree over the case, replacing the base files it names."""
-
-    def step(case: CaseDir) -> None:
-        shutil.copytree(src, case.path, dirs_exist_ok=True)
-
-    return step
-
-
 def parity_case(model: str) -> Pipeline:
     """The wall-free box the NeoN-vs-pybFoam comparison runs, carrying *model*.
 
     No walls means no wall functions (whose near-wall cell overrides the pure-Python
     model does not replicate); those are :func:`wall_function_case`'s subject.
     """
-    return from_template(PARITY_BASE) | turbulence_properties(model)
+    return from_template(TURBULENCE_BOX) | turbulence_properties(model)
 
 
 def walled_case() -> Pipeline:
     """A ``kEpsilon`` box whose two z patches are walls, with no ``wallDist`` scheme.
 
-    ``kqRWallFunction`` / ``epsilonWallFunction`` / ``nutk`` boundaries on a unit cube
-    of 4 x 4 x 4 uniform cells, so every wall face's owner-cell centre sits exactly
-    half a cell — 0.5/4 = 0.125 m — from its wall.
+    A unit cube of 4 x 4 x 4 uniform cells, so every wall face's owner-cell centre sits
+    exactly half a cell — 0.5/4 = 0.125 m — from its wall. ``U`` starts uniform along x.
+
+    The wall patches' field boundaries stay the base's ``zeroGradient`` /
+    ``calculated``: the committed case this replaces declared ``noSlip`` /
+    ``kqRWallFunction`` / ``epsilonWallFunction`` / ``nutkWallFunction`` under
+    ``"(zMin|zMax)"``, but its later ``".*"`` entry won (OpenFOAM takes the last matching
+    pattern), so those never took effect. The tests here assert against the effective ones.
 
     The inherited ``wallDist`` block is **removed**: OpenFOAM's kEpsilon needs no
     ``wallDist { method … }`` entry — its wall functions read ``nearWallDist``, which is
@@ -163,8 +202,9 @@ def walled_case() -> Pipeline:
     with its absence (see ``test_near_wall_dist``).
     """
     return (
-        from_template(PARITY_BASE)
-        | overlay(WALLED_DELTA)
+        from_template(TURBULENCE_BOX)
+        | box_mesh((4, 4, 4), ("zMin", "zMax"))
+        | patch("0/U", internalField="uniform (1 0 0)")
         | patch("system/fvSchemes", remove=["wallDist"])
         | turbulence_properties("kEpsilon")
     )
@@ -173,6 +213,11 @@ def walled_case() -> Pipeline:
 def wall_function_case(model: str) -> Pipeline:
     """A cube whose **four** x/z faces are walls, carrying *model*.
 
+    4 x 4 x 4 uniform cells, so the 16 cells along the four x/z edges each carry two
+    wall faces: that exercises the corner weight (1/nWallFaces) of the epsilon / omega
+    wall functions, which a single-wall case never reaches. The ``0/`` fields are
+    committed seeded data (:data:`WALL_FUNCTION_FIELDS`).
+
     ``nu = 2e-3`` is chosen so the wall-face
     ``y+ = Cmu^0.25 y sqrt(k) / nu = 34.2 sqrt(k)`` straddles ``yPlusLam = 11.53`` over
     the seeded ``k`` range: ``k`` below 0.113 lands in the viscous branch of the
@@ -180,17 +225,9 @@ def wall_function_case(model: str) -> Pipeline:
     are taken within one run.
     """
     return (
-        from_template(PARITY_BASE)
-        | overlay(WALL_FUNCTION_DELTA)
+        from_template(TURBULENCE_BOX)
+        | box_mesh((4, 4, 4), ("xMin", "xMax", "zMin", "zMax"))
+        | copy(WALL_FUNCTION_FIELDS, "0")
         | patch("constant/transportProperties", nu=2.0e-3)
         | turbulence_properties(model)
-    )
-
-
-def run_worker(role: str, case: Path) -> None:
-    """Run one worker role in a fresh process (one ``Foam::Time`` per process)."""
-    subprocess.run(
-        [sys.executable, str(_WORKER), role, str(case)],
-        check=True,
-        cwd=str(case.parent),
     )

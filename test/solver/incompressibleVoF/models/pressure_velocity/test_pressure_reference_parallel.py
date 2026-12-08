@@ -19,9 +19,10 @@ and the run silently develops a per-rank pressure level. The OR-reduction is
 what stops that, and the reduction inside ``get_ref_cell_value`` is what lets a
 non-owning rank apply the *same* shift.
 
-**The case.** The closed 4-cell row of ``cases/closed`` with the reference given
-as a *point* rather than a cell index (:data:`PARALLEL_SAFE_REFERENCE`), and
-with ``cases/closedRefPoint``'s checked-in ``system/decomposeParDict`` putting
+**The case.** The closed 4-cell row of the conftest's ``CLOSED_BOX`` with the
+reference given as a *point* rather than a cell index
+(:data:`PARALLEL_SAFE_REFERENCE`), and with ``VOF_FOUR_CELL_CHANNEL``'s
+``system/decomposeParDict`` putting
 the reference cell on rank 1 — the non-master, the harder half of both
 reductions. The physical set-up is
 otherwise unchanged, so the hand-derived expectations of the serial module carry
@@ -62,11 +63,10 @@ from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import patch
 
-from ...conftest import build_case, overlay
+from ...conftest import CLOSED_BOX, build_case
 from ...parallel_helpers import NPROCS, decompose, run_mpi
 
 _HERE = Path(__file__).parent
-_CASES = _HERE / "cases"
 _WORKER = _HERE / "_parallel_pressure_reference_worker.py"
 
 # Hand-derived from the case files (see module docstring); identical to the
@@ -105,7 +105,7 @@ def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
     """Mesh + decompose the case, run the worker on two ranks, return both dumps."""
     case = build_case(
         tmp_path_factory.mktemp("closedRefPoint") / "case",
-        overlay(_CASES / "closed", _CASES / "closedRefPoint"),
+        CLOSED_BOX,
         PARALLEL_SAFE_REFERENCE,
     )
     subprocess.run(
@@ -115,7 +115,7 @@ def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
         text=True,
         timeout=300,
     )
-    # The case ships its own system/decomposeParDict — the split is part of what
+    # The template ships its own system/decomposeParDict — the split is part of what
     # this module asserts on — so nothing is installed over it here.
     decompose(case)
     run_mpi([sys.executable, str(_WORKER), str(case)], case)

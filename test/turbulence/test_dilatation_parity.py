@@ -26,9 +26,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_python
 
 from neofoam.tooling.casebuild import Step, patch
-from turbulence._parity_case import run_worker, wall_function_case
+from turbulence._parity_case import PARITY_WORKER, wall_function_case
 
 #: ``model -> (the fields it owns, agreement bound as a fraction of the field's peak)``.
 MODELS: dict[str, tuple[tuple[str, ...], float]] = {
@@ -67,9 +68,12 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     for model in MODELS:
         pipeline = wall_function_case(model) | dilatation_velocity()
         case = pipeline.build_at(tmp_path_factory.mktemp(model) / "case").path
-        run_worker("mesh", case)  # the pipeline wrote the 0/ fields; do not reseed
-        run_worker("reference", case)  # pybFoam
-        run_worker("subject", case)  # the NeoN closure
+        # the pipeline wrote the 0/ fields; do not reseed
+        run_python(PARITY_WORKER, case, "mesh", str(case))
+        # pybFoam
+        run_python(PARITY_WORKER, case, "reference", str(case))
+        # the NeoN closure
+        run_python(PARITY_WORKER, case, "subject", str(case))
         cases[model] = case
     return cases
 

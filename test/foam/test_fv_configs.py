@@ -26,6 +26,7 @@ from typing import Any
 import pybFoam as pyf
 import pytest
 from pydantic import ValidationError
+from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 
 from neofoam.foam import fvSchemes, fvSolution, transportFvSolution
 from neofoam.foam.schemes._variant import OPENFOAM_CONTEXT
@@ -312,9 +313,12 @@ def test_fvsolution_passes_through_extra_sections() -> None:
 
 
 #: ``p`` under its own key, ``U`` under ``"(U|k|epsilon)"``, every ``Final`` under ``".*Final"``.
-_PATTERN_KEYS_CASE = (
-    Path(__file__).parents[1] / "solver" / "incompressibleFluidNeoN" / "cases" / "regexSolverKeys"
-)
+@pytest.fixture(scope="module")
+def pattern_keys_case(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The regex-keyed cavity, built once per module."""
+    return (
+        regex_solver_keys_case().build_at(tmp_path_factory.mktemp("regexSolverKeys") / "case").path
+    )
 
 
 def _pattern_keys_slice(name: str, *fields: str) -> Any:
@@ -327,39 +331,41 @@ def _pattern_keys_slice(name: str, *fields: str) -> Any:
     ("field", "solver"),
     [("p", "PCG"), ("U", "PBiCGStab"), ("pFinal", "PCG"), ("UFinal", "PCG")],
 )
-def test_fvsolution_reads_a_field_from_its_own_key_or_a_pattern(field: str, solver: str) -> None:
+def test_fvsolution_reads_a_field_from_its_own_key_or_a_pattern(
+    field: str, solver: str, pattern_keys_case: Path
+) -> None:
     """OpenFOAM takes the exact key, else a pattern matching the whole field name."""
     inst = _pattern_keys_slice(f"FvSolutionCovers{field}", "p", "U").load(
-        case_dir=_PATTERN_KEYS_CASE
+        case_dir=pattern_keys_case
     )
 
     assert inst.solvers[field]["solver"] == solver
 
 
-def test_fvsolution_holds_the_literal_keys_and_the_declared_fields() -> None:
+def test_fvsolution_holds_the_literal_keys_and_the_declared_fields(pattern_keys_case: Path) -> None:
     """A pattern key is no key of the config: ``k`` and ``epsilon`` are not declared."""
-    inst = _pattern_keys_slice("FvSolutionVerbatim", "p", "U").load(case_dir=_PATTERN_KEYS_CASE)
+    inst = _pattern_keys_slice("FvSolutionVerbatim", "p", "U").load(case_dir=pattern_keys_case)
 
     assert list(inst.solvers) == ["p", "pFinal", "U", "UFinal"]
 
 
-def test_fvsolution_reports_an_uncovered_field_as_missing() -> None:
+def test_fvsolution_reports_an_uncovered_field_as_missing(pattern_keys_case: Path) -> None:
     """A ``missing`` error lets a caller tell an absent slice from a broken one."""
     Sub = _pattern_keys_slice("FvSolutionUncovered", "p", "T")
 
     with pytest.raises(ValidationError) as caught:
-        Sub.load(case_dir=_PATTERN_KEYS_CASE)
+        Sub.load(case_dir=pattern_keys_case)
 
     assert [(error["type"], error["loc"]) for error in caught.value.errors()] == [
         ("missing", ("solvers", "T"))
     ]
 
 
-def test_fvsolution_loads_the_relaxation_factors_as_numbers() -> None:
+def test_fvsolution_loads_the_relaxation_factors_as_numbers(pattern_keys_case: Path) -> None:
     Sub = _pattern_keys_slice("FvSolutionRelaxation", "p")
     Sub.relax("U", "k", "epsilon", kind="equations")
     Sub.relax("p", kind="fields")
-    inst = Sub.load(case_dir=_PATTERN_KEYS_CASE)
+    inst = Sub.load(case_dir=pattern_keys_case)
 
     assert inst.relaxationFactors.equations == {"U": 0.7, "k": 0.7, "epsilon": 0.7, "UFinal": 1.0}
     assert inst.relaxationFactors.fields == {"p": 0.3, "pFinal": 1.0}
@@ -637,31 +643,33 @@ def _relaxation(case: Path) -> Any:
     [("equations", "k", 0.7), ("equations", "epsilon", 0.7), ("fields", "p", 0.3)],
 )
 def test_declared_factor_loads_from_the_regex_key_matching_it(
-    kind: str, name: str, factor: float
+    kind: str, name: str, factor: float, pattern_keys_case: Path
 ) -> None:
     config = _relaxing_slice(f"RelaxesFromPattern{name}", ("k", "epsilon"), ("p",)).load(
-        case_dir=_PATTERN_KEYS_CASE
+        case_dir=pattern_keys_case
     )
 
     assert getattr(config.relaxationFactors, kind)[name] == factor
 
 
-def test_declared_factor_the_file_lacks_is_absent_not_an_error() -> None:
+def test_declared_factor_the_file_lacks_is_absent_not_an_error(pattern_keys_case: Path) -> None:
     """OpenFOAM leaves a field without a factor unrelaxed."""
-    config = _relaxing_slice("RelaxesAbsentT", ("T",), ()).load(case_dir=_PATTERN_KEYS_CASE)
+    config = _relaxing_slice("RelaxesAbsentT", ("T",), ()).load(case_dir=pattern_keys_case)
 
     assert "T" not in config.relaxationFactors.equations
     assert "TFinal" not in config.relaxationFactors.equations
 
 
-def test_undeclared_name_is_no_key_of_the_config() -> None:
-    config = _relaxing_slice("RelaxesOnlyU", ("U",), ()).load(case_dir=_PATTERN_KEYS_CASE)
+def test_undeclared_name_is_no_key_of_the_config(pattern_keys_case: Path) -> None:
+    config = _relaxing_slice("RelaxesOnlyU", ("U",), ()).load(case_dir=pattern_keys_case)
 
     assert config.relaxationFactors.equations == {"UFinal": 1.0, "U": 0.7}
 
 
-def test_saving_an_unedited_factor_leaves_the_file_byte_identical(tmp_path: Path) -> None:
-    case = Path(shutil.copytree(_PATTERN_KEYS_CASE, tmp_path / "case"))
+def test_saving_an_unedited_factor_leaves_the_file_byte_identical(
+    tmp_path: Path, pattern_keys_case: Path
+) -> None:
+    case = Path(shutil.copytree(pattern_keys_case, tmp_path / "case"))
     before = (case / "system" / "fvSolution").read_bytes()
 
     write_configs([_relaxing_slice("SavesUnedited", ("U", "k"), ("p",)).load(case_dir=case)], case)
@@ -669,8 +677,10 @@ def test_saving_an_unedited_factor_leaves_the_file_byte_identical(tmp_path: Path
     assert (case / "system" / "fvSolution").read_bytes() == before
 
 
-def test_saving_an_edited_factor_writes_it_literal_beside_the_regex_entry(tmp_path: Path) -> None:
-    case = Path(shutil.copytree(_PATTERN_KEYS_CASE, tmp_path / "case"))
+def test_saving_an_edited_factor_writes_it_literal_beside_the_regex_entry(
+    tmp_path: Path, pattern_keys_case: Path
+) -> None:
+    case = Path(shutil.copytree(pattern_keys_case, tmp_path / "case"))
     config = _relaxing_slice("SavesEditedU", ("U", "k"), ()).load(case_dir=case)
     config.relaxationFactors.equations["U"] = 0.5
 

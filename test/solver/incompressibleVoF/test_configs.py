@@ -5,10 +5,11 @@
 
 Round-trips the OpenFOAM-decorated configs through the real ``DictFile`` /
 ``pybFoam`` IO path (never in-memory field access alone), using a real
-interFoam ``damBreak`` case (``constant/transportProperties``, ``constant/g``,
-``constant/turbulenceProperties``, ``system/controlDict`` copied verbatim from
-``$FOAM_TUTORIALS/multiphase/interFoam/laminar/damBreak/damBreak``) under
-``cases/damBreak/``. The pure ``phases``/``dimensions``/``value`` parse ↔
+interFoam ``damBreak`` case: this repo's ``tutorials/damBreak``, whose
+``constant/transportProperties``, ``constant/g``,
+``constant/turbulenceProperties`` and ``system/controlDict`` are those of
+``$FOAM_TUTORIALS/multiphase/interFoam/laminar/damBreak/damBreak``. The pure
+``phases``/``dimensions``/``value`` parse ↔
 serialize logic is additionally exercised by direct model construction
 (pydantic unit-test style, matching ``test_boussinesq.py``), since only one of
 the two directions is observable by reading a single on-disk file.
@@ -30,13 +31,13 @@ from neofoam.solver.incompressibleVoF.configs import (  # noqa: E402
     _fmt_component,
 )
 
-_CASES = Path(__file__).parent / "cases"
+_TUTORIAL = Path(__file__).parents[3] / "tutorials" / "damBreak"
 
 
 @pytest.fixture
 def damBreak(tmp_path: Path) -> Path:
     """A private copy of the real damBreak case files (never mutate checked-in)."""
-    shutil.copytree(_CASES / "damBreak", tmp_path, dirs_exist_ok=True)
+    shutil.copytree(_TUTORIAL, tmp_path, dirs_exist_ok=True)
     return tmp_path
 
 

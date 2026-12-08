@@ -14,17 +14,17 @@ porous case cannot construct at all.
 Two levels, mirroring ``test/solver/incompressibleVoF/test_create_fields.py``:
 
 * the **step list** (is the read there, and is the advector ordered behind it?)
-  is pure description and is asserted in-process, against the two real
-  fvSolutions under ``../cases/`` — the porosity-free ``damBreak_isoAdvector``
-  pins that a case without ``constant/porosityProperties`` gets no extra step;
+  is pure description and is asserted in-process — the porosity-free
+  ``tutorials/damBreak_isoAdvector`` pins that a case without
+  ``constant/porosityProperties`` gets no extra step;
 * the **field it produces** comes from one executed pipeline of
   the porous case (see ``test/solver/incompressibleVoF/conftest.py``:
   one ``Foam::Time`` per process, so it runs in a worker subprocess). That the
   worker returns at all is the proof that ``isoAdvection`` constructed.
 
-The porous case is the 4-cell row of ``cases/vofRow4/common`` switched to
+The porous case is the conftest's 4-cell ``VOF_FOUR_CELL_CHANNEL`` row switched to
 ``advectionScheme isoAdvector`` (the conftest's ``iso_advector`` step) plus the
-``porous`` overlay's ``constant/porosityProperties`` (``porosityEnabled true``)
+``POROUS`` variant's ``constant/porosityProperties`` (``porosityEnabled true``)
 and per-cell ``0/porosity`` of ``(1 0.75 0.5 0.25)`` — read back exactly, so no
 tolerance is needed.
 
@@ -51,14 +51,12 @@ so only double round-off is in play.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import run_worker
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector import (
@@ -66,16 +64,16 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector
     _porosity_enabled,
     read_n_alpha_sub_cycles,
 )
-from neofoam.tooling.casebuild import Step
+from neofoam.tooling.casebuild import Pipeline, Step, block_mesh
 
-from ....conftest import VOF_ROW4, BuiltCase, build_case, iso_advector, moving, overlay
+from ....conftest import POROUS, BuiltCase, build_case, iso_advector, moving
 
-_ADVECTION_CASES = Path(__file__).parents[1] / "cases"
+_ISO_ADVECTOR = Path(__file__).parents[6] / "tutorials" / "damBreak_isoAdvector"
 _ISO_ADVECTOR_WORKER = Path(__file__).parent / "_iso_advector_worker.py"
 
-#: The case variants this module runs, as casebuild steps on ``vofRow4/common``.
-_POROUS: tuple[Step, ...] = (overlay(VOF_ROW4 / "porous"), iso_advector())
-_MOVING: tuple[Step, ...] = (moving(), iso_advector(n_alpha_sub_cycles=3))
+#: The case variants this module runs, as casebuild steps on ``VOF_FOUR_CELL_CHANNEL``.
+_POROUS: tuple[Step | Pipeline, ...] = (POROUS, iso_advector())
+_MOVING: tuple[Step | Pipeline, ...] = (moving(), iso_advector(n_alpha_sub_cycles=3))
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +100,7 @@ def test_build_reads_porosity_when_the_case_enables_it(
     porous_case: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # ``constant/porosityProperties`` is the file createPorosity.H reads; the
-    # porous overlay sets the switch on, and BUILD then carries the read.
+    # POROUS variant sets the switch on, and BUILD then carries the read.
     assert PorosityPropertiesConfig.load(case_dir=porous_case, validate=False).porosityEnabled
     assert "fields.porosity" in _build_steps(porous_case, monkeypatch)
 
@@ -113,7 +111,7 @@ def test_porosity_is_off_and_unread_when_the_case_has_no_porosity_properties(
     # The dictionary is optional, so the read is guarded: an absent file is the
     # same answer as ``porosityEnabled no``, not a FileNotFoundError — and BUILD
     # then emits no read step at all.
-    case = _ADVECTION_CASES / "damBreak_isoAdvector"
+    case = _ISO_ADVECTOR
     assert not (case / "constant" / "porosityProperties").exists()
     monkeypatch.chdir(case)
     assert _porosity_enabled() is False
@@ -138,15 +136,15 @@ def test_advector_depends_on_the_porosity_field(
 
 
 def test_isoadvection_is_constructed_on_a_porous_case(
-    vof_row4_porous: BuiltCase,
+    vof_four_cell_channel_porous: BuiltCase,
 ) -> None:
     # isoAdvection aborts the process when porosity is enabled and the field is
     # not in the registry, so a live advector model is the whole point; and
     # 0/porosity is the literal (1 0.75 0.5 0.25), registered under its own name
     # (isoAdvection looks it up as "porosity", not by the Context key).
-    assert "advector" in vof_row4_porous.result["model_keys"]
-    assert vof_row4_porous.internal("porosity") == [1.0, 0.75, 0.5, 0.25]
-    assert vof_row4_porous.result["registered_names"]["porosity"] == "porosity"
+    assert "advector" in vof_four_cell_channel_porous.result["model_keys"]
+    assert vof_four_cell_channel_porous.internal("porosity") == [1.0, 0.75, 0.5, 0.25]
+    assert vof_four_cell_channel_porous.result["registered_names"]["porosity"] == "porosity"
 
 
 # --- alphaControls.H: the one control interIsoFoam reads -------------------
@@ -165,8 +163,7 @@ def test_n_alpha_sub_cycles_is_read_from_the_cases_alpha_solver_dict(
     case_fixture: str,
     expected: int,
 ) -> None:
-    # Resolved through OpenFOAM's own regex dict-key matching, so the real
-    # "alpha.water.*" entry answers for the field named alpha.water.
+    # Read from the case's own alpha.water solver dict.
     monkeypatch.chdir(request.getfixturevalue(case_fixture))
     assert read_n_alpha_sub_cycles("alpha.water") == expected
 
@@ -179,22 +176,8 @@ def iso_advector_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dic
     """One ``alpha_advection`` call per case; what the advector and Time saw."""
     runs: dict[str, dict[str, Any]] = {}
     for name, steps in (("isoAdvectorMoving", _MOVING), ("porous", _POROUS)):
-        case = build_case(tmp_path_factory.mktemp(name) / "case", *steps)
-        subprocess.run(
-            ["blockMesh", "-case", str(case)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        subprocess.run(
-            [sys.executable, str(_ISO_ADVECTOR_WORKER), str(case)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        runs[name] = json.loads((case / "iso_advector.json").read_text())
+        case = build_case(tmp_path_factory.mktemp(name) / "case", *steps, block_mesh())
+        runs[name] = run_worker(_ISO_ADVECTOR_WORKER, case, str(case))
     return runs
 
 
