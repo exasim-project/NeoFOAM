@@ -36,7 +36,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch, write
+from neofoam.fields.bc import FixedValueBC
+from neofoam.tooling.casebuild import Pipeline, Step, field, from_template, patch, write
 
 _FOUR_CELL_CHANNEL = Path(__file__).parent / "cases" / "four_cell_channel"
 
@@ -122,11 +123,7 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
         ),
         # Well above the dictionary's ``max 1``, so every zone cell leaves the
         # momentum solve above the limit and the clamp has something to bite on.
-        patch(
-            "0/U",
-            internalField="uniform (3 0 0)",
-            **{"boundaryField.inlet.value": "uniform (3 0 0)"},
-        ),
+        field("U", internal=(3.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(3.0, 0.0, 0.0))}),
         # The clamp is applied by ``fvOptions.correct(U)``, which native calls right
         # after the momentum solve — so this case has to run that solve.
         patch("system/fvSolution", **{"SIMPLE.momentumPredictor": True}),
