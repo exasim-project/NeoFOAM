@@ -65,6 +65,15 @@ DDT_CORR_CUBE = box(
 )
 
 
+#: Every side of a box in one ``walls`` patch, in the order the committed operator meshes
+#: listed them: the ``patches`` of the operator cubes and the VoF closed rows.
+ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type="wall")}
+
+#: Unit square of 4 x 4 x 1 cells (centres at 0.125 ... 0.875), ``walls`` and an ``empty``
+#: ``frontAndBack``: the preprocess setFields box and the VoF dam-break box.
+UNIT_SQUARE_4X4 = box(n=(4, 4, 1), dims=(1.0, 1.0, 1.0))
+
+
 def scalar_square(n: int, size: float = 1.0) -> BoxMesh:
     """The Laplacian test square: *size* wide, ``0.1 * size`` thick, in n x n x 1 cells."""
     return box(

@@ -69,6 +69,7 @@ from typing import Any, Union
 import numpy as np
 import pybFoam as pyf
 import pytest
+from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
 
 from neofoam.fields.bc import (
     FixedFluxPressureBC,
@@ -113,9 +114,6 @@ VOF_ROW = box(
         "walls": Patch("zMin", "zMax", "yMax", "xMax", "yMin", type="wall"),
     },
 )
-
-#: Every side of a box in one ``walls`` patch.
-ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type="wall")}
 
 #: The closed row the alphaCourant and setTimeStep tests run on: the unit cube in 4 cells
 #: along x, one ``walls`` patch.
@@ -163,7 +161,7 @@ _WATER_COLUMN = Box(min=(0.0, 0.0, -1.0), max=(0.5, 1.0, 1.0))
 #: The closed 4x4x1 box with a water column in its two left-hand columns, meshed.
 DAM_BREAK_BOX = (
     VOF_FOUR_CELL_CHANNEL
-    | block_mesh(box(n=(4, 4, 1), dims=(1.0, 1.0, 1.0)))
+    | block_mesh(UNIT_SQUARE_4X4)
     | field(
         "alpha.water",
         internal=set_regions(0.0, (_WATER_COLUMN, 1.0)),

@@ -58,11 +58,12 @@ from typing import Any
 
 import pytest
 from _helpers import run_worker
+from _templates.meshes import ONE_WALL
 from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import box, empty, from_template, write
 
-from .conftest import ALPHA_COURANT_COMMON, ONE_WALL, ROW4
+from .conftest import ALPHA_COURANT_COMMON, ROW4
 
 _HERE = Path(__file__).parent
 _TUTORIAL = _HERE.parents[2] / "tutorials" / "damBreak"
