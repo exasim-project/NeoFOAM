@@ -671,8 +671,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_configs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.case_spec</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">build_case_output_model</span><span class="p">,</span>
-    <span class="n">load_case_from_disk</span><span class="p">,</span>
     <span class="n">read_case_text</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.case_spec</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">load_case</span> <span class="k">as</span> <span class="n">_load_case</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.case_spec</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">save_case</span> <span class="k">as</span> <span class="n">_save_case</span><span class="p">,</span>
@@ -995,7 +997,7 @@
 <span class="sd">    """</span>
     <span class="n">case</span> <span class="o">=</span> <span class="n">_confine_existing</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">workspace</span><span class="p">)</span>
     <span class="n">warnings</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="n">spec</span> <span class="o">=</span> <span class="n">load_case_from_disk</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">case</span><span class="p">),</span> <span class="n">solver</span><span class="o">=</span><span class="n">solver</span><span class="p">,</span> <span class="n">warnings</span><span class="o">=</span><span class="n">warnings</span><span class="p">)</span>
+    <span class="n">spec</span> <span class="o">=</span> <span class="n">_load_case</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">case</span><span class="p">),</span> <span class="n">solver</span><span class="o">=</span><span class="n">solver</span><span class="p">,</span> <span class="n">warnings</span><span class="o">=</span><span class="n">warnings</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">CaseSpecDTO</span><span class="p">(</span><span class="n">values</span><span class="o">=</span><span class="n">spec</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(),</span> <span class="n">warnings</span><span class="o">=</span><span class="n">warnings</span><span class="p">)</span></div>
 
 
