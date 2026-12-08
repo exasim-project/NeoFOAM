@@ -12,9 +12,8 @@ the parametrization constants and the session ``WorkerPool``.
 Per mesh the case is staged once per session: ``cases/common`` (its dictionaries)
 plus the mesh — a :func:`~neofoam.tooling.casebuild.box` for the cartesian cubes,
 ``cases/<mesh>/blockMeshDict`` for the others — is meshed in a temp dir and given
-placeholder fields the tests seed (zeroGradient walls, ``empty`` on the 2D meshes);
-the pybFoam worker regenerates the mesh in-process at startup
-(``pybFoam.meshing``). Each backend/executor
+placeholder fields the tests seed (zeroGradient walls, ``empty`` on the 2D meshes).
+Each backend/executor
 then gets one persistent worker subprocess on that case (one ``Foam::Time``
 / Kokkos runtime per process — see ``backends.py``); the pybFoam worker
 always starts first, since the neon workers read the mesh and the
@@ -119,8 +118,8 @@ def _stage_case(mesh: str, dest: Path) -> Path:
 class WorkerPool:
     """Stages each mesh once and keeps one worker per backend/case/executor.
 
-    The pybFoam worker is always started (and awaited) first — it generates
-    the mesh and writes the fields that the neon workers read from disk.
+    The pybFoam worker is always started (and awaited) first — it writes
+    the fields that the neon workers read from disk.
     """
 
     def __init__(self, tmp_path_factory: pytest.TempPathFactory):

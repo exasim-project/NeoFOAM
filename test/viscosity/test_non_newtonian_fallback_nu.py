@@ -40,7 +40,7 @@ from turbulence._parity_case import (
 )
 
 from neofoam.fields.bc import NoSlipBC
-from neofoam.tooling.casebuild import field, patch
+from neofoam.tooling.casebuild import block_mesh, field, patch
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_non_newtonian_nu_worker.py"
@@ -71,6 +71,7 @@ NON_NEWTONIAN_CASE = (
         {"PIMPLE.nCorrectors": 1},
         remove=[*TURBULENCE_SOLVERS, "PIMPLE.momentumPredictor"],
     )
+    | block_mesh()
 )
 
 #: Zero strain rate ⇒ nu = (nu0 - nuInf)/1 + nuInf = nu0.

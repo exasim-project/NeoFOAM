@@ -61,7 +61,7 @@ from _helpers import run_worker
 from _templates.meshes import ONE_WALL
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import box, empty, from_template, write
+from neofoam.tooling.casebuild import block_mesh, box, empty, from_template, write
 
 from .conftest import ALPHA_COURANT_COMMON, ROW4
 
@@ -148,8 +148,8 @@ _INTERFOAM_CONTROL = write(
 
 
 def _stage(mesh: str, dest: Path) -> Path:
-    """Compose the checked-in case inputs for ``mesh``; the worker meshes on top."""
-    pipeline = ALPHA_COURANT_COMMON | _MESHES[mesh]
+    """Compose the checked-in case inputs for ``mesh`` and mesh them."""
+    pipeline = ALPHA_COURANT_COMMON | _MESHES[mesh] | block_mesh()
     return pipeline.build_at(dest).path
 
 

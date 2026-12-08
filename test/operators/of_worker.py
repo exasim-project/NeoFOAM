@@ -4,9 +4,8 @@
 """Persistent pybFoam evaluation worker for one staged case.
 
 Started as ``python of_worker.py <case_dir>`` by ``backends.Worker``; owns the
-one ``Foam::Time`` of its process. At startup it generates the mesh from
-``system/blockMeshDict`` via ``pybFoam.meshing.generate_blockmesh`` (no
-external ``blockMesh`` binary), prints ``#READY`` and serves JSON-line
+one ``Foam::Time`` of its process. At startup it reads the mesh the stager
+meshed, prints ``#READY`` and serves JSON-line
 requests from stdin (``{"func", "args", "scheme", "out", "data"?}``), saving
 each array result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
 
@@ -31,16 +30,10 @@ Operator notes:
   ``M & psi``. ``operator&`` is not bound, but per component
   ``M & psi == A()*psi - H()`` (the component-average boundary-diagonal terms
   cancel).
-
-Staging notes:
-- the fvMesh returned by ``generate_blockmesh`` is registered as ``region0``
-  and must be dropped before constructing the disk-read ``fvMesh`` the
-  operators use — keeping both breaks field registration.
 """
 
 from __future__ import annotations
 
-import gc
 import json
 import os
 import sys
@@ -74,14 +67,6 @@ def _matrix_apply(matrix: Any, psi: Any) -> np.ndarray:
     return a[:, None] * x - h if x.ndim == 2 else a * x - h
 
 
-def _generate_mesh(case_dir: Path, runtime: Any) -> None:
-    """Generate constant/polyMesh from system/blockMeshDict, in process."""
-    block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
-    generated = pyf.meshing.generate_blockmesh(runtime, block_dict)
-    del generated  # drop the registered region0 mesh before reading it back
-    gc.collect()
-
-
 def _set_field(field: Any, values: np.ndarray | None) -> None:
     """Copy pushed values into the field and persist 0/<name> for neon."""
     assert values is not None
@@ -92,7 +77,7 @@ def _set_field(field: Any, values: np.ndarray | None) -> None:
 
 
 def run(case_dir: Path) -> None:
-    """Generate the mesh, read the fields, then serve requests.
+    """Read the mesh and the fields, then serve requests.
 
     Everything lives in this frame for the whole serve loop — the operator
     closures capture the fields, but ``arg_list``/``runtime``/``mesh`` must
@@ -101,7 +86,6 @@ def run(case_dir: Path) -> None:
     os.chdir(case_dir)
     arg_list = pyf.argList(["ofOpsWorker"])
     runtime = pyf.Time(arg_list)
-    _generate_mesh(case_dir, runtime)
     mesh = pyf.fvMesh(runtime)
 
     t = volScalarField.read_field(mesh, "T")

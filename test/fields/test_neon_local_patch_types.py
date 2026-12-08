@@ -54,7 +54,7 @@ from turbulence._parity_case import (
     box_mesh,
 )
 
-from neofoam.tooling.casebuild import Pipeline, Step, patch, write
+from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, patch, write
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_local_patch_types_worker.py"
@@ -105,6 +105,7 @@ def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) ->
             _FIELD_SOLVERS,
             remove=[*TURBULENCE_SOLVERS, "PIMPLE.momentumPredictor"],
         )
+        | block_mesh()
     )
 
 
@@ -272,9 +273,7 @@ def _run_worker(role: str, case: Path) -> subprocess.CompletedProcess[str]:
 
 
 def _read_fields(case: Path) -> subprocess.CompletedProcess[str]:
-    """Mesh the case, then read its fields; fail loudly if either role aborts."""
-    meshing = _run_worker("mesh", case)
-    assert meshing.returncode == 0, f"blockMesh failed:\n{meshing.stdout}\n{meshing.stderr}"
+    """Read the meshed case's fields through NeoN in a fresh process."""
     return _run_worker("fields", case)
 
 

@@ -26,7 +26,6 @@ that must be *absent* (to exercise a default) is simply left out.
 
 from __future__ import annotations
 
-import gc
 import json
 import os
 import sys
@@ -40,14 +39,6 @@ from pybFoam import fvc, volScalarField, volVectorField
 
 from neofoam.framework.context import Context
 from neofoam.solver.incompressibleVoF.incompressibleVoF import set_time_step
-
-
-def _generate_mesh(case_dir: Path, runtime: Any) -> None:
-    """Generate constant/polyMesh from system/blockMeshDict, in process."""
-    block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
-    generated = pyf.meshing.generate_blockmesh(runtime, block_dict)
-    del generated  # drop the registered region0 mesh before reading it back
-    gc.collect()
 
 
 class _SpyRuntime:
@@ -73,7 +64,6 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Evaluate every scenario on the row4 mesh; keep the frame alive."""
     arg_list = pyf.argList(["setTimeStepWorker"])
     runtime = pyf.Time(arg_list)
-    _generate_mesh(case_dir, runtime)
     mesh = pyf.fvMesh(runtime)
 
     u = volVectorField.read_field(mesh, "U")
