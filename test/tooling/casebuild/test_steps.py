@@ -49,6 +49,7 @@ from neofoam.tooling.casebuild import (
 CAVITY = Path(__file__).parent / "cases" / "cavity"
 DAM_BREAK = Path(__file__).parents[3] / "tutorials" / "damBreak"
 REGEX_KEYS = Path(__file__).parent / "cases" / "regexKeys"
+LITERAL_DOTTED_KEYS = Path(__file__).parent / "cases" / "literalDottedKeys"
 MACROS = Path(__file__).parent / "cases" / "macros"
 
 
@@ -148,6 +149,27 @@ def test_patch_dotted_key_under_a_missing_sub_dict_raises(tmp_path: Path) -> Non
     case = _staged(tmp_path)  # cavity's fvSolution has no PIMPLE sub-dict
     with pytest.raises(KeyError, match=r"fvSolution: no sub-dict 'PIMPLE' to set 'nCorrectors'"):
         patch("system/fvSolution", **{"PIMPLE.nCorrectors": 3})(case)
+
+
+def test_patch_tuple_key_sets_a_leaf_under_a_literal_dotted_key(tmp_path: Path) -> None:
+    case = _staged(tmp_path, LITERAL_DOTTED_KEYS)
+    patch("system/fvSolution", {("solvers", "alpha.water", "nAlphaCorr"): 2})(case)
+    solvers = _solvers(case)
+    assert _keys(solvers) == ["alpha.water"]  # no "alpha" sub-dict added
+    assert solvers.subDict("alpha.water").get[int]("nAlphaCorr") == 2
+    assert solvers.subDict("alpha.water").get[int]("cAlpha") == 1  # siblings untouched
+
+
+def test_patch_tuple_key_under_a_missing_sub_dict_raises(tmp_path: Path) -> None:
+    case = _staged(tmp_path, LITERAL_DOTTED_KEYS)
+    with pytest.raises(KeyError, match=r"no sub-dict 'solvers.alpha.oil' to set 'nAlphaCorr'"):
+        patch("system/fvSolution", {("solvers", "alpha.oil", "nAlphaCorr"): 2})(case)
+
+
+def test_patch_tuple_key_refuses_a_quoted_regex_segment(tmp_path: Path) -> None:
+    case = _staged(tmp_path, LITERAL_DOTTED_KEYS)
+    with pytest.raises(ValueError, match="a tuple address is literal"):
+        patch("system/fvSolution", {("solvers", '"alpha.*"', "nAlphaCorr"): 2})(case)
 
 
 def test_patch_adds_a_new_top_level_key(tmp_path: Path) -> None:
