@@ -24,6 +24,7 @@ paths:
 8. **Deterministic and independent** — seeded RNG, no reliance on test order or leftover state.
 9. **Docstring carries the design rationale** (why no walls, why subprocess-per-run, why this tolerance) — once, at module level. SPDX header on every file.
 10. **Adding coverage is data, not code** — new case directory or `parametrize` entry, no new test body.
+11. **Meshes come from casebuild** — `block_mesh(box(...))` for boxes, `block_mesh()` / `snappy_hex_mesh()` for a template's own dict; never commit a `polyMesh` or a hand-written box `blockMeshDict`.
 
 ## Hard constraints
 
