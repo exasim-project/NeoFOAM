@@ -70,6 +70,7 @@ import numpy as np
 import pybFoam as pyf
 import pytest
 from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
+from _templates.physics import LAMINAR
 
 from neofoam.fields.bc import (
     FixedFluxPressureBC,
@@ -123,6 +124,7 @@ ROW4 = box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
 #: alpha ramp (0, 0.25, 0.75, 1) is one value per cell, written before the case is meshed.
 VOF_FOUR_CELL_CHANNEL = (
     from_template(_CASES / "vof_four_cell_channel" / "common")
+    | LAMINAR
     | write("system/blockMeshDict", VOF_ROW)
     | field(
         "alpha.water",

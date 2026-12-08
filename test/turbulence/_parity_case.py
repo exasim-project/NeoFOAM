@@ -5,8 +5,8 @@
 
 Exactly **one** complete case is committed: ``turbulence_box/``, the dictionaries of a
 wall-free box (its mesh is ``TURBULENCE_CUBE`` of ``_templates/meshes.py``) carrying the
-solver settings (``controlDict`` / ``fvSchemes`` / ``fvSolution``) and the transport
-properties. :data:`TURBULENCE_BOX` adds the uniform ``0/`` fields every case here shares
+solver settings (``controlDict`` / ``fvSchemes`` / ``fvSolution``). :data:`TURBULENCE_BOX`
+adds a Newtonian ``nu`` of 1e-05 and the uniform ``0/`` fields every case here shares
 with :func:`~neofoam.tooling.casebuild.field`, each boundary written out per patch. The
 walled cases start from it and write their own mesh (:func:`box_mesh`, or
 :func:`~neofoam.tooling.casebuild.box`) and ``patch`` the ``0/`` fields. The six-face box
@@ -52,6 +52,7 @@ from neofoam.tooling.casebuild import (
     write,
 )
 from neofoam.turbulence.config import RASProperties, TurbulencePropertiesConfig
+from neofoam.viscosity.config import TransportPropertiesConfig
 
 _HERE = Path(__file__).parent
 
@@ -65,6 +66,7 @@ _ZERO_GRADIENT = dict.fromkeys(SIDES, ZeroGradientBC())
 #: The one complete case; every other case starts from it.
 TURBULENCE_BOX = (
     from_template(_HERE / "turbulence_box")
+    | configs(TransportPropertiesConfig(nu=1e-05))
     | field("epsilon", dimensions=Dim(length=2, time=-3), internal=14.855, bc=_ZERO_GRADIENT)
     | field("k", dimensions=Dim(length=2, time=-2), internal=0.375, bc=_ZERO_GRADIENT)
     | field(

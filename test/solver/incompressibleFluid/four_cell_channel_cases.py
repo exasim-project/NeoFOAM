@@ -29,24 +29,28 @@ file sits in.
 
 ``cases/moving_four_cell_channel`` is deliberately *not* part of this family: it is a
 different mesh (one block, no cell zone, ``slip`` side walls) with its own
-numerics, and shares only the two ``constant/`` property dictionaries.
+numerics, and shares only its physics (laminar, ``nu`` 0.01).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from _templates.physics import LAMINAR
+
 from neofoam.fields.bc import EmptyBC, FixedValueBC, NoSlipBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (
     Dim,
     Pipeline,
     Step,
+    configs,
     empty,
     field,
     from_template,
     patch,
     write,
 )
+from neofoam.viscosity.config import TransportPropertiesConfig
 
 _FOUR_CELL_CHANNEL = Path(__file__).parent / "cases" / "four_cell_channel"
 
@@ -187,7 +191,12 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
 
 def four_cell_channel(*variants: str) -> Pipeline:
     """``cases/four_cell_channel/common`` composed with the named *variants*, in order."""
-    pipeline = from_template(_FOUR_CELL_CHANNEL / "common") | FOUR_CELL_CHANNEL_FIELDS
+    pipeline = (
+        from_template(_FOUR_CELL_CHANNEL / "common")
+        | LAMINAR
+        | configs(TransportPropertiesConfig(nu=0.01))
+        | FOUR_CELL_CHANNEL_FIELDS
+    )
     for name in variants:
         for step in _VARIANTS[name]:
             pipeline = pipeline | step

@@ -22,6 +22,7 @@ Every entry is written out: no regex keys and no ``$``/``#`` macros
 from pathlib import Path
 
 from _templates.meshes import CAVITY_20X20, LAMINAR_DUCT, RAS_CUBE, scalar_square
+from _templates.physics import LAMINAR
 from neofoam.fields.bc import (
     CalculatedBC,
     EmptyBC,
@@ -31,7 +32,8 @@ from neofoam.fields.bc import (
     WallFunctionBC,
     ZeroGradientBC,
 )
-from neofoam.tooling.casebuild import Dim, field, from_template, write
+from neofoam.tooling.casebuild import Dim, configs, field, from_template, write
+from neofoam.viscosity.config import TransportPropertiesConfig
 
 _HERE = Path(__file__).parent
 
@@ -47,6 +49,8 @@ _SPECIFIC_DISSIPATION_RATE = Dim(time=-1)
 LAMINAR_BOX = (
     from_template(_HERE / "laminar_box")
     | write("system/blockMeshDict", LAMINAR_DUCT)
+    | LAMINAR
+    | configs(TransportPropertiesConfig(nu=0.01))
     | field(
         "p",
         dimensions=Dim.PRESSURE_KINEMATIC,
@@ -103,6 +107,7 @@ SCALAR_BOX_5X5 = (
 LID_DRIVEN_CAVITY_20X20 = (
     from_template(_HERE / "lid_driven_cavity_20x20")
     | write("system/blockMeshDict", CAVITY_20X20)
+    | LAMINAR
     | field(
         "p",
         dimensions=Dim.PRESSURE_KINEMATIC,
@@ -130,6 +135,7 @@ LID_DRIVEN_CAVITY_20X20 = (
 RAS_BOX = (
     from_template(_HERE / "ras_box")
     | write("system/blockMeshDict", RAS_CUBE)
+    | configs(TransportPropertiesConfig(nu=1e-05))
     | field(
         "epsilon",
         dimensions=_DISSIPATION_RATE,
@@ -248,6 +254,7 @@ _PITZ_DAILY_WALLS = ("upperWall", "lowerWall")
 #: (k, epsilon, omega, nut, nuTilda); replaces develop's ``test/setup_saddes``.
 PITZ_DAILY = (
     from_template(_HERE / "pitz_daily")
+    | configs(TransportPropertiesConfig(nu=1e-05))
     | field(
         "epsilon",
         dimensions=_DISSIPATION_RATE,
