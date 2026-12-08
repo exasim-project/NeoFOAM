@@ -23,6 +23,7 @@ encoding).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import (
     Annotated,
@@ -137,6 +138,23 @@ def _entry(foam_dict: Any, key: str, section: Optional[type[BaseModel]]) -> Any:
     return _to_python(foam_dict.subDict(key), _section_model(section, key))
 
 
+@dataclass(frozen=True)
+class DeclaredEntries:
+    """Marks a ``dict``-typed sub-dict with the model whose fields name its declared entries.
+
+    Use it as ``Annotated[dict[str, ...], DeclaredEntries(model)]`` where a sub-dict keeps
+    every entry under its own key, yet some keys are declared: reading resolves those
+    through the declared field keys of ``model``, as for a sub-dict declared as a model.
+    Immutable and thread-safe.
+
+    Example::
+
+        solvers: Annotated[dict[str, Any], DeclaredEntries(create_model("U", U=(Any, None)))]
+    """
+
+    model: type[BaseModel]
+
+
 def _section_model(section: Optional[type[BaseModel]], key: str) -> Optional[type[BaseModel]]:
     """The model that ``section`` declares for the sub-dict ``key``, if any."""
     if section is None:
@@ -147,6 +165,9 @@ def _section_model(section: Optional[type[BaseModel]], key: str) -> Optional[typ
         typ = _unwrap_type(field_info.annotation)
         if isinstance(typ, type) and issubclass(typ, BaseModel):
             return typ
+        if get_origin(typ) is Annotated:
+            marks = [mark for mark in get_args(typ)[1:] if isinstance(mark, DeclaredEntries)]
+            return marks[0].model if marks else None
     return None
 
 

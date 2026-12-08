@@ -24,21 +24,31 @@ is per-subclass and per-section.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Callable, ClassVar, Optional
+import functools
+import warnings
+from dataclasses import dataclass
+from typing import Annotated, Any, Callable, ClassVar, Iterable, Literal, Optional, Union
 
 from pydantic import (
+    BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
+    GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
+    SerializerFunctionWrapHandler,
     TypeAdapter,
-    ValidatorFunctionWrapHandler,
-    WithJsonSchema,
-    WrapValidator,
+    ValidationError,
+    ValidationInfo,
     create_model,
     model_validator,
 )
 from pydantic.fields import FieldInfo
-from typing_extensions import TypedDict
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema, InitErrorDetails, core_schema
+from typing_extensions import Self
 
+from neofoam.core.lookup import as_read
 from neofoam.foam.schemes import (
     Corrected,
     DdtScheme,
@@ -55,6 +65,9 @@ from neofoam.foam.schemes import (
     Upwind,
 )
 from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
+from neofoam.linear_solvers import SOLVERS, Keyed
+from neofoam.linear_solvers.ginkgo.solvers import check_config_file
 
 # ---------------------------------------------------------------------------
 # Short-name → (section, value type) lookup tables
@@ -257,7 +270,7 @@ def _canonical_controls(section_name: str, declared_aliases: list[str]) -> dict[
     """
     block: dict[str, Any] = dict(_CONTROL_CORRECTORS.get(section_name, {}))
     for alias in declared_aliases:
-        block[alias] = 0
+        block.setdefault(alias, 0)
     return block
 
 
@@ -292,34 +305,194 @@ def _canonical_solver(alias: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-class _SolverControls(TypedDict, total=False):
-    """One ``solvers.<field>`` block: the standard numeric controls, typed.
+#: The standard numeric controls of a solver block, as ``lduMatrix::solver`` reads them.
+_CONTROLS: dict[str, TypeAdapter[Any]] = {
+    "tolerance": TypeAdapter(float),
+    "relTol": TypeAdapter(float),
+    "maxIter": TypeAdapter(int),
+    "minIter": TypeAdapter(int),
+}
 
-    A dict, not a model: every other key (``solver``, ``smoother``, ``nSweeps``, the
-    isoAdvector controls, a nested ``preconditioner``) stays in it as read.
+
+def _as_number(key: str, value: Any) -> Any:
+    """``value`` of a numeric control as a number; a per-component one stays as read."""
+    adapter = _CONTROLS.get(key)
+    if adapter is None:
+        return value
+    text = value.strip() if isinstance(value, str) else ""
+    if text.startswith("(") and text.endswith(")"):
+        # A coupled solver sets one control per component, ``(1e-05 1e-05 1e-05)``: kept
+        # as read so the file round-trips, yet each component must be a number.
+        for component in text[1:-1].split():
+            adapter.validate_python(component)
+        return value
+    return adapter.validate_python(value)
+
+
+def _numeric_controls(block: Any) -> Any:
+    """One ``solvers.<field>`` block with its scalar controls as numbers, in file order."""
+    if not isinstance(block, dict):
+        return block
+    return {key: _as_number(key, value) for key, value in block.items()}
+
+
+# An open dictionary, every key kept as read: ``solver``, ``smoother``, a nested
+# ``preconditioner``, the component controls of a coupled block. The wizard's form pins a
+# block's keys itself and recognises a block by its declaring none (``form_schema``).
+SolverControls = Annotated[dict[str, Any], BeforeValidator(_numeric_controls)]
+
+
+def _merged(first: tuple[str, ...], then: tuple[str, ...]) -> tuple[str, ...]:
+    """``first`` followed by the backends of ``then`` it lacks."""
+    return tuple(dict.fromkeys((*first, *then)))
+
+
+def _block_type(backends: tuple[str, ...]) -> Any:
+    """The plugin a block names in the first of ``backends`` that has it, else the open block."""
+    if not backends:
+        return SolverControls
+    plugins = tuple(Annotated[Any, Keyed(SOLVERS, backend, "solver")] for backend in backends)
+    union: Any = Annotated[Union[(*plugins, SolverControls)], Field(union_mode="left_to_right")]  # noqa: UP007
+    # Checked before the union: a refused block falls back to the open one, which would
+    # keep a ``configFile`` no plugin of the solver it names reads.
+    return Annotated[union, BeforeValidator(check_config_file)]
+
+
+@functools.cache
+def _block_adapter(backends: tuple[str, ...]) -> TypeAdapter[Any]:
+    """The validator of a block of ``backends``; it reads the plugins when it validates."""
+    return TypeAdapter(_block_type(backends))
+
+
+def _is_known(block: dict[str, Any], backends: tuple[str, ...]) -> bool:
+    """Whether a plugin of ``backends`` is registered for ``block``'s solver."""
+    return any(Keyed(SOLVERS, backend, "solver").select(block) for backend in backends)
+
+
+def _at_key(key: str, error: Any) -> InitErrorDetails:
+    """``error`` located under the ``solvers`` key ``key``."""
+    details: InitErrorDetails = {
+        "type": error["type"],
+        "loc": (key, *error["loc"]),
+        "input": error["input"],
+    }
+    if "ctx" in error:
+        details["ctx"] = error["ctx"]
+    return details
+
+
+@dataclass(frozen=True)
+class _Declared:
+    """A declared ``solvers`` entry: whether a case must cover it, and its backends."""
+
+    required: bool
+    backends: tuple[str, ...]
+
+
+def _dump_as_read(blocks: Any, handler: SerializerFunctionWrapHandler) -> Any:
+    """The blocks dumped, one typed under an equivalent name as read unless it was changed."""
+    return handler({key: as_read(block) for key, block in blocks.items()})
+
+
+def _declared_entries(names: Iterable[str]) -> type[BaseModel]:
+    """A model naming declared sub-dict entries, which reading resolves by regex key."""
+    # Aliased: a field name such as ``alpha.water`` is no identifier.
+    entries: Any = {
+        f"entry{index}": (Optional[Any], Field(None, alias=name))
+        for index, name in enumerate(names)
+    }
+    return create_model("DeclaredNames", **entries)
+
+
+class _TypedBlocks:
+    """``solvers``: each block of a declared field typed by that field's backends."""
+
+    def __init__(self, declared: dict[str, _Declared]) -> None:
+        self.declared = declared
+
+    def backends(self, keys: Iterable[str]) -> dict[str, tuple[str, ...]]:
+        """The backends of each block of ``keys`` that is a declared field with backends."""
+        return {
+            key: self.declared[key].backends
+            for key in keys
+            if key in self.declared and self.declared[key].backends
+        }
+
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        """Validate each block as the plugin of its backends, else as the open block."""
+        open_blocks = handler(source)
+
+        def typed(solvers: Any, info: ValidationInfo) -> dict[str, Any]:
+            if not isinstance(solvers, dict):
+                raise ValueError(f"solvers must be a dictionary, not {solvers!r}")
+            backends = self.backends(solvers)
+            typed_blocks: dict[str, Any] = {}
+            errors: list[InitErrorDetails] = []
+            for key, block in solvers.items():
+                try:
+                    typed_blocks[key] = _block_adapter(backends.get(key, ())).validate_python(
+                        block, context=info.context
+                    )
+                except ValidationError as exc:
+                    # Name the block in each error, as a plain dict field would.
+                    errors += [_at_key(key, error) for error in exc.errors()]
+            if errors:
+                raise ValidationError.from_exception_data("solvers", errors)
+            return typed_blocks
+
+        return core_schema.with_info_plain_validator_function(
+            typed,
+            json_schema_input_schema=open_blocks,
+            serialization=core_schema.wrap_serializer_function_ser_schema(_dump_as_read),
+        )
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        """The open blocks, and per declared field the plugins of its backends."""
+        published = handler(schema)
+        properties = {
+            name: handler(_block_adapter(entry.backends).core_schema)
+            for name, entry in self.declared.items()
+            if entry.backends
+        }
+        return {**published, "properties": properties} if properties else published
+
+
+class RelaxationFactors(BaseModel):
+    """``relaxationFactors`` of ``system/fvSolution``: a factor per field name.
+
+    A regex entry such as ``"(U|k|epsilon)"`` is no key of it and stays in the file on
+    save. Entries in OpenFOAM's older flat layout stay in the model as read. Plain data,
+    thread-safe.
+
+    Example::
+
+        RelaxationFactors(fields={"p": 0.3}, equations={"U": 0.7})
     """
 
-    __pydantic_config__ = ConfigDict(extra="allow")  # type: ignore[misc]
+    model_config = ConfigDict(extra="allow")
 
-    tolerance: float
-    relTol: float
-    maxIter: int
-    minIter: int
+    fields: Optional[dict[str, float]] = None
+    equations: Optional[dict[str, float]] = None
 
 
-def _in_file_order(block: Any, handler: ValidatorFunctionWrapHandler) -> dict[str, Any]:
-    """The validated block in the key order it came in: it is written back in dump order."""
-    typed = handler(block)
-    return {key: typed[key] for key in block}
+#: The ``relaxationFactors`` sub-dicts: explicit field and implicit equation relaxation.
+RelaxationKind = Literal["fields", "equations"]
 
 
-# Published as the open dictionary it is on disk: the wizard's form pins a block's keys
-# itself and recognises a block by its declaring none (``form_schema``).
-SolverControls = Annotated[
-    _SolverControls,
-    WrapValidator(_in_file_order),
-    WithJsonSchema({"type": "object", "additionalProperties": True}),
-]
+def _relaxation_factors(declared: dict[str, tuple[str, ...]]) -> type[RelaxationFactors]:
+    """:class:`RelaxationFactors` whose sub-dicts resolve the ``declared`` names by regex key."""
+    sections: Any = {
+        kind: (
+            Optional[Annotated[dict[str, float], DeclaredEntries(_declared_entries(names))]],
+            None,
+        )
+        for kind, names in declared.items()
+    }
+    return create_model("RelaxationFactors", __base__=RelaxationFactors, **sections)
 
 
 # ---------------------------------------------------------------------------
@@ -397,23 +570,78 @@ class fvSchemes(BaseConfig):
 class fvSolution(BaseConfig):
     """Base class for per-spec ``system/fvSolution`` subclasses.
 
-    ``@<Subclass>.add(*fields)`` declares which fields the operation
-    solves for. Each field name becomes a typed entry under the
-    ``solvers`` sub-dictionary; other top-level sections (``PIMPLE``,
-    ``SIMPLE``, ``relaxationFactors``, …) pass through via
-    ``extra="allow"``.
-
-    The config holds resolved, per-field entries only: a regex solver key such
-    as ``"(U|nuTilda)"`` is never a key of it. A declared field the regex matches
-    loads from it (``solvers.U``), and the regex entry stays in the file on save;
-    an edit of that field is written as a literal ``U`` entry.
+    ``@<Subclass>.add(*fields)`` declares which fields the operation solves for.
+    ``solvers`` holds the literal blocks of the file and the declared fields: a regex
+    solver key such as ``"(U|nuTilda)"`` is never a key of it. A declared field the
+    regex matches loads from it (``solvers.U``), and the regex entry stays in the file
+    on save; an edit of that field is written as a literal ``U`` entry. Other top-level
+    sections (``PIMPLE``, ``SIMPLE``, …) pass through via ``extra="allow"``. A field
+    added with a ``backend`` has its block typed as the linear-solver plugin of that
+    backend its solver names; every other block stays the open dictionary it is on
+    disk. The slice itself knows no backend.
     """
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
+    #: The name ``spec.config`` gives a per-spec subclass: ``<spec>_fvSolution``.
+    config_name: ClassVar[str] = "fvSolution"
+
     _synthesize_per_spec: ClassVar[bool] = True
     _pending_sections: ClassVar[dict[str, dict[str, Any]]] = {}
     _finalized: ClassVar[bool] = False
+    # Declared ``solvers`` entry -> whether a case must cover it, and its backends.
+    _declared_solvers: ClassVar[dict[str, _Declared]] = {}
+    # ``relaxationFactors`` sub-dict -> the names declared under it, ``Final`` companions included.
+    _declared_relaxation: ClassVar[dict[str, tuple[str, ...]]] = {}
+
+    solvers: Optional[dict[str, SolverControls]] = None
+    relaxationFactors: Optional[RelaxationFactors] = None
+
+    @model_validator(mode="after")
+    def _check_declared_solvers(self) -> Self:
+        """Require a block for every declared field; the backend judges the block itself."""
+        if self.solvers is None:
+            # A file without the section is no case of this slice yet, as for any other section.
+            return self
+        # ``missing``: a slice the file carries nothing of counts as absent.
+        errors = [
+            InitErrorDetails(type="missing", loc=("solvers", name), input=self.solvers)
+            for name in self.required_solvers()
+            if name not in self.solvers
+        ]
+        if errors:
+            raise ValidationError.from_exception_data(type(self).__name__, errors)
+        return self
+
+    @model_validator(mode="after")
+    def _warn_unknown_solvers(self) -> Self:
+        """Warn about a typed block whose solver no plugin of its backends holds."""
+        # Such a block is kept as an open dictionary; a typo ("PGC") would else go unnoticed.
+        # A known name whose block the plugin refuses is no typo: the backend judges it.
+        solvers = self.solvers or {}
+        for key, backends in sorted(_TypedBlocks(self._declared_solvers).backends(solvers).items()):
+            block = solvers[key]
+            if isinstance(block, dict) and "solver" in block and not _is_known(block, backends):
+                warnings.warn(
+                    f"{type(self).__name__}: solvers.{key} names the solver "
+                    f"{block['solver']!r}, which no {'/'.join(backends)} plugin "
+                    f"holds; it is kept as written",
+                    stacklevel=2,
+                )
+        return self
+
+    @classmethod
+    def required_solvers(cls) -> list[str]:
+        """The ``solvers`` entries a case of this slice must cover, in declaration order.
+
+        Each added field, and its ``Final`` companion unless the slice left it optional.
+
+        Example::
+
+            Slice.add("p")
+            Slice.required_solvers()  # ["p", "pFinal"]
+        """
+        return [name for name, entry in cls._declared_solvers.items() if entry.required]
 
     @model_validator(mode="before")
     @classmethod
@@ -424,7 +652,7 @@ class fvSolution(BaseConfig):
         return {
             key: value
             for key, value in data.items()
-            if value is not None or key not in cls._pending_sections
+            if value is not None or key not in cls.model_fields
         }
 
     @classmethod
@@ -438,17 +666,10 @@ class fvSolution(BaseConfig):
         ``PIMPLE`` at run time even though the schema treats it as optional/extra.
         """
         out: dict[str, Any] = {}
-        solvers = cls._pending_sections.get("solvers", {})
-        solvers_out: dict[str, Any] = {}
-        for _attr, (_value_type, alias, optional) in solvers.items():
-            if optional:
-                continue
-            solvers_out[alias] = _canonical_solver(alias)
+        solvers_out = {name: _canonical_solver(name) for name in cls.required_solvers()}
         if solvers_out:
             out["solvers"] = solvers_out
         for section_name, entries in cls._pending_sections.items():
-            if section_name == "solvers":
-                continue
             aliases = [alias for _attr, (_vt, alias, _opt) in entries.items()]
             block = _canonical_controls(section_name, aliases)
             if block:
@@ -457,24 +678,77 @@ class fvSolution(BaseConfig):
 
     @classmethod
     def add(
-        cls, *fields: str, final_required: bool = True
+        cls, *fields: str, backend: Optional[str] = None, final_required: bool = True
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Declare solver entries the operation needs.
+        """Require a ``solvers`` block for each field; type it by ``<backend>.<solver>``.
 
-        Each ``field`` adds a typed entry under ``solvers.<field>`` plus its
-        ``solvers.<field>Final`` companion: on the final (in PISO mode:
-        every) outer iteration ``fvMatrix::solve`` selects the ``Final``
-        solver settings, so OpenFOAM requires both dictionaries. The value
-        is a :data:`SolverControls` dict: its numeric controls load as
-        numbers, every other key as read.
+        Each ``field`` is recorded with its ``<field>Final`` companion: on the final
+        (in PISO mode: every) outer iteration ``fvMatrix::solve`` selects the
+        ``Final`` solver settings, so OpenFOAM requires both dictionaries. A case
+        covers an entry with a key of that name or with a regex key matching it.
         A steady (SIMPLE) slice has no final outer iteration: it passes
         ``final_required=False`` so a case without ``Final`` entries loads.
+
+        ``backend`` is the linear-solver backend the solver runs the field on; without
+        one the block stays open. A NeoN field is ``"ginkgo"``: a block under an OpenFOAM
+        name is then its Ginkgo equivalent (``openfoam_aliases``). A field added again keeps
+        whether it is required from its first declaration and gains the new backend after
+        its own, tried in that order. It returns a decorator, so an operation can declare
+        its entries.
+
+        Example::
+
+            Slice = spec.config(fvSolution)
+            Slice.add("p", "U", backend="ginkgo")
         """
+        declared = dict(cls._declared_solvers)
+        backends = () if backend is None else (backend,)
         for field_name in fields:
-            _register_entry(cls, "solvers", field_name, SolverControls)
-            _register_entry(
-                cls, "solvers", f"{field_name}Final", SolverControls, optional=not final_required
-            )
+            for name, needed in ((field_name, True), (f"{field_name}Final", final_required)):
+                held = declared.get(name, _Declared(needed, ()))
+                declared[name] = _Declared(held.required, _merged(held.backends, backends))
+        cls._declared_solvers = declared
+        required: Any = Field(json_schema_extra={"required": [*cls.required_solvers()]})
+        blocks: Any = Annotated[
+            dict[str, SolverControls],
+            _TypedBlocks(declared),
+            DeclaredEntries(_declared_entries(declared)),
+            required,
+        ]
+        cls.model_fields["solvers"] = FieldInfo(annotation=Optional[blocks], default=None)
+        _rebuild_sections(cls)
+
+        def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            return fn
+
+        return _decorator
+
+    @classmethod
+    def relax(
+        cls, *fields: str, kind: RelaxationKind
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Declare the relaxation factors of ``fields`` the operation reads, with their ``Final``.
+
+        ``kind`` is the ``relaxationFactors`` sub-dict: ``"equations"`` for a matrix's
+        ``relax()``, ``"fields"`` for a field's. A declared factor loads from its own key
+        or from a regex key matching it (``"(U|k)" 0.7`` gives ``U``), like the
+        ``solvers`` blocks of :meth:`add`. Every factor is optional: OpenFOAM leaves a
+        field without one unrelaxed. It returns a decorator, so an operation can
+        declare what it relaxes.
+
+        Example::
+
+            @Slice.relax("U", kind="equations")
+            def momentum(...): ...
+        """
+        declared = dict(cls._declared_relaxation)
+        names = [name for field_name in fields for name in (field_name, f"{field_name}Final")]
+        declared[kind] = tuple(dict.fromkeys((*declared.get(kind, ()), *names)))
+        cls._declared_relaxation = declared
+        factors: Any = _relaxation_factors(declared)
+        cls.model_fields["relaxationFactors"] = FieldInfo(
+            annotation=Optional[factors], default=None
+        )
         _rebuild_sections(cls)
 
         def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -495,3 +769,26 @@ class fvSolution(BaseConfig):
         for key, value_type in key_to_type.items():
             _register_entry(cls, section, key, value_type, optional=True)
         _rebuild_sections(cls)
+
+
+class transportFvSolution(fvSolution):  # noqa: N801
+    """``system/fvSolution`` of a closure shared by the backends, with open solver blocks.
+
+    Use it through ``spec.config(transportFvSolution)`` for a turbulence model's
+    transported fields, added with ``final_required=False``: the closure does not know
+    whether the algorithm is steady. Its starter still holds the ``Final`` blocks, which
+    a transient run needs and a steady one ignores. Other slices keep :class:`fvSolution`.
+
+    Example::
+
+        Slice = spec.config(transportFvSolution)
+        Slice.add("k", final_required=False)
+    """
+
+    @classmethod
+    def form_defaults(cls) -> Optional[dict[str, object]]:
+        """The :class:`fvSolution` starter with a block for every declared entry."""
+        defaults = dict(super().form_defaults() or {})
+        if cls._declared_solvers:
+            defaults["solvers"] = {name: _canonical_solver(name) for name in cls._declared_solvers}
+        return defaults or None

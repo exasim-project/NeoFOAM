@@ -81,7 +81,8 @@ class SolverSpec:
         ``neofoam.foam.fvSchemes``) get a fresh per-spec subclass.
         """
         if getattr(cls, "_synthesize_per_spec", False):
-            subclass = cast(_ConfigT, type(f"{self.name}_{cls.__name__}", (cls,), {}))
+            name = getattr(cls, "config_name", cls.__name__)
+            subclass = cast(_ConfigT, type(f"{self.name}_{name}", (cls,), {}))
             subclass._pending_sections = {}  # type: ignore[attr-defined]
             subclass._finalized = False  # type: ignore[attr-defined]
             self._config_classes.append(subclass)

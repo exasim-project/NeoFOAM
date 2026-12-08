@@ -288,8 +288,14 @@ def test_pimple_assembles_and_solves_the_pressure_equation_on_p_rgh() -> None:
     p_rgh (and no p) is what makes p_rgh the solved variable. ``pcorr`` is the
     start-up flux projection's own field, not a pressure alias. The equation is
     assembled on it too — ``fvm::laplacian(rAUf, p_rgh)``, never on p."""
-    solvers = PimpleFvSolution.model_fields["solvers"].annotation.model_fields
-    assert sorted(solvers) == ["U", "UFinal", "p_rgh", "p_rghFinal", "pcorr", "pcorrFinal"]
+    assert sorted(PimpleFvSolution.required_solvers()) == [
+        "U",
+        "UFinal",
+        "p_rgh",
+        "p_rghFinal",
+        "pcorr",
+        "pcorrFinal",
+    ]
     laplacians = PimpleFvSchemes.model_fields["laplacianSchemes"].annotation
     assert sorted(f.alias for f in laplacians.model_fields.values()) == [
         "default",

@@ -1,0 +1,31 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      unjudgedBlocks;
+}
+
+ConfigFileWithTolerance { solver Ginkgo; configFile x.json; tolerance 1e-06; }
+ConfigFileAbsolute { solver Ginkgo; configFile /abs/x.json; }
+GinkgoNoType { solver Ginkgo; tolerance 1e-06; }
+LowerCaseGinkgo { solver ginkgo; type solver::Cg; }
+NoSolver { isoFaceTol 1e-08; surfCellTol 1e-08; }
+MultigridOnBicg { solver Bicg; preconditioner Multigrid; }
+MultigridOnBicgstab { solver Bicgstab; preconditioner Multigrid; }
+MultigridOnGmres { solver Gmres; preconditioner Multigrid; }
+MultigridOnIr { solver Ir; preconditioner Multigrid; }
+PBiCGWithGAMG { solver PBiCG; preconditioner GAMG; }
+PBiCGStabWithGAMG { solver PBiCGStab; preconditioner GAMG; }
+IrNone { solver Ir; preconditioner none; }
+PCGFdic { solver PCG; preconditioner FDIC; }
+TuningWithoutMultigrid { solver Cg; preconditioner Ic; nPreSweeps 2; }
+SimpleUnknownKey { solver Cg; preconditioner Ic; smoother none; }
+UnknownPreconditioner { solver Cg; preconditioner DIC; }
+TuningOnIc { solver Cg; preconditioner { type Ic; nPreSweeps 2; } }
+TunedMultigridOnBicg { solver Bicg; preconditioner { type Multigrid; nPreSweeps 2; } }
+UnknownPreconditionerOption { solver Cg; preconditioner { type Multigrid; notAKey 1; } }
+UnmappedSolver { solver PPCG; preconditioner DIC; }
+LibrarySolver { solver petsc; tolerance 1e-06; }
+PCGNestedGamg { solver PCG; preconditioner { preconditioner GAMG; smoother GaussSeidel; } }
+PCGWithDilu { solver PCG; preconditioner DILU; }
