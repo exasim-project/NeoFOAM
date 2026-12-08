@@ -4,11 +4,12 @@
 """Case construction shared by the turbulence tests.
 
 Exactly **one** complete case is committed: ``turbulence_box/`` (:data:`TURBULENCE_BOX`),
-a wall-free box carrying the solver settings (``controlDict`` / ``fvSchemes`` /
+the dictionaries of a wall-free box (its mesh is ``TURBULENCE_CUBE`` of
+``_templates/meshes.py``) carrying the solver settings (``controlDict`` / ``fvSchemes`` /
 ``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
 shares, each boundary written out per patch. The walled cases start from it and
-``patch`` what differs: their mesh's block and patch types (:func:`box_mesh`, or
-:func:`~neofoam.tooling.casebuild.box`) and the ``0/`` fields. The six-face box cases of
+write their own mesh (:func:`box_mesh`, or :func:`~neofoam.tooling.casebuild.box`) and
+``patch`` the ``0/`` fields. The six-face box cases of
 other test areas (``fields``, ``viscosity``, the NeoN solver comparison) start from the
 same base.
 
@@ -32,6 +33,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _templates.meshes import TURBULENCE_CUBE, unit_cube
 
 from neofoam.fields.bc import NoSlipBC, WallFunctionBC
 from neofoam.tooling.casebuild import (
@@ -46,6 +48,7 @@ from neofoam.tooling.casebuild import (
     field,
     from_template,
     patch,
+    write,
 )
 from neofoam.turbulence.config import RASProperties, TurbulencePropertiesConfig
 
@@ -115,28 +118,9 @@ def _seeded_turbulence(seed: int, cells: int) -> Pipeline:
 SEEDED_TURBULENCE = _seeded_turbulence(SEED, cells=8**3)
 
 
-def _boundary(walls: tuple[str, ...]) -> str:
-    """The unit cube's six patches as a ``blockMeshDict`` ``boundary`` list; *walls* are walls."""
-    faces = {
-        "xMin": "(0 4 7 3)",
-        "xMax": "(1 2 6 5)",
-        "yMin": "(0 1 5 4)",
-        "yMax": "(3 7 6 2)",
-        "zMin": "(0 3 2 1)",
-        "zMax": "(4 5 6 7)",
-    }
-    patches = " ".join(
-        f"{name} {{ type {'wall' if name in walls else 'patch'}; faces ( {face} ); }}"
-        for name, face in faces.items()
-    )
-    return f"( {patches} )"
-
-
 def box_mesh(cells: tuple[int, int, int], walls: tuple[str, ...]) -> Step:
-    """Mesh the base's unit cube with *cells* uniform cells; the patches *walls* are walls."""
-    nx, ny, nz = cells
-    blocks = f"( hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1) )"
-    return patch("system/blockMeshDict", blocks=blocks, boundary=_boundary(walls))
+    """Write the base's unit cube with *cells* uniform cells; the patches *walls* are walls."""
+    return write("system/blockMeshDict", unit_cube(cells, walls))
 
 
 # --------------------------------------------------------------------------- #
@@ -230,7 +214,7 @@ def parity_case(model: str) -> Pipeline:
     return (
         from_template(TURBULENCE_BOX)
         | turbulence_properties(model)
-        | block_mesh()
+        | block_mesh(TURBULENCE_CUBE)
         | SEEDED_TURBULENCE
     )
 
