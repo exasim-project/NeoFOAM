@@ -261,6 +261,27 @@ def test_surface_field_internal_of_the_cell_count_raises(tmp_path: Path) -> None
         pipeline.build_at(tmp_path / "c")
 
 
+def test_field_bc_naming_a_patch_the_mesh_lacks_raises(tmp_path: Path) -> None:
+    pipeline = MESHED | field("U", bc={"wals": FixedValueBC(value=(0.0, 0.0, 0.0))})
+    with pytest.raises(
+        ValueError, match=r"field\('U'\): the mesh has no patch wals; its patches are walls, "
+    ):
+        pipeline.build_at(tmp_path / "c")
+
+
+def test_field_bc_naming_a_patch_of_the_mesh_passes(tmp_path: Path) -> None:
+    pipeline = MESHED | field("U", bc={"walls": FixedValueBC(value=(0.0, 0.0, 0.0))})
+    case = pipeline.build_at(tmp_path / "c")
+    assert _patch_type(case.path / "0" / "U", "walls") == "fixedValue"
+
+
+def test_field_bc_on_an_unmeshed_case_skips_the_patch_check(tmp_path: Path) -> None:
+    # C++ cases are meshed only when they run, so their patch names cannot be checked here.
+    pipeline = LAMINAR_BOX | field("U", bc={"wals": FixedValueBC(value=(0.0, 0.0, 0.0))})
+    case = pipeline.build_at(tmp_path / "c")
+    assert _patch_type(case.path / "0" / "U", "wals") == "fixedValue"
+
+
 def test_field_bc_value_from_set_regions_on_the_patch_faces(tmp_path: Path) -> None:
     # The box holds only the floor face centred at x = 0.375.
     hot_spot = set_regions(300.0, (Box(min=(0.25, -1.0, -1.0), max=(0.5, 1.0, 1.0)), 600.0))

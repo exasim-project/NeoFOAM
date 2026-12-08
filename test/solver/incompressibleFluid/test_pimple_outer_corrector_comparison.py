@@ -61,8 +61,7 @@ _FV_SOLUTION = {
     # flat relaxationFactors: OpenFOAM's backwards-compatible reading puts the
     # p entry in the *field* table (explicit p.relax()) and both in the equation
     # table (UEqn.relax()).
-    "relaxationFactors.U": 0.8,
-    "relaxationFactors.p": 0.8,
+    "relaxationFactors": {"U": 0.8, "p": 0.8},
 }
 
 

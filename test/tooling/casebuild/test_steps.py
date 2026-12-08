@@ -133,6 +133,19 @@ def test_patch_removes_quoted_regex_key(tmp_path: Path) -> None:
     assert _keys(_solvers(case)) == ["p", ".*Final"]
 
 
+def test_patch_dotted_key_under_a_missing_sub_dict_raises(tmp_path: Path) -> None:
+    case = _staged(tmp_path)  # cavity's fvSolution has no PIMPLE sub-dict
+    with pytest.raises(KeyError, match=r"fvSolution: no sub-dict 'PIMPLE' to set 'nCorrectors'"):
+        patch("system/fvSolution", **{"PIMPLE.nCorrectors": 3})(case)
+
+
+def test_patch_adds_a_new_top_level_key(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    patch("system/fvSolution", PIMPLE={"nCorrectors": 3})(case)
+    d = pyf.dictionary.read(str(case.path / "system" / "fvSolution"))
+    assert d.subDict("PIMPLE").get[int]("nCorrectors") == 3
+
+
 def test_configs_writes_config_file(tmp_path: Path) -> None:
     case = _staged(tmp_path)
     cfgs = configurations(incompressibleFluid)
