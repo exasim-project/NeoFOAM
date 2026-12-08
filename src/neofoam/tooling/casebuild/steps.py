@@ -65,6 +65,16 @@ def _addr(key: str) -> Union[str, tuple[str, ...]]:
     return tuple(parts) if len(parts) > 1 else key
 
 
+def _require_parent(entries: DictFile, address: Union[str, tuple[str, ...]]) -> None:
+    """Raise if a dotted *address* names a sub-dict the file lacks, which a typo would add."""
+    if isinstance(address, str) or entries.found(address[:-1]):
+        return
+    raise KeyError(
+        f"{entries.path}: no sub-dict {'.'.join(address[:-1])!r} to set {address[-1]!r} in; "
+        "set the whole sub-dict instead, e.g. {'PISO': {...}}"
+    )
+
+
 def patch(
     rel_path: str,
     overrides: Optional[Mapping[str, object]] = None,
@@ -84,7 +94,10 @@ def patch(
     ``patch("system/fvSolution", **{"PIMPLE.nCorrectors": 2})``; a double-quoted
     regex key is one literal segment, dots included, and addresses that regex
     entry itself (``patch(..., **{'relaxationFactors.equations."(U|k)"': 0.7})``);
-    a bare key addresses only the literal entry. Regex keys stay patchable for the
+    a bare key addresses only the literal entry. A dotted key sets a leaf of a
+    sub-dict the file holds: a missing parent raises ``KeyError`` instead of adding
+    a misspelt sub-dict the solver never reads; a top-level key may be new.
+    Regex keys stay patchable for the
     existing cases that use them; templates hold none. Removing an absent key is a
     no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --
     see :class:`neofoam.io.DictFile`.
@@ -108,7 +121,9 @@ def patch(
         _require_no_macro(path)
         d = DictFile(path)
         for key, value in merged.items():
-            d.set(_addr(key), value)
+            address = _addr(key)
+            _require_parent(d, address)
+            d.set(address, value)
         for key in removals:
             d.remove(_addr(key))
         d.write()

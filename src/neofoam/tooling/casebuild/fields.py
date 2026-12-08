@@ -117,7 +117,8 @@ def field(
     A missing ``<time>/<name>`` is defined: it needs *dimensions* and *internal*, and its
     class (``volScalarField`` / ``volVectorField``, or ``surface…`` for ``kind=SURFACE``)
     follows the value. An existing file changes only in what is named: *bc* merges into its
-    ``boundaryField``, each named patch replaced whole and every other patch kept. *internal*
+    ``boundaryField``, each named patch replaced whole and every other patch kept; on a
+    meshed case a name the mesh lacks raises ``ValueError``. *internal*
     is a uniform scalar or 3-vector, an array of one value per cell (per internal face for
     ``SURFACE``), or a callable of the ``fvMesh`` returning one (see :func:`set_regions`). BC
     values are constants or :func:`set_regions`. Constants and named patches need no mesh; a
@@ -297,6 +298,8 @@ def _patch_conditions(
     bc: Mapping[Union[str, AllPatches], BaseModel], mesh: Optional[pyf.fvMesh], name: str
 ) -> dict[str, dict[str, Any]]:
     """Each patch's ``boundaryField`` entry, :data:`ALL_PATCHES` expanded to the mesh's patches."""
+    if mesh is not None:
+        _require_known_patches(bc, mesh, name)
     conditions: dict[str, dict[str, Any]] = {}
     if ALL_PATCHES in bc:
         patches = _require_mesh(mesh, name, "ALL_PATCHES").boundaryMesh()
@@ -311,6 +314,20 @@ def _patch_conditions(
         if isinstance(key, str):
             conditions[key] = _condition(model, key, mesh, name)
     return conditions
+
+
+def _require_known_patches(
+    bc: Mapping[Union[str, AllPatches], BaseModel], mesh: pyf.fvMesh, name: str
+) -> None:
+    """Raise if *bc* names a patch the mesh lacks, which a typo would add to the file."""
+    patches = mesh.boundaryMesh()
+    known = [str(patches[index].name()) for index in range(len(patches))]
+    unknown = [key for key in bc if isinstance(key, str) and key not in known]
+    if unknown:
+        raise ValueError(
+            f"field({name!r}): the mesh has no patch {', '.join(unknown)}; "
+            f"its patches are {', '.join(known)}"
+        )
 
 
 def _condition(
