@@ -5,7 +5,7 @@
 
 Run as ``python _set_time_step_worker.py <case_dir> <request.json>``; emits its
 result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
-mesh (the ``row4`` mesh from ``cases/alphaCourant``, reused as-is): U/alpha1 are
+mesh (the conftest's ``ROW4`` mesh, reused as-is): U/alpha1 are
 re-seeded per scenario (uniform fields, see ``test_set_time_step.py`` for why
 that makes both Courant numbers exact linear functions of ``u_x``/``dt0``),
 ``system/controlDict`` is rewritten from a pristine template via pybFoam's own
