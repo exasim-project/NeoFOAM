@@ -241,11 +241,7 @@ def moving(*, correct_phi: bool = False) -> Pipeline:
         # Starts at rest: the mesh motion and gravity are what drive the flow, and a
         # zero initial flux keeps the start-up flux projection of initCorrectPhi.H a
         # no-op, as it is in the moving tutorials.
-        | patch(
-            "0/U",
-            internalField="uniform (0 0 0)",
-            **{"boundaryField.inlet.value": "uniform (0 0 0)"},
-        )
+        | field("U", internal=(0.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(0.0, 0.0, 0.0))})
         # The whole mesh oscillates along gravity: the cheapest motion that makes the
         # buoyancy head gh, the mesh flux meshPhi and the face velocity Uf all
         # non-trivial. omega is a quarter period at the endTime of 1 s, so the mesh
@@ -284,7 +280,7 @@ HREF = write(
 #: The inlet supplies half of what the interior carries, so the flux createPhi(U)
 #: builds does not close cell-wise: div(phi) is 4 1/s in the first cell and the
 #: row carries twice the mass it is fed. This is what initCorrectPhi.H exists to fix.
-DIVERGENT = patch("0/U", **{"boundaryField.inlet.value": "uniform (1 0 0)"})
+DIVERGENT = field("U", bc={"inlet": FixedValueBC(value=(1.0, 0.0, 0.0))})
 
 #: A per-cell porosity, all within (0, 1] (isoAdvection's constructor rejects a
 #: porosity outside that range), switched on by ``porosityEnabled``.
