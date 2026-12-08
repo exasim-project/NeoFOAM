@@ -7,11 +7,34 @@ from pathlib import Path
 
 from _templates.control import CONTROL, run_for
 
-from neofoam.tooling.casebuild import Step, block_mesh, from_template, patch, set_fields, write
+from neofoam.fields.bc import (
+    FixedFluxPressureBC,
+    GenericBC,
+    InletOutletBC,
+    NoSlipBC,
+    PressureInletOutletVelocityBC,
+    ZeroGradientBC,
+)
+from neofoam.postprocess import Box
+from neofoam.tooling.casebuild import (
+    ALL_PATCHES,
+    Dim,
+    Step,
+    block_mesh,
+    field,
+    from_template,
+    patch,
+    set_regions,
+    write,
+)
+
+#: The water column: the tutorial's ``setFieldsDict`` box.
+_WATER_COLUMN = Box(min=(0.0, 0.0, -1.0), max=(0.1461, 0.292, 1.0))
 
 #: ``cases/damBreak``, the interFoam tutorial with its macros spelled out and its controlDict
 #: (without the sampling function object), run to 0.05 s: about seven adaptive steps of the
-#: collapsing column, written once at the end.
+#: collapsing column, written once at the end. Its fields are the tutorial's ``0.orig``, the
+#: water column set as its ``setFieldsDict`` does.
 DAM_BREAK = (
     from_template(Path(__file__).parent / "cases" / "damBreak")
     | write(
@@ -29,7 +52,33 @@ DAM_BREAK = (
     )
     | run_for(0.05)
     | block_mesh()
-    | set_fields()
+    | field(
+        "alpha.water",
+        dimensions=Dim.NONE,
+        internal=set_regions(0.0, (_WATER_COLUMN, 1.0)),
+        bc={
+            ALL_PATCHES: ZeroGradientBC(),
+            "atmosphere": InletOutletBC(inletValue=0.0, value=0.0),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(0.0, 0.0, 0.0),
+        bc={
+            ALL_PATCHES: NoSlipBC(),
+            "atmosphere": PressureInletOutletVelocityBC(value=(0.0, 0.0, 0.0)),
+        },
+    )
+    | field(
+        "p_rgh",
+        dimensions=Dim(mass=1, length=-1, time=-2),
+        internal=0.0,
+        bc={
+            ALL_PATCHES: FixedFluxPressureBC(value=0.0),
+            "atmosphere": GenericBC(type="totalPressure", p0=0.0),
+        },
+    )
 )
 
 #: The fields every comparison checks.

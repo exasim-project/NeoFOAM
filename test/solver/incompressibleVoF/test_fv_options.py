@@ -78,7 +78,7 @@ _LIMITED = (
     limit("source")
     # The clamp is applied by fvOptions.correct(U), which native calls right
     # after the momentum solve -- so this case has to run that solve.
-    | patch("system/fvSolution", **{"PIMPLE.momentumPredictor": True})
+    | patch("system/fvSolution", {"PIMPLE.momentumPredictor": True})
 )
 
 _VARIANTS: dict[str, Pipeline] = {
@@ -91,9 +91,7 @@ def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, 
     """Compose and mesh the duct case, then run one momentum+continuity pass per variant."""
     pipeline = VOF_FOUR_CELL_CHANNEL_DUCT | _VARIANTS[name] | block_mesh()
     case = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
-    return {
-        variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
-    }
+    return {variant: run_worker(_WORKER, case, variant) for variant in ("with", "without")}
 
 
 @pytest.fixture(scope="module")

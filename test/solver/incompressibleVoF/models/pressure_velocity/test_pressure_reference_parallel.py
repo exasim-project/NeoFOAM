@@ -53,12 +53,12 @@ rank.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _helpers import run_utility
 from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import patch
@@ -95,7 +95,7 @@ _EXPECTED_REF_CELLS = [-1, 0]
 #: hand-derived expectations carry over unchanged.
 PARALLEL_SAFE_REFERENCE = patch(
     "system/fvSolution",
-    **{"PIMPLE.pRefPoint": "(0.625 0.5 0.5)", "PIMPLE.pRefValue": 50},
+    {"PIMPLE.pRefPoint": "(0.625 0.5 0.5)", "PIMPLE.pRefValue": 50},
     remove=["PIMPLE.pRefCell"],
 )
 
@@ -108,13 +108,7 @@ def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
         .build_at(tmp_path_factory.mktemp("closedRefPoint") / "case")
         .path
     )
-    subprocess.run(
-        ["blockMesh", "-case", str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    run_utility("blockMesh", case)
     # The template ships its own system/decomposeParDict — the split is part of what
     # this module asserts on — so nothing is installed over it here.
     decompose(case)

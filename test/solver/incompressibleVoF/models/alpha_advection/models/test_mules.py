@@ -18,23 +18,23 @@ OpenFOAM's own regex dict-key matching (``found``/``subDict`` default to
   mirroring ``test_selection.py``'s technique.
 
 The ``alphaPhiUn`` tests exercise ``cases/vof_four_cell_channel/common``'s executed pipeline
-plus one live ``alpha_advection`` call, through ``_alpha_phi_un_worker.py`` (its
+plus one live ``alpha_advection`` call, through ``_mules_worker.py alpha_phi_un`` (its
 own ``Foam::Time`` — see TEST_STYLE's "one Foam::Time per process").
 
 The sub-cycle tests do the same with ``nAlphaSubCycles 3`` written into the case
-(the package conftest's ``alpha_controls`` step) through ``_sub_cycle_worker.py``,
+(the package conftest's ``alpha_controls`` step) through ``_mules_worker.py sub_cycle``,
 and assert on the ``Foam::Time`` state each sub-step is solved at — the thing
 ``alphaEqnSubCycle.H`` actually manipulates, and what every time-dependent
 boundary condition reads.
 
 The ``mixture.correct()`` test runs both cases through
-``_mixture_correct_worker.py``, which logs ``Foam::Time``'s ``deltaT`` on each
+``_mules_worker.py mixture_correct``, which logs ``Foam::Time``'s ``deltaT`` on each
 call: inside the sub-cycle that is ``deltaT/nAlphaSubCycles``, after it the real
 time step, so the log shows both how many corrections happen and on which side
 of ``alphaEqnSubCycle.H`` each one falls.
 
 The ``alphaApplyPrevCorr`` tests run the base case over three time steps through
-``_prev_corr_worker.py``, with and without that one entry written into
+``_mules_worker.py prev_corr``, with and without that one entry written into
 ``system/fvSolution``, and assert on the ``talphaPhi1Corr0`` slot itself —
 whether it carries anything, and whether what it carries is
 ``alphaPhi10 - talphaPhi1UD`` as ``alphaEqn.H:230`` defines it. What the seeded
@@ -44,7 +44,7 @@ correction then *does* to the solution is the ``alphaApplyPrevCorr_on`` entry of
 The off-centring is covered twice: ``alpha_ddt_off_centring``'s decision table
 directly (it takes only the values a case would supply, so it needs no mesh),
 and then ``read_alpha_ddt_off_centring`` on a real ``CrankNicolson 0.5``
-``system/fvSchemes`` through ``_crank_nicolson_worker.py``, which is what pins
+``system/fvSchemes`` through ``_mules_worker.py crank_nicolson``, which is what pins
 the ``system/fvSchemes`` read and the rejection to the code the solver actually
 calls. What the off-centring then *does* to the solution is a different
 question, answered against native interFoam in
@@ -72,11 +72,7 @@ _CRANK_NICOLSON = empty() | patch("system/fvSchemes", {"ddtSchemes.default": "Cr
 _CRANK_NICOLSON_SUB_CYCLE = _CRANK_NICOLSON | alpha_controls(nAlphaSubCycles=2)
 _PREV_CORR = empty() | alpha_controls(alphaApplyPrevCorr=True)
 
-_ALPHA_PHI_UN_WORKER = Path(__file__).parent / "_alpha_phi_un_worker.py"
-_SUB_CYCLE_WORKER = Path(__file__).parent / "_sub_cycle_worker.py"
-_MIXTURE_CORRECT_WORKER = Path(__file__).parent / "_mixture_correct_worker.py"
-_PREV_CORR_WORKER = Path(__file__).parent / "_prev_corr_worker.py"
-_CRANK_NICOLSON_WORKER = Path(__file__).parent / "_crank_nicolson_worker.py"
+_MULES_WORKER = Path(__file__).parent / "_mules_worker.py"
 
 _CASES = Path(__file__).parent.parent / "cases"
 
@@ -148,7 +144,7 @@ def alpha_phi_un_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannel_alphaPhiUn") / "case")
         .path
     )
-    return run_worker(_ALPHA_PHI_UN_WORKER, case, str(case))
+    return run_worker(_MULES_WORKER, case, "alpha_phi_un")
 
 
 def test_alpha_phi_un_is_filled_in_place_by_the_alpha_solve(
@@ -185,7 +181,7 @@ def sub_cycle_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannelSubCycle") / "case")
         .path
     )
-    return run_worker(_SUB_CYCLE_WORKER, case, str(case))
+    return run_worker(_MULES_WORKER, case, "sub_cycle")
 
 
 def test_the_sub_cycle_advances_a_real_foam_time_once_per_sub_step(
@@ -236,7 +232,7 @@ def test_the_mixture_is_corrected_once_more_after_the_alpha_block(
     ``deltaT/3``, then a single one back on the real time step.
     """
     case = (VOF_FOUR_CELL_CHANNEL | variant | block_mesh()).build_at(tmp_path / "case").path
-    run = run_worker(_MIXTURE_CORRECT_WORKER, case, str(case))
+    run = run_worker(_MULES_WORKER, case, "mixture_correct")
 
     assert run["delta_t_at_each_correct"] == pytest.approx(expected_delta_t_at_each_correct)
 
@@ -258,7 +254,7 @@ def prev_corr_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[d
             .build_at(tmp_path_factory.mktemp(f"vofFourCellChannelPrevCorr_{label}") / "case")
             .path
         )
-        runs[label] = run_worker(_PREV_CORR_WORKER, case, str(case))["passes"]
+        runs[label] = run_worker(_MULES_WORKER, case, "prev_corr")["passes"]
     return runs
 
 
@@ -374,7 +370,7 @@ def crank_nicolson_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannelCrankNicolson") / "case")
         .path
     )
-    return run_worker(_CRANK_NICOLSON_WORKER, case, str(case))
+    return run_worker(_MULES_WORKER, case, "crank_nicolson")
 
 
 def test_the_first_time_step_of_a_crank_nicolson_run_is_off_centred_as_euler(
@@ -398,7 +394,7 @@ def test_alpha_advection_rejects_sub_cycling_a_crank_nicolson_case(
     """
     pipeline = VOF_FOUR_CELL_CHANNEL | _CRANK_NICOLSON_SUB_CYCLE | block_mesh()
     case = pipeline.build_at(tmp_path / "case").path
-    run = run_worker(_CRANK_NICOLSON_WORKER, case, str(case))
+    run = run_worker(_MULES_WORKER, case, "crank_nicolson")
 
     assert run["oc_coeffs"] == []
     assert "Sub-cycling is not supported" in run["error"]

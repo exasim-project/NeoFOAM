@@ -3,7 +3,7 @@
 
 """Batch alpha-Courant evaluator for one staged synthetic case (one ``Foam::Time``).
 
-Run as ``python _alpha_courant_worker.py <case_dir> <request.json>``; emits its
+Run in the case as ``python _alpha_courant_worker.py <request.json>``; emits its
 result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
 mesh, so every scenario of a mesh is evaluated here in a single pass: the mesh
 is read as the test meshed it, ``alpha.water``/``U`` are
@@ -18,7 +18,6 @@ every expected number stays hand-derivable.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -60,10 +59,8 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, list[float]]:
 
 
 def main() -> None:
-    case_dir = Path(sys.argv[1]).resolve()
-    request = json.loads(Path(sys.argv[2]).read_text())
-    os.chdir(case_dir)
-    emit(run(case_dir, request))
+    request = json.loads(Path(sys.argv[1]).read_text())
+    emit(run(Path.cwd(), request))
 
 
 if __name__ == "__main__":

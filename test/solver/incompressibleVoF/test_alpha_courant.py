@@ -57,7 +57,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _helpers import run_worker
+from _helpers import run_utility, run_worker
 from _templates.meshes import ONE_WALL
 from numpy.testing import assert_allclose
 
@@ -158,21 +158,14 @@ def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str,
     case = _stage(mesh, tmp_path / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": scenarios}))
-    return run_worker(_WORKER, case, str(case), str(request))
+    return run_worker(_WORKER, case, str(request))
 
 
 def _run_interfoam(case: Path) -> Path:
     """Stage the damBreak tutorial with our controlDict and run it natively."""
     (from_template(_TUTORIAL) | _INTERFOAM_CONTROL).build_at(case)
     for tool in ("blockMesh", "setFields", "interFoam"):
-        completed = subprocess.run(
-            [tool, "-case", str(case)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        (case / f"log.{tool}").write_text(completed.stdout)
+        (case / f"log.{tool}").write_text(run_utility(tool, case))
     return case
 
 

@@ -177,7 +177,7 @@ def iso_advector_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dic
     runs: dict[str, dict[str, Any]] = {}
     for name, pipeline in (("isoAdvectorMoving", _MOVING), ("porous", _POROUS)):
         case = (pipeline | block_mesh()).build_at(tmp_path_factory.mktemp(name) / "case").path
-        runs[name] = run_worker(_ISO_ADVECTOR_WORKER, case, str(case))
+        runs[name] = run_worker(_ISO_ADVECTOR_WORKER, case)
     return runs
 
 

@@ -11,13 +11,12 @@ to, against the empty seams a case without an ``fvOptions`` dictionary would get
 Here the source call is the mass-weighted ``fvOptions(rho, U)`` of
 ``interFoam``'s ``UEqn.H``.
 
-Usage: ``python _fv_options_worker.py <case-dir> {with,without}``; writes
-``<case-dir>/fv_options-<variant>.json``.
+Usage: ``python _fv_options_worker.py {with,without}``, in the case; emits through
+``_worker.emit``.
 """
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -36,11 +35,9 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm i
 )
 
 if __name__ == "__main__":
-    case_dir = Path(sys.argv[1]).resolve()
-    variant = sys.argv[2]
-    os.chdir(case_dir)
+    variant = sys.argv[1]
 
-    runner = create_init(case_dir=case_dir)
+    runner = create_init(case_dir=Path.cwd())
     runner.argv = ["incompressibleVoF"]
     ctx = runner.run()
     U = ctx.fields["U"]
