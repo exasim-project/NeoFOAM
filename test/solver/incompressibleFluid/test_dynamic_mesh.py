@@ -49,9 +49,29 @@ import pytest
 from _helpers import run_worker
 
 from neofoam.fields.bc import SlipBC
-from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, field, from_template
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Patch,
+    block_mesh,
+    box,
+    copy,
+    field,
+    from_template,
+)
 
 _HERE = Path(__file__).parent
+
+#: The duct's mesh: four unit cells along x, inlet at x = 0, outlet at x = 4.
+_MOVING_ROW = box(
+    n=(4, 1, 1),
+    dims=(4.0, 1.0, 1.0),
+    patches={
+        "inlet": Patch("xMin"),
+        "outlet": Patch("xMax"),
+        "walls": Patch("yMin", "yMax", type="wall"),
+        "frontAndBack": Patch("zMin", "zMax", type="empty"),
+    },
+)
 
 #: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
 _CASE = (
@@ -71,7 +91,7 @@ _END_TIME = 1.0
 #: ``0/U``: the uniform inflow the whole solution stays at.
 _FLOW_VELOCITY_X = 1.0
 
-#: Undisplaced cell-centre x of the four unit cells (``system/blockMeshDict``).
+#: Undisplaced cell-centre x of the four unit cells (:data:`_MOVING_ROW`).
 _CENTRES_X0 = np.array([0.5, 1.5, 2.5, 3.5])
 
 #: A few ulp on O(1) fluxes; see the module docstring.
@@ -79,7 +99,7 @@ _ATOL = 1e-12
 
 
 def _run(case: Path) -> dict:
-    block_mesh()(CaseDir(case))
+    block_mesh(_MOVING_ROW)(CaseDir(case))
     return run_worker(_WORKER, case, str(case))
 
 
