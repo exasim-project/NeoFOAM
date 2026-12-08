@@ -24,7 +24,7 @@ paths:
 8. **Deterministic and independent** — seeded RNG, no reliance on test order or leftover state.
 9. **Docstring carries the design rationale** (why no walls, why subprocess-per-run, why this tolerance) — once, at module level. SPDX header on every file.
 10. **Adding coverage is data, not code** — new case directory or `parametrize` entry, no new test body.
-11. **Meshes come from casebuild** — `block_mesh(box(...))` for boxes, `block_mesh()` / `snappy_hex_mesh()` for a template's own dict; never commit a `polyMesh` or a hand-written box `blockMeshDict`.
+11. **Case setup goes through casebuild** — any test that writes a case (dicts, fields, meshes) builds it with casebuild instead of writing files by hand. API and docs: [`src/neofoam/tooling/casebuild/`](../../src/neofoam/tooling/casebuild/) (overview in [`__init__.py`](../../src/neofoam/tooling/casebuild/__init__.py)); shared templates: [`test/_templates/`](../../test/_templates/).
 
 ## Hard constraints
 
