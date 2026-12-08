@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 NeoFOAM authors
+
+"""The box meshes the templates, ``_cases/cpp.py`` or two or more test areas share.
+
+Each is a :func:`~neofoam.tooling.casebuild.box` value: ``block_mesh(MESH)`` writes and
+meshes it, ``write("system/blockMeshDict", MESH)`` only writes it, for a case that C++ or
+a worker meshes later. A box one test area alone uses stays next to its tests; a mesh
+that is not one axis-aligned box stays a committed ``blockMeshDict``.
+
+Each value reproduces the geometry of the committed dictionary it replaced: a dictionary
+that scaled its vertices (``scale 0.1``) gives ``dims`` as the same products
+(``0.1 * 0.1``), so the points are the same doubles.
+"""
+
+from neofoam.tooling.casebuild import Patch, box
+from neofoam.tooling.casebuild.meshing import BoxMesh
+
+#: Unit cube of 3 x 3 x 3 cells, inlet at x = 1 and outlet at x = 0: the RAS and LES
+#: templates and the C++ ``setup_backwardDdt``.
+RAS_CUBE = box(
+    n=(3, 3, 3),
+    dims=(1.0, 1.0, 1.0),
+    patches={
+        "fixedWalls": Patch("yMax", "yMin", "zMin", "zMax", type="wall"),
+        "inlet": Patch("xMax"),
+        "outlet": Patch("xMin"),
+    },
+)
+
+#: The cavity as a 0.1 m cube of 5 x 5 x 5 cells with the z sides walls too: the C++
+#: ``setup_ddtCorr``.
+DDT_CORR_CUBE = box(
+    n=(5, 5, 5),
+    dims=(0.1, 0.1, 0.1),
+    patches={
+        "movingWall": Patch("yMax", type="wall"),
+        "fixedWalls": Patch("xMin", "xMax", "yMin", "zMin", "zMax", type="wall"),
+    },
+)
+
+
+def scalar_square(n: int, size: float = 1.0) -> BoxMesh:
+    """The Laplacian test square: *size* wide, ``0.1 * size`` thick, in n x n x 1 cells."""
+    return box(
+        n=(n, n, 1),
+        dims=(size, size, 0.1 * size),
+        patches={
+            "fixedWalls": Patch("yMax", "xMin", "xMax", "yMin", type="wall"),
+            "frontAndBack": Patch("zMin", "zMax", type="empty"),
+        },
+    )
