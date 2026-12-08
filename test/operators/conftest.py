@@ -46,7 +46,6 @@ from neofoam.tooling.casebuild import (
     empty,
     field,
     from_template,
-    patch,
     write,
 )
 
@@ -105,7 +104,6 @@ def _stage_case(mesh: str, dest: Path) -> Path:
                 "timePrecision": 16,
             },
         )
-        | patch("system/controlDict", remove=["purgeWrite", "writeCompression"])
         | _meshing(mesh)
     )
     for name, (dimensions, value) in _FIELDS.items():
