@@ -11,8 +11,9 @@ fields (velocity, pressure and the turbulence fields the model owns) cell-by-cel
 
 The case is the turbulence tests' no-wall-function box
 (:data:`~turbulence._parity_case.TURBULENCE_BOX`, one ``wall`` patch so wallDist is
-defined) with the committed seeded ``0/`` fields of ``cases/turbulentBox/0``
-(divergence-free random ``U`` + random ``k``/``epsilon``/``nuTilda``/``omega``) and
+defined) with the seeded ``0/`` fields of
+:data:`~turbulence._parity_case.SEEDED_TURBULENCE` (divergence-free random ``U`` +
+random ``k``/``epsilon``/``nuTilda``/``omega``), ``U`` held at zero on every patch, and
 every linear solve driven to a very tight tolerance — both backends then discretise
 the same equations and converge to the same solution, so the comparison measures
 discretisation parity of the full PIMPLE + turbulence step, not linear-solver

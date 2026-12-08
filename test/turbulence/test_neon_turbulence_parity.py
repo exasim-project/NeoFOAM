@@ -16,10 +16,10 @@ terms are all genuinely exercised. Because both backends discretise the *same*
 matrix and solve it to a tight linear tolerance, the two ``nut`` fields agree to
 the linear-solver tolerance rather than merely qualitatively.
 
-Every ``Foam::Time`` lives in its own subprocess (see :mod:`_parity_worker`):
-mesh + field seeding, the pybFoam reference, and the NeoN subject each run in a
-fresh process, because several ``Foam::Time`` objects in one process corrupt the
-shared OpenFOAM registry and segfault. This module only orchestrates those
+The case is meshed and seeded while it is built (:func:`_parity_case.parity_case`);
+the pybFoam reference and the NeoN subject each run in a fresh process (see
+:mod:`_parity_worker`), because several ``Foam::Time`` objects in one process corrupt
+the shared OpenFOAM registry and segfault. This module only orchestrates those
 subprocesses and compares the ``.npy`` arrays they emit.
 
 Adding a model is one entry in :data:`CASES`; the body is generic.
@@ -74,8 +74,6 @@ def test_neon_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     """After one ``correct`` step, the NeoN model's ``nut`` equals pybFoam's, cell-by-cell."""
     case = parity_case(name).build_at(tmp_path / "case").path
 
-    # mesh + identical random U / k / epsilon on disk
-    run_python(PARITY_WORKER, case, "setup", str(case))
     # pybFoam fields → reference_<field>.npy
     run_python(PARITY_WORKER, case, "reference", str(case))
     # NeoN fields → subject_<field>.npy
@@ -124,8 +122,6 @@ def test_fallback_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     """
     case = parity_case(name).build_at(tmp_path / "case").path
 
-    # mesh + identical random U / k / epsilon on disk
-    run_python(PARITY_WORKER, case, "setup", str(case))
     # pybFoam fields → reference_nut.npy
     run_python(PARITY_WORKER, case, "reference", str(case))
     # fallback handle + op → subject_fb_nut.npy

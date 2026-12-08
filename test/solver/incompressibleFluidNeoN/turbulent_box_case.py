@@ -5,14 +5,18 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from turbulence._parity_case import SEEDED_TURBULENCE, TURBULENCE_BOX, turbulence_properties
 
-from turbulence._parity_case import TURBULENCE_BOX, turbulence_properties
-
-from neofoam.tooling.casebuild import Pipeline, block_mesh, copy, from_template, patch
-
-#: The seeded nonuniform ``0/`` fields, ``p`` among them.
-_SEEDED_FIELDS = Path(__file__).parent / "cases" / "turbulentBox" / "0"
+from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
+from neofoam.tooling.casebuild import (
+    ALL_PATCHES,
+    Dim,
+    Pipeline,
+    block_mesh,
+    field,
+    from_template,
+    patch,
+)
 
 #: Every pressure / velocity solve to 1e-13, as the closures' already are to 1e-14.
 _TIGHT_SOLVERS = {
@@ -54,7 +58,15 @@ def turbulent_box(model: str) -> Pipeline:
     """
     return (
         from_template(TURBULENCE_BOX)
-        | copy(_SEEDED_FIELDS, "0")
+        | block_mesh()
+        | SEEDED_TURBULENCE
+        | field("U", bc={ALL_PATCHES: FixedValueBC(value=[0.0, 0.0, 0.0])})
+        | field(
+            "p",
+            dimensions=Dim.PRESSURE_KINEMATIC,
+            internal=0.0,
+            bc={ALL_PATCHES: ZeroGradientBC()},
+        )
         | patch("system/controlDict", endTime=1e-03, writeInterval=20, writePrecision=16)
         | patch(
             "system/fvSchemes",
@@ -62,5 +74,4 @@ def turbulent_box(model: str) -> Pipeline:
         )
         | patch("system/fvSolution", _TIGHT_SOLVERS)
         | turbulence_properties(model)
-        | block_mesh()
     )

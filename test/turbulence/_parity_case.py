@@ -18,20 +18,30 @@ writes one from :data:`COEFFS`, so every coefficient appears exactly once, in Py
 next to the tests that assert it — and the dictionary both backends run *is* the one
 those assertions are written against.
 
-Nothing here constructs a ``Foam::Time`` (only dictionary reads/writes): a process may
-own exactly one, so meshing and every model build happen in :data:`PARITY_WORKER`, run
-per role with ``_helpers.run_python``.
+The seeded random ``0/`` fields of the solver comparisons are not committed either:
+:data:`SEEDED_TURBULENCE` writes them with
+:func:`~neofoam.tooling.casebuild.field`, after ``block_mesh()``. Building such a case
+reads the mesh in this process; every model build still happens in
+:data:`PARITY_WORKER`, run per role with ``_helpers.run_python``, one ``Foam::Time`` per
+process.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pybFoam as pyf
 
 from neofoam.tooling.casebuild import (
     Pipeline,
     Step,
+    block_mesh,
     configs,
     copy,
+    empty,
+    field,
     from_template,
     patch,
 )
@@ -67,6 +77,44 @@ TURBULENCE_SOLVERS = [
     for field in ("k", "epsilon", "nuTilda", "omega")
     for suffix in ("", "Final")
 ]
+
+
+#: The seed of :data:`SEEDED_TURBULENCE`: the same random fields on every run.
+SEED = 20260711
+
+
+def _seeded_turbulence(seed: int, cells: int) -> Pipeline:
+    """Random ``U`` / ``k`` / ``epsilon`` / ``nuTilda`` / ``omega`` on the base's *cells* cells.
+
+    ``U = (a y + b z, c x + d z, e x + f y)`` is analytically divergence-free (each
+    component is independent of its own coordinate) yet has a full off-diagonal
+    ``grad U``, so turbulent production is genuinely exercised while ``createPhi(U)``
+    stays divergence-free: the ``div U`` dilatation terms OpenFOAM's kEpsilon adds then
+    vanish on both backends, rather than being dropped only on the NeoN side. The
+    values are written at ``writePrecision 17``, exact doubles, so that stays true on disk.
+    """
+    rng = np.random.default_rng(seed)
+    a, b, c, d, e, f = rng.uniform(-2.0, 2.0, 6)
+
+    def velocity(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
+        x, y, z = np.asarray(mesh.C().internalField()).T
+        return np.stack([a * y + b * z, c * x + d * z, e * x + f * y], axis=1)
+
+    # Positive, physically plausible spreads about the base's uniform values.
+    return (
+        empty()
+        | patch("system/controlDict", writePrecision=17)
+        | field("U", internal=velocity)
+        | field("k", internal=rng.uniform(0.2, 0.6, cells))
+        | field("epsilon", internal=rng.uniform(8.0, 20.0, cells))
+        | field("nuTilda", internal=rng.uniform(1.0e-4, 2.0e-3, cells))  # chi ~ 10..200
+        | field("omega", internal=rng.uniform(50.0, 500.0, cells))  # ~ epsilon/(betaStar k)
+    )
+
+
+#: The seeded random ``0/`` fields of the base's 8 x 8 x 8 mesh, keeping the base's
+#: boundaries; compose after ``block_mesh()``.
+SEEDED_TURBULENCE = _seeded_turbulence(SEED, cells=8**3)
 
 
 def _boundary(walls: tuple[str, ...]) -> str:
@@ -176,12 +224,17 @@ def turbulence_properties(name: str) -> Step:
 
 
 def parity_case(model: str) -> Pipeline:
-    """The wall-free box the NeoN-vs-pybFoam comparison runs, carrying *model*.
+    """The wall-free box the NeoN-vs-pybFoam comparison runs, meshed and seeded, carrying *model*.
 
     No walls means no wall functions (whose near-wall cell overrides the pure-Python
     model does not replicate); those are :func:`wall_function_case`'s subject.
     """
-    return from_template(TURBULENCE_BOX) | turbulence_properties(model)
+    return (
+        from_template(TURBULENCE_BOX)
+        | turbulence_properties(model)
+        | block_mesh()
+        | SEEDED_TURBULENCE
+    )
 
 
 def walled_case() -> Pipeline:
