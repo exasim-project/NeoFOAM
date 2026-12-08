@@ -38,8 +38,18 @@ from typing import Any
 
 import pytest
 
+from neofoam.fields.bc import FixedFluxPressureBC, ZeroGradientBC
 from neofoam.solver.incompressibleFluidNeoN.models.mrf import mrfNeoN
-from neofoam.tooling.casebuild import Pipeline, copy, empty, from_template, patch, write
+from neofoam.tooling.casebuild import (
+    SIDES,
+    Dim,
+    Pipeline,
+    empty,
+    field,
+    from_template,
+    patch,
+    write,
+)
 
 _HERE = Path(__file__).parent
 _MRF_ROTOR_BOX_DIR = _HERE / "cases" / "mrf_rotor_box"
@@ -79,10 +89,12 @@ UNSUPPORTED: dict[str, tuple[Pipeline, str]] = {
     "restart": (
         empty()
         | patch("system/controlDict", startFrom="latestTime", endTime=2)
-        | copy(_MRF_ROTOR_BOX_DIR / "0" / "p", "1/p")
-        | patch(
-            "1/p",
-            **{"boundaryField.yMin": {"type": "fixedFluxPressure", "value": "uniform 0"}},
+        | field(
+            "p",
+            dimensions=Dim.PRESSURE_KINEMATIC,
+            internal=0.0,
+            bc={**dict.fromkeys(SIDES, ZeroGradientBC()), "yMin": FixedFluxPressureBC(value=0.0)},
+            time=1,
         ),
         "1/p patch(es) yMin use fixedFluxPressure",
     ),
