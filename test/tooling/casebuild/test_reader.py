@@ -24,9 +24,9 @@ taken from the drop-in verification sweep:
   rather than checked in as a second full case.
 * ``includeFuncControl`` — a ``#includeFunc`` of a case-local ``system/`` file, which
   resolves only when ``$FOAM_CASE`` points at the case being read. It is the
-  ``cavity`` template, meshed by ``block_mesh`` *before* its controlDict,
-  ``writeFields`` and ``0/p`` are overlaid: ``block_mesh`` reads the controlDict in
-  *this* interpreter, where an OpenFOAM fatal cannot be caught.
+  ``cavity`` template, meshed by ``block_mesh`` and given its ``0/p`` by ``field`` *before*
+  its controlDict and ``writeFields`` are overlaid: both read the controlDict in *this*
+  interpreter, where an OpenFOAM fatal cannot be caught.
 
 Both fields carry a pre-written non-uniform ``internalField`` so the assertions are
 on values the reader had to read, not on a shape it could have invented.
@@ -39,12 +39,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, from_template, open_fields
+from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, field, from_template, open_fields
 
 CASES = Path(__file__).parent / "cases"
 CAVITY = CASES / "cavity"
 FAN_CURVE_BOUNDARY = CASES / "fanCurveBoundary"  # cavity overlay: only the differing files
-INCLUDE_FUNC_CONTROL = CASES / "includeFuncControl"  # cavity overlay, laid after meshing
+INCLUDE_FUNC_CONTROL = CASES / "includeFuncControl"  # cavity overlay, laid after 0/p
 WRITTEN_FIELDS = CASES / "writtenFields"  # cavity overlay: p and U at 0, p at 0.5
 
 #: The numbers written in writtenFields' 0/p, 0/U and 0.5/p.
@@ -88,11 +88,14 @@ def test_read_field_reads_field_with_unconstructable_boundary_condition(tmp_path
 
 
 def test_read_field_resolves_case_local_include_directive(tmp_path: Path) -> None:
-    case = (from_template(CAVITY) | block_mesh() | overlay(INCLUDE_FUNC_CONTROL)).build_at(
-        tmp_path / "c"
-    )
+    case = (
+        from_template(CAVITY)
+        | block_mesh()
+        | field("p", internal=np.arange(10.0, 100.0, 10.0))
+        | overlay(INCLUDE_FUNC_CONTROL)
+    ).build_at(tmp_path / "c")
     p = case.read_field("p")
-    # Exact: these are the nine numbers written in 0/p, not a computed result.
+    # Exact: these are the nine numbers written to 0/p, not a computed result.
     np.testing.assert_array_equal(p, [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0])
 
 
