@@ -137,7 +137,9 @@ def test_read_switch_reads_a_switch_a_typed_getter_rejects() -> None:
     """The conversion stores switches as words, so the read must not use get_bool."""
     control = nn.Dictionary()
     control.insert_string("momentumPredictor", "no")
-    with pytest.raises(RuntimeError, match="bad any_cast"):
+    # The pinned NeoN raises RuntimeError (bad any_cast); NeoN develop, which
+    # the nightly package CI installs, raises TypeError.
+    with pytest.raises((RuntimeError, TypeError), match="bad any_cast|not a bool"):
         control.get_bool("momentumPredictor")
 
     assert _read_switch(control, "momentumPredictor", True) is False
