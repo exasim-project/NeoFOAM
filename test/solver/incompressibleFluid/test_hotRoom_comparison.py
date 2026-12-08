@@ -19,8 +19,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _templates.control import run_for
 
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, from_template
 
 from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
 
@@ -44,19 +45,7 @@ _HOTROOM = Path(__file__).parent.parent.parent.parent / "tutorials" / "hotRoom"
 
 def _hotroom(dest: Path) -> Path:
     """Build the meshed hotRoom at ``dest`` with the comparison's end time; return it."""
-    case = (
-        from_template(_HOTROOM)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": 1000.0,
-                "writeControl": "adjustable",
-                "writeInterval": 200.0,
-                "writePrecision": 16,
-            },
-        )
-    ).build_at(dest)
+    case = (from_template(_HOTROOM) | block_mesh() | run_for(1000.0, every=200.0)).build_at(dest)
 
     # setFields has no casebuild step yet.
     result = subprocess.run(

@@ -69,6 +69,7 @@ from typing import Any, Union
 import numpy as np
 import pybFoam as pyf
 import pytest
+from _templates.control import CONTROL
 from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
 from _templates.physics import LAMINAR
 
@@ -124,6 +125,19 @@ ROW4 = box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
 #: alpha ramp (0, 0.25, 0.75, 1) is one value per cell, written before the case is meshed.
 VOF_FOUR_CELL_CHANNEL = (
     from_template(_CASES / "vof_four_cell_channel" / "common")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "interFoam",
+            "endTime": 1,
+            "deltaT": 0.25,
+            "writeInterval": 1,
+            "writePrecision": 17,
+            "timePrecision": 16,
+            "adjustTimeStep": False,
+        },
+    )
     | LAMINAR
     | write("system/blockMeshDict", VOF_ROW)
     | field(
@@ -177,6 +191,22 @@ DAM_BREAK_BOX = (
 #: alphaCourant and setTimeStep workers seed per scenario.
 ALPHA_COURANT_COMMON = (
     from_template(_CASES / "alphaCourant" / "common")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "none",
+            "endTime": 1,
+            # deltaT enters the alpha-Courant number linearly; 0.25 makes the hand
+            # computed expectations on the row4 mesh come out at exactly 1.0 / 0.5.
+            "deltaT": 0.25,
+            "writeControl": "runTime",
+            "writeInterval": 1,
+            "writePrecision": 17,
+            "timePrecision": 16,
+        },
+    )
+    | patch("system/controlDict", remove=["purgeWrite", "writeCompression"])
     | field("alpha.water", dimensions=Dim.NONE, internal=0.0, bc={"walls": ZeroGradientBC()})
     | field("U", dimensions=Dim.VELOCITY, internal=(0.0, 0.0, 0.0), bc={"walls": ZeroGradientBC()})
 )

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 from _helpers import run_solver
+from _templates.control import run_for
 
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
 
@@ -50,12 +51,6 @@ LIMITS: FieldLimits = {
 # first time step, and a short run keeps the *failing* direction cheap too (a
 # wrongly relaxed / wrongly converged pressure loop turns into a slow crawl).
 END_TIME = 0.001
-_CONTROL_DICT = {
-    "endTime": END_TIME,
-    "writeControl": "adjustable",
-    "writeInterval": END_TIME,
-    "writePrecision": 16,
-}
 
 _FV_SOLUTION = {
     "PIMPLE.nOuterCorrectors": 2,
@@ -75,7 +70,7 @@ def pipeline() -> Pipeline:
         from_template(PITZDAILY)
         | block_mesh()
         | copy(_EXPLICIT_FV_SOLUTION, "system/fvSolution")
-        | patch("system/controlDict", _CONTROL_DICT)
+        | run_for(END_TIME)
         | patch("system/fvSolution", _FV_SOLUTION)
     )
 

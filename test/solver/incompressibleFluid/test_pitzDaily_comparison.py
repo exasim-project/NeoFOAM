@@ -27,8 +27,9 @@ from typing import Callable
 
 import pytest
 from _helpers import Run, run_solver
+from _templates.control import run_for
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
@@ -49,19 +50,13 @@ LIMITS: FieldLimits = {
 }
 
 END_TIME = 0.01
-_CONTROL_DICT = {
-    "endTime": END_TIME,
-    "writeControl": "adjustable",
-    "writeInterval": END_TIME,
-    "writePrecision": 17,
-}
 
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Run]:
     """``runs(solver)``: ``solver``'s run of the case, each run once per module."""
     meshed = (
-        from_template(PITZDAILY) | block_mesh() | patch("system/controlDict", _CONTROL_DICT)
+        from_template(PITZDAILY) | block_mesh() | run_for(END_TIME, writePrecision=17)
     ).build_at(tmp_path_factory.mktemp("pitzDaily") / "meshed")
     converge_linear_solves(meshed.path)
 
