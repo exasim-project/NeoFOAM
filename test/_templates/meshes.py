@@ -16,6 +16,17 @@ that scaled its vertices (``scale 0.1``) gives ``dims`` as the same products
 from neofoam.tooling.casebuild import Patch, box
 from neofoam.tooling.casebuild.meshing import BoxMesh
 
+#: Laminar 1 x 0.5 x 0.5 duct of 16 x 8 x 8 cells: inlet at x = 0, outlet at x = 1.
+LAMINAR_DUCT = box(
+    n=(16, 8, 8),
+    dims=(1.0, 0.5, 0.5),
+    patches={
+        "inlet": Patch("xMin"),
+        "outlet": Patch("xMax"),
+        "walls": Patch("yMin", "yMax", "zMin", "zMax", type="wall"),
+    },
+)
+
 #: Unit cube of 3 x 3 x 3 cells, inlet at x = 1 and outlet at x = 0: the RAS and LES
 #: templates and the C++ ``setup_backwardDdt``.
 RAS_CUBE = box(
@@ -27,6 +38,16 @@ RAS_CUBE = box(
         "outlet": Patch("xMin"),
     },
 )
+
+#: The lid-driven cavity's patches: the lid at y = max, one cell thick in z.
+_CAVITY_PATCHES = {
+    "movingWall": Patch("yMax", type="wall"),
+    "fixedWalls": Patch("xMin", "xMax", "yMin", type="wall"),
+    "frontAndBack": Patch("zMin", "zMax", type="empty"),
+}
+
+#: Lid-driven cavity, 0.1 x 0.1 x 0.1 m in 20 x 20 x 1 cells.
+CAVITY_20X20 = box(n=(20, 20, 1), dims=(0.1, 0.1, 0.1), patches=_CAVITY_PATCHES)
 
 #: The cavity as a 0.1 m cube of 5 x 5 x 5 cells with the z sides walls too: the C++
 #: ``setup_ddtCorr``.

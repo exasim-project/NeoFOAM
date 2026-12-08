@@ -50,8 +50,8 @@ from solver.incompressibleFluid.solved_case import read_table
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``test/_templates/lid_driven_cavity_20x20/system/blockMeshDict``: 20x20x1 cells, ``scale 0.1``
-#: on a unit box, so every cell is (0.1/20) x (0.1/20) x 0.1 m.
+#: ``CAVITY_20X20`` in ``test/_templates/meshes.py``: 20x20x1 cells in a 0.1 m box, so
+#: every cell is (0.1/20) x (0.1/20) x 0.1 m.
 _CELL_VOLUME = 0.1 / 20 * 0.1 / 20 * 0.1
 
 #: Three steps of the case's ``deltaT 0.005``.
