@@ -13,7 +13,7 @@ Internal values are read back through ``CaseDir.read_field`` (OpenFOAM, in-proce
 and boundary entries through ``DictFile`` (a pybFoam dictionary). Field files are written
 at the case's ``writePrecision``, the template's 6 digits, so the values are exact in 6 digits
 and compared with ``rtol=1e-6``; with ``writePrecision 17`` a double round-trips exactly.
-A field of constants and named patches needs no mesh, so those cases skip ``block_mesh``.
+A field of constants, an array or named patches needs no mesh, so those cases skip ``block_mesh``.
 The mesh has 10 internal faces, which a surface field's ``internal`` has one value each of;
 they are ordered by owner cell, then neighbour (cell 0's face to cell 1 at x = 0.025 comes
 before its face to cell 4 at x = 0.0125). A BC value from ``set_regions`` is checked on
@@ -173,14 +173,13 @@ def test_field_at_a_later_time_writes_its_time_folder(tmp_path: Path) -> None:
     ("arguments", "message"),
     [
         ({"internal": lambda mesh: np.zeros(8)}, "a callable needs the mesh"),
-        ({"internal": np.zeros(8)}, "an array needs the mesh"),
         ({"internal": 300.0, "bc": {ALL_PATCHES: ZeroGradientBC()}}, "ALL_PATCHES needs the mesh"),
         (
             {"internal": 300.0, "bc": {"inlet": FixedValueBC(value=set_regions(300.0))}},
             "set_regions needs the mesh",
         ),
     ],
-    ids=["callable", "array", "all_patches", "set_regions_bc"],
+    ids=["callable", "all_patches", "set_regions_bc"],
 )
 def test_field_before_meshing_raises_for_what_needs_the_mesh(
     tmp_path: Path, arguments: dict[str, Any], message: str
@@ -203,6 +202,13 @@ def test_field_of_constants_and_named_patches_needs_no_mesh(tmp_path: Path) -> N
     assert t_file.get[str]("internalField") == "uniform 300"
     assert t_file.get[str](("boundaryField", "inlet", "value")) == "uniform 350"
     assert _patch_type(case.path / "0" / "T", "outlet") == "zeroGradient"
+
+
+def test_field_internal_array_without_a_mesh_is_written_as_given(tmp_path: Path) -> None:
+    pipeline = empty() | field("T", dimensions=Dim.TEMPERATURE, internal=np.arange(3.0))
+    case = pipeline.build_at(tmp_path / "c")
+    internal = DictFile(case.path / "0" / "T").get[str]("internalField")
+    assert internal == "nonuniform List<scalar> 3(0 1 2)"
 
 
 def test_field_without_a_control_dict_writes_the_time_zero_folder(tmp_path: Path) -> None:

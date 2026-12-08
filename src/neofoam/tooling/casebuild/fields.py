@@ -121,9 +121,10 @@ def field(
     meshed case a name the mesh lacks raises ``ValueError``. *internal*
     is a uniform scalar or 3-vector, an array of one value per cell (per internal face for
     ``SURFACE``), or a callable of the ``fvMesh`` returning one (see :func:`set_regions`). BC
-    values are constants or :func:`set_regions`. Constants and named patches need no mesh; a
-    callable or array *internal*, :data:`ALL_PATCHES` and a :func:`set_regions` BC value read
-    it, so such a step comes after the meshing step::
+    values are constants or :func:`set_regions`. Constants, arrays and named patches need no
+    mesh (an array is checked against the cell or face count only when there is one); a
+    callable *internal*, :data:`ALL_PATCHES` and a :func:`set_regions` BC value read it, so
+    such a step comes after the meshing step::
 
         from_template(src) | block_mesh(box(n=(20, 10, 1))) | field(
             "T", dimensions=Dim.TEMPERATURE, internal=300.0,
@@ -235,15 +236,17 @@ def _internal_value(
     name: str,
     kind: FieldKind,
 ) -> Union[UniformValue, NonUniform]:
-    """A uniform value as it is, other values checked against the mesh's cells or faces."""
+    """A uniform value as it is, other values checked against the mesh's cells or faces if any."""
     if isinstance(internal, (int, float, tuple)):
         return internal
     if callable(internal):
         mesh = _require_mesh(mesh, name, "a callable")
         values = np.asarray(internal(mesh), dtype=float)
     else:
-        mesh = _require_mesh(mesh, name, "an array")
         values = np.asarray(internal, dtype=float)
+        if mesh is None:
+            # A C++ case is meshed only after it is built, so there is nothing to check against.
+            return NonUniform(nonuniform=values.tolist())
     count, unit = (
         (mesh.nCells(), "cells") if kind == VOLUME else (mesh.nInternalFaces(), "internal faces")
     )
