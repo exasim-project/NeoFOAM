@@ -49,6 +49,10 @@ _CAVITY_PATCHES = {
 #: Lid-driven cavity, 0.1 x 0.1 x 0.1 m in 20 x 20 x 1 cells.
 CAVITY_20X20 = box(n=(20, 20, 1), dims=(0.1, 0.1, 0.1), patches=_CAVITY_PATCHES)
 
+#: Lid-driven cavity, 0.1 x 0.1 x 0.01 m in 3 x 3 x 1 cells; blockMesh numbers its cells
+#: with ``x`` fastest.
+CAVITY_3X3 = box(n=(3, 3, 1), dims=(0.1, 0.1, 0.1 * 0.1), patches=_CAVITY_PATCHES)
+
 #: The cavity as a 0.1 m cube of 5 x 5 x 5 cells with the z sides walls too: the C++
 #: ``setup_ddtCorr``.
 DDT_CORR_CUBE = box(

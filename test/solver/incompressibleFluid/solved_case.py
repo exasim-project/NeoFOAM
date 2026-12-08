@@ -5,7 +5,7 @@
 
 Test-only helper (not shipped). Three e2e modules — this package's
 ``test_post_process.py`` and ``test/postprocess/test_sources_e2e.py`` /
-``test_residuals_e2e.py`` — all need the same case: ``cases/lid_driven_cavity_3x3`` under
+``test_residuals_e2e.py`` — all need the same case: the ``CAVITY_3X3`` mesh under
 the :func:`case_presets.lid_driven_cavity` preset, a checked-in declaration
 directory copied over it, blockMesh, and the solver run to the end. One copy is
 what keeps the three from drifting apart, as they already had over
@@ -29,14 +29,11 @@ from pathlib import Path
 from typing import Optional
 
 from _helpers import run_python
+from _templates.meshes import CAVITY_3X3
 
-from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, configs, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, configs, empty, patch
 
 from .case_presets import lid_driven_cavity
-
-#: ``cases/lid_driven_cavity_3x3``: 3x3x1 uniform cells in a 0.1 x 0.1 x 0.01 m box, lid on
-#: ``movingWall``. blockMesh numbers its cells with ``x`` fastest.
-CAVITY_TEMPLATE = Path(__file__).parent / "cases" / "lid_driven_cavity_3x3"
 
 _SOLVER_DRIVER = """
 from neofoam.solver.incompressibleFluid import run
@@ -61,19 +58,19 @@ def built_cavity(
     delta_t: float = 0.001,
     write_precision: int = 12,
 ) -> CaseDir:
-    """Build :data:`CAVITY_TEMPLATE` at *dest* and overlay *declarations_dir*, unsolved.
+    """Build the ``CAVITY_3X3`` cavity at *dest* and overlay *declarations_dir*, unsolved.
 
     The meshed case :func:`solved_cavity` then runs; separate so a decomposed
     run can put ``decomposePar`` between the two.
     """
     pipeline = (
-        from_template(CAVITY_TEMPLATE)
+        empty()
         | configs(*lid_driven_cavity(end_time=end_time, delta_t=delta_t))
         | patch("system/controlDict", writePrecision=write_precision)
     )
     if declarations_dir is not None:
         pipeline = pipeline | _overlay(declarations_dir)
-    return (pipeline | block_mesh()).build_at(dest)
+    return (pipeline | block_mesh(CAVITY_3X3)).build_at(dest)
 
 
 def solved_cavity(
@@ -84,7 +81,7 @@ def solved_cavity(
     delta_t: float = 0.001,
     write_precision: int = 12,
 ) -> CaseDir:
-    """Build :data:`CAVITY_TEMPLATE` at *dest*, overlay *declarations_dir*, solve it.
+    """Build the ``CAVITY_3X3`` cavity at *dest*, overlay *declarations_dir*, solve it.
 
     Pass the directory holding the case's ``system/postProcess.yaml`` (or
     ``.py``) as *declarations_dir*, or leave it out for a case that declares no

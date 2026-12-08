@@ -10,7 +10,7 @@ whose ``has_nut()`` is always ``True`` (the OpenFOAM laminar model exposes an ed
 viscosity that is identically zero), so ``solve_energy`` computes
 ``alphat = nut/Prt = 0`` and ``alpha_eff = nu/Pr`` — the correct molecular thermal
 diffusivity. This test builds the smallest complete laminar-Boussinesq case
-(:func:`buoyant_cavity`) on the committed cavity mesh and runs a single step; the
+(:func:`buoyant_cavity`) on the ``CAVITY_3X3`` cavity mesh and runs a single step; the
 original blocker crashed on step 1 during the time loop.
 
 Gated on pybFoam (the NeoN solver); meshing via blockMesh (native OpenFOAM utility).
@@ -25,8 +25,10 @@ import pytest
 
 pytest.importorskip("pybFoam")
 
+from _templates.meshes import CAVITY_3X3  # noqa: E402
+
 from neofoam.solver.incompressibleFluid import run  # noqa: E402
-from neofoam.tooling.casebuild import block_mesh, configs, from_template  # noqa: E402
+from neofoam.tooling.casebuild import block_mesh, configs, empty  # noqa: E402
 
 from .._run_case import cwd  # noqa: E402
 from .case_presets import buoyant_cavity  # noqa: E402
@@ -38,15 +40,8 @@ os.environ["FOAM_SIGFPE"] = ""
 
 
 def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
-    repo_root = Path(__file__).parent.parent.parent.parent
-    cavity_template = (
-        repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "lid_driven_cavity_3x3"
-    )
-
     case = (
-        from_template(cavity_template)
-        | configs(*buoyant_cavity(end_time=0.001, delta_t=0.001))
-        | block_mesh()
+        empty() | configs(*buoyant_cavity(end_time=0.001, delta_t=0.001)) | block_mesh(CAVITY_3X3)
     ).build_at(tmp_path / "buoyant_cavity")
 
     # The buoyancy configs land on disk alongside pimple's (the case is complete).
