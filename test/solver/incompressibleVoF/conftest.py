@@ -205,7 +205,6 @@ ALPHA_COURANT_COMMON = (
             "timePrecision": 16,
         },
     )
-    | patch("system/controlDict", remove=["purgeWrite", "writeCompression"])
     | field("alpha.water", dimensions=Dim.NONE, internal=0.0, bc={"walls": ZeroGradientBC()})
     | field("U", dimensions=Dim.VELOCITY, internal=(0.0, 0.0, 0.0), bc={"walls": ZeroGradientBC()})
 )
