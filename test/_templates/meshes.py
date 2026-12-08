@@ -13,7 +13,7 @@ that scaled its vertices (``scale 0.1``) gives ``dims`` as the same products
 (``0.1 * 0.1``), so the points are the same doubles.
 """
 
-from neofoam.tooling.casebuild import Patch, box
+from neofoam.tooling.casebuild import SIDES, Patch, box
 from neofoam.tooling.casebuild.meshing import BoxMesh
 
 #: Laminar 1 x 0.5 x 0.5 duct of 16 x 8 x 8 cells: inlet at x = 0, outlet at x = 1.
@@ -71,3 +71,16 @@ def scalar_square(n: int, size: float = 1.0) -> BoxMesh:
             "frontAndBack": Patch("zMin", "zMax", type="empty"),
         },
     )
+
+
+def unit_cube(cells: tuple[int, int, int], walls: tuple[str, ...]) -> BoxMesh:
+    """The unit cube of *cells* cells, each side its own patch; the sides *walls* are walls."""
+    return box(
+        n=cells,
+        dims=(1.0, 1.0, 1.0),
+        patches={side: Patch(side, type="wall" if side in walls else "patch") for side in SIDES},
+    )
+
+
+#: The turbulence base: unit cube of 8 x 8 x 8 cells, only zMin a wall (for wallDist).
+TURBULENCE_CUBE = unit_cube((8, 8, 8), ("zMin",))

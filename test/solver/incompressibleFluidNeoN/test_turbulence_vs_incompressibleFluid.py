@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
+from _templates.meshes import TURBULENCE_CUBE
 from turbulence._parity_case import SEEDED_TURBULENCE, TURBULENCE_BOX, turbulence_properties
 
 from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
@@ -101,7 +102,7 @@ def _case(model: str, dest: Path) -> CaseDir:
     """
     return (
         from_template(TURBULENCE_BOX)
-        | block_mesh()
+        | block_mesh(TURBULENCE_CUBE)
         | SEEDED_TURBULENCE
         | field("U", bc={ALL_PATCHES: FixedValueBC(value=[0.0, 0.0, 0.0])})
         | field(
