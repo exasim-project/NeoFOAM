@@ -9,8 +9,8 @@ four unit cells in a row along x, the first two in a ``modelZone`` cellZone, run
 exactly 1, so an ``fvMatrix`` source contribution equals the field value it came from and
 every expectation the tests assert is derivable by hand.
 
-A *variant* is a named tuple of :mod:`neofoam.tooling.casebuild` steps composed
-onto that base with ``|`` (:func:`four_cell_channel`):
+A *variant* is a named ``empty() | ...`` pipeline of :mod:`neofoam.tooling.casebuild`
+steps composed onto that base with ``|`` (:func:`four_cell_channel`):
 
 * ``transient``      — the same case driven by ``pimpleFoam``/``PIMPLE`` with an
   ``Euler`` ddt, for the algorithm that owns its own copy of a momentum hook.
@@ -43,7 +43,6 @@ from neofoam.fields.bc import EmptyBC, FixedValueBC, NoSlipBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (
     Dim,
     Pipeline,
-    Step,
     configs,
     empty,
     field,
@@ -99,18 +98,19 @@ _U_FINAL = {
     "relTol": 0,
 }
 
-_VARIANTS: dict[str, tuple[Step, ...]] = {
+_VARIANTS: dict[str, Pipeline] = {
     "transient": (
-        patch("system/controlDict", application="pimpleFoam", endTime=0.01, deltaT=0.01),
-        patch(
+        empty()
+        | patch("system/controlDict", application="pimpleFoam", endTime=0.01, deltaT=0.01)
+        | patch(
             "system/fvSchemes",
             **{
                 "ddtSchemes.default": "Euler",
                 # the steady base bounds the convection term; a transient run does not
                 "divSchemes.div(phi,U)": "Gauss linearUpwind grad(U)",
             },
-        ),
-        patch(
+        )
+        | patch(
             "system/fvSolution",
             remove=["SIMPLE"],
             **{
@@ -123,14 +123,15 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
                     "momentumPredictor": False,
                 },
             },
-        ),
+        )
     ),
     # A constant explicit momentum source on the ``modelZone`` cellZone (the two
     # cells at x < 2). ``volumeMode specific`` means the value is the source per
     # unit volume, so SemiImplicitSource adds it to the equation as ``eqn += Su``,
     # i.e. shifts the matrix source by +V*Su on those cells and by nothing elsewhere.
     "fvOptions": (
-        write(
+        empty()
+        | write(
             "system/fvOptions",
             {
                 "momentumSource": {
@@ -141,9 +142,10 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
                     "sources": {"U": "((0 5 0) 0)"},
                 }
             },
-        ),
+        )
     ),
     "fvOptionsLimit": (
+        empty()
         # ``limitVelocity`` is a *correction*: it contributes nothing to the momentum
         # matrix and acts only through ``fvOptions.correct(U)``, by scaling U down to
         # ``max`` in magnitude on the ``modelZone`` cellZone. That makes it the cleanest
@@ -151,7 +153,7 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
         # *after* the momentum solve (before it, the solve would simply overwrite the
         # clamp). The file lives in constant/ on purpose: fv::options searches
         # constant/ first and system/ second, and the solver must find it in either place.
-        write(
+        | write(
             "constant/fvOptions",
             {
                 "velocityLimit": {
@@ -161,19 +163,20 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
                     "max": 1,
                 }
             },
-        ),
+        )
         # Well above the dictionary's ``max 1``, so every zone cell leaves the
         # momentum solve above the limit and the clamp has something to bite on.
-        field("U", internal=(3.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(3.0, 0.0, 0.0))}),
+        | field("U", internal=(3.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(3.0, 0.0, 0.0))})
         # The clamp is applied by ``fvOptions.correct(U)``, which native calls right
         # after the momentum solve — so this case has to run that solve.
-        patch("system/fvSolution", **{"SIMPLE.momentumPredictor": True}),
+        | patch("system/fvSolution", **{"SIMPLE.momentumPredictor": True})
     ),
     # Spins the ``modelZone`` cellZone (the two cells at x < 2) about (0 0 1) through
     # the origin at omega 2 -- the frame terms UEqn.H carries as
     # MRF.correctBoundaryVelocity(U) and + MRF.DDt(U).
     "mrf": (
-        write(
+        empty()
+        | write(
             "constant/MRFProperties",
             {
                 "MRF1": {
@@ -185,7 +188,7 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
                     "omega": 2,
                 }
             },
-        ),
+        )
     ),
 }
 
@@ -209,6 +212,5 @@ def four_cell_channel(*variants: str) -> Pipeline:
         | FOUR_CELL_CHANNEL_FIELDS
     )
     for name in variants:
-        for step in _VARIANTS[name]:
-            pipeline = pipeline | step
+        pipeline = pipeline | _VARIANTS[name]
     return pipeline

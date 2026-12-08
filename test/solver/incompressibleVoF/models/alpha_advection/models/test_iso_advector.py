@@ -64,28 +64,28 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector
     _porosity_enabled,
     read_n_alpha_sub_cycles,
 )
-from neofoam.tooling.casebuild import Pipeline, Step, block_mesh
+from neofoam.tooling.casebuild import block_mesh
 
-from ....conftest import POROUS, BuiltCase, build_case, iso_advector, moving
+from ....conftest import POROUS, VOF_FOUR_CELL_CHANNEL, BuiltCase, iso_advector, moving
 
 _ISO_ADVECTOR = Path(__file__).parents[6] / "tutorials" / "damBreak_isoAdvector"
 _ISO_ADVECTOR_WORKER = Path(__file__).parent / "_iso_advector_worker.py"
 
 #: The case variants this module runs, as casebuild steps on ``VOF_FOUR_CELL_CHANNEL``.
-_POROUS: tuple[Step | Pipeline, ...] = (POROUS, iso_advector())
-_MOVING: tuple[Step | Pipeline, ...] = (moving(), iso_advector(n_alpha_sub_cycles=3))
+_POROUS = VOF_FOUR_CELL_CHANNEL | POROUS | iso_advector()
+_MOVING = VOF_FOUR_CELL_CHANNEL | moving() | iso_advector(n_alpha_sub_cycles=3)
 
 
 @pytest.fixture(scope="module")
 def porous_case(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The composed porous case, for the tests that read its dictionaries."""
-    return build_case(tmp_path_factory.mktemp("porous") / "case", *_POROUS)
+    return _POROUS.build_at(tmp_path_factory.mktemp("porous") / "case").path
 
 
 @pytest.fixture(scope="module")
 def moving_case(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The composed sub-cycled moving isoAdvector case."""
-    return build_case(tmp_path_factory.mktemp("isoAdvectorMoving") / "case", *_MOVING)
+    return _MOVING.build_at(tmp_path_factory.mktemp("isoAdvectorMoving") / "case").path
 
 
 def _build_steps(case: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -175,8 +175,8 @@ def test_n_alpha_sub_cycles_is_read_from_the_cases_alpha_solver_dict(
 def iso_advector_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
     """One ``alpha_advection`` call per case; what the advector and Time saw."""
     runs: dict[str, dict[str, Any]] = {}
-    for name, steps in (("isoAdvectorMoving", _MOVING), ("porous", _POROUS)):
-        case = build_case(tmp_path_factory.mktemp(name) / "case", *steps, block_mesh())
+    for name, pipeline in (("isoAdvectorMoving", _MOVING), ("porous", _POROUS)):
+        case = (pipeline | block_mesh()).build_at(tmp_path_factory.mktemp(name) / "case").path
         runs[name] = run_worker(_ISO_ADVECTOR_WORKER, case, str(case))
     return runs
 

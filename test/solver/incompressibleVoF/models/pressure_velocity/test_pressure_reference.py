@@ -83,7 +83,7 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm i
 )
 from neofoam.tooling.casebuild import patch
 
-from ...conftest import CLOSED_BOX, OPEN_DOMAIN, build_case
+from ...conftest import CLOSED_BOX, OPEN_DOMAIN, VOF_FOUR_CELL_CHANNEL
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_pressure_reference_worker.py"
@@ -107,9 +107,9 @@ NO_REFERENCE = patch("system/fvSolution", remove=["PIMPLE.pRefCell", "PIMPLE.pRe
 
 
 def _run_worker(case_name: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
-    case = build_case(
-        tmp_path_factory.mktemp(case_name) / "case",
-        *((CLOSED_BOX, CLOSED_REFERENCE) if case_name == "closed" else (OPEN_DOMAIN, NO_REFERENCE)),
+    variant = CLOSED_BOX | CLOSED_REFERENCE if case_name == "closed" else OPEN_DOMAIN | NO_REFERENCE
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | variant).build_at(tmp_path_factory.mktemp(case_name) / "case").path
     )
     return run_worker(_WORKER, case, str(case))
 

@@ -63,7 +63,7 @@ from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import patch
 
-from ...conftest import CLOSED_BOX, build_case
+from ...conftest import CLOSED_BOX, VOF_FOUR_CELL_CHANNEL
 from ...parallel_helpers import NPROCS, decompose, run_mpi
 
 _HERE = Path(__file__).parent
@@ -103,10 +103,10 @@ PARALLEL_SAFE_REFERENCE = patch(
 @pytest.fixture(scope="module")
 def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
     """Mesh + decompose the case, run the worker on two ranks, return both dumps."""
-    case = build_case(
-        tmp_path_factory.mktemp("closedRefPoint") / "case",
-        CLOSED_BOX,
-        PARALLEL_SAFE_REFERENCE,
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | CLOSED_BOX | PARALLEL_SAFE_REFERENCE)
+        .build_at(tmp_path_factory.mktemp("closedRefPoint") / "case")
+        .path
     )
     subprocess.run(
         ["blockMesh", "-case", str(case)],

@@ -24,14 +24,13 @@ leave ~1e-12 relative for the tests to put a tolerance around.
 from __future__ import annotations
 
 import csv
-import shutil
 from pathlib import Path
 from typing import Optional
 
 from _helpers import run_python
 from _templates.meshes import CAVITY_3X3
 
-from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, configs, empty, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, copy, empty, patch
 
 from .case_presets import lid_driven_cavity
 
@@ -39,15 +38,6 @@ _SOLVER_DRIVER = """
 from neofoam.solver.incompressibleFluid import run
 run(["incompressibleFluid"])
 """
-
-
-def _overlay(source: Path) -> Step:
-    """Copy a checked-in declaration directory over the built case."""
-
-    def step(case: CaseDir) -> None:
-        shutil.copytree(source, case.path, dirs_exist_ok=True)
-
-    return step
 
 
 def built_cavity(
@@ -69,7 +59,7 @@ def built_cavity(
         | patch("system/controlDict", writePrecision=write_precision)
     )
     if declarations_dir is not None:
-        pipeline = pipeline | _overlay(declarations_dir)
+        pipeline = pipeline | copy(declarations_dir, ".")
     return (pipeline | block_mesh(CAVITY_3X3)).build_at(dest)
 
 

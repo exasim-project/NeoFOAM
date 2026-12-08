@@ -42,8 +42,7 @@ Interface (``__all__`` — grouped by role):
 
 Internals, off the interface but importable from their modules: the ``run_tool``
 ``ToolSpec`` driver behind the meshing steps (``casebuild.meshing``), the
-``BoxMesh`` value :func:`box` returns (``casebuild.meshing``), the ``pipe`` function
-(a second spelling of ``|`` — ``casebuild.pipeline``), and the ``read_field`` free
+``BoxMesh`` value :func:`box` returns (``casebuild.meshing``), and the ``read_field`` free
 function and ``Fields`` class behind ``open_fields`` (``casebuild.reader``).
 """
 

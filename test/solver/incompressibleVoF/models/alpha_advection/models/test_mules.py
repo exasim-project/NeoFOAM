@@ -62,17 +62,15 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.models.mules import
     alpha_ddt_off_centring,
     read_alpha_controls,
 )
-from neofoam.tooling.casebuild import Step, block_mesh, patch
+from neofoam.tooling.casebuild import Pipeline, block_mesh, empty, patch
 
-from ....conftest import alpha_controls, build_case
+from ....conftest import VOF_FOUR_CELL_CHANNEL, alpha_controls
 
 #: The case variants this module runs, as casebuild steps on ``vofFourCellChannel/common``.
-_SUB_CYCLE: tuple[Step, ...] = (alpha_controls(nAlphaSubCycles=3),)
-_CRANK_NICOLSON: tuple[Step, ...] = (
-    patch("system/fvSchemes", **{"ddtSchemes.default": "CrankNicolson 0.5"}),
-)
-_CRANK_NICOLSON_SUB_CYCLE = (*_CRANK_NICOLSON, alpha_controls(nAlphaSubCycles=2))
-_PREV_CORR: tuple[Step, ...] = (alpha_controls(alphaApplyPrevCorr=True),)
+_SUB_CYCLE = empty() | alpha_controls(nAlphaSubCycles=3)
+_CRANK_NICOLSON = empty() | patch("system/fvSchemes", {"ddtSchemes.default": "CrankNicolson 0.5"})
+_CRANK_NICOLSON_SUB_CYCLE = _CRANK_NICOLSON | alpha_controls(nAlphaSubCycles=2)
+_PREV_CORR = empty() | alpha_controls(alphaApplyPrevCorr=True)
 
 _ALPHA_PHI_UN_WORKER = Path(__file__).parent / "_alpha_phi_un_worker.py"
 _SUB_CYCLE_WORKER = Path(__file__).parent / "_sub_cycle_worker.py"
@@ -145,8 +143,10 @@ def test_read_alpha_controls_falls_back_to_defaults_for_missing_keys(
 @pytest.fixture(scope="module")
 def alpha_phi_un_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Run the VoF pipeline on the base case and one ``alpha_advection`` call."""
-    case = build_case(
-        tmp_path_factory.mktemp("vofFourCellChannel_alphaPhiUn") / "case", block_mesh()
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | block_mesh())
+        .build_at(tmp_path_factory.mktemp("vofFourCellChannel_alphaPhiUn") / "case")
+        .path
     )
     return run_worker(_ALPHA_PHI_UN_WORKER, case, str(case))
 
@@ -180,8 +180,10 @@ def test_alpha_phi_un_is_filled_in_place_by_the_alpha_solve(
 @pytest.fixture(scope="module")
 def sub_cycle_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """One ``alpha_advection`` call on a 3-sub-cycle case; the Time state it saw."""
-    case = build_case(
-        tmp_path_factory.mktemp("vofFourCellChannelSubCycle") / "case", *_SUB_CYCLE, block_mesh()
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | _SUB_CYCLE | block_mesh())
+        .build_at(tmp_path_factory.mktemp("vofFourCellChannelSubCycle") / "case")
+        .path
     )
     return run_worker(_SUB_CYCLE_WORKER, case, str(case))
 
@@ -210,19 +212,19 @@ def test_the_sub_cycle_advances_a_real_foam_time_once_per_sub_step(
 
 
 @pytest.mark.parametrize(
-    "case_steps, expected_delta_t_at_each_correct",
+    "variant, expected_delta_t_at_each_correct",
     [
         # Both cases run nAlphaCorr 2 with MULESCorr on, so one alpha_eqn pass
         # corrects the mixture three times (the implicit-upwind predictor plus
         # the two correctors); the trailing entry at the *undivided* deltaT is
         # interFoam.C:154, issued once for the whole alpha block.
-        pytest.param((), [0.25] * 3 + [0.25], id="nAlphaSubCycles_1"),
+        pytest.param(empty(), [0.25] * 3 + [0.25], id="nAlphaSubCycles_1"),
         pytest.param(_SUB_CYCLE, [0.25 / 3] * 9 + [0.25], id="nAlphaSubCycles_3"),
     ],
 )
 def test_the_mixture_is_corrected_once_more_after_the_alpha_block(
     tmp_path: Path,
-    case_steps: tuple[Step, ...],
+    variant: Pipeline,
     expected_delta_t_at_each_correct: list[float],
 ) -> None:
     """interFoam calls ``mixture.correct()`` once after ``alphaEqnSubCycle.H``.
@@ -233,7 +235,7 @@ def test_the_mixture_is_corrected_once_more_after_the_alpha_block(
     than measured. It is not once *per* sub-cycle: nine inner corrections at
     ``deltaT/3``, then a single one back on the real time step.
     """
-    case = build_case(tmp_path / "case", *case_steps, block_mesh())
+    case = (VOF_FOUR_CELL_CHANNEL | variant | block_mesh()).build_at(tmp_path / "case").path
     run = run_worker(_MIXTURE_CORRECT_WORKER, case, str(case))
 
     assert run["delta_t_at_each_correct"] == pytest.approx(expected_delta_t_at_each_correct)
@@ -250,11 +252,11 @@ def prev_corr_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[d
     pair provably differs in it and nothing else.
     """
     runs: dict[str, list[dict]] = {}
-    for label, steps in (("off", ()), ("on", _PREV_CORR)):
-        case = build_case(
-            tmp_path_factory.mktemp(f"vofFourCellChannelPrevCorr_{label}") / "case",
-            *steps,
-            block_mesh(),
+    for label, variant in (("off", empty()), ("on", _PREV_CORR)):
+        case = (
+            (VOF_FOUR_CELL_CHANNEL | variant | block_mesh())
+            .build_at(tmp_path_factory.mktemp(f"vofFourCellChannelPrevCorr_{label}") / "case")
+            .path
         )
         runs[label] = run_worker(_PREV_CORR_WORKER, case, str(case))["passes"]
     return runs
@@ -367,10 +369,10 @@ def test_alpha_ddt_off_centring_rejects_what_mules_has_no_branch_for(
 @pytest.fixture(scope="module")
 def crank_nicolson_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Two time steps under ``CrankNicolson 0.5``; the ocCoeff each one read."""
-    case = build_case(
-        tmp_path_factory.mktemp("vofFourCellChannelCrankNicolson") / "case",
-        *_CRANK_NICOLSON,
-        block_mesh(),
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | _CRANK_NICOLSON | block_mesh())
+        .build_at(tmp_path_factory.mktemp("vofFourCellChannelCrankNicolson") / "case")
+        .path
     )
     return run_worker(_CRANK_NICOLSON_WORKER, case, str(case))
 
@@ -394,7 +396,8 @@ def test_alpha_advection_rejects_sub_cycling_a_crank_nicolson_case(
     refuse it rather than silently integrate the sub-steps as Euler (which is
     what makes the combination look like it works).
     """
-    case = build_case(tmp_path / "case", *_CRANK_NICOLSON_SUB_CYCLE, block_mesh())
+    pipeline = VOF_FOUR_CELL_CHANNEL | _CRANK_NICOLSON_SUB_CYCLE | block_mesh()
+    case = pipeline.build_at(tmp_path / "case").path
     run = run_worker(_CRANK_NICOLSON_WORKER, case, str(case))
 
     assert run["oc_coeffs"] == []

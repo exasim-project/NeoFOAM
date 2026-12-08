@@ -37,7 +37,7 @@ from _helpers import run_worker
 
 from neofoam.tooling.casebuild import block_mesh, empty, patch, write
 
-from .conftest import build_case
+from .conftest import VOF_FOUR_CELL_CHANNEL
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_mrf_worker.py"
@@ -84,8 +84,10 @@ _ATOL = 1e-9
 @pytest.fixture(scope="module")
 def vof_four_cell_channel_rotor(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Mesh the ``rotor`` case and assemble its momentum equation both ways."""
-    case = build_case(
-        tmp_path_factory.mktemp("vofFourCellChannelRotor") / "case", _ROTOR, block_mesh()
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | _ROTOR | block_mesh())
+        .build_at(tmp_path_factory.mktemp("vofFourCellChannelRotor") / "case")
+        .path
     )
     return run_worker(_WORKER, case, str(case))
 

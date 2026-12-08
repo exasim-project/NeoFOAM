@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 from _helpers import run_python
 
-from .conftest import BuiltCase, build_case, moving
+from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
@@ -50,7 +50,8 @@ _TIME_STEPS = 4
 def _pcorr_solves(correct_phi: bool, tmp_path_factory: pytest.TempPathFactory) -> int:
     """Run the moving case with/without ``correctPhi`` through the solver; count solves."""
     name = "movingCorrectPhi" if correct_phi else "moving"
-    run_dir = build_case(tmp_path_factory.mktemp(name) / "case", moving(correct_phi=correct_phi))
+    pipeline = VOF_FOUR_CELL_CHANNEL | moving(correct_phi=correct_phi)
+    run_dir = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
     subprocess.run(
         ["blockMesh", "-case", str(run_dir)], check=True, capture_output=True, timeout=300
     )
