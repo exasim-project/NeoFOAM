@@ -42,7 +42,9 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import copy, from_template
+from neofoam.tooling.casebuild import copy
+
+from .conftest import ALPHA_COURANT_COMMON
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases" / "alphaCourant"
@@ -207,7 +209,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
 
 def _stage(dest: Path) -> Path:
     """Compose the checked-in row4 case inputs; the worker meshes on top."""
-    (from_template(_CASES / "common") | copy(_CASES / "row4", ".")).build_at(dest)
+    (ALPHA_COURANT_COMMON | copy(_CASES / "row4", ".")).build_at(dest)
     # Pristine copy of the base controlDict: the worker rewrites
     # system/controlDict from this template every scenario, so no scenario's
     # keys leak into the next one.

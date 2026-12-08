@@ -134,6 +134,14 @@ DAM_BREAK_BOX = (
     | field("p_rgh", internal=0.0, bc={ALL_PATCHES: FixedFluxPressureBC(value=0.0)})
 )
 
+#: ``cases/alphaCourant/common`` (no mesh) with placeholder ``alpha.water`` / ``U``, which the
+#: alphaCourant and setTimeStep workers seed per scenario.
+ALPHA_COURANT_COMMON = (
+    from_template(_CASES / "alphaCourant" / "common")
+    | field("alpha.water", dimensions=Dim.NONE, internal=0.0, bc={"walls": ZeroGradientBC()})
+    | field("U", dimensions=Dim.VELOCITY, internal=(0.0, 0.0, 0.0), bc={"walls": ZeroGradientBC()})
+)
+
 #: The bare PIMPLE-dict case the control-factory tests fork (see :func:`pimple_case`).
 PIMPLE_CASE = empty() | write(
     "system/fvSolution",

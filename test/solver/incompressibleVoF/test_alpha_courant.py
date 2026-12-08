@@ -60,8 +60,9 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.fields.bc import ZeroGradientBC
-from neofoam.tooling.casebuild import Dim, copy, empty, field, from_template, patch, write
+from neofoam.tooling.casebuild import copy, empty, from_template, patch, write
+
+from .conftest import ALPHA_COURANT_COMMON
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases" / "alphaCourant"
@@ -149,17 +150,9 @@ _INTERFOAM_CONTROL = write(
 )
 
 
-#: Placeholder fields: the worker seeds alpha.water and U per scenario.
-_PLACEHOLDER_FIELDS = (
-    empty()
-    | field("alpha.water", dimensions=Dim.NONE, internal=0.0, bc={"walls": ZeroGradientBC()})
-    | field("U", dimensions=Dim.VELOCITY, internal=(0.0, 0.0, 0.0), bc={"walls": ZeroGradientBC()})
-)
-
-
 def _stage(mesh: str, dest: Path) -> Path:
     """Compose the checked-in case inputs for ``mesh``; the worker meshes on top."""
-    pipeline = from_template(_CASES / "common") | _PLACEHOLDER_FIELDS | _MESHES[mesh]
+    pipeline = ALPHA_COURANT_COMMON | _MESHES[mesh]
     return pipeline.build_at(dest).path
 
 
