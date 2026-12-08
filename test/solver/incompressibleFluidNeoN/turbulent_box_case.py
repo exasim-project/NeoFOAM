@@ -15,7 +15,6 @@ from neofoam.tooling.casebuild import (
     Pipeline,
     block_mesh,
     field,
-    from_template,
     patch,
 )
 
@@ -58,7 +57,7 @@ def turbulent_box(model: str) -> Pipeline:
     fall-through to ``default``).
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | block_mesh(TURBULENCE_CUBE)
         | SEEDED_TURBULENCE
         | field("U", bc={ALL_PATCHES: FixedValueBC(value=[0.0, 0.0, 0.0])})

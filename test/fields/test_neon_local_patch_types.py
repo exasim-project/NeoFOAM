@@ -54,7 +54,7 @@ from turbulence._parity_case import (
     box_mesh,
 )
 
-from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch, write
+from neofoam.tooling.casebuild import Pipeline, Step, patch, write
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_local_patch_types_worker.py"
@@ -95,7 +95,7 @@ def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) ->
     solvers go: nothing here reads them.
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | box_mesh((2, 2, 2), WALLS)
         | patch("0/U", velocity, internalField="uniform (1 2 3)")
         | _pressure(pressure)
