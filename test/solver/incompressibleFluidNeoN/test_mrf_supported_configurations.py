@@ -46,16 +46,11 @@ from neofoam.tooling.casebuild import (
     Pipeline,
     empty,
     field,
-    from_template,
     patch,
     write,
 )
 
-_HERE = Path(__file__).parent
-_MRF_ROTOR_BOX_DIR = _HERE / "cases" / "mrf_rotor_box"
-
-#: The complete steady case every unsupported case patches — supported as it stands.
-MRF_ROTOR_BOX = from_template(_MRF_ROTOR_BOX_DIR)
+from ._mrf_rotor_box import MRF_ROTOR_BOX
 
 _SOLVER = {"solver": "PCG", "preconditioner": "diagonal", "tolerance": 1e-12, "relTol": 0}
 
