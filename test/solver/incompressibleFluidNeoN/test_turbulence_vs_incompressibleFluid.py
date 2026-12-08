@@ -44,7 +44,6 @@ from neofoam.tooling.casebuild import (
     Dim,
     block_mesh,
     field,
-    from_template,
     patch,
 )
 
@@ -101,7 +100,7 @@ def _case(model: str, dest: Path) -> CaseDir:
     fall-through to ``default``).
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | block_mesh(TURBULENCE_CUBE)
         | SEEDED_TURBULENCE
         | field("U", bc={ALL_PATCHES: FixedValueBC(value=[0.0, 0.0, 0.0])})

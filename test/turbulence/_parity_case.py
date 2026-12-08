@@ -3,14 +3,14 @@
 
 """Case construction shared by the turbulence tests.
 
-Exactly **one** complete case is committed: ``turbulence_box/`` (:data:`TURBULENCE_BOX`),
-the dictionaries of a wall-free box (its mesh is ``TURBULENCE_CUBE`` of
-``_templates/meshes.py``) carrying the solver settings (``controlDict`` / ``fvSchemes`` /
-``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
-shares, each boundary written out per patch. The walled cases start from it and
-write their own mesh (:func:`box_mesh`, or :func:`~neofoam.tooling.casebuild.box`) and
-``patch`` the ``0/`` fields. The six-face box cases of
-other test areas (``fields``, ``viscosity``, the NeoN solver comparison) start from the
+Exactly **one** complete case is committed: ``turbulence_box/``, the dictionaries of a
+wall-free box (its mesh is ``TURBULENCE_CUBE`` of ``_templates/meshes.py``) carrying the
+solver settings (``controlDict`` / ``fvSchemes`` / ``fvSolution``) and the transport
+properties. :data:`TURBULENCE_BOX` adds the uniform ``0/`` fields every case here shares
+with :func:`~neofoam.tooling.casebuild.field`, each boundary written out per patch. The
+walled cases start from it and write their own mesh (:func:`box_mesh`, or
+:func:`~neofoam.tooling.casebuild.box`) and ``patch`` the ``0/`` fields. The six-face box
+cases of other test areas (``fields``, ``viscosity``, the NeoN solver comparison) start from the
 same base.
 
 No ``constant/turbulenceProperties`` is committed at all: :func:`turbulence_properties`
@@ -35,9 +35,10 @@ import numpy as np
 import pybFoam as pyf
 from _templates.meshes import TURBULENCE_CUBE, unit_cube
 
-from neofoam.fields.bc import NoSlipBC, WallFunctionBC
+from neofoam.fields.bc import CalculatedBC, NoSlipBC, WallFunctionBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (
     SIDES,
+    Dim,
     Patch,
     Pipeline,
     Step,
@@ -58,8 +59,24 @@ _HERE = Path(__file__).parent
 #: case, role, str(case))``. It writes its result as ``.npy`` files in the case.
 PARITY_WORKER = _HERE / "_parity_worker.py"
 
+#: Every side of the box zeroGradient.
+_ZERO_GRADIENT = dict.fromkeys(SIDES, ZeroGradientBC())
+
 #: The one complete case; every other case starts from it.
-TURBULENCE_BOX = _HERE / "turbulence_box"
+TURBULENCE_BOX = (
+    from_template(_HERE / "turbulence_box")
+    | field("epsilon", dimensions=Dim(length=2, time=-3), internal=14.855, bc=_ZERO_GRADIENT)
+    | field("k", dimensions=Dim(length=2, time=-2), internal=0.375, bc=_ZERO_GRADIENT)
+    | field(
+        "nut",
+        dimensions=Dim(length=2, time=-1),
+        internal=0.0,
+        bc=dict.fromkeys(SIDES, CalculatedBC(value=0.0)),
+    )
+    | field("nuTilda", dimensions=Dim(length=2, time=-1), internal=5e-05, bc=_ZERO_GRADIENT)
+    | field("omega", dimensions=Dim(time=-1), internal=100.0, bc=_ZERO_GRADIENT)
+    | field("U", dimensions=Dim.VELOCITY, internal=(1.0, 0.6, 0.35), bc=_ZERO_GRADIENT)
+)
 
 #: The base's ``fvSchemes`` entries that only the turbulence closures use, for the cases
 #: that solve no turbulence and drop them.
@@ -212,7 +229,7 @@ def parity_case(model: str) -> Pipeline:
     model does not replicate); those are :func:`wall_function_case`'s subject.
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | turbulence_properties(model)
         | block_mesh(TURBULENCE_CUBE)
         | SEEDED_TURBULENCE
@@ -237,7 +254,7 @@ def walled_case() -> Pipeline:
     with its absence (see ``test_near_wall_dist``).
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | box_mesh((4, 4, 4), ("zMin", "zMax"))
         | patch("0/U", internalField="uniform (1 0 0)")
         | patch("system/fvSchemes", remove=["wallDist"])
@@ -268,7 +285,7 @@ def wall_function_case(model: str) -> Pipeline:
         return {wall: WallFunctionBC(type=kind, value=value) for wall in walls}
 
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | block_mesh(box(n=(4, 4, 4), dims=(1.0, 1.0, 1.0), patches=patches))
         | patch("system/controlDict", writePrecision=17)
         | field("U", internal=_wall_parallel_velocity, bc=dict.fromkeys(walls, NoSlipBC()))
