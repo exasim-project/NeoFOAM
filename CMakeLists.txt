@@ -46,13 +46,21 @@ if(DEFINED SKBUILD)
   set(CMAKE_INSTALL_BINDIR "neofoam/bin")
   set(CMAKE_INSTALL_DATAROOTDIR "neofoam/share")
 
+  # The loader's "directory of this library" token: $ORIGIN on Linux, @loader_path on macOS (which
+  # ignores $ORIGIN, so the installed bindings would not find libNeoFOAM.dylib next to them).
+  if(APPLE)
+    set(_origin "@loader_path")
+  else()
+    set(_origin "$ORIGIN")
+  endif()
+
   # All native libs land in neofoam/lib. $ORIGIN(/lib) covers libs/bindings inside neofoam/;
   # $ORIGIN/../lib and $ORIGIN/../../lib reach a couple of deps (camp, cpptrace) that hardcode lib/
   # and leak to the site-packages root.
   set(CMAKE_SKIP_BUILD_RPATH FALSE)
   set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
   set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-  set(CMAKE_INSTALL_RPATH "$ORIGIN" "$ORIGIN/lib" "$ORIGIN/../lib" "$ORIGIN/../../lib")
+  set(CMAKE_INSTALL_RPATH "${_origin}" "${_origin}/lib" "${_origin}/../lib" "${_origin}/../../lib")
 endif()
 
 set(NEOFOAM_BENCHMARK_MODE
@@ -156,7 +164,7 @@ endif()
 # flat layout). _neon installs to site-packages/neon/ while the native libs live in neofoam/lib, so
 # point it at $ORIGIN/../neofoam/lib (+ $ORIGIN/../lib for camp/cpptrace, which leak to the root).
 if(DEFINED SKBUILD AND TARGET _neon)
-  set(_neon_rpath "$ORIGIN/../neofoam/lib;$ORIGIN/../lib")
+  set(_neon_rpath "${_origin}/../neofoam/lib;${_origin}/../lib")
   set_target_properties(_neon PROPERTIES INSTALL_RPATH "${_neon_rpath}")
 endif()
 
@@ -164,7 +172,8 @@ endif()
 # "$ORIGIN/../lib" — which then points at neofoam/lib itself, not at site-packages/lib where the
 # ginkgo/kokkos libs land. Add the two-levels-up path so its NEEDED entries resolve after the move.
 if(DEFINED SKBUILD AND TARGET NeoN)
-  set_target_properties(NeoN PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib;$ORIGIN/../../lib")
+  set(_neon_lib_rpath "${_origin};${_origin}/../lib;${_origin}/../../lib")
+  set_target_properties(NeoN PROPERTIES INSTALL_RPATH "${_neon_lib_rpath}")
 endif()
 
 # TODO(rpath workaround): remove once umpire/camp ship a relocatable install upstream (BLT bakes an
@@ -178,7 +187,7 @@ endif()
 if(DEFINED SKBUILD)
   foreach(_dep umpire camp)
     if(TARGET ${_dep})
-      set_target_properties(${_dep} PROPERTIES INSTALL_RPATH "$ORIGIN")
+      set_target_properties(${_dep} PROPERTIES INSTALL_RPATH "${_origin}")
       set_target_properties(${_dep} PROPERTIES INSTALL_RPATH_USE_LINK_PATH FALSE)
     endif()
   endforeach()
