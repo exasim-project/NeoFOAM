@@ -104,8 +104,27 @@ _HERE = Path(__file__).parent
 _CASES = _HERE / "cases"
 _WORKER = _HERE / "_create_fields_worker.py"
 
+#: The 4-cell row's mesh: a unit cube cut into 4 cells along x, ``inlet`` at x = 0.
+VOF_ROW = box(
+    n=(4, 1, 1),
+    dims=(1.0, 1.0, 1.0),
+    patches={
+        "inlet": Patch("xMin"),
+        "walls": Patch("zMin", "zMax", "yMax", "xMax", "yMin", type="wall"),
+    },
+)
+
+#: Every side of a box in one ``walls`` patch.
+ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type="wall")}
+
+#: The closed row the alphaCourant and setTimeStep tests run on: the unit cube in 4 cells
+#: along x, one ``walls`` patch.
+ROW4 = box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
+
 #: The closed 4-cell row (see the module docstring).
-VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common")
+VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common") | write(
+    "system/blockMeshDict", VOF_ROW
+)
 
 #: The 4-cell row as an open duct with a ``source`` cellZone on its first two cells.
 VOF_FOUR_CELL_CHANNEL_DUCT = (

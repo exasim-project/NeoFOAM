@@ -60,12 +60,11 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import copy, empty, from_template, patch, write
+from neofoam.tooling.casebuild import box, empty, from_template, write
 
-from .conftest import ALPHA_COURANT_COMMON
+from .conftest import ALPHA_COURANT_COMMON, ONE_WALL, ROW4
 
 _HERE = Path(__file__).parent
-_CASES = _HERE / "cases" / "alphaCourant"
 _TUTORIAL = _HERE.parents[2] / "tutorials" / "damBreak"
 _WORKER = _HERE / "_alpha_courant_worker.py"
 _NATIVE_WORKER = _HERE / "_native_alpha_courant_worker.py"
@@ -101,17 +100,14 @@ _INTERFACE_COURANT = re.compile(r"^Interface Courant Number mean: (\S+)\s+max: (
 
 
 # The meshes laid over cases/alphaCourant/common, by name.
-_ROW4 = copy(_CASES / "row4", ".")
+_ROW4 = write("system/blockMeshDict", ROW4)
 _MESHES = {
     "row4": _ROW4,
     # One single cell: 6 boundary faces, nInternalFaces() == 0. Exercises the
     # early return of compute_alpha_courant_number -- a surfaceSum over the
     # boundary faces alone would be non-zero here.
     "single_cell": empty()
-    | _ROW4
-    | patch(
-        "system/blockMeshDict", blocks="( hex (0 1 2 3 4 5 6 7) (1 1 1) simpleGrading (1 1 1) )"
-    ),
+    | write("system/blockMeshDict", box(n=(1, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)),
 }
 
 # Run control for the native-interFoam oracle: it replaces the tutorial's
