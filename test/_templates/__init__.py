@@ -22,10 +22,23 @@ Every entry is written out: no regex keys and no ``$``/``#`` macros
 from pathlib import Path
 
 from _templates.meshes import CAVITY_20X20, LAMINAR_DUCT, RAS_CUBE, scalar_square
-from neofoam.fields.bc import FixedValueBC, NoSlipBC, ZeroGradientBC
+from neofoam.fields.bc import (
+    CalculatedBC,
+    FixedValueBC,
+    GenericBC,
+    NoSlipBC,
+    WallFunctionBC,
+    ZeroGradientBC,
+)
 from neofoam.tooling.casebuild import Dim, field, from_template, write
 
 _HERE = Path(__file__).parent
+
+#: The dimensions of the turbulence fields: nut and nuTilda, k, epsilon, omega.
+_KINEMATIC_VISCOSITY = Dim(length=2, time=-1)
+_TURBULENT_KINETIC_ENERGY = Dim(length=2, time=-2)
+_DISSIPATION_RATE = Dim(length=2, time=-3)
+_SPECIFIC_DISSIPATION_RATE = Dim(time=-1)
 
 #: Laminar 1 x 0.5 x 0.5 duct (inlet, outlet, walls), 16 x 8 x 8 cells, pimpleFoam, two time
 #: steps; the develop ``test/solver/incompressibleFluid/preprocess_case`` without its snappyHexMesh
@@ -73,11 +86,119 @@ LID_DRIVEN_CAVITY_20X20 = from_template(_HERE / "lid_driven_cavity_20x20") | wri
 
 #: Turbulent k-epsilon box with wall functions, simpleFoam; from develop's
 #: ``test/turbulence/setup_kEpsilon``. It also holds the ``0/omega`` the k-omega SST case uses.
-RAS_BOX = from_template(_HERE / "ras_box") | write("system/blockMeshDict", RAS_CUBE)
+RAS_BOX = (
+    from_template(_HERE / "ras_box")
+    | write("system/blockMeshDict", RAS_CUBE)
+    | field(
+        "epsilon",
+        dimensions=_DISSIPATION_RATE,
+        internal=8.44e-3,
+        bc={
+            "fixedWalls": FixedValueBC(value=8.44e-3),
+            "inlet": FixedValueBC(value=8.44e-3),
+            "outlet": ZeroGradientBC(),
+        },
+    )
+    | field(
+        "k",
+        dimensions=_TURBULENT_KINETIC_ENERGY,
+        internal=9.375e-4,
+        bc={
+            "fixedWalls": WallFunctionBC(type="kqRWallFunction", value=9.375e-4),
+            "inlet": FixedValueBC(value=9.375e-4),
+            "outlet": ZeroGradientBC(),
+        },
+    )
+    | field(
+        "nut",
+        dimensions=_KINEMATIC_VISCOSITY,
+        internal=9.375e-6,
+        bc={
+            "fixedWalls": WallFunctionBC(type="kqRWallFunction", value=9.375e-6),
+            "inlet": CalculatedBC(value=9.375e-6),
+            "outlet": CalculatedBC(value=9.375e-6),
+        },
+    )
+    | field(
+        "omega",
+        dimensions=_SPECIFIC_DISSIPATION_RATE,
+        internal=100.0,
+        bc={
+            "fixedWalls": WallFunctionBC(type="omegaWallFunction", value=100.0),
+            "inlet": FixedValueBC(value=100.0),
+            "outlet": ZeroGradientBC(),
+        },
+    )
+    | field(
+        "p",
+        dimensions=Dim.PRESSURE_KINEMATIC,
+        internal=0.0,
+        bc={
+            "fixedWalls": ZeroGradientBC(),
+            "inlet": ZeroGradientBC(),
+            "outlet": FixedValueBC(value=0.0),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(0.5, 0.1, 0.0),
+        bc={
+            "fixedWalls": NoSlipBC(),
+            "inlet": FixedValueBC(value=(0.5, 0.1, 0.0)),
+            "outlet": ZeroGradientBC(),
+        },
+    )
+)
 
 #: The k-epsilon box mesh run with the Spalart-Allmaras DDES LES model (nuTilda, nut) and its
 #: own schemes and solvers; from develop's ``test/setup_pressureVelocityCoupling``.
-LES_BOX = from_template(_HERE / "les_box") | write("system/blockMeshDict", RAS_CUBE)
+LES_BOX = (
+    from_template(_HERE / "les_box")
+    | write("system/blockMeshDict", RAS_CUBE)
+    | field(
+        "nut",
+        dimensions=_KINEMATIC_VISCOSITY,
+        internal=5e-5,
+        bc={
+            # No typed BC carries the Spalding law's tolerance. GenericBC writes a number as a
+            # "uniform" literal, so the tolerance is given as its text.
+            "fixedWalls": GenericBC(type="nutUSpaldingWallFunction", tolerance="1e-09", value=5e-5),
+            "inlet": ZeroGradientBC(),
+            "outlet": FixedValueBC(value=0.1),
+        },
+    )
+    | field(
+        "nuTilda",
+        dimensions=_KINEMATIC_VISCOSITY,
+        internal=5e-5,
+        bc={
+            "fixedWalls": FixedValueBC(value=5e-5),
+            "inlet": FixedValueBC(value=5e-5),
+            "outlet": FixedValueBC(value=0.1),
+        },
+    )
+    | field(
+        "p",
+        dimensions=Dim.PRESSURE_KINEMATIC,
+        internal=0.1,
+        bc={
+            "fixedWalls": ZeroGradientBC(),
+            "outlet": FixedValueBC(value=0.1),
+            "inlet": ZeroGradientBC(),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(1.0, 1.0, 1.0),
+        bc={
+            "fixedWalls": NoSlipBC(),
+            "outlet": ZeroGradientBC(),
+            "inlet": FixedValueBC(value=(1.0, 0.0, 0.0)),
+        },
+    )
+)
 
 #: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam, and every turbulence field
 #: (k, epsilon, omega, nut, nuTilda); replaces develop's ``test/setup_saddes``.
