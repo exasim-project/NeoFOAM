@@ -27,7 +27,7 @@ import pytest
 
 from neofoam.io import BaseConfig, write_configs
 from neofoam.io.strategies.openfoam_strategy import _to_python
-from neofoam.tooling.casebuild import empty, from_template, patch
+from neofoam.tooling.casebuild import empty, patch
 from neofoam.turbulence.config import (
     TurbulencePropertiesConfig,
     load_with_coefficients,
@@ -150,7 +150,7 @@ def test_wall_distance_closure_writes_its_wall_dist_block(
     # Without the block OpenFOAM's wallDist, which these closures read for y, cannot start;
     # a case lacking it cannot be loaded, so the config is the default a new case gets.
     case = (
-        (from_template(TURBULENCE_BOX) | patch("system/fvSchemes", remove=["wallDist"]))
+        (TURBULENCE_BOX | patch("system/fvSchemes", remove=["wallDist"]))
         .build_at(tmp_path / "case")
         .path
     )
