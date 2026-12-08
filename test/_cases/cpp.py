@@ -31,15 +31,13 @@ from _templates import (
     SCALAR_BOX_3X3,
     SCALAR_BOX_5X5,
 )
+from _templates.meshes import DDT_CORR_CUBE, RAS_CUBE, scalar_square
 
 from neofoam.tooling.casebuild import Pipeline, copy, patch, write
 
 _HERE = Path(__file__).parent
 
 _OPERATOR = _HERE / "setup_operator"
-_RAS_BOX_MESH = _HERE.parent / "_templates" / "ras_box" / "system" / "blockMeshDict"
-
-_ONE_CELL_THICK = "(hex (0 1 2 3 4 5 6 7) ({n} {n} 1) simpleGrading (1 1 1))"
 
 #: The PCG pressure solver of the ddtCorr case, for p and pFinal.
 _DDT_CORR_P_SOLVER = {
@@ -64,12 +62,12 @@ CASES: dict[str, Pipeline] = {
     "setup_operator": (
         SCALAR_BOX_3X3
         | copy(_OPERATOR, ".")
-        | patch("system/blockMeshDict", scale=0.1, blocks=_ONE_CELL_THICK.format(n=5))
+        | write("system/blockMeshDict", scalar_square(5, size=0.1))
         | patch("system/fvSchemes", **{"gradSchemes.limited": "cellLimited Gauss linear 1"})
     ),
     "setup_backwardDdt": (
         SCALAR_BOX_3X3
-        | copy(_RAS_BOX_MESH, "system/blockMeshDict")
+        | write("system/blockMeshDict", RAS_CUBE)
         | patch(
             "0/T",
             internalField="uniform 0",
@@ -120,7 +118,7 @@ CASES: dict[str, Pipeline] = {
         )
         | patch("0/T", internalField="uniform 0")
         | patch("0/U", internalField="uniform (0 0 0)")
-        | patch("system/blockMeshDict", blocks=_ONE_CELL_THICK.format(n=50))
+        | write("system/blockMeshDict", scalar_square(50))
         | patch(
             "system/fvSolution",
             remove=["SIMPLE"],
@@ -138,13 +136,7 @@ CASES: dict[str, Pipeline] = {
     "setup_pimple": LID_DRIVEN_CAVITY_20X20,
     "setup_ddtCorr": (
         LID_DRIVEN_CAVITY_20X20
-        | patch(
-            "system/blockMeshDict",
-            blocks="( hex (0 1 2 3 4 5 6 7) (5 5 5) simpleGrading (1 1 1) )",
-            boundary="( movingWall { type wall; faces ( (3 7 6 2) ); }"
-            " fixedWalls { type wall;"
-            " faces ( (0 4 7 3) (2 6 5 1) (1 5 4 0) (0 3 2 1) (4 5 6 7) ); } )",
-        )
+        | write("system/blockMeshDict", DDT_CORR_CUBE)
         | write(
             "system/fvSolution",
             {
