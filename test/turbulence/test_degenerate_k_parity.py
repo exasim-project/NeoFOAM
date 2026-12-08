@@ -57,7 +57,7 @@ import numpy as np
 import pytest
 from _helpers import run_python
 
-from neofoam.tooling.casebuild import Step, patch
+from neofoam.tooling.casebuild import Step, block_mesh, field
 from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: The closure's floors (``models.kEpsilon.kMin`` / ``epsilonMin``).
@@ -97,24 +97,23 @@ SUB_FLOOR_SEEDS = {
 }
 
 
-def seeded(field: str, negatives: dict[int, float]) -> Step:
-    """Rewrite ``0/<field>``'s internal field: the background, with *negatives* punched in.
+def seeded(name: str, negatives: dict[int, float]) -> Step:
+    """Rewrite ``0/<name>``'s internal field: the background, with *negatives* punched in.
 
     The boundary conditions the case ships (the wall functions) are left untouched —
     only the internal field is replaced, so the scenarios differ from the base case in
     exactly the cell values named here.
     """
-    values = np.full(N_CELLS, BACKGROUND[field])
+    values = np.full(N_CELLS, BACKGROUND[name])
     for cell, value in negatives.items():
         values[cell] = value
-    body = " ".join(f"{v:.16e}" for v in values)
-    return patch(f"0/{field}", internalField=f"nonuniform List<scalar> {N_CELLS} ( {body} )")
+    return field(name, internal=values)
 
 
 #: ``scenario -> the 0/ rewrites that turn the walled case into it``.
 SEEDING: dict[str, tuple[Step, ...]] = {
-    "near_zero_k": (patch("0/k", internalField=f"uniform {BACKGROUND['k']:g}"),),
-    "sub_floor_k": tuple(seeded(field, cells) for field, cells in SUB_FLOOR_SEEDS.items()),
+    "near_zero_k": (field("k", internal=BACKGROUND["k"]),),
+    "sub_floor_k": tuple(seeded(name, cells) for name, cells in SUB_FLOOR_SEEDS.items()),
 }
 
 
@@ -123,11 +122,10 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """Take the one ``correct`` step per scenario, once, on both backends."""
     cases = {}
     for scenario in SCENARIOS:
-        pipeline = walled_case()
+        pipeline = walled_case() | block_mesh()
         for step in SEEDING[scenario]:
             pipeline = pipeline | step
         case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
-        run_python(PARITY_WORKER, case, "mesh", str(case))
         # OpenFOAM's kEpsilon, same files
         run_python(PARITY_WORKER, case, "reference", str(case))
         # the NeoN closure
