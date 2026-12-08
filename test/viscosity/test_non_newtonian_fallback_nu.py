@@ -39,7 +39,8 @@ from turbulence._parity_case import (
     box_mesh,
 )
 
-from neofoam.tooling.casebuild import from_template, patch
+from neofoam.fields.bc import NoSlipBC
+from neofoam.tooling.casebuild import field, from_template, patch
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_non_newtonian_nu_worker.py"
@@ -57,11 +58,7 @@ CROSS_POWER_LAW = {"nu0": 1e-3, "nuInf": 1e-5, "m": 1, "n": 2}
 NON_NEWTONIAN_CASE = (
     from_template(TURBULENCE_BOX)
     | box_mesh((1, 1, 4), ("zMin", "zMax"))
-    | patch(
-        "0/U",
-        {"boundaryField.zMin.type": "noSlip", "boundaryField.zMax.type": "noSlip"},
-        internalField="uniform (1 0 0)",
-    )
+    | field("U", internal=(1.0, 0.0, 0.0), bc=dict.fromkeys(("zMin", "zMax"), NoSlipBC()))
     | patch(
         "constant/transportProperties",
         transportModel="CrossPowerLaw",
