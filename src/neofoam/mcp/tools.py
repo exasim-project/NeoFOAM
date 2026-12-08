@@ -26,8 +26,10 @@ from neofoam.framework.validation import validate
 from neofoam.io import write_configs
 from neofoam.io.case_spec import (
     build_case_output_model,
-    load_case_from_disk,
     read_case_text,
+)
+from neofoam.io.case_spec import (
+    load_case as _load_case,
 )
 from neofoam.io.case_spec import (
     save_case as _save_case,
@@ -321,7 +323,7 @@ def load_case(solver: Any, case_dir: str, *, workspace: Workspace | None = None)
     """
     case = _confine_existing(case_dir, workspace)
     warnings: list[dict[str, str]] = []
-    spec = load_case_from_disk(str(case), solver=solver, warnings=warnings)
+    spec = _load_case(str(case), solver=solver, warnings=warnings)
     return CaseSpecDTO(values=spec.model_dump(), warnings=warnings)
 
 

@@ -50,7 +50,7 @@ def foam_case(case: Union[Path, str]) -> Iterator[None]:
     process abort rather than an exception::
 
         with foam_case(case_dir):
-            configs = load_case_from_disk(case_dir, solver=solver)
+            configs = load_case(case_dir, solver=solver)
 
     The variable is process-global, so whatever was there is restored on the way out.
     """

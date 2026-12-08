@@ -682,5 +682,23 @@ def test_saving_an_edited_factor_writes_it_literal_beside_the_regex_entry(tmp_pa
     assert equations.get[float]("k") == pytest.approx(0.7)
 
 
+def test_fvsolution_solver_fields_are_the_added_fields() -> None:
+    spec = Model("FvSolutionSolverFields")
+    Sub = spec.config(fvSolution)
+    Sub.add("U", "p")
+    Sub.add("k", final_required=False)
+
+    assert Sub.solver_fields() == ["U", "p", "k"]
+
+
+def test_fvsolution_declared_solvers_hold_every_final_companion() -> None:
+    spec = Model("FvSolutionDeclaredSolvers")
+    Sub = spec.config(fvSolution)
+    Sub.add("U")
+    Sub.add("k", final_required=False)
+
+    assert Sub.declared_solvers() == ["U", "UFinal", "k", "kFinal"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
