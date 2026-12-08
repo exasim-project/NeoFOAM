@@ -5,8 +5,8 @@
 
 This is the contract the wizard / AI config-filling flows rely on: writing the
 predefined configs + ``0/`` fields (no copied files) yields a case the solver can
-actually run. We prove it by building a case with the preset configs and a
-committed blockMeshDict, meshing with blockMesh, and running a **single** solver
+actually run. We prove it by building a case with the preset configs and the
+``CAVITY_3X3`` box mesh, meshing with blockMesh, and running a **single** solver
 iteration — a missing or misconfigured config raises during init or the PIMPLE
 loop. Preset parameters (nu, lid velocity, time control) flow through to the
 written configs. Both incompressible solvers run the same preset case: the configs
@@ -21,8 +21,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from _templates.meshes import CAVITY_3X3
 
-from neofoam.tooling.casebuild import block_mesh, configs, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, configs, empty, patch
 
 from .case_presets import CAVITY_PATCHES, lid_driven_cavity
 from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
@@ -30,18 +31,13 @@ from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
 
 @pytest.mark.parametrize("solver", SOLVERS)
 def test_cavity_preset_runs_one_iteration(tmp_path: Path, solver: str) -> None:
-    repo_root = Path(__file__).parent.parent.parent.parent
-    cavity_template = (
-        repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "lid_driven_cavity_3x3"
-    )
-
-    # Build case: copy template (has blockMeshDict), write configs, then mesh.
+    # Build case: write configs, then write the CAVITY_3X3 dict and mesh it.
     # Configs must be written before block_mesh() so fvSchemes/fvSolution are on disk.
     case = (
-        from_template(cavity_template)
+        empty()
         | configs(*lid_driven_cavity(end_time=0.001, delta_t=0.001))
         | patch("system/controlDict", writePrecision=16)
-        | block_mesh()
+        | block_mesh(CAVITY_3X3)
     ).build_at(tmp_path / "cavity")
 
     # The preset is complete: exactly the expected config + field files land on disk
