@@ -52,6 +52,8 @@ from neofoam.tooling.casebuild import (
 )
 from neofoam.viscosity.config import TransportPropertiesConfig
 
+from .._fv_options import limit, source
+
 _FOUR_CELL_CHANNEL = Path(__file__).parent / "cases" / "four_cell_channel"
 
 #: The channel's ``0/``: a uniform (1 0 0) flow from ``inlet`` to the fixed-pressure ``outlet``.
@@ -126,44 +128,10 @@ _VARIANTS: dict[str, Pipeline] = {
         )
     ),
     # A constant explicit momentum source on the ``modelZone`` cellZone (the two
-    # cells at x < 2). ``volumeMode specific`` means the value is the source per
-    # unit volume, so SemiImplicitSource adds it to the equation as ``eqn += Su``,
-    # i.e. shifts the matrix source by +V*Su on those cells and by nothing elsewhere.
-    "fvOptions": (
-        empty()
-        | write(
-            "system/fvOptions",
-            {
-                "momentumSource": {
-                    "type": "vectorSemiImplicitSource",
-                    "selectionMode": "cellZone",
-                    "cellZone": "modelZone",
-                    "volumeMode": "specific",
-                    "sources": {"U": "((0 5 0) 0)"},
-                }
-            },
-        )
-    ),
+    # cells at x < 2).
+    "fvOptions": source("modelZone"),
     "fvOptionsLimit": (
-        empty()
-        # ``limitVelocity`` is a *correction*: it contributes nothing to the momentum
-        # matrix and acts only through ``fvOptions.correct(U)``, by scaling U down to
-        # ``max`` in magnitude on the ``modelZone`` cellZone. That makes it the cleanest
-        # probe for whether the correction is called at all, and whether it is called
-        # *after* the momentum solve (before it, the solve would simply overwrite the
-        # clamp). The file lives in constant/ on purpose: fv::options searches
-        # constant/ first and system/ second, and the solver must find it in either place.
-        | write(
-            "constant/fvOptions",
-            {
-                "velocityLimit": {
-                    "type": "limitVelocity",
-                    "selectionMode": "cellZone",
-                    "cellZone": "modelZone",
-                    "max": 1,
-                }
-            },
-        )
+        limit("modelZone")
         # Well above the dictionary's ``max 1``, so every zone cell leaves the
         # momentum solve above the limit and the clamp has something to bite on.
         | field("U", internal=(3.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(3.0, 0.0, 0.0))})
