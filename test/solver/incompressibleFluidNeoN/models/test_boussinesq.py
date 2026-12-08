@@ -9,11 +9,10 @@ from typing import Any
 import pytest
 
 from neofoam.solver.incompressibleFluidNeoN.models import incompressibleFluidNeoNModel
-from neofoam.tooling.casebuild import Pipeline, from_template
+from neofoam.tooling.casebuild import Pipeline
 
 from ..hotroom_cases import hotroom
-
-CASES = Path(__file__).parents[1] / "cases"
+from ..turbulent_box_case import turbulent_box
 
 
 def _detected(case: Pipeline, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
@@ -33,6 +32,4 @@ def test_boussinesq_is_detected_from_beta_and_tref(
 def test_boussinesq_is_not_detected_without_beta_and_tref(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert "boussinesq" not in _detected(
-        from_template(CASES / "turbulentBox"), tmp_path, monkeypatch
-    )
+    assert "boussinesq" not in _detected(turbulent_box("kEpsilon"), tmp_path, monkeypatch)

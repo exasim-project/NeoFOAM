@@ -40,7 +40,7 @@ from neofoam.turbulence.models.spalartAllmaras import (
     SpalartAllmarasCoeffs,
 )
 from neofoam.turbulence.selection import model_name
-from turbulence._parity_case import COEFFS, PARITY_BASE, turbulence_properties
+from turbulence._parity_case import COEFFS, TURBULENCE_BOX, turbulence_properties
 from turbulence.conftest import CASES, Case
 
 #: The typed coefficients config each closure declares.
@@ -150,7 +150,7 @@ def test_wall_distance_closure_writes_its_wall_dist_block(
     # Without the block OpenFOAM's wallDist, which these closures read for y, cannot start;
     # a case lacking it cannot be loaded, so the config is the default a new case gets.
     case = (
-        (from_template(PARITY_BASE) | patch("system/fvSchemes", remove=["wallDist"]))
+        (from_template(TURBULENCE_BOX) | patch("system/fvSchemes", remove=["wallDist"]))
         .build_at(tmp_path / "case")
         .path
     )

@@ -33,44 +33,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
-from turbulence._parity_case import TURBULENCE_BOX, turbulence_properties
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, from_template, patch
-
-_HERE = Path(__file__).parent
-
-#: The seeded nonuniform ``0/`` fields, ``p`` among them.
-_SEEDED_FIELDS = _HERE / "cases" / "turbulentBox" / "0"
-
-#: Every pressure / velocity solve to 1e-13, as the closures' already are to 1e-14.
-_TIGHT_SOLVERS = {
-    **{
-        f"solvers.{name}": {
-            "solver": "PCG",
-            "preconditioner": "diagonal",
-            "tolerance": 1e-13,
-            "relTol": 0,
-            "maxIter": 5000,
-            "l1ScaledResidual": True,
-        }
-        for name in ("p", "pFinal")
-    },
-    **{
-        f"solvers.{name}": {
-            "solver": "PBiCGStab",
-            "preconditioner": "DILU",
-            "tolerance": 1e-13,
-            "relTol": 0,
-            "maxIter": 1000,
-            "l1ScaledResidual": True,
-        }
-        for name in ("U", "UFinal")
-    },
-    # All-zeroGradient pressure BCs: the closed-domain pressure level is pinned by the
-    # reference cell on both backends.
-    "PIMPLE.pRefCell": 0,
-    "PIMPLE.pRefValue": 0,
-}
+from .turbulent_box_case import turbulent_box
 
 # Per-model fields to compare: U/p always, plus the transport unknowns and the
 # eddy viscosity the closure owns (laminar owns no transport fields).
@@ -87,33 +51,12 @@ RTOL = 1e-8
 ATOL_SCALE = 1e-10  # atol = ATOL_SCALE * peak |reference field|
 
 
-def _case(model: str, dest: Path) -> CaseDir:
-    """The seeded box carrying *model*, meshed.
-
-    20 fixed steps; only the final time is written, the state the comparison reads back.
-    NeoN's explicit gradient looks its scheme up by the literal ``grad(p)`` (no
-    fall-through to ``default``).
-    """
-    return (
-        from_template(TURBULENCE_BOX)
-        | copy(_SEEDED_FIELDS, "0")
-        | patch("system/controlDict", endTime=1e-03, writeInterval=20, writePrecision=16)
-        | patch(
-            "system/fvSchemes",
-            {"gradSchemes.grad(p)": "Gauss linear", "divSchemes.turbulence": "Gauss upwind"},
-        )
-        | patch("system/fvSolution", _TIGHT_SOLVERS)
-        | turbulence_properties(model)
-        | block_mesh()
-    ).build_at(dest)
-
-
 @pytest.mark.parametrize(("model", "fields"), CASES, ids=[c[0] for c in CASES])
 def test_neon_turbulence_solver_matches_incompressibleFluid(
     model: str, fields: tuple[str, ...], tmp_path: Path
 ) -> None:
     """incompressibleFluidNeoN (pure-Python NeoN turbulence) tracks incompressibleFluid."""
-    case = _case(model, tmp_path / "case")
+    case = turbulent_box(model).build_at(tmp_path / "case")
 
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)

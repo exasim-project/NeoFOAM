@@ -14,7 +14,7 @@ The switches are words, as the OpenFOAM conversion delivers them; a declared swi
 reaches NeoN as a bool, which NeoN's Ginkgo parser passes on (NeoN #753).
 
 The runs go through a subprocess (NeoN/Kokkos and OpenFOAM keep per-process state) on
-``test/setup_pimple`` with its ``solvers`` replaced. Every entry maps to a different
+``CASES["setup_pimple"]`` with its ``solvers`` replaced. Every entry maps to a different
 pairing, so the residual report shows which entry each solve used; the OpenFOAM-named
 ``pFinal`` shows that both spellings run side by side.
 """
@@ -28,6 +28,7 @@ from typing import Annotated, Any, Literal, Optional
 
 import neon._neon as nn  # NeoN Python bindings
 import pytest
+from _cases.cpp import CASES
 
 from neofoam.linear_solvers import (
     OPEN,
@@ -50,8 +51,7 @@ from neofoam.linear_solvers.ginkgo.preconditioners import (
     ginkgo_config,
 )
 from neofoam.linear_solvers.ginkgo.solvers import solver_config
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
-from solver.incompressibleFluidNeoN._regex_case import SETUP_PIMPLE
+from neofoam.tooling.casebuild import block_mesh, patch
 
 _CONTROLS = {"tolerance": 1e-06, "relTol": 0.05, "maxIter": 250}
 
@@ -343,7 +343,7 @@ def test_named_solvers_run_with_their_ginkgo_pairing(
 ) -> None:
     blocks = {field: {**block, **_RUN_CONTROLS} for field, block in solvers.items()}
     case = (
-        from_template(SETUP_PIMPLE)
+        CASES["setup_pimple"]
         | patch("system/fvSolution", remove=["solvers"])
         | patch("system/fvSolution", solvers=blocks)
         | patch("system/controlDict", endTime=0.01)
