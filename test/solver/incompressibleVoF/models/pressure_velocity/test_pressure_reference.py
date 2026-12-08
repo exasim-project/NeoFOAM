@@ -102,7 +102,7 @@ _RTOL = 1e-13
 #: default 0 value, so honouring the cell index and the value are separate
 #: claims. The open case drops both keys: its ``totalPressure`` inlet already
 #: pins the level, exactly as the interFoam damBreak tutorial does.
-CLOSED_REFERENCE = patch("system/fvSolution", **{"PIMPLE.pRefCell": 2, "PIMPLE.pRefValue": 50})
+CLOSED_REFERENCE = patch("system/fvSolution", {"PIMPLE.pRefCell": 2, "PIMPLE.pRefValue": 50})
 NO_REFERENCE = patch("system/fvSolution", remove=["PIMPLE.pRefCell", "PIMPLE.pRefValue"])
 
 
@@ -111,7 +111,7 @@ def _run_worker(case_name: str, tmp_path_factory: pytest.TempPathFactory) -> Any
     case = (
         (VOF_FOUR_CELL_CHANNEL | variant).build_at(tmp_path_factory.mktemp(case_name) / "case").path
     )
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 @pytest.fixture(scope="session")

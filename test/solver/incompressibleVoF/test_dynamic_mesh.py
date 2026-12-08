@@ -107,7 +107,7 @@ def moved_mesh(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannelMoved") / "case")
         .path
     )
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 def test_the_time_loop_moves_the_mesh_and_rebuilds_the_buoyancy_head(

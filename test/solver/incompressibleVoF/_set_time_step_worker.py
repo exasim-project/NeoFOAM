@@ -3,7 +3,7 @@
 
 """Batch ``set_time_step`` evaluator for one staged case (one ``Foam::Time``).
 
-Run as ``python _set_time_step_worker.py <case_dir> <request.json>``; emits its
+Run in the case as ``python _set_time_step_worker.py <request.json>``; emits its
 result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
 mesh (the conftest's ``ROW4`` mesh, reused as-is): U/alpha1 are
 re-seeded per scenario (uniform fields, see ``test_set_time_step.py`` for why
@@ -27,7 +27,6 @@ that must be *absent* (to exercise a default) is simply left out.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -111,10 +110,8 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def main() -> None:
-    case_dir = Path(sys.argv[1]).resolve()
-    request = json.loads(Path(sys.argv[2]).read_text())
-    os.chdir(case_dir)
-    emit(run(case_dir, request))
+    request = json.loads(Path(sys.argv[1]).read_text())
+    emit(run(Path.cwd(), request))
 
 
 if __name__ == "__main__":

@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from _helpers import run_utility
+
 _HERE = Path(__file__).parent
 _REPO_ROOT = _HERE.parent.parent.parent
 
@@ -36,15 +38,7 @@ def install_decompose_par_dict(case: Path) -> None:
 
 def decompose(case: Path) -> None:
     """Split ``case`` into per-rank sub-cases with its own decomposeParDict."""
-    result = subprocess.run(
-        ["decomposePar", "-case", str(case)],
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    assert result.returncode == 0, (
-        f"decomposePar failed for {case}:\n{result.stdout[-4000:]}\n{result.stderr}"
-    )
+    run_utility("decomposePar", case)
 
 
 def run_mpi(command: list[str], case: Path, nprocs: int = NPROCS) -> str:
@@ -94,12 +88,4 @@ def rank_case(case: Path, rank: int, dest: Path) -> Path:
 
 def reconstruct(case: Path) -> None:
     """Merge the per-rank time directories back into the case root."""
-    result = subprocess.run(
-        ["reconstructPar", "-case", str(case)],
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert result.returncode == 0, (
-        f"reconstructPar failed for {case}:\n{result.stdout[-4000:]}\n{result.stderr}"
-    )
+    run_utility("reconstructPar", case)

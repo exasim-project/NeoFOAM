@@ -210,7 +210,7 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     case = _stage(tmp_path_factory.mktemp("row4") / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": SCENARIOS}))
-    return run_worker(_WORKER, case, str(case), str(request))
+    return run_worker(_WORKER, case, str(request))
 
 
 # --- 1. adjustTimeStep no / absent: early return -----------------------------

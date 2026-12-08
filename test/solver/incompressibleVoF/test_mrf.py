@@ -89,7 +89,7 @@ def vof_four_cell_channel_rotor(tmp_path_factory: pytest.TempPathFactory) -> dic
         .build_at(tmp_path_factory.mktemp("vofFourCellChannelRotor") / "case")
         .path
     )
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 def test_the_momentum_source_gains_the_mass_weighted_frame_acceleration(

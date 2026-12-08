@@ -3,7 +3,7 @@
 
 """Record what one isoAdvector ``alpha_advection`` call does to ``Time`` and ``U``.
 
-Run as ``python _iso_advector_worker.py <case_dir>``; emits
+Run in the case as ``python _iso_advector_worker.py``; emits
 its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``,
 hence a worker: the dump is about what happens *inside* one call.
 
@@ -16,8 +16,6 @@ real ``Foam::isoAdvection`` — that instant is the one isoAdvection interpolate
 
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +110,4 @@ def run(case_dir: Path) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    case = Path(sys.argv[1]).resolve()
-    os.chdir(case)
-    emit(run(case))
+    emit(run(Path.cwd()))

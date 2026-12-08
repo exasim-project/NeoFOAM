@@ -69,6 +69,7 @@ from typing import Any, Union
 import numpy as np
 import pybFoam as pyf
 import pytest
+from _helpers import run_utility
 from _templates.control import CONTROL
 from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
 from _templates.physics import LAMINAR
@@ -295,7 +296,7 @@ def moving(*, correct_phi: bool = False) -> Pipeline:
         # interFoam's readTimeControls.H/alphaCourantNo.H look these up
         # unconditionally; with adjustTimeStep off they never change deltaT.
         | patch("system/controlDict", maxCo=1, maxAlphaCo=1, maxDeltaT=1)
-        | patch("system/fvSolution", **{"PIMPLE.correctPhi": correct_phi})
+        | patch("system/fvSolution", {"PIMPLE.correctPhi": correct_phi})
     )
 
 
@@ -406,13 +407,7 @@ def _run_pipeline(
 ) -> BuiltCase:
     """Compose :data:`VOF_FOUR_CELL_CHANNEL` with *variant*, mesh it and run the staged init."""
     case = (VOF_FOUR_CELL_CHANNEL | variant).build_at(tmp_path_factory.mktemp(name) / "case").path
-    subprocess.run(
-        ["blockMesh", "-case", str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    run_utility("blockMesh", case)
     subprocess.run(
         [sys.executable, str(_WORKER), str(case)],
         check=True,

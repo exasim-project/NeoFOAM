@@ -3,7 +3,7 @@
 
 """Run the VoF staged init once and exercise the pressure-reference helpers.
 
-Run as ``python _pressure_reference_worker.py <case_dir>``; emits its
+Run in the case as ``python _pressure_reference_worker.py``; emits its
 result through ``_worker.emit``. A process owns exactly one
 ``Foam::Time``, so the closed and the open case each need their own process —
 this worker is the single pass one of them gets.
@@ -22,8 +22,6 @@ own ``if (p_rgh.needReference())`` block.
 
 from __future__ import annotations
 
-import os
-import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -85,9 +83,7 @@ def run(case_dir: Path) -> dict[str, Any]:
 
 
 def main() -> None:
-    case_dir = Path(sys.argv[1]).resolve()
-    os.chdir(case_dir)
-    emit(run(case_dir))
+    emit(run(Path.cwd()))
 
 
 if __name__ == "__main__":
