@@ -121,9 +121,29 @@ ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type=
 #: along x, one ``walls`` patch.
 ROW4 = box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
 
-#: The closed 4-cell row (see the module docstring).
-VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common") | write(
-    "system/blockMeshDict", VOF_ROW
+#: The closed 4-cell row (see the module docstring): water enters at ``inlet`` and the
+#: alpha ramp (0, 0.25, 0.75, 1) is one value per cell, written before the case is meshed.
+VOF_FOUR_CELL_CHANNEL = (
+    from_template(_CASES / "vof_four_cell_channel" / "common")
+    | write("system/blockMeshDict", VOF_ROW)
+    | field(
+        "alpha.water",
+        dimensions=Dim.NONE,
+        internal=np.array([0.0, 0.25, 0.75, 1.0]),
+        bc={"inlet": InletOutletBC(inletValue=1.0, value=1.0), "walls": ZeroGradientBC()},
+    )
+    | field(
+        "p_rgh",
+        dimensions=Dim(mass=1, length=-1, time=-2),
+        internal=100.0,
+        bc={"inlet": ZeroGradientBC(), "walls": ZeroGradientBC()},
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(2.0, 0.0, 0.0),
+        bc={"inlet": FixedValueBC(value=(2.0, 0.0, 0.0)), "walls": ZeroGradientBC()},
+    )
 )
 
 #: The 4-cell row as an open duct with a ``source`` cellZone on its first two cells.
