@@ -241,6 +241,94 @@ LES_BOX = (
     )
 )
 
+#: pitzDaily's two walls.
+_PITZ_DAILY_WALLS = ("upperWall", "lowerWall")
+
 #: pitzDaily with the Spalart-Allmaras DDES LES model, pimpleFoam, and every turbulence field
 #: (k, epsilon, omega, nut, nuTilda); replaces develop's ``test/setup_saddes``.
-PITZ_DAILY = from_template(_HERE / "pitz_daily")
+PITZ_DAILY = (
+    from_template(_HERE / "pitz_daily")
+    | field(
+        "epsilon",
+        dimensions=_DISSIPATION_RATE,
+        internal=14.855,
+        bc={
+            "inlet": FixedValueBC(value=14.855),
+            "outlet": ZeroGradientBC(),
+            **dict.fromkeys(
+                _PITZ_DAILY_WALLS, WallFunctionBC(type="epsilonWallFunction", value=14.855)
+            ),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "k",
+        dimensions=_TURBULENT_KINETIC_ENERGY,
+        internal=0.375,
+        bc={
+            "inlet": FixedValueBC(value=0.375),
+            "outlet": ZeroGradientBC(),
+            **dict.fromkeys(_PITZ_DAILY_WALLS, WallFunctionBC(type="kqRWallFunction", value=0.375)),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "nut",
+        dimensions=_KINEMATIC_VISCOSITY,
+        internal=0.0,
+        bc={
+            "inlet": CalculatedBC(value=0.0),
+            "outlet": CalculatedBC(value=0.0),
+            **dict.fromkeys(
+                _PITZ_DAILY_WALLS, WallFunctionBC(type="nutUSpaldingWallFunction", value=0.0)
+            ),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "nuTilda",
+        dimensions=_KINEMATIC_VISCOSITY,
+        internal=4e-05,
+        bc={
+            "inlet": FixedValueBC(value=4e-05),
+            "outlet": ZeroGradientBC(),
+            **dict.fromkeys(_PITZ_DAILY_WALLS, ZeroGradientBC()),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "omega",
+        dimensions=_SPECIFIC_DISSIPATION_RATE,
+        internal=440.148,
+        bc={
+            "inlet": FixedValueBC(value=440.148),
+            "outlet": ZeroGradientBC(),
+            **dict.fromkeys(
+                _PITZ_DAILY_WALLS, WallFunctionBC(type="omegaWallFunction", value=440.148)
+            ),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "p",
+        dimensions=Dim.PRESSURE_KINEMATIC,
+        internal=0.0,
+        bc={
+            "inlet": ZeroGradientBC(),
+            "outlet": FixedValueBC(value=0.0),
+            **dict.fromkeys(_PITZ_DAILY_WALLS, ZeroGradientBC()),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(0.0, 0.0, 0.0),
+        bc={
+            "inlet": FixedValueBC(value=(10.0, 0.0, 0.0)),
+            "outlet": ZeroGradientBC(),
+            **dict.fromkeys(_PITZ_DAILY_WALLS, NoSlipBC()),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+)
