@@ -79,7 +79,7 @@ def test_block_mesh_of_a_box_replaces_the_templates_dict(tmp_path: Path) -> None
 
 
 def test_box_is_a_value_not_a_step() -> None:
-    # A value with no case to write to: only block_mesh writes its dict.
+    # A value with no case to write to: only block_mesh or write writes its dict.
     mesh = box(n=(5, 5, 1))
     assert isinstance(mesh, BoxMesh)
     assert not callable(mesh)
