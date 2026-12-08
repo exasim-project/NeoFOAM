@@ -36,7 +36,6 @@ TEMPLATES = sorted(
         "solver/incompressibleVoF/cases/alphaCourant/common",
         "solver/incompressibleVoF/cases/alphaCourant/row4",
         "solver/incompressibleVoF/cases/vof_four_cell_channel/common",
-        "solver/incompressibleVoF/cases/vof_four_cell_channel/duct",
         "turbulence/turbulence_box",
     )
 ]

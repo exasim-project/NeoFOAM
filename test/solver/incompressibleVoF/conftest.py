@@ -12,9 +12,9 @@ exact, hand-derivable value:
   into 4 cells along x (cell volume 0.25, x-face area 1). Most VoF tests run on it,
   through :func:`build_case`. Its ``system/decomposeParDict`` is read only by
   the parallel pressure-reference test;
-* :data:`VOF_FOUR_CELL_CHANNEL_DUCT` (``cases/vof_four_cell_channel/duct``) — the same row re-cut
-  as an open duct (an ``outlet`` with a fixed pressure, so no pressure reference) whose
-  first two cells form the ``source`` cellZone (``test_fv_options.py``);
+* :data:`VOF_FOUR_CELL_CHANNEL_DUCT` (its mesh: ``cases/vof_four_cell_channel/duct``) — the
+  same row re-cut as an open duct (an ``outlet`` with a fixed pressure, so no pressure
+  reference) whose first two cells form the ``source`` cellZone (``test_fv_options.py``);
 * :data:`DAM_BREAK_BOX` — the four-cell channel's dictionaries on a closed, meshed
   4x4x1 :func:`~neofoam.tooling.casebuild.box` holding a water column in its two
   left-hand columns (``test_post_process.py``).
@@ -72,6 +72,7 @@ import pytest
 
 from neofoam.fields.bc import (
     FixedFluxPressureBC,
+    FixedValueBC,
     GenericBC,
     InletOutletBC,
     NoSlipBC,
@@ -89,6 +90,7 @@ from neofoam.tooling.casebuild import (
     Step,
     block_mesh,
     box,
+    copy,
     empty,
     field,
     from_template,
@@ -106,7 +108,15 @@ _WORKER = _HERE / "_create_fields_worker.py"
 VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common")
 
 #: The 4-cell row as an open duct with a ``source`` cellZone on its first two cells.
-VOF_FOUR_CELL_CHANNEL_DUCT = from_template(_CASES / "vof_four_cell_channel" / "duct")
+VOF_FOUR_CELL_CHANNEL_DUCT = (
+    VOF_FOUR_CELL_CHANNEL
+    | copy(_CASES / "vof_four_cell_channel" / "duct" / "blockMeshDict", "system/blockMeshDict")
+    # The fixed-pressure outlet sets the pressure level: no reference cell.
+    | patch("system/fvSolution", remove=["PIMPLE.pRefCell", "PIMPLE.pRefValue"])
+    | field("U", bc={"outlet": ZeroGradientBC()})
+    | field("alpha.water", bc={"outlet": ZeroGradientBC()})
+    | field("p_rgh", bc={"outlet": FixedValueBC(value=0.0)})
+)
 
 #: The two left-hand cell columns of the 4x4x1 unit box, over its full height.
 _WATER_COLUMN = Box(min=(0.0, 0.0, -1.0), max=(0.5, 1.0, 1.0))
