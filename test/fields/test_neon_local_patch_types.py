@@ -42,11 +42,11 @@ raising in-process.
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_python
 from turbulence._parity_case import (
     TURBULENCE_BOX,
     TURBULENCE_SCHEMES,
@@ -260,16 +260,7 @@ TOLERANCE = 1e-12
 
 def _run_worker(role: str, case: Path) -> subprocess.CompletedProcess[str]:
     """Run one worker role in a fresh process (one ``Foam::Time`` per process)."""
-    return subprocess.run(
-        [sys.executable, str(_WORKER), role, str(case)],
-        cwd=str(case.parent),
-        capture_output=True,
-        text=True,
-        # A rejected patch type takes OpenFOAM's abort path, whose stack trace can carry
-        # bytes that are not valid UTF-8; the message being asserted on is plain ASCII.
-        errors="replace",
-        timeout=600,
-    )
+    return run_python(_WORKER, case, role, check=False, env=FPE_TRAP_OFF)
 
 
 def _read_fields(case: Path) -> subprocess.CompletedProcess[str]:

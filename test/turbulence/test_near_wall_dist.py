@@ -49,7 +49,7 @@ def test_kepsilon_near_wall_dist_without_fvschemes_walldist_entry(tmp_path: Path
     assert "wallDist\n{" not in (case / "system" / "fvSchemes").read_text()
 
     # builds the closure: no wallDist entry needed
-    run_python(PARITY_WORKER, case, "near_wall_dist", str(case))
+    run_python(PARITY_WORKER, case, "near_wall_dist")
 
     near_wall_dist = np.load(case / "near_wall_dist.npz")
     for patch in WALL_PATCHES:

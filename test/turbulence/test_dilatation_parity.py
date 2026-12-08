@@ -59,9 +59,9 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         pipeline = wall_function_case(model) | field("U", internal=dilatation_velocity)
         case = pipeline.build_at(tmp_path_factory.mktemp(model) / "case").path
         # pybFoam
-        run_python(PARITY_WORKER, case, "reference", str(case))
+        run_python(PARITY_WORKER, case, "reference")
         # the NeoN closure
-        run_python(PARITY_WORKER, case, "subject", str(case))
+        run_python(PARITY_WORKER, case, "subject")
         cases[model] = case
     return cases
 

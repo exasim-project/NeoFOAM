@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Run a solver, a Python snippet or a worker in a process of its own, for tests.
+"""Run a solver, an OpenFOAM utility, a Python snippet or a worker in a process of its own.
 
 OpenFOAM allows one ``Foam::Time`` per process, so every solver run, every worker and
 every field read gets a fresh interpreter. Each runner fails the test with the tail of
@@ -153,6 +153,21 @@ def run_python(
     if check:
         _check(result, label, _path(case))
     return result
+
+
+def run_utility(utility: str, case: Case, *args: str, timeout: float = 600) -> str:
+    """Run the OpenFOAM *utility* with *args* in place on *case* and return its log.
+
+    Use it for a utility that has no casebuild step (``setFields``, ``decomposePar``);
+    mesh through the ``block_mesh()`` step instead. Fails the test with the log tail on
+    a non-zero exit::
+
+        run_utility("setFields", case)
+    """
+    path = _path(case)
+    result = _run([utility, "-case", str(path), *args], path, utility, FPE_TRAP_ON, timeout)
+    _check(result, utility, path)
+    return result.stdout
 
 
 def run_worker(

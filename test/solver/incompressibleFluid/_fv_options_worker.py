@@ -14,15 +14,13 @@ from the pristine ``0/`` state: the momentum matrices are then assembled from th
 same fields, the linear solves get the same initial guess, and a difference
 between the two velocities is attributable to the fvOptions hooks alone.
 
-Usage: ``python _fv_options_worker.py <case-dir> {with,without}``; writes
-``<case-dir>/fv_options-<variant>.json``.
+Run as ``python _fv_options_worker.py {with,without}`` through ``_helpers.run_worker``,
+in the case directory.
 """
 
 from __future__ import annotations
 
-import os
 import sys
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -57,9 +55,7 @@ def _control(ctx: Any) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    case_dir = Path(sys.argv[1]).resolve()
-    variant = sys.argv[2]
-    os.chdir(case_dir)
+    variant = sys.argv[1]
 
     ctx = incompressibleFluid.instantiate(argv=["incompressibleFluid"]).initialize()
     U = ctx.fields["U"]

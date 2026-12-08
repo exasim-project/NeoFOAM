@@ -75,9 +75,9 @@ def test_neon_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     case = parity_case(name).build_at(tmp_path / "case").path
 
     # pybFoam fields → reference_<field>.npy
-    run_python(PARITY_WORKER, case, "reference", str(case))
+    run_python(PARITY_WORKER, case, "reference")
     # NeoN fields → subject_<field>.npy
-    run_python(PARITY_WORKER, case, "subject", str(case))
+    run_python(PARITY_WORKER, case, "subject")
 
     # Every field the closure owns is checked, not just the derived viscosity:
     # ``nut`` universally, plus the transport unknowns ``k`` / ``epsilon`` when the
@@ -123,9 +123,9 @@ def test_fallback_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     case = parity_case(name).build_at(tmp_path / "case").path
 
     # pybFoam fields → reference_nut.npy
-    run_python(PARITY_WORKER, case, "reference", str(case))
+    run_python(PARITY_WORKER, case, "reference")
     # fallback handle + op → subject_fb_nut.npy
-    run_python(PARITY_WORKER, case, "subject_fb", str(case))
+    run_python(PARITY_WORKER, case, "subject_fb")
 
     reference = np.load(case / "reference_nut.npy")
     result = np.load(case / "subject_fb_nut.npy")

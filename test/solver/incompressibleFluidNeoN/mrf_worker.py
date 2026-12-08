@@ -3,8 +3,8 @@
 
 """The MRF frame operations of one case, on one backend, emitted as JSON.
 
-Run as ``python mrf_worker.py <case> {openfoam|neon} <patch>...`` through
-``_helpers.run_worker``; the answer maps quantity name to a nested list.
+Run as ``python mrf_worker.py {openfoam|neon} <patch>...`` through
+``_helpers.run_worker``, in the case directory; the answer maps quantity name to a nested list.
 
 A subprocess and not a helper the test imports: ``Foam::Time`` and the Kokkos
 runtime are per-process singletons, and the NeoN runtime's ``MeshAdapter``
@@ -118,10 +118,8 @@ def neon(case: Path, patches: list[str]) -> dict[str, Any]:
 
 
 def main() -> None:
-    case, backend = Path(sys.argv[1]), sys.argv[2]
-    patches = sys.argv[3:]
-    os.chdir(case)
-    quantities = {"openfoam": openfoam, "neon": neon}[backend](case, patches)
+    backend, patches = sys.argv[1], sys.argv[2:]
+    quantities = {"openfoam": openfoam, "neon": neon}[backend](Path.cwd(), patches)
     emit({k: v.tolist() for k, v in quantities.items()})
     # The answer is complete; leave without running interpreter teardown, which
     # tears the Foam registry (and the Kokkos runtime) down in an order neither

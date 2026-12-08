@@ -11,7 +11,7 @@ process — and hands its result to the parent through a ``.npy`` file. The pare
 build and mesh the case (see :mod:`_parity_case`), orchestrate subprocesses and compare
 arrays; they never build a model.
 
-Roles (``python _parity_worker.py <role> <case_dir>``):
+Roles (``python _parity_worker.py <role>``, run in the case directory):
 
 * ``reference`` — build the trusted pybFoam turbulence model, advance one
   ``correct`` step, write ``reference_<field>.npy`` for each of :data:`COMPARE_FIELDS`.
@@ -212,8 +212,7 @@ _ROLES = {
 
 
 def main() -> None:
-    role, case_dir = sys.argv[1], Path(sys.argv[2])
-    _ROLES[role](case_dir)
+    _ROLES[sys.argv[1]](Path.cwd())
     # The role's result is already flushed to its .npy file. NeoN/Kokkos + OpenFOAM
     # teardown at normal interpreter exit is fragile (Kokkos finalize segfaults after
     # a solve), so skip atexit entirely with a hard, successful exit — a crash *here*

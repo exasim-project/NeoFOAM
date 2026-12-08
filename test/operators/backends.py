@@ -69,7 +69,7 @@ class Worker:
         env = os.environ.copy()
         env["FOAM_SIGFPE"] = "false"
         self._proc = subprocess.Popen(
-            [sys.executable, str(script), str(case_dir), *argv],
+            [sys.executable, str(script), *argv],
             cwd=case_dir,
             env=env,
             stdin=subprocess.PIPE,
