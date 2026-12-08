@@ -44,26 +44,21 @@ sub-cycle weighting act through the accumulated ``alphaPhi10``/``rhoPhi``, which
 only separate once the interface has moved — and ``alphaApplyPrevCorr`` has no
 cached correction to apply at all until the second pass.
 
-Both solver runs go through subprocesses (``_mules_regime_worker.py`` and the
-``interFoam`` binary): a process may construct exactly one ``Foam::Time`` and
-this module runs six regimes.
+Both solvers run in processes of their own (``run_solver``): a process may
+construct exactly one ``Foam::Time`` and this module runs six regimes.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Mapping, Union
 
 import numpy as np
 import pytest
+from _helpers import Run, run_solver
 
-from ..incompressibleFluid.comparison_helpers import (
-    assert_fields_match,
-    get_time_directories,
-    read_internal_fields,
-)
-from .comparison_helpers import LIMITS, assert_water_volume_conserved, run_dambreak_regime
+from ..incompressibleFluid.comparison_helpers import assert_fields_match
+from .dam_break import DAM_BREAK, LIMITS, alpha_controls, assert_water_volume_conserved
 
 AlphaControls = Mapping[str, Union[bool, float]]
 
@@ -84,8 +79,8 @@ class RegimeRun:
     """One regime, run to ``endTime`` by both solvers; the cases stay on disk."""
 
     controls: AlphaControls
-    python_case: Path
-    native_case: Path
+    python: Run
+    native: Run
 
 
 @pytest.fixture(scope="module", params=REGIMES)
@@ -94,18 +89,17 @@ def regime_run(
 ) -> RegimeRun:
     """Run one regime with both solvers, once, for all assertions below."""
     controls: AlphaControls = request.param
-    root = tmp_path_factory.mktemp("mulesRegime")
-    python_case = root / "incompressibleVoF"
-    native_case = root / "interFoam"
-    run_dambreak_regime(controls, python_case, native_case)
-    return RegimeRun(controls, python_case, native_case)
+    case = (DAM_BREAK | alpha_controls(**controls)).build_at(
+        tmp_path_factory.mktemp("mulesRegime") / "damBreak"
+    )
+    return RegimeRun(controls, run_solver("incompressibleVoF", case), run_solver("interFoam", case))
 
 
 def test_mules_regime_matches_native_interFoam(regime_run: RegimeRun) -> None:
     """Python MULES reproduces interFoam to round-off in this regime."""
     assert_fields_match(
-        regime_run.python_case,
-        regime_run.native_case,
+        regime_run.python.case.path,
+        regime_run.native.case.path,
         LIMITS,
         context=f"regime {dict(regime_run.controls)}",
     )
@@ -113,7 +107,9 @@ def test_mules_regime_matches_native_interFoam(regime_run: RegimeRun) -> None:
 
 def test_mules_regime_conserves_the_water_volume(regime_run: RegimeRun) -> None:
     """No water enters or leaves the tank before 0.05 s."""
-    assert_water_volume_conserved(regime_run.python_case, f"regime {dict(regime_run.controls)}")
+    assert_water_volume_conserved(
+        regime_run.python.case.path, f"regime {dict(regime_run.controls)}"
+    )
 
 
 def test_mules_regime_keeps_alpha_water_bounded(regime_run: RegimeRun) -> None:
@@ -129,8 +125,7 @@ def test_mules_regime_keeps_alpha_water_bounded(regime_run: RegimeRun) -> None:
     advection of this collapsing column gives, so it still fails loudly if the
     limiter stops doing its job.
     """
-    final_time = get_time_directories(regime_run.python_case)[-1]
-    alpha = read_internal_fields(regime_run.python_case, final_time, ["alpha.water"])["alpha.water"]
+    alpha = getattr(regime_run.python, "alpha.water")
     out_of_range = (
         f"regime {dict(regime_run.controls)}: alpha.water out of [0, 1] "
         f"(min={np.min(alpha):.6e}, max={np.max(alpha):.6e})"

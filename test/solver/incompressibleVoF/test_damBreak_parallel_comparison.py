@@ -61,8 +61,6 @@ process may own exactly one.
 from __future__ import annotations
 
 import re
-import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,16 +68,17 @@ from typing import Any, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 import pytest
+from _helpers import run_solver
 from numpy.testing import assert_allclose
-from pybFoam import dictionary
+
+from neofoam.tooling.casebuild import Pipeline, patch
 
 from ..incompressibleFluid.comparison_helpers import (
     assert_fields_match,
     get_time_directories,
     read_internal_fields,
-    setup_case,
 )
-from .comparison_helpers import LIMITS, write_alpha_controls
+from .dam_break import DAM_BREAK, LIMITS, alpha_controls
 from .parallel_helpers import (
     NPROCS,
     decompose,
@@ -95,16 +94,8 @@ TimeControls = Mapping[str, float]
 # (system/fvSolution alpha controls, system/controlDict entries)
 Regime = Tuple[AlphaControls, TimeControls]
 
-_REPO_ROOT = Path(__file__).parent.parent.parent.parent
-_TUTORIAL = _REPO_ROOT / "tutorials" / "damBreak"
-_SERIAL_WORKER = Path(__file__).parent / "_mules_regime_worker.py"
-
-_END_TIME = 0.05
-_WRITE_INTERVAL = 0.05
-
 # Each entry is (system/fvSolution alpha controls, system/controlDict entries),
-# written into all four cases of the regime with the OpenFOAM format's own
-# reader/writer. Data, not code — TEST_STYLE rule 10.
+# patched into all four cases of the regime. Data, not code — TEST_STYLE rule 10.
 #
 # * the tutorial defaults;
 # * the two alpha-advection branches whose parallel behaviour differs
@@ -168,51 +159,10 @@ def _describe(regime: Regime) -> str:
     return f"fvSolution={dict(alpha_controls)} controlDict={dict(time_controls)}"
 
 
-def _write_time_controls(control_dict_path: Path, entries: Mapping[str, float]) -> None:
-    """Overwrite top-level ``system/controlDict`` entries in place.
-
-    Through pybFoam's own ``dictionary.read``/``set``/``write`` — the OpenFOAM
-    format's reader and writer — so the test never patches dictionary text
-    (TEST_STYLE rule 3), exactly as ``write_alpha_controls`` does for fvSolution.
-    """
-    control_dict = dictionary.read(str(control_dict_path))
-    for key, value in entries.items():
-        control_dict.set(key, value)
-    control_dict.write(str(control_dict_path))
-
-
-def _prepare(case: Path, regime: Regime) -> None:
-    alpha_controls, time_controls = regime
-    setup_case(_TUTORIAL, case, _END_TIME, _WRITE_INTERVAL, run_setfields=True)
-    if alpha_controls:
-        write_alpha_controls(case / "system" / "fvSolution", alpha_controls)
-    if time_controls:
-        _write_time_controls(case / "system" / "controlDict", time_controls)
-
-
-def _run_serial_solver(case: Path) -> str:
-    result = subprocess.run(
-        [sys.executable, str(_SERIAL_WORKER), str(case)],
-        capture_output=True,
-        text=True,
-        timeout=900,
-    )
-    assert result.returncode == 0, (
-        f"serial incompressibleVoF failed in {case}:\n"
-        f"{result.stdout[-6000:]}\n{result.stderr[-4000:]}"
-    )
-    return result.stdout
-
-
-def _run_serial_native(case: Path) -> str:
-    result = subprocess.run(
-        ["interFoam", "-case", str(case)],
-        capture_output=True,
-        text=True,
-        timeout=900,
-    )
-    assert result.returncode == 0, f"serial interFoam failed:\n{result.stderr[-4000:]}"
-    return result.stdout
+def _dam_break(regime: Regime) -> Pipeline:
+    """The damBreak case with the regime's dictionary entries."""
+    controls, time_controls = regime
+    return DAM_BREAK | alpha_controls(**controls) | patch("system/controlDict", time_controls)
 
 
 @pytest.fixture(scope="module", params=REGIMES)
@@ -222,19 +172,12 @@ def dam_break_runs(
     """Run one regime serially and on two ranks, with both solvers."""
     regime: Regime = request.param
     root = tmp_path_factory.mktemp("damBreakParallel")
+    pipeline = _dam_break(regime)
     cases = {
-        name: root / name
-        for name in (
-            "parallel_python",
-            "parallel_native",
-            "serial_python",
-            "serial_native",
-        )
+        name: pipeline.build_at(root / name).path for name in ("parallel_python", "parallel_native")
     }
-    for case in cases.values():
-        _prepare(case, regime)
 
-    for case in (cases["parallel_python"], cases["parallel_native"]):
+    for case in cases.values():
         install_decompose_par_dict(case)
         decompose(case)
 
@@ -243,22 +186,24 @@ def dam_break_runs(
     reconstruct(cases["parallel_python"])
     reconstruct(cases["parallel_native"])
 
-    serial_log = _run_serial_solver(cases["serial_python"])
-    serial_native_log = _run_serial_native(cases["serial_native"])
+    serial = pipeline.build_at(root / "serial")
+    serial_python = run_solver("incompressibleVoF", serial, timeout=900)
+    serial_native = run_solver("interFoam", serial, timeout=900)
 
     return DamBreakRuns(
         regime=regime,
+        serial_python=serial_python.case.path,
+        serial_native=serial_native.case.path,
         parallel_log=parallel_log,
         parallel_native_log=parallel_native_log,
-        serial_log=serial_log,
-        serial_native_log=serial_native_log,
+        serial_log=serial_python.stdout,
+        serial_native_log=serial_native.stdout,
         **cases,
     )
 
 
 def _final_fields(case: Path) -> dict[str, np.ndarray]:
-    names = list(LIMITS)
-    return read_internal_fields(case, get_time_directories(case)[-1], names)
+    return read_internal_fields(case, get_time_directories(case)[-1], list(LIMITS))
 
 
 # --------------------------------------------------------------------------- #
