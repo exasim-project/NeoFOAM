@@ -33,7 +33,8 @@ from _templates import (
 )
 from _templates.meshes import DDT_CORR_CUBE, RAS_CUBE, scalar_square
 
-from neofoam.tooling.casebuild import Pipeline, copy, patch, write
+from neofoam.fields.bc import CalculatedBC, FixedValueBC, WallFunctionBC
+from neofoam.tooling.casebuild import Pipeline, copy, field, patch, write
 
 _HERE = Path(__file__).parent
 
@@ -68,13 +69,10 @@ CASES: dict[str, Pipeline] = {
     "setup_backwardDdt": (
         SCALAR_BOX_3X3
         | write("system/blockMeshDict", RAS_CUBE)
-        | patch(
-            "0/T",
-            internalField="uniform 0",
-            **{
-                "boundaryField.inlet": {"type": "fixedValue", "value": "uniform 0.01"},
-                "boundaryField.outlet": {"type": "fixedValue", "value": "uniform 0.1"},
-            },
+        | field(
+            "T",
+            internal=0.0,
+            bc={"inlet": FixedValueBC(value=0.01), "outlet": FixedValueBC(value=0.1)},
         )
         | patch(
             "system/fvSchemes",
@@ -182,13 +180,17 @@ CASES: dict[str, Pipeline] = {
     "setup_kEpsilon": RAS_BOX,
     "setup_epsilonWallFunction": (
         RAS_BOX
-        | patch("0/epsilon", **{"boundaryField.fixedWalls.type": "epsilonWallFunction"})
-        | patch("0/nut", **{"boundaryField.fixedWalls.type": "nutkWallFunction"})
+        # A patch in bc= is replaced whole, so the template's value is restated.
+        | field(
+            "epsilon",
+            bc={"fixedWalls": WallFunctionBC(type="epsilonWallFunction", value=8.44e-3)},
+        )
+        | field("nut", bc={"fixedWalls": WallFunctionBC(type="nutkWallFunction", value=9.375e-6)})
     ),
     "setup_kOmegaSST": (
         RAS_BOX
-        | patch("0/k", **{"boundaryField.fixedWalls.type": "fixedValue"})
-        | patch("0/nut", **{"boundaryField.fixedWalls.type": "calculated"})
+        | field("k", bc={"fixedWalls": FixedValueBC(value=9.375e-4)})
+        | field("nut", bc={"fixedWalls": CalculatedBC(value=9.375e-6)})
         | patch("constant/turbulenceProperties", **{"RAS.RASModel": "kOmegaSST"})
         | patch(
             "system/fvSchemes",
