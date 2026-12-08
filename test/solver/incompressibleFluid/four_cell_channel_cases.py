@@ -3,11 +3,11 @@
 
 """The ``cases/four_cell_channel`` family: one full case plus per-variant build steps.
 
-``cases/four_cell_channel/common`` is the whole case — four unit cells in a row along x, the
-first two in a ``modelZone`` cellZone, run steady (``simpleFoam``/``SIMPLE``,
-``momentumPredictor no``). Unit cells make the cell volume exactly 1, so an
-``fvMatrix`` source contribution equals the field value it came from and every
-expectation the tests assert is derivable by hand.
+``cases/four_cell_channel/common`` plus :data:`FOUR_CELL_CHANNEL_FIELDS` is the whole case —
+four unit cells in a row along x, the first two in a ``modelZone`` cellZone, run steady
+(``simpleFoam``/``SIMPLE``, ``momentumPredictor no``). Unit cells make the cell volume
+exactly 1, so an ``fvMatrix`` source contribution equals the field value it came from and
+every expectation the tests assert is derivable by hand.
 
 A *variant* is a named tuple of :mod:`neofoam.tooling.casebuild` steps composed
 onto that base with ``|`` (:func:`four_cell_channel`):
@@ -36,10 +36,46 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neofoam.fields.bc import FixedValueBC
-from neofoam.tooling.casebuild import Pipeline, Step, field, from_template, patch, write
+from neofoam.fields.bc import EmptyBC, FixedValueBC, NoSlipBC, ZeroGradientBC
+from neofoam.tooling.casebuild import (
+    Dim,
+    Pipeline,
+    Step,
+    empty,
+    field,
+    from_template,
+    patch,
+    write,
+)
 
 _FOUR_CELL_CHANNEL = Path(__file__).parent / "cases" / "four_cell_channel"
+
+#: The channel's ``0/``: a uniform (1 0 0) flow from ``inlet`` to the fixed-pressure ``outlet``.
+FOUR_CELL_CHANNEL_FIELDS = (
+    empty()
+    | field(
+        "p",
+        dimensions=Dim.PRESSURE_KINEMATIC,
+        internal=0.0,
+        bc={
+            "inlet": ZeroGradientBC(),
+            "outlet": FixedValueBC(value=0.0),
+            "walls": ZeroGradientBC(),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(1.0, 0.0, 0.0),
+        bc={
+            "inlet": FixedValueBC(value=(1.0, 0.0, 0.0)),
+            "outlet": ZeroGradientBC(),
+            "walls": NoSlipBC(),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+)
 
 
 # ``pFinal``/``UFinal`` are the base ``solvers`` ``p``/``U`` entries at
@@ -151,7 +187,7 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
 
 def four_cell_channel(*variants: str) -> Pipeline:
     """``cases/four_cell_channel/common`` composed with the named *variants*, in order."""
-    pipeline = from_template(_FOUR_CELL_CHANNEL / "common")
+    pipeline = from_template(_FOUR_CELL_CHANNEL / "common") | FOUR_CELL_CHANNEL_FIELDS
     for name in variants:
         for step in _VARIANTS[name]:
             pipeline = pipeline | step

@@ -54,10 +54,11 @@ from neofoam.tooling.casebuild import (
     Patch,
     block_mesh,
     box,
-    copy,
     field,
     from_template,
 )
+
+from .four_cell_channel_cases import FOUR_CELL_CHANNEL_FIELDS
 
 _HERE = Path(__file__).parent
 
@@ -76,7 +77,7 @@ _MOVING_ROW = box(
 #: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
 _CASE = (
     from_template(_HERE / "cases" / "moving_four_cell_channel")
-    | copy(_HERE / "cases" / "four_cell_channel" / "common" / "0", "0")
+    | FOUR_CELL_CHANNEL_FIELDS
     | field("U", bc={"walls": SlipBC()})
     | field("p", bc={"walls": SlipBC()})
 )
