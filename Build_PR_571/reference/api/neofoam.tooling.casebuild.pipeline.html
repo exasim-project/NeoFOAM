@@ -667,11 +667,10 @@ back with <a class="reference internal" href="#neofoam.tooling.casebuild.pipelin
 <dt class="sig sig-object py" id="neofoam.tooling.casebuild.pipeline.CaseDir.read_field">
 <span class="sig-name descname"><span class="pre">read_field</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'latest'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.ndarray</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/tooling/casebuild/pipeline.html#CaseDir.read_field"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.tooling.casebuild.pipeline.CaseDir.read_field" title="Link to this definition">¶</a></dt>
 <dd><p>Read field <em>name</em>’s internal field back as a numpy array.</p>
-<p>Delegates to <a class="reference internal" href="neofoam.tooling.casebuild.reader.html#neofoam.tooling.casebuild.reader.read_field" title="neofoam.tooling.casebuild.reader.read_field"><code class="xref py py-func docutils literal notranslate"><span class="pre">neofoam.tooling.casebuild.reader.read_field()</span></code></a>, which runs
-the read in a fresh subprocess (constructing <code class="docutils literal notranslate"><span class="pre">Foam::Time</span></code> twice in one
-interpreter corrupts OpenFOAM global state). Imported lazily so <code class="docutils literal notranslate"><span class="pre">pipeline.py</span></code>
-stays free of numpy/subprocess at module top — reading is a separate concern
-from building.</p>
+<p>A one-field <code class="xref py py-func docutils literal notranslate"><span class="pre">neofoam.tooling.casebuild.open_fields()</span></code>, read in this
+process; use <code class="docutils literal notranslate"><span class="pre">open_fields</span></code> to read several fields of one time. Imported
+lazily so <code class="docutils literal notranslate"><span class="pre">pipeline.py</span></code> stays free of numpy/pybFoam at module top — reading
+is a separate concern from building.</p>
 </dd></dl>
 
 </dd></dl>

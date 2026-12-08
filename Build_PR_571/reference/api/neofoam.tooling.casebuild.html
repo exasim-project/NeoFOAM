@@ -660,14 +660,15 @@ so a set of modifications can be reused across templates.</p>
 entries of an existing file, <code class="xref py py-func docutils literal notranslate"><span class="pre">write()</span></code> writes a whole file, <code class="xref py py-func docutils literal notranslate"><span class="pre">copy()</span></code> brings a
 committed file or directory, <code class="xref py py-func docutils literal notranslate"><span class="pre">configs()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">block_mesh()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">box()</span></code>,
 <code class="xref py py-func docutils literal notranslate"><span class="pre">snappy_hex_mesh()</span></code>.</p></li>
-<li><p><strong>Read back</strong>: <code class="xref py py-meth docutils literal notranslate"><span class="pre">CaseDir.read_field()</span></code> — a method on the case you hold, not a
-free function, so it is discoverable from the value.</p></li>
+<li><p><strong>Read back</strong>: <code class="xref py py-func docutils literal notranslate"><span class="pre">open_fields()</span></code> opens one time folder of a case and reads its
+fields by name on one <code class="docutils literal notranslate"><span class="pre">Time</span></code> and mesh, in this process; <code class="xref py py-meth docutils literal notranslate"><span class="pre">CaseDir.read_field()</span></code>
+is the one-field shortcut on the case you hold.</p></li>
 </ul>
 <p>Internals, off the interface but importable from their modules: the <code class="docutils literal notranslate"><span class="pre">run_tool</span></code>
 <code class="docutils literal notranslate"><span class="pre">ToolSpec</span></code> driver behind the meshing steps (<code class="docutils literal notranslate"><span class="pre">casebuild.meshing</span></code>), the
 <code class="docutils literal notranslate"><span class="pre">BoxMeshStep</span></code> parameter model (<code class="docutils literal notranslate"><span class="pre">casebuild.meshing</span></code>), the <code class="docutils literal notranslate"><span class="pre">pipe</span></code> function
 (a second spelling of <code class="docutils literal notranslate"><span class="pre">|</span></code> — <code class="docutils literal notranslate"><span class="pre">casebuild.pipeline</span></code>), and the <code class="docutils literal notranslate"><span class="pre">read_field</span></code> free
-function <code class="docutils literal notranslate"><span class="pre">CaseDir.read_field</span></code> delegates to (<code class="docutils literal notranslate"><span class="pre">casebuild.reader</span></code>).</p>
+function and <code class="docutils literal notranslate"><span class="pre">Fields</span></code> class behind <code class="docutils literal notranslate"><span class="pre">open_fields</span></code> (<code class="docutils literal notranslate"><span class="pre">casebuild.reader</span></code>).</p>
 <p class="rubric">Modules</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
@@ -679,7 +680,7 @@ function <code class="docutils literal notranslate"><span class="pre">CaseDir.re
 <td><p>Pipe-composed case construction: a start state + ordered steps, materialized.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.reader.html#module-neofoam.tooling.casebuild.reader" title="neofoam.tooling.casebuild.reader"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reader</span></code></a></p></td>
-<td><p>Read a materialized case's field back into numpy, one subprocess per read.</p></td>
+<td><p>Read a materialized case's fields back into numpy, in the calling process.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.steps.html#module-neofoam.tooling.casebuild.steps" title="neofoam.tooling.casebuild.steps"><code class="xref py py-obj docutils literal notranslate"><span class="pre">steps</span></code></a></p></td>
 <td><p>The built-in case-build steps: <code class="docutils literal notranslate"><span class="pre">patch</span></code>, <code class="docutils literal notranslate"><span class="pre">write</span></code>, <code class="docutils literal notranslate"><span class="pre">copy</span></code>, <code class="docutils literal notranslate"><span class="pre">configs</span></code>.</p></td>
