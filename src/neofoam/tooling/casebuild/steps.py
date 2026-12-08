@@ -15,7 +15,7 @@ import shutil
 import subprocess
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Optional, Union
+from typing import Union
 
 from pydantic import BaseModel
 
@@ -60,13 +60,30 @@ def _require_no_macro(path: Path) -> None:
         )
 
 
-def _addr(key: str) -> Union[str, tuple[str, ...]]:
+#: A ``patch`` key: a dotted string, or a tuple of literal segments.
+Address = Union[str, tuple[str, ...]]
+
+
+def _literal(key: tuple[str, ...]) -> Address:
+    """A tuple address as given; raise on a quoted segment, which would name a regex entry."""
+    quoted = [segment for segment in key if segment.startswith('"') and segment.endswith('"')]
+    if quoted:
+        raise ValueError(
+            f"{key}: a tuple address is literal, so it holds no quoted (regex) segment "
+            f"{quoted[0]}; address a regex entry with a dotted key instead"
+        )
+    return key if len(key) > 1 else key[0]
+
+
+def _addr(key: Address) -> Address:
     """Split a dotted key into a tuple address; a quoted key stays one segment."""
+    if isinstance(key, tuple):
+        return _literal(key)
     parts = _SEGMENT.findall(key)
     return tuple(parts) if len(parts) > 1 else key
 
 
-def _require_parent(entries: DictFile, address: Union[str, tuple[str, ...]]) -> None:
+def _require_parent(entries: DictFile, address: Address) -> None:
     """Raise if a dotted *address* names a sub-dict the file lacks, which a typo would add."""
     if isinstance(address, str) or entries.found(address[:-1]):
         return
@@ -78,10 +95,10 @@ def _require_parent(entries: DictFile, address: Union[str, tuple[str, ...]]) -> 
 
 def patch(
     rel_path: str,
-    overrides: Optional[Mapping[str, object]] = None,
+    overrides: Union[Mapping[str, object], Mapping[Address, object], None] = None,
     /,
     *,
-    remove: Iterable[str] = (),
+    remove: Iterable[Address] = (),
     **kwargs: object,
 ) -> Step:
     """Set and/or remove entries in the dict at *rel_path*.
@@ -95,7 +112,11 @@ def patch(
     ``patch("system/fvSolution", **{"PIMPLE.nCorrectors": 2})``; a double-quoted
     regex key is one literal segment, dots included, and addresses that regex
     entry itself (``patch(..., **{'relaxationFactors.equations."(U|k)"': 0.7})``);
-    a bare key addresses only the literal entry. A dotted key sets a leaf of a
+    a bare key addresses only the literal entry. A tuple key is an explicit address
+    whose segments are taken literally, neither split at dots nor read as a regex,
+    for a literal key that holds a dot
+    (``patch("system/fvSolution", {("solvers", "alpha.water", "nAlphaCorr"): 2})``).
+    A dotted or tuple key sets a leaf of a
     sub-dict the file holds: a missing parent raises ``KeyError`` instead of adding
     a misspelt sub-dict the solver never reads; a top-level key may be new.
     Regex keys stay patchable for the
@@ -110,7 +131,9 @@ def patch(
     patching one that holds a ``$var`` or a ``#include``-style directive raises
     ``ValueError`` instead of silently inlining it: templates spell every entry out.
     """
-    merged: dict[str, object] = {**(overrides or {}), **kwargs}
+    merged: dict[Address, object] = {}
+    merged.update(overrides or {})
+    merged.update(kwargs)
     removals = list(remove)
 
     def step(case: CaseDir) -> None:
