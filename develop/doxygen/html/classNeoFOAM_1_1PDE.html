@@ -90,7 +90,7 @@ $(function() {
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a41bcce83d26dafe9c61220a63731831b" id="r_a41bcce83d26dafe9c61220a63731831b"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a41bcce83d26dafe9c61220a63731831b">PDE</a> (dsl::Expression&lt; ValueType &gt; expr, VolumeField &amp;psi, <a class="el" href="structNeoFOAM_1_1RunTime.html">RunTime</a> &amp;runTime)</td></tr>
 <tr class="memitem:aa50cadcb517785b86e8ad4f806a38e95" id="r_aa50cadcb517785b86e8ad4f806a38e95"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa50cadcb517785b86e8ad4f806a38e95">PDE</a> (dsl::Expression&lt; ValueType &gt; expr)</td></tr>
-<tr class="memdesc:aa50cadcb517785b86e8ad4f806a38e95"><td class="mdescLeft">&#160;</td><td class="mdescRight">Construct from expression only; field and <a class="el" href="structNeoFOAM_1_1RunTime.html">RunTime</a> are injected on first assemble(psi, rt) or solveWith(...) call via <a class="el" href="classNeoFOAM_1_1Solver.html" title="Caches a NeoN::la::Solver instance for a given field to avoid reconstructing it (and re-parsing the s...">Solver</a>.  <br /></td></tr>
+<tr class="memdesc:aa50cadcb517785b86e8ad4f806a38e95"><td class="mdescLeft">&#160;</td><td class="mdescRight">Construct from expression only; field and <a class="el" href="structNeoFOAM_1_1RunTime.html">RunTime</a> are injected on first assemble(psi, rt) or solveWith(...) call via Solver.  <br /></td></tr>
 <tr class="memitem:a68afddbbdb4f8a60bcb1acc7ad045587" id="r_a68afddbbdb4f8a60bcb1acc7ad045587"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a68afddbbdb4f8a60bcb1acc7ad045587">PDE</a> (const PDE &amp;expr)</td></tr>
 <tr class="memitem:ab86f7060a9141e2dff3187038d8a7df4" id="r_ab86f7060a9141e2dff3187038d8a7df4"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab86f7060a9141e2dff3187038d8a7df4">~PDE</a> ()=default</td></tr>
 <tr class="memitem:a6a6bea308f54d7402b82bcd2bdac7b8c" id="r_a6a6bea308f54d7402b82bcd2bdac7b8c"><td class="memItemLeft" align="right" valign="top">VolumeField &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6a6bea308f54d7402b82bcd2bdac7b8c">getField</a> ()</td></tr>
@@ -202,7 +202,7 @@ template&lt;typename ValueType, typename MatrixValueType = NeoN::scalar, typenam
 </table>
 </div><div class="memdoc">
 
-<p>Construct from expression only; field and <a class="el" href="structNeoFOAM_1_1RunTime.html">RunTime</a> are injected on first assemble(psi, rt) or solveWith(...) call via <a class="el" href="classNeoFOAM_1_1Solver.html" title="Caches a NeoN::la::Solver instance for a given field to avoid reconstructing it (and re-parsing the s...">Solver</a>. </p>
+<p>Construct from expression only; field and <a class="el" href="structNeoFOAM_1_1RunTime.html">RunTime</a> are injected on first assemble(psi, rt) or solveWith(...) call via Solver. </p>
 
 <p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00135">135</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
 
@@ -828,7 +828,7 @@ template&lt;typename ValueType, typename MatrixValueType = NeoN::scalar, typenam
 </div><div class="memdoc">
 
 <p>Register a constraint applied to the assembled system after relaxation. </p>
-<p><a class="el" href="namespaceNeoFOAM.html">NeoFOAM</a>'s analogue of OpenFOAM's <span class="tt">fvOptions.constrain(eqn)</span> (e.g. the velocityDampingConstraint, see <a class="el" href="velocityDamping_8hpp.html">NeoFOAM/algorithms/velocityDamping.hpp</a>). simpleFoam's UEqn.H orders these as </p><pre class="fragment">UEqn.relax();
+<p><a class="el" href="namespaceNeoFOAM.html">NeoFOAM</a>'s analogue of OpenFOAM's <span class="tt">fvOptions.constrain(eqn)</span> (e.g. the velocityDampingConstraint, see NeoFOAM-solver's NeoFOAM/algorithms/velocityDamping.hpp). simpleFoam's UEqn.H orders these as </p><pre class="fragment">UEqn.relax();
 fvOptions.constrain(UEqn);
 solve(UEqn == -fvc::grad(p));
 </pre><p>so the callback runs AFTER relaxation (also when no relaxation is requested) and BEFORE the rhs term is added, the reference cell is set and the system is solved. It operates on the owned linear system, hence it is also seen by computeRAUandHByA (as it is in OpenFOAM, where the constrained diagonal feeds rAU). Unlike <a class="el" href="#afa2dcd0c96d7c1593df5b41cbb867ab2" title="Hard-pin a set of cells to prescribed values after assembly (omega wall function).">setConstraints()</a>, which pins cell values, this may modify the system arbitrarily. </p>
