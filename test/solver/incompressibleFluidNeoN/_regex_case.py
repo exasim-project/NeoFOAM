@@ -38,16 +38,17 @@ def regex_solver_keys_case() -> Pipeline:
             "solvers.p": _solver("PCG", "diagonal", 5000),
             'solvers."(U|k|epsilon)"': _solver("PBiCGStab", "DILU", 1000),
             'solvers.".*Final"': _solver("PCG", "diagonal", 5000),
-            'relaxationFactors.equations."(U|k|epsilon)"': 0.7,
-            'relaxationFactors.fields."p"': 0.3,
+            # whole block, in the order the regex entries come first
+            "relaxationFactors": {
+                "equations": {'"(U|k|epsilon)"': 0.7, "UFinal": 1},
+                "fields": {'"p"': 0.3, "pFinal": 1},
+            },
             'PIMPLE.residualControl."(p|U)"': {"tolerance": 1e-6, "relTol": 0},
         },
         remove=[
             "solvers.pFinal",
             "solvers.U",
             "solvers.UFinal",
-            "relaxationFactors.equations.U",
-            "relaxationFactors.fields.p",
             "PIMPLE.residualControl.p",
             "PIMPLE.residualControl.U",
         ],

@@ -55,10 +55,6 @@ from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgor
     SimpleNeoNFvSolution,
 )
 
-_PATTERN_KEYS_CASE = (
-    Path(__file__).parents[1] / "solver" / "incompressibleFluidNeoN" / "cases" / "regexSolverKeys"
-)
-
 # Built before the late plugins below are registered, as an imported solver's slice is.
 _LATE_SLICE = _slice("LatePlugins", ("ginkgo", "openfoam"))
 

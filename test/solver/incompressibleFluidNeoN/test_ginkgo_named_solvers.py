@@ -28,6 +28,7 @@ from typing import Annotated, Any, Literal, Optional
 
 import neon._neon as nn  # NeoN Python bindings
 import pytest
+from _cases.cpp import CASES
 
 from neofoam.linear_solvers import (
     OPEN,
@@ -50,8 +51,7 @@ from neofoam.linear_solvers.ginkgo.preconditioners import (
     ginkgo_config,
 )
 from neofoam.linear_solvers.ginkgo.solvers import solver_config
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
-from solver.incompressibleFluidNeoN._regex_case import SETUP_PIMPLE
+from neofoam.tooling.casebuild import block_mesh, patch
 
 _CONTROLS = {"tolerance": 1e-06, "relTol": 0.05, "maxIter": 250}
 
@@ -339,7 +339,7 @@ def test_named_solvers_run_with_their_ginkgo_pairing(
 ) -> None:
     blocks = {field: {**block, **_RUN_CONTROLS} for field, block in solvers.items()}
     case = (
-        from_template(SETUP_PIMPLE)
+        CASES["setup_pimple"]
         | patch("system/fvSolution", remove=["solvers"])
         | patch("system/fvSolution", solvers=blocks)
         | patch("system/controlDict", endTime=0.01)
