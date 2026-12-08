@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_worker``, and
-``prepare_case``.
+"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_worker``,
+``prepare_case`` and ``assert_fields_match``.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
 every one of its two time steps, so a run takes about a second. (``incompressibleFluid``
@@ -18,11 +18,21 @@ from pathlib import Path
 
 import _helpers
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_worker
+from _helpers import FPE_TRAP_OFF, assert_fields_match, run_python, run_solver, run_worker
 from _templates import LAMINAR_BOX
 from _worker import RESULT
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, empty, patch, write
+from neofoam.fields.bc import FixedValueBC
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Pipeline,
+    block_mesh,
+    copy,
+    empty,
+    field,
+    patch,
+    write,
+)
 
 #: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
 #: preprocess.yaml.
@@ -208,3 +218,30 @@ def test_prepare_case_replaces_a_case_an_earlier_run_kept(tmp_path: Path) -> Non
     with _helpers.prepare_case(CONTROL_ONLY, path, keep=True):
         pass
     assert not (path / "constant" / "stale").exists()
+
+
+def test_assert_fields_match_passes_for_two_runs_of_one_case(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
+    reference = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "b"))
+
+    assert_fields_match(run, reference, ("U", "p"), rel=0.0, label="cavity")
+
+
+def test_assert_fields_match_fails_naming_the_field_that_differs(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
+    faster_inflow = field("U", bc={"inlet": FixedValueBC(value=(2.0, 0.0, 0.0))})
+    reference = run_solver("pimpleFoam", (pipeline | faster_inflow).build_at(tmp_path / "b"))
+
+    with pytest.raises(AssertionError, match="cavity: U"):
+        assert_fields_match(run, reference, ("U", "p"), rel=1e-10, label="cavity")
+
+
+def test_assert_fields_match_fails_on_different_written_times(case: CaseDir) -> None:
+    run = run_solver("pimpleFoam", case)
+
+    with pytest.raises(AssertionError, match="cavity: times"):
+        assert_fields_match(run, run.at(0.0001), ("U",), rel=1e-10, label="cavity")

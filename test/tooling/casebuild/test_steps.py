@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``.
+"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``.
 
 Meshing steps are tested in ``test_meshing``.
 
@@ -34,9 +34,20 @@ import yaml
 
 from neofoam.framework.solver.configurations import configurations
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
-from neofoam.tooling.casebuild import CaseDir, box, configs, copy, patch, write
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    block_mesh,
+    box,
+    configs,
+    copy,
+    from_template,
+    patch,
+    set_fields,
+    write,
+)
 
 CAVITY = Path(__file__).parent / "cases" / "cavity"
+DAM_BREAK = Path(__file__).parents[3] / "tutorials" / "damBreak"
 REGEX_KEYS = Path(__file__).parent / "cases" / "regexKeys"
 MACROS = Path(__file__).parent / "cases" / "macros"
 
@@ -264,3 +275,21 @@ def test_copy_directory_merges_into_the_case(tmp_path: Path) -> None:
     fv_solution = (case.path / "system" / "fvSolution").read_bytes()
     assert fv_solution == (REGEX_KEYS / "system" / "fvSolution").read_bytes()
     assert (case.path / "system" / "blockMeshDict").is_file()  # the template's own file stays
+
+
+def test_set_fields_sets_the_regions_of_the_set_fields_dict(tmp_path: Path) -> None:
+    # damBreak's 0/alpha.water is uniform 0; its setFieldsDict fills the water column with 1.
+    case = (from_template(DAM_BREAK) | block_mesh() | set_fields()).build_at(tmp_path / "c")
+
+    alpha = case.read_field("alpha.water", time="0")
+
+    assert (alpha.min(), alpha.max()) == (0.0, 1.0)
+
+
+def test_set_fields_without_a_set_fields_dict_raises_with_the_log(tmp_path: Path) -> None:
+    pipeline = from_template(CAVITY) | block_mesh() | set_fields()
+
+    with pytest.raises(
+        RuntimeError, match=r"(?s)setFields failed in .*cannot find file.*setFieldsDict"
+    ):
+        pipeline.build_at(tmp_path / "c")

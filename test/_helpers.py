@@ -29,7 +29,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -278,3 +278,26 @@ def run_solver(
         result.returncode,
         max(written or initial),
     )
+
+
+def assert_fields_match(
+    run: Run,
+    reference: Run,
+    names: Iterable[str],
+    *,
+    rel: float,
+    abs: float = 0.0,  # noqa: A002  # pytest.approx's name for it
+    label: str = "",
+) -> None:
+    """Assert each field *names* of *run* equals *reference*'s, at the same written time.
+
+    Use it to compare two solvers on one case; the fields compare per cell with
+    ``pytest.approx(rel=rel, abs=abs)``, and a failure names *label* and the field::
+
+        assert_fields_match(neofoam, interFoam, ("alpha.water", "U"), rel=1e-10, abs=1e-10)
+    """
+    assert run.time == reference.time > 0, f"{label}: times {run.time} vs {reference.time}"
+    for name in names:
+        assert getattr(run, name) == pytest.approx(getattr(reference, name), rel=rel, abs=abs), (
+            f"{label}: {name}"
+        )
