@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The built-in case-build steps: ``patch``, ``write``, ``copy``, ``configs``.
+"""The built-in case-build steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``.
 
 Each is a free function returning a :data:`~neofoam.tooling.casebuild.pipeline.Step`
 (``Callable[[CaseDir], None]``) so it can be injected into a pipeline with ``|``.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import subprocess
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Optional, Union
@@ -200,5 +201,32 @@ def configs(*instances: BaseModel) -> Step:
 
     def step(case: CaseDir) -> None:
         write_configs(instances, case_dir=case.path)
+
+    return step
+
+
+def set_fields() -> Step:
+    """Run OpenFOAM's ``setFields`` on the case, from its ``system/setFieldsDict``.
+
+    Use it after the meshing step, for a case such as an OpenFOAM tutorial that sets its
+    initial regions with a ``setFieldsDict``; ``field(internal=set_regions(...))`` sets
+    regions without one. A failed run raises ``RuntimeError`` with the end of its log::
+
+        from_template(TUTORIALS / "damBreak") | block_mesh() | set_fields()
+    """
+
+    def step(case: CaseDir) -> None:
+        result = subprocess.run(
+            ["setFields", "-case", str(case.path)],
+            capture_output=True,
+            text=True,
+            # OpenFOAM's abort path can print stack-trace bytes that are not UTF-8.
+            errors="replace",
+        )
+        if result.returncode != 0:
+            log = (result.stdout + result.stderr)[-3000:]
+            raise RuntimeError(
+                f"setFields failed in {case.path} (exit {result.returncode}):\n{log}"
+            )
 
     return step

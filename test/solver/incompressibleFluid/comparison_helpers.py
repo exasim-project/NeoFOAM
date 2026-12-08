@@ -234,7 +234,7 @@ def get_time_directories(case_dir: Path) -> List[Path]:
 def assert_fields_match(
     case: Path, reference_case: Path, limits: FieldLimits, context: str = ""
 ) -> None:
-    """Hold each field, at the last time, to every limit given for it.
+    """Hold each field, at the last time of both cases, to every limit given for it.
 
     With ``d = |case - reference|``:
 
@@ -247,6 +247,9 @@ def assert_fields_match(
     reference_times = get_time_directories(reference_case)
     assert len(times) >= 2, f"{case}: no output time directories"
     assert len(reference_times) >= 2, f"{reference_case}: no output time directories"
+    assert times[-1].name == reference_times[-1].name, (
+        f"{context} times: {times[-1].name} and {reference_times[-1].name}"
+    )
 
     values = read_internal_fields(case, times[-1], list(limits))
     references = read_internal_fields(reference_case, reference_times[-1], list(limits))

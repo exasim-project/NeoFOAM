@@ -27,7 +27,8 @@ Interface (``__all__`` — grouped by role):
 * **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch` edits
   entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
   committed file or directory, :func:`configs`, :func:`block_mesh`,
-  :func:`snappy_hex_mesh`, and :func:`field`, which defines or updates a field of the case
+  :func:`snappy_hex_mesh`, :func:`set_fields`, which runs OpenFOAM's ``setFields``, and
+  :func:`field`, which defines or updates a field of the case
   (after the meshing step when a value or :data:`ALL_PATCHES` reads the mesh).
 * **Values** passed to a step: :func:`box` returns a box ``blockMeshDict`` that
   ``block_mesh(box(...))`` writes before meshing (``write("system/blockMeshDict", box(...))``
@@ -63,7 +64,7 @@ from neofoam.tooling.casebuild.pipeline import (
     from_template,
 )
 from neofoam.tooling.casebuild.reader import open_fields
-from neofoam.tooling.casebuild.steps import configs, copy, patch, write
+from neofoam.tooling.casebuild.steps import configs, copy, patch, set_fields, write
 
 __all__ = [
     "CaseDir",
@@ -75,6 +76,7 @@ __all__ = [
     "copy",
     "patch",
     "write",
+    "set_fields",
     "block_mesh",
     "snappy_hex_mesh",
     "box",
