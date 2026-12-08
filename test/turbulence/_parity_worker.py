@@ -4,18 +4,15 @@
 """One-role-per-process worker for the NeoN turbulence tests that need OpenFOAM.
 
 pybFoam and NeoN both hang state off the global OpenFOAM ``objectRegistry``, so a
-single process that constructs several ``Foam::Time`` objects (mesh generation,
-the pybFoam reference read, the NeoN subject read) corrupts that registry and
-segfaults intermittently. Each role here therefore runs in its own fresh process
-— exactly **one** ``Foam::Time`` per process — and hands its result to the parent
-through a ``.npy`` file. The parents only build the case (see :mod:`_parity_case`),
-orchestrate subprocesses and compare arrays; they never build a model.
+single process that constructs several ``Foam::Time`` objects (the pybFoam reference
+read, the NeoN subject read) corrupts that registry and segfaults intermittently. Each
+role here therefore runs in its own fresh process — exactly **one** ``Foam::Time`` per
+process — and hands its result to the parent through a ``.npy`` file. The parents only
+build and mesh the case (see :mod:`_parity_case`), orchestrate subprocesses and compare
+arrays; they never build a model.
 
 Roles (``python _parity_worker.py <role> <case_dir>``):
 
-* ``mesh``      — generate the block mesh only, for a case that ships its own ``0``
-  fields. Seeded random fields are written by the case itself
-  (:data:`~_parity_case.SEEDED_TURBULENCE`), so both backends read the same bytes.
 * ``reference`` — build the trusted pybFoam turbulence model, advance one
   ``correct`` step, write ``reference_<field>.npy`` for each of :data:`COMPARE_FIELDS`.
 * ``subject``   — build the pure-Python NeoN ModelSpec model, advance one
@@ -47,13 +44,6 @@ os.environ.setdefault("FOAM_SIGFPE", "false")
 
 # The single time step both backends advance (matches controlDict deltaT).
 DELTA_T = 5.0e-5
-
-
-def role_mesh(case: Path) -> None:
-    """Generate the block mesh, leaving the case's own ``0`` fields untouched."""
-    time = pyf.Time(str(case.parent), case.name)
-    block_dict = pyf.dictionary.read(str(case / "system" / "blockMeshDict"))
-    pyf.meshing.generate_blockmesh(time, block_dict, False, "constant")
 
 
 # The fields compared cell-by-cell between the two backends after one ``correct``
@@ -214,7 +204,6 @@ def role_near_wall_dist(case: Path) -> None:
 
 
 _ROLES = {
-    "mesh": role_mesh,
     "reference": role_reference,
     "subject": role_subject,
     "subject_fb": role_subject_fb,

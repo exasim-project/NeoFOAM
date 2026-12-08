@@ -42,7 +42,7 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import write
+from neofoam.tooling.casebuild import block_mesh
 
 from .conftest import ALPHA_COURANT_COMMON, ROW4
 
@@ -195,8 +195,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
 
 
 def _stage(dest: Path) -> Path:
-    """Compose the row4 case inputs; the worker meshes on top."""
-    (ALPHA_COURANT_COMMON | write("system/blockMeshDict", ROW4)).build_at(dest)
+    """Compose the row4 case and mesh it."""
+    (ALPHA_COURANT_COMMON | block_mesh(ROW4)).build_at(dest)
     # Pristine copy of the base controlDict: the worker rewrites
     # system/controlDict from this template every scenario, so no scenario's
     # keys leak into the next one.

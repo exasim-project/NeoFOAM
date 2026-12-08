@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 from _helpers import run_python
 
+from neofoam.tooling.casebuild import block_mesh
 from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: Half the 0.25 m cell height — the owner-cell centre distance to its wall patch.
@@ -43,11 +44,10 @@ NON_WALL_PATCHES = ("xMin", "xMax", "yMin", "yMax")
 
 def test_kepsilon_near_wall_dist_without_fvschemes_walldist_entry(tmp_path: Path) -> None:
     """kEpsilon initialises without an ``fvSchemes`` ``wallDist`` block, with sane ``y``."""
-    case = walled_case().build_at(tmp_path / "case").path
+    case = (walled_case() | block_mesh()).build_at(tmp_path / "case").path
     # Guard the case: the point of it is the absent scheme block.
     assert "wallDist\n{" not in (case / "system" / "fvSchemes").read_text()
 
-    run_python(PARITY_WORKER, case, "mesh", str(case))
     # builds the closure: no wallDist entry needed
     run_python(PARITY_WORKER, case, "near_wall_dist", str(case))
 

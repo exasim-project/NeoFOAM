@@ -6,7 +6,7 @@
 Run as ``python _alpha_courant_worker.py <case_dir> <request.json>``; emits its
 result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
 mesh, so every scenario of a mesh is evaluated here in a single pass: the mesh
-is generated in-process from ``system/blockMeshDict``, ``alpha.water``/``U`` are
+is read as the test meshed it, ``alpha.water``/``U`` are
 re-seeded per scenario, and ``compute_alpha_courant_number`` is called on the
 resulting state.
 
@@ -17,7 +17,6 @@ every expected number stays hand-derivable.
 
 from __future__ import annotations
 
-import gc
 import json
 import os
 import sys
@@ -34,19 +33,10 @@ from neofoam.solver.incompressibleVoF.incompressibleVoF import (
 )
 
 
-def _generate_mesh(case_dir: Path, runtime: Any) -> None:
-    """Generate constant/polyMesh from system/blockMeshDict, in process."""
-    block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
-    generated = pyf.meshing.generate_blockmesh(runtime, block_dict)
-    del generated  # drop the registered region0 mesh before reading it back
-    gc.collect()
-
-
 def run(case_dir: Path, request: dict[str, Any]) -> dict[str, list[float]]:
     """Evaluate every scenario on this case's mesh; keep the frame alive."""
     arg_list = pyf.argList(["alphaCourantWorker"])
     runtime = pyf.Time(arg_list)
-    _generate_mesh(case_dir, runtime)
     mesh = pyf.fvMesh(runtime)
 
     u = volVectorField.read_field(mesh, "U")
