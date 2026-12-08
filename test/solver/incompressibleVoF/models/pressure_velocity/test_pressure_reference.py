@@ -81,7 +81,7 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm i
     PimpleFvSchemes,
     PimpleFvSolution,
 )
-from neofoam.tooling.casebuild import block_mesh, patch
+from neofoam.tooling.casebuild import patch
 
 from ...conftest import CLOSED_BOX, OPEN_DOMAIN, build_case
 
@@ -110,7 +110,6 @@ def _run_worker(case_name: str, tmp_path_factory: pytest.TempPathFactory) -> Any
     case = build_case(
         tmp_path_factory.mktemp(case_name) / "case",
         *((CLOSED_BOX, CLOSED_REFERENCE) if case_name == "closed" else (OPEN_DOMAIN, NO_REFERENCE)),
-        block_mesh(),
     )
     return run_worker(_WORKER, case, str(case))
 
