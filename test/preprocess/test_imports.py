@@ -17,10 +17,10 @@ package — where an MCP or agent frontend would import it — is a regression.
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import pytest
+from _import_checks import imported_roots
 
 import neofoam.preprocess
 
@@ -33,17 +33,6 @@ NUMPY_ONLY_MODULES = sorted(PACKAGE_DIR / name for name in ("config.py", "script
 CASE_LOADERS = ("load_config", "load_script", "set_fields_for_case")
 
 
-def _imported_roots(source: str) -> set[str]:
-    """The top-level package of every ``import x`` / ``from x import y`` in a module."""
-    roots: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            roots.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None and node.level == 0:
-            roots.add(node.module.split(".")[0])
-    return roots
-
-
 def test_every_listed_module_exists() -> None:
     # the list is hand-written: a renamed module would drop out of the scan silently
     missing = [module for module in NUMPY_ONLY_MODULES if not module.is_file()]
@@ -54,7 +43,7 @@ def test_every_listed_module_exists() -> None:
     "module", NUMPY_ONLY_MODULES, ids=lambda path: str(path.relative_to(PACKAGE_DIR))
 )
 def test_no_declaration_layer_module_imports_pybfoam(module: Path) -> None:
-    assert "pybFoam" not in _imported_roots(module.read_text())
+    assert "pybFoam" not in imported_roots(module)
 
 
 def test_the_case_loaders_are_not_on_the_packages_public_surface() -> None:

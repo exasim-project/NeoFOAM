@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-import subprocess
-import sys
 from pathlib import Path
+
+from _import_checks import assert_imports_without_mcp
 
 from neofoam.framework.validation import (
     CaseContext,
@@ -71,10 +71,4 @@ def test_finding_and_report_round_trip_json() -> None:
 def test_validation_package_imports_without_mcp() -> None:
     # pybFoam is a hard dependency the eager ``neofoam`` import always pulls; only the
     # optional mcp extra must stay unloaded when importing the validation package.
-    code = (
-        "import sys, neofoam.framework.validation\n"
-        "assert not any(m.startswith('neofoam.mcp') for m in sys.modules), 'mcp leaked'\n"
-        "assert 'fastmcp' not in sys.modules, 'fastmcp leaked'\n"
-    )
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
+    assert_imports_without_mcp("neofoam.framework.validation")

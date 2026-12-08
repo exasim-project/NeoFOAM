@@ -21,14 +21,14 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Iterator
 
 import pytest
 
-from neofoam.core.plugin_system import PluginSystem
 from neofoam.postprocess import Binary, Box, Sphere
 from neofoam.preprocess.script import load_script, set_fields_for_case
 from neofoam.tooling.workspace import CaseAccessError
+
+pytestmark = pytest.mark.usefixtures("restore_plugins")
 
 CASES = Path(__file__).parent / "cases"
 
@@ -38,17 +38,6 @@ def _case(tmp_path: Path, name: str) -> Path:
     case_dir = tmp_path / name
     shutil.copytree(CASES / name, case_dir)
     return case_dir
-
-
-@pytest.fixture(autouse=True)
-def restore_plugin_registries() -> Iterator[None]:
-    """Unregister what a script registered, so the next test sees a clean union."""
-    before = {family: list(plugins) for family, plugins in PluginSystem.list_plugins().items()}
-    yield
-    for family, plugins in PluginSystem.list_plugins().items():
-        for plugin_cls in list(plugins):
-            if plugin_cls not in before.get(family, []):
-                PluginSystem.remove_plugin_model(family, plugin_cls)
 
 
 def test_a_script_declares_its_defaults_and_regions(tmp_path: Path) -> None:

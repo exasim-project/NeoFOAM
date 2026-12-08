@@ -17,27 +17,16 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Iterator
 
 import pytest
 
-from neofoam.core.plugin_system import PluginSystem
 from neofoam.postprocess.config import PostProcessConfig, resolve_table
 from neofoam.postprocess.table import tables_for_case
 from neofoam.postprocess.writers.csv import CsvWriter
 
+pytestmark = pytest.mark.usefixtures("restore_plugins")
+
 CASES = Path(__file__).parent.parent / "cases"
-
-
-@pytest.fixture(autouse=True)
-def restore_plugin_registries() -> Iterator[None]:
-    """Unregister what a case script registered, so the next test sees a clean union."""
-    before = {family: list(plugins) for family, plugins in PluginSystem.list_plugins().items()}
-    yield
-    for family, plugins in PluginSystem.list_plugins().items():
-        for plugin_cls in list(plugins):
-            if plugin_cls not in before.get(family, []):
-                PluginSystem.remove_plugin_model(family, plugin_cls)
 
 
 def _case(tmp_path: Path, name: str) -> Path:

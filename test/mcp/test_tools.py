@@ -39,10 +39,7 @@ SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzD
 NO_FINAL_VELOCITY_SOLVER = REPO_ROOT / "test" / "io" / "cases" / "no_final_velocity_solver"
 TUBE_BANK = Path(__file__).parent / "cases" / "tube_bank"
 
-
-@pytest.fixture
-def solver() -> Any:
-    return resolve_solver("incompressibleFluid")
+SOLVER = resolve_solver("incompressibleFluid")
 
 
 def test_all_tool_names_match_the_spec_literal_list() -> None:
@@ -72,9 +69,9 @@ def test_list_solvers_lists_incompressible_fluid() -> None:
     assert "incompressibleFluid" in tools.list_solvers()
 
 
-def test_tool_catalog_lists_tools_with_step_schema_and_config(solver: Any) -> None:
+def test_tool_catalog_lists_tools_with_step_schema_and_config() -> None:
     """Each preprocessing tool is catalogued with its entry schema + the config it reads."""
-    catalog = tools.tool_catalog(solver)
+    catalog = tools.tool_catalog(SOLVER)
     by_name = {t.name: t for t in catalog}
     assert {"blockMesh", "snappyHexMesh", "checkMesh"} <= set(by_name)
     # the preprocess.yaml entry schema (its ``tool`` key + options)
@@ -88,8 +85,8 @@ def test_tool_catalog_lists_tools_with_step_schema_and_config(solver: Any) -> No
     assert by_name["checkMesh"].dict_file is None and by_name["checkMesh"].config is None
 
 
-def test_model_catalog_is_case_free_with_expected_names(solver: Any) -> None:
-    entries = tools.model_catalog(solver)
+def test_model_catalog_is_case_free_with_expected_names() -> None:
+    entries = tools.model_catalog(SOLVER)
     assert all(isinstance(e, ModelEntryDTO) for e in entries)
     names = {e.name for e in entries}
     assert {"courant", "maxDeltaT", "boussinesq"} <= names
@@ -106,35 +103,35 @@ def test_model_catalog_is_case_free_with_expected_names(solver: Any) -> None:
     assert "ModelMetaclass" not in text
 
 
-def test_list_configs_includes_control_dict_with_file(solver: Any) -> None:
-    configs = tools.list_configs(solver)
+def test_list_configs_includes_control_dict_with_file() -> None:
+    configs = tools.list_configs(SOLVER)
     assert all(isinstance(c, ConfigInfoDTO) for c in configs)
     cd = next(c for c in configs if c.cls_name == "ControlDictConfig")
     assert cd.file == "system/controlDict"
 
 
-def test_config_schema_has_schema_ui_and_defaults(solver: Any) -> None:
-    dto = tools.config_schema(solver, "ControlDictConfig")
+def test_config_schema_has_schema_ui_and_defaults() -> None:
+    dto = tools.config_schema(SOLVER, "ControlDictConfig")
     assert isinstance(dto, ConfigSchemaDTO)
     assert dto.json_schema and "properties" in dto.json_schema
     assert dto.defaults["application"] == "pimpleFoam"
     assert isinstance(dto.ui_schema, dict)
 
 
-def test_config_schema_unknown_name_errors(solver: Any) -> None:
+def test_config_schema_unknown_name_errors() -> None:
     with pytest.raises(ValueError):
-        tools.config_schema(solver, "NoSuchConfig")
+        tools.config_schema(SOLVER, "NoSuchConfig")
 
 
-def test_config_schema_accepts_snake_case_name(solver: Any) -> None:
+def test_config_schema_accepts_snake_case_name() -> None:
     """The snake_case name list_configs advertises round-trips into config_schema."""
-    dto = tools.config_schema(solver, "control_dict_config")
+    dto = tools.config_schema(SOLVER, "control_dict_config")
     assert dto.json_schema and "properties" in dto.json_schema
 
 
-def test_case_spec_schema_describes_the_save_case_envelope(solver: Any) -> None:
+def test_case_spec_schema_describes_the_save_case_envelope() -> None:
     """case_spec_schema lists the snake-case config keys save_case accepts."""
-    dto = tools.case_spec_schema(solver)
+    dto = tools.case_spec_schema(SOLVER)
     assert dto.json_schema and "properties" in dto.json_schema
     # the keys are exactly the schema's properties, and cover the always-needed configs
     assert set(dto.config_keys) == set(dto.json_schema["properties"])
@@ -221,10 +218,10 @@ def _stage_mesh_dicts_with_u(tmp_path: Path, frontback_bc: str) -> Any:
     write_configs([u], case_dir=tmp_path)
 
 
-def test_validate_case_flags_constraint_patch_mismatch(solver: Any, tmp_path: Path) -> None:
+def test_validate_case_flags_constraint_patch_mismatch(tmp_path: Path) -> None:
     """A BC type that doesn't match a constraint mesh patch is an error with a fix."""
     _stage_mesh_dicts_with_u(tmp_path, frontback_bc="empty")  # mesh patch is symmetry
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
     assert not report.ok
     hit = next(
         f
@@ -234,10 +231,10 @@ def test_validate_case_flags_constraint_patch_mismatch(solver: Any, tmp_path: Pa
     assert hit.fix and "symmetry" in hit.fix
 
 
-def test_validate_case_accepts_matching_constraint_patch(solver: Any, tmp_path: Path) -> None:
+def test_validate_case_accepts_matching_constraint_patch(tmp_path: Path) -> None:
     """With the correct symmetry BC, there is no patch-mismatch finding for frontBack."""
     _stage_mesh_dicts_with_u(tmp_path, frontback_bc="symmetry")
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
     assert not any("frontBack" in f.message for f in report.findings)
 
 
@@ -246,20 +243,20 @@ def _write(path: Path, body: str) -> None:
     path.write_text("FoamFile{ version 2.0; format ascii; class dictionary; object x; }\n" + body)
 
 
-def test_validate_case_requires_constant_g_when_boussinesq(solver: Any, tmp_path: Path) -> None:
+def test_validate_case_requires_constant_g_when_boussinesq(tmp_path: Path) -> None:
     """Boussinesq (beta+TRef in transportProperties) without constant/g is an error."""
     _write(tmp_path / "constant" / "transportProperties", "beta 3e-3;\nTRef 300;\n")
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
     hit = next(f for f in report.findings if f.file == "constant/g")
     assert hit.level == "error" and hit.fix and "value (0 -9.81 0)" in hit.fix
     # authoring the config clears the finding
     write_configs([GravityConfig()], case_dir=tmp_path)
     assert not any(
-        f.file == "constant/g" for f in tools.validate_case(solver, str(tmp_path)).findings
+        f.file == "constant/g" for f in tools.validate_case(SOLVER, str(tmp_path)).findings
     )
 
 
-def test_validate_case_buoyant_p_needs_no_pfinal(solver: Any, tmp_path: Path) -> None:
+def test_validate_case_buoyant_p_needs_no_pfinal(tmp_path: Path) -> None:
     """In a Boussinesq case the vestigial 'p' solver needs no 'pFinal' (p_rgh is solved).
 
     The buoyantBoussinesq tutorials ship U/UFinal + p_rgh/p_rghFinal + a plain 'p'
@@ -274,13 +271,13 @@ def test_validate_case_buoyant_p_needs_no_pfinal(solver: Any, tmp_path: Path) ->
         "  p_rghFinal{ solver GAMG; smoother GaussSeidel; }\n"
         "  U{ solver smoothSolver; } }\n",
     )
-    findings = tools.validate_case(solver, str(tmp_path)).findings
+    findings = tools.validate_case(SOLVER, str(tmp_path)).findings
     msgs = [f.message for f in findings]
     assert not any("pFinal" in m for m in msgs)  # p is vestigial → no pFinal needed
     assert any("UFinal" in m for m in msgs)  # a real missing Final is still flagged
 
 
-def test_validate_case_flags_wall_function_in_laminar_case(solver: Any, tmp_path: Path) -> None:
+def test_validate_case_flags_wall_function_in_laminar_case(tmp_path: Path) -> None:
     """A ``*WallFunction`` BC is invalid when turbulence is laminar; fix → calculated."""
     _write(tmp_path / "constant" / "turbulenceProperties", "simulationType laminar;\n")
     _write(
@@ -288,7 +285,7 @@ def test_validate_case_flags_wall_function_in_laminar_case(solver: Any, tmp_path
         "boundaryField{ walls{ type compressible::alphatWallFunction; value uniform 0; }\n"
         "inlet{ type calculated; value uniform 0; } }\n",
     )
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
     hit = next(f for f in report.findings if f.file == "0/alphat")
     assert "walls" in hit.message and "laminar" in hit.message
     assert hit.fix and "calculated" in hit.fix
@@ -297,7 +294,7 @@ def test_validate_case_flags_wall_function_in_laminar_case(solver: Any, tmp_path
 
 
 def test_validate_case_errors_when_a_boundary_type_cannot_be_read(
-    solver: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An unreadable boundary type is an error, never a silently skipped check.
 
@@ -311,16 +308,14 @@ def test_validate_case_errors_when_a_boundary_type_cannot_be_read(
         return {}
 
     monkeypatch.setattr(checks_mod, "read_section", fake_read_section)
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
 
     assert not report.ok
     hit = next(f for f in report.findings if f.file == "0/U" and "frontBack" in f.message)
     assert hit.level == "error" and "could not be read" in hit.message
 
 
-def test_validate_case_reads_boundary_through_dictread_without_truncation(
-    solver: Any, tmp_path: Path
-) -> None:
+def test_validate_case_reads_boundary_through_dictread_without_truncation(tmp_path: Path) -> None:
     """A field carrying a vector `value` leaf still gets its constraint mismatch flagged.
 
     Guards the extraction: a non-scalar sibling leaf must not truncate the
@@ -333,42 +328,42 @@ def test_validate_case_reads_boundary_through_dictread_without_truncation(
         "boundaryField{ frontBack{ type empty; }\n"
         "  inlet{ type fixedValue; value uniform (1 0 0); } }\n",
     )
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
     assert any(
         f.file == "0/U" and "frontBack" in f.message and "symmetry" in f.message
         for f in report.findings
     )
 
 
-def test_read_case_returns_file_texts(solver: Any) -> None:
-    dto = tools.read_case(solver, str(SOURCE_CASE))
+def test_read_case_returns_file_texts() -> None:
+    dto = tools.read_case(SOLVER, str(SOURCE_CASE))
     assert isinstance(dto, CaseTextDTO)
     assert "system/controlDict" in dto.files
     assert dto.files["system/controlDict"].strip()
 
 
-def test_load_case_returns_case_spec_dump(solver: Any) -> None:
-    dto = tools.load_case(solver, str(SOURCE_CASE))
+def test_load_case_returns_case_spec_dump() -> None:
+    dto = tools.load_case(SOLVER, str(SOURCE_CASE))
     assert isinstance(dto, CaseSpecDTO)
     assert dto.values["control_dict_config"] is not None
 
 
-def test_read_case_missing_dir_raises_naming_path(solver: Any, tmp_path: Path) -> None:
+def test_read_case_missing_dir_raises_naming_path(tmp_path: Path) -> None:
     missing = tmp_path / "no_such_case"
     with pytest.raises(ValueError, match=str(missing)):
-        tools.read_case(solver, str(missing))
+        tools.read_case(SOLVER, str(missing))
 
 
-def test_load_case_missing_dir_raises_naming_path(solver: Any, tmp_path: Path) -> None:
+def test_load_case_missing_dir_raises_naming_path(tmp_path: Path) -> None:
     missing = tmp_path / "no_such_case"
     with pytest.raises(ValueError, match=str(missing)):
-        tools.load_case(solver, str(missing))
+        tools.load_case(SOLVER, str(missing))
 
 
-def test_save_case_validates_then_writes(solver: Any, tmp_path: Path) -> None:
-    spec_dump = load_case(SOURCE_CASE, solver=solver).model_dump()
+def test_save_case_validates_then_writes(tmp_path: Path) -> None:
+    spec_dump = load_case(SOURCE_CASE, solver=SOLVER).model_dump()
 
-    result = tools.save_case(solver, spec_dump, str(tmp_path))
+    result = tools.save_case(SOLVER, spec_dump, str(tmp_path))
 
     assert result.written, "no files reported as written"
     for rel in ("system/controlDict", "constant/transportProperties"):
@@ -376,40 +371,40 @@ def test_save_case_validates_then_writes(solver: Any, tmp_path: Path) -> None:
     assert result.case_spec["control_dict_config"] is not None
 
 
-def test_save_case_rejects_malformed_without_writing(solver: Any, tmp_path: Path) -> None:
+def test_save_case_rejects_malformed_without_writing(tmp_path: Path) -> None:
     target = tmp_path / "out"
     target.mkdir()
     sentinel = target / "keepme.txt"
     sentinel.write_text("pre-existing")
 
     with pytest.raises(ValueError):
-        tools.save_case(solver, {"control_dict_config": "not a dict"}, str(target))
+        tools.save_case(SOLVER, {"control_dict_config": "not a dict"}, str(target))
 
     # No partial write: the sentinel is untouched and nothing new was created.
     assert sentinel.read_text() == "pre-existing"
     assert list(target.iterdir()) == [sentinel]
 
 
-def test_save_case_rejects_an_escaping_target(solver: Any, tmp_path: Path) -> None:
+def test_save_case_rejects_an_escaping_target(tmp_path: Path) -> None:
     ws = Workspace.at(tmp_path)
     with pytest.raises(CaseAccessError):
-        tools.save_case(solver, {}, "../escape", workspace=ws)
+        tools.save_case(SOLVER, {}, "../escape", workspace=ws)
 
 
-def test_save_case_keeps_the_regex_entries_of_its_source_dir(solver: Any, tmp_path: Path) -> None:
+def test_save_case_keeps_the_regex_entries_of_its_source_dir(tmp_path: Path) -> None:
     """pitzDaily's ``"(U|nuTilda)Final"`` holds ``nuTildaFinal``, which no config declares."""
-    spec_dump = load_case(SOURCE_CASE, solver=solver).model_dump()
+    spec_dump = load_case(SOURCE_CASE, solver=SOLVER).model_dump()
 
-    tools.save_case(solver, spec_dump, str(tmp_path), source_dir=str(SOURCE_CASE))
+    tools.save_case(SOLVER, spec_dump, str(tmp_path), source_dir=str(SOURCE_CASE))
 
     fv_solution = pyf.dictionary.read(str(tmp_path / "system" / "fvSolution"))
     assert pyf.Pattern("(U|nuTilda)Final") in fv_solution.subDict("solvers").keys()
 
 
-def test_save_case_rejects_an_escaping_source_dir(solver: Any, tmp_path: Path) -> None:
+def test_save_case_rejects_an_escaping_source_dir(tmp_path: Path) -> None:
     ws = Workspace.at(tmp_path)
     with pytest.raises(CaseAccessError):
-        tools.save_case(solver, {}, "out", source_dir="../escape", workspace=ws)
+        tools.save_case(SOLVER, {}, "out", source_dir="../escape", workspace=ws)
 
 
 def test_workspace_info_reports_unconfined_by_default() -> None:
@@ -486,7 +481,7 @@ def test_import_geometry_missing_stl_raises_before_writing_manifest(
     assert not (tmp_path / "manifest.json").exists()
 
 
-def test_load_case_surfaces_dropped_configs_as_warnings(solver: Any, tmp_path: Path) -> None:
+def test_load_case_surfaces_dropped_configs_as_warnings(tmp_path: Path) -> None:
     """A present-but-invalid config is reported in warnings, not silently nulled (F5)."""
     # A transportProperties that parses as OpenFOAM but does NOT validate into
     # TransportPropertiesConfig (``nu`` is a scalar; a vector fails the schema). This
@@ -500,31 +495,29 @@ def test_load_case_surfaces_dropped_configs_as_warnings(solver: Any, tmp_path: P
         "transportModel   Newtonian;\nnu   ( 1 2 3 );\n"
     )
 
-    dto = tools.load_case(solver, str(tmp_path))
+    dto = tools.load_case(SOLVER, str(tmp_path))
 
     assert dto.values["transport_properties_config"] is None
     hit = next(w for w in dto.warnings if w.file == "constant/transportProperties")
     assert hit.config == "TransportPropertiesConfig" and hit.reason
 
 
-def test_load_case_has_no_warnings_for_a_clean_case(solver: Any, tmp_path: Path) -> None:
+def test_load_case_has_no_warnings_for_a_clean_case(tmp_path: Path) -> None:
     """A case that spells every PIMPLE key out round-trips with an empty warnings list (F5)."""
     clean_case = CASES["setup_pimple"].build_at(tmp_path / "case").path
-    assert tools.load_case(solver, str(clean_case)).warnings == []
+    assert tools.load_case(SOLVER, str(clean_case)).warnings == []
 
 
-def test_load_case_warns_about_a_slice_with_missing_keys(solver: Any) -> None:
+def test_load_case_warns_about_a_slice_with_missing_keys() -> None:
     """The case names ``pFinal`` but no ``UFinal``, which the PIMPLE slice requires."""
-    warnings = tools.load_case(solver, str(NO_FINAL_VELOCITY_SOLVER)).warnings
+    warnings = tools.load_case(SOLVER, str(NO_FINAL_VELOCITY_SOLVER)).warnings
 
     assert [(w.file, w.config, w.reason) for w in warnings] == [
         ("system/fvSolution", "Pimple_fvSolution", "missing solvers.UFinal")
     ]
 
 
-def test_validate_case_reads_constraint_patches_from_manifest_pre_mesh(
-    solver: Any, tmp_path: Path
-) -> None:
+def test_validate_case_reads_constraint_patches_from_manifest_pre_mesh(tmp_path: Path) -> None:
     """Before any mesh dict, a manifest's constraint patch drives the BC check (F4)."""
     tri = tmp_path / "constant" / "triSurface"
     tri.mkdir(parents=True)
@@ -539,7 +532,7 @@ def test_validate_case_reads_constraint_patches_from_manifest_pre_mesh(
         "boundaryField{ frontBack{ type symmetry; }\n"
         "  inlet{ type fixedValue; value uniform (1 0 0); } }\n",
     )
-    report = tools.validate_case(solver, str(tmp_path))
+    report = tools.validate_case(SOLVER, str(tmp_path))
     assert any(
         f.file == "0/U" and "frontBack" in f.message and "empty" in f.message
         for f in report.findings
@@ -547,10 +540,10 @@ def test_validate_case_reads_constraint_patches_from_manifest_pre_mesh(
 
 
 @pytest.mark.parametrize("verb", ["read_case", "load_case", "validate_case", "case_patches"])
-def test_read_verbs_reject_an_escaping_case_dir(solver: Any, tmp_path: Path, verb: str) -> None:
+def test_read_verbs_reject_an_escaping_case_dir(tmp_path: Path, verb: str) -> None:
     ws = Workspace.at(tmp_path)
     fn = getattr(tools, verb)  # test-only reflection over the tool surface
-    args = (solver, "../escape") if verb != "case_patches" else ("../escape",)
+    args = (SOLVER, "../escape") if verb != "case_patches" else ("../escape",)
     with pytest.raises(CaseAccessError):
         fn(*args, workspace=ws)
 
