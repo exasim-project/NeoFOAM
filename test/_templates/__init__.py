@@ -7,7 +7,9 @@ The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds from, ca
 ``system/controlDict``: CTest copies in the one CMake generates for each case.
 
 Each template's box mesh is a value of ``meshes.py``, written as its ``system/blockMeshDict``
-without meshing; ``block_mesh()`` meshes it.
+without meshing; ``block_mesh()`` meshes it. A template commits only ``system/`` and
+``constant/``: its ``0/`` fields are written by ``field()`` steps, each boundary condition
+named per patch, so no mesh is needed to build it.
 
 A test starts from a template and patches what it needs::
 
@@ -20,14 +22,38 @@ Every entry is written out: no regex keys and no ``$``/``#`` macros
 from pathlib import Path
 
 from _templates.meshes import CAVITY_20X20, LAMINAR_DUCT, RAS_CUBE, scalar_square
-from neofoam.tooling.casebuild import from_template, write
+from neofoam.fields.bc import FixedValueBC, NoSlipBC, ZeroGradientBC
+from neofoam.tooling.casebuild import Dim, field, from_template, write
 
 _HERE = Path(__file__).parent
 
 #: Laminar 1 x 0.5 x 0.5 duct (inlet, outlet, walls), 16 x 8 x 8 cells, pimpleFoam, two time
 #: steps; the develop ``test/solver/incompressibleFluid/preprocess_case`` without its snappyHexMesh
 #: input.
-LAMINAR_BOX = from_template(_HERE / "laminar_box") | write("system/blockMeshDict", LAMINAR_DUCT)
+LAMINAR_BOX = (
+    from_template(_HERE / "laminar_box")
+    | write("system/blockMeshDict", LAMINAR_DUCT)
+    | field(
+        "p",
+        dimensions=Dim.PRESSURE_KINEMATIC,
+        internal=0.0,
+        bc={
+            "inlet": ZeroGradientBC(),
+            "outlet": FixedValueBC(value=0.0),
+            "walls": ZeroGradientBC(),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(0.0, 0.0, 0.0),
+        bc={
+            "inlet": FixedValueBC(value=(1.0, 0.0, 0.0)),
+            "outlet": ZeroGradientBC(),
+            "walls": NoSlipBC(),
+        },
+    )
+)
 
 #: Laplacian test box (``scale 1``, 3 x 3 x 1 cells) with T and U; from
 #: develop's ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.

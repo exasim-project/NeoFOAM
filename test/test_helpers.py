@@ -13,6 +13,7 @@ package (``incompressibleFluid``), whose ``run`` the helper calls. The runners s
 the opposite value.
 """
 
+import shutil
 from pathlib import Path
 
 import _helpers
@@ -28,11 +29,15 @@ from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, empty
 CAVITY = LAMINAR_BOX | copy(
     Path(__file__).parent / "solver" / "incompressibleFluid" / "preprocess_case", "."
 )
-INITIAL_FIELDS = Path(__file__).parent / "_templates" / "laminar_box" / "0"
 ECHO_WORKER = Path(__file__).parent / "_echo_worker.py"
 MUTE_WORKER = Path(__file__).parent / "_worker.py"  # defines emit, never calls it
 
 END_TIME = 0.0002
+
+
+def _copy_initial_fields_to_time_one(case: CaseDir) -> None:
+    """Give the case a ``1/`` that holds its ``0/`` fields."""
+    shutil.copytree(case.path / "0", case.path / "1")
 
 
 @pytest.fixture
@@ -66,7 +71,7 @@ def test_run_solver_time_ignores_a_later_time_the_case_held(tmp_path: Path) -> N
         CAVITY
         | block_mesh()
         | patch("system/controlDict", writeInterval=1)
-        | copy(INITIAL_FIELDS, "1")
+        | _copy_initial_fields_to_time_one
     )
     case = pipeline.build_at(tmp_path / "case")
 
