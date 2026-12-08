@@ -8,15 +8,14 @@ single process that constructs several ``Foam::Time`` objects (mesh generation,
 the pybFoam reference read, the NeoN subject read) corrupts that registry and
 segfaults intermittently. Each role here therefore runs in its own fresh process
 — exactly **one** ``Foam::Time`` per process — and hands its result to the parent
-through a ``.npy`` file. The parents only orchestrate subprocesses (see
-:mod:`_parity_case`) and compare arrays; they never touch OpenFOAM.
+through a ``.npy`` file. The parents only build the case (see :mod:`_parity_case`),
+orchestrate subprocesses and compare arrays; they never build a model.
 
 Roles (``python _parity_worker.py <role> <case_dir>``):
 
-* ``mesh``      — generate the block mesh only, for a case that already ships its
-  own ``0`` fields (``setup`` would overwrite them).
-* ``setup``     — generate the block mesh and seed **identical** random ``U`` /
-  ``k`` / ``epsilon`` fields on disk (both backends then read the same bytes).
+* ``mesh``      — generate the block mesh only, for a case that ships its own ``0``
+  fields. Seeded random fields are written by the case itself
+  (:data:`~_parity_case.SEEDED_TURBULENCE`), so both backends read the same bytes.
 * ``reference`` — build the trusted pybFoam turbulence model, advance one
   ``correct`` step, write ``reference_<field>.npy`` for each of :data:`COMPARE_FIELDS`.
 * ``subject``   — build the pure-Python NeoN ModelSpec model, advance one
@@ -48,82 +47,6 @@ os.environ.setdefault("FOAM_SIGFPE", "false")
 
 # The single time step both backends advance (matches controlDict deltaT).
 DELTA_T = 5.0e-5
-# Deterministic seed → the random k / epsilon are reproducible across runs.
-SEED = 20260711
-
-
-def _foam_scalar_field(name: str, dimensions: str, values: np.ndarray) -> str:
-    """Render an OpenFOAM ``volScalarField`` with a nonuniform internal field.
-
-    The boundary is all-``zeroGradient`` (no wall functions); only the internal
-    field carries the per-cell random values. Written by both-read semantics: the
-    same file feeds pybFoam and NeoN, so the cell ordering need only be
-    self-consistent, which OpenFOAM's own reader guarantees.
-    """
-    body = "\n".join(f"{v:.16e}" for v in values)
-    return f"""/*--------------------------------*- C++ -*----------------------------------*\\
-\\*---------------------------------------------------------------------------*/
-FoamFile
-{{
-    version     2.0;
-    format      ascii;
-    class       volScalarField;
-    object      {name};
-}}
-
-dimensions      {dimensions};
-
-internalField   nonuniform List<scalar>
-{len(values)}
-(
-{body}
-)
-;
-
-boundaryField
-{{
-    ".*"
-    {{
-        type            zeroGradient;
-    }}
-}}
-"""
-
-
-def _foam_vector_field(name: str, dimensions: str, values: np.ndarray) -> str:
-    """Render an OpenFOAM ``volVectorField`` with a nonuniform internal field.
-
-    Boundary is all-``zeroGradient``. On the Cartesian box this keeps ``createPhi``
-    divergence-free for the seeded velocity (see :func:`role_setup`).
-    """
-    body = "\n".join(f"({v[0]:.16e} {v[1]:.16e} {v[2]:.16e})" for v in values)
-    return f"""/*--------------------------------*- C++ -*----------------------------------*\\
-\\*---------------------------------------------------------------------------*/
-FoamFile
-{{
-    version     2.0;
-    format      ascii;
-    class       volVectorField;
-    object      {name};
-}}
-
-dimensions      {dimensions};
-
-internalField   nonuniform List<vector>
-{len(values)}
-(
-{body}
-)
-;
-
-boundaryField
-{{
-    ".*"
-    {{
-        type            zeroGradient;
-    }}
-}}
-"""
 
 
 def role_mesh(case: Path) -> None:
@@ -131,40 +54,6 @@ def role_mesh(case: Path) -> None:
     time = pyf.Time(str(case.parent), case.name)
     block_dict = pyf.dictionary.read(str(case / "system" / "blockMeshDict"))
     pyf.meshing.generate_blockmesh(time, block_dict, False, "constant")
-
-
-def role_setup(case: Path) -> None:
-    """Generate the mesh and seed identical random ``U`` / ``k`` / ``epsilon`` on disk.
-
-    ``U = (a y + b z, c x + d z, e x + f y)`` is analytically divergence-free (each
-    component is independent of its own coordinate, so ``div U = 0`` exactly) yet has
-    a full off-diagonal ``grad U`` — so turbulent production ``G = nut(grad U && …)``
-    is genuinely exercised while ``createPhi(U)`` stays divergence-free (the
-    ``div U`` dilatation terms OpenFOAM's kEpsilon adds then vanish identically on
-    both backends, rather than being dropped only on the NeoN side).
-    """
-    time = pyf.Time(str(case.parent), case.name)
-    block_dict = pyf.dictionary.read(str(case / "system" / "blockMeshDict"))
-    pyf.meshing.generate_blockmesh(time, block_dict, False, "constant")
-    mesh = pyf.fvMesh(time)
-    n = mesh.nCells()
-
-    rng = np.random.default_rng(SEED)
-    centres = np.asarray(mesh.C().internalField())  # (n, 3) cell centres, mesh order
-    x, y, z = centres[:, 0], centres[:, 1], centres[:, 2]
-    a, b, c, d, e, f = rng.uniform(-2.0, 2.0, 6)
-    u = np.stack([a * y + b * z, c * x + d * z, e * x + f * y], axis=1)
-    # Positive, physically plausible spreads about the template uniform values.
-    k = rng.uniform(0.2, 0.6, n)
-    epsilon = rng.uniform(8.0, 20.0, n)
-    nu_tilda = rng.uniform(1.0e-4, 2.0e-3, n)  # chi = nuTilda/nu ~ 10..200
-    omega = rng.uniform(50.0, 500.0, n)  # omega ~ epsilon/(betaStar k)
-
-    (case / "0" / "U").write_text(_foam_vector_field("U", "[0 1 -1 0 0 0 0]", u))
-    (case / "0" / "k").write_text(_foam_scalar_field("k", "[0 2 -2 0 0 0 0]", k))
-    (case / "0" / "epsilon").write_text(_foam_scalar_field("epsilon", "[0 2 -3 0 0 0 0]", epsilon))
-    (case / "0" / "nuTilda").write_text(_foam_scalar_field("nuTilda", "[0 2 -1 0 0 0 0]", nu_tilda))
-    (case / "0" / "omega").write_text(_foam_scalar_field("omega", "[0 0 -1 0 0 0 0]", omega))
 
 
 # The fields compared cell-by-cell between the two backends after one ``correct``
@@ -326,7 +215,6 @@ def role_near_wall_dist(case: Path) -> None:
 
 _ROLES = {
     "mesh": role_mesh,
-    "setup": role_setup,
     "reference": role_reference,
     "subject": role_subject,
     "subject_fb": role_subject_fb,
