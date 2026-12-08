@@ -7,11 +7,10 @@ Exactly **one** complete case is committed: ``turbulence_box/`` (:data:`TURBULEN
 a wall-free box carrying the solver settings (``controlDict`` / ``fvSchemes`` /
 ``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
 shares, each boundary written out per patch. The walled cases start from it and
-``patch`` what differs: their mesh's block and patch types (:func:`box_mesh`) and the
-``0/`` fields. Only the seeded nonuniform ``0/`` fields of the wall-function case stay
-committed (``wall_function_base/0``), laid over the base with
-:func:`~neofoam.tooling.casebuild.copy`. The six-face box cases of other test areas
-(``fields``, ``viscosity``, the NeoN solver comparison) start from the same base.
+``patch`` what differs: their mesh's block and patch types (:func:`box_mesh`, or
+:func:`~neofoam.tooling.casebuild.box`) and the ``0/`` fields. The six-face box cases of
+other test areas (``fields``, ``viscosity``, the NeoN solver comparison) start from the
+same base.
 
 No ``constant/turbulenceProperties`` is committed at all: :func:`turbulence_properties`
 writes one from :data:`COEFFS`, so every coefficient appears exactly once, in Python,
@@ -34,12 +33,15 @@ from typing import Any
 import numpy as np
 import pybFoam as pyf
 
+from neofoam.fields.bc import NoSlipBC, WallFunctionBC
 from neofoam.tooling.casebuild import (
+    SIDES,
+    Patch,
     Pipeline,
     Step,
     block_mesh,
+    box,
     configs,
-    copy,
     empty,
     field,
     from_template,
@@ -55,10 +57,6 @@ PARITY_WORKER = _HERE / "_parity_worker.py"
 
 #: The one complete case; every other case starts from it.
 TURBULENCE_BOX = _HERE / "turbulence_box"
-
-#: The seeded nonuniform ``0/`` fields of :func:`wall_function_case`, whose boundaries
-#: are wall functions on the four x/z faces. Not runnable on their own.
-WALL_FUNCTION_FIELDS = _HERE / "wall_function_base" / "0"
 
 #: The base's ``fvSchemes`` entries that only the turbulence closures use, for the cases
 #: that solve no turbulence and drop them.
@@ -268,8 +266,9 @@ def wall_function_case(model: str) -> Pipeline:
 
     4 x 4 x 4 uniform cells, so the 16 cells along the four x/z edges each carry two
     wall faces: that exercises the corner weight (1/nWallFaces) of the epsilon / omega
-    wall functions, which a single-wall case never reaches. The ``0/`` fields are
-    committed seeded data (:data:`WALL_FUNCTION_FIELDS`).
+    wall functions, which a single-wall case never reaches. ``k`` / ``epsilon`` /
+    ``omega`` are seeded random, written as exact doubles; ``U`` is
+    :func:`_wall_parallel_velocity`.
 
     ``nu = 2e-3`` is chosen so the wall-face
     ``y+ = Cmu^0.25 y sqrt(k) / nu = 34.2 sqrt(k)`` straddles ``yPlusLam = 11.53`` over
@@ -277,10 +276,40 @@ def wall_function_case(model: str) -> Pipeline:
     STEPWISE ``nutkWallFunction``, ``k`` above it in the log branch — so both branches
     are taken within one run.
     """
+    rng = np.random.default_rng(SEED)
+    walls = ("xMin", "xMax", "zMin", "zMax")
+    patches = {side: Patch(side, type="wall" if side in walls else "patch") for side in SIDES}
+
+    def wall_function(kind: str, value: float) -> dict[str, WallFunctionBC]:
+        return {wall: WallFunctionBC(type=kind, value=value) for wall in walls}
+
     return (
         from_template(TURBULENCE_BOX)
-        | box_mesh((4, 4, 4), ("xMin", "xMax", "zMin", "zMax"))
-        | copy(WALL_FUNCTION_FIELDS, "0")
+        | block_mesh(box(n=(4, 4, 4), dims=(1.0, 1.0, 1.0), patches=patches))
+        | patch("system/controlDict", writePrecision=17)
+        | field("U", internal=_wall_parallel_velocity, bc=dict.fromkeys(walls, NoSlipBC()))
+        | field("k", internal=rng.uniform(0.02, 0.25, 64), bc=wall_function("kqRWallFunction", 0.1))
+        | field(
+            "epsilon",
+            internal=rng.uniform(8.0, 20.0, 64),
+            bc=wall_function("epsilonWallFunction", 14.855),
+        )
+        | field(
+            "omega",
+            internal=rng.uniform(50.0, 500.0, 64),
+            bc=wall_function("omegaWallFunction", 100.0),
+        )
+        | field("nut", bc=wall_function("nutkWallFunction", 0.0))
         | patch("constant/transportProperties", nu=2.0e-3)
         | turbulence_properties(model)
     )
+
+
+def _wall_parallel_velocity(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
+    """``U = (0, 2x + 1.5z, 0)``: divergence-free, with no component normal to an x/z wall.
+
+    So ``createPhi(U)`` is conservative to round-off and the dilatation terms OpenFOAM's
+    kEpsilon / kOmegaSST carry vanish identically on both backends.
+    """
+    x, _, z = np.asarray(mesh.C().internalField()).T
+    return np.stack([np.zeros_like(x), 2.0 * x + 1.5 * z, np.zeros_like(x)], axis=1)

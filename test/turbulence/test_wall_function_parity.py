@@ -31,8 +31,9 @@ Three properties of the case make it discriminating where a stock walled box is 
   conservative. Seeding a ``U`` whose interpolated flux is *not* conservative
   would measure that omission instead of the wall functions.
 
-One ``Foam::Time`` per process, so the roles run as subprocesses of
-:mod:`_parity_worker` and hand their fields over as ``.npy`` — see that module.
+The case is meshed and seeded while it is built; one ``Foam::Time`` per model build, so
+the roles run as subprocesses of :mod:`_parity_worker` and hand their fields over as
+``.npy`` — see that module.
 """
 
 from __future__ import annotations
@@ -90,8 +91,6 @@ def test_wall_cells_match_pybfoam_after_one_correct(
     """One ``correct`` step leaves the NeoN wall cells equal to pybFoam's."""
     case = wall_function_case(model).build_at(tmp_path / "case").path
 
-    # the case ships its own 0/ fields; do not reseed
-    run_python(PARITY_WORKER, case, "mesh", str(case))
     # pybFoam wall functions
     run_python(PARITY_WORKER, case, "reference", str(case))
     # the NeoN closure's wall functions

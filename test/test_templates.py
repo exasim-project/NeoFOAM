@@ -39,7 +39,6 @@ TEMPLATES = sorted(
         "solver/incompressibleVoF/cases/vof_four_cell_channel/common",
         "solver/incompressibleVoF/cases/vof_four_cell_channel/duct",
         "turbulence/turbulence_box",
-        "turbulence/wall_function_base",
     )
 ]
 
