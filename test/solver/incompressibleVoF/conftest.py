@@ -31,12 +31,14 @@ pipeline of them, composed onto a template:
 * :data:`DIVERGENT` — an inlet that feeds half of what the interior carries, so
   ``createPhi(U)`` is *not* divergence-free and ``initCorrectPhi.H`` has
   something to do (``test_flux_correction.py``);
-* :data:`POROUS` — ``constant/porosityProperties`` + ``0/porosity``, so
+* :data:`POROUS` — ``constant/porosityProperties`` + ``0/porosity`` (it meshes the
+  case: the porosity is one value per cell), so
   ``Foam::isoAdvection`` finds a porosity field in the registry
   (``models/alpha_advection/models/test_iso_advector.py``); combined with
   :func:`iso_advector`, the only scheme that reads it;
 * :data:`OPEN_DOMAIN` and :data:`CLOSED_BOX` — the open and closed rows of the
-  pressure-reference tests (``models/pressure_velocity``);
+  pressure-reference tests (``models/pressure_velocity``), meshed, since their
+  ``p_rgh`` holds one value per cell;
 * :func:`alpha_controls` and :func:`iso_advector` — entries of the alpha solver
   dicts.
 
@@ -63,11 +65,34 @@ from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import Any, Union
 
+import numpy as np
 import pybFoam as pyf
 import pytest
 
+from neofoam.fields.bc import (
+    FixedFluxPressureBC,
+    GenericBC,
+    InletOutletBC,
+    NoSlipBC,
+    PressureInletOutletVelocityBC,
+    ZeroGradientBC,
+)
 from neofoam.io import DictFile
-from neofoam.tooling.casebuild import CaseDir, Pipeline, Step, empty, from_template, patch, write
+from neofoam.tooling.casebuild import (
+    ALL_PATCHES,
+    CaseDir,
+    Dim,
+    Patch,
+    Pipeline,
+    Step,
+    block_mesh,
+    box,
+    empty,
+    field,
+    from_template,
+    patch,
+    write,
+)
 from neofoam.tooling.casebuild.pipeline import pipe
 
 _HERE = Path(__file__).parent
@@ -101,10 +126,10 @@ PIMPLE_CASE = empty() | write(
 _ALPHA_DICTS = ("alpha.water", "alpha.waterFinal")
 
 #: ``0/p_rgh``'s internal field in the pressure-reference rows: one value per cell.
-_P_RGH_RAMP = "nonuniform List<scalar> 4(100 200 300 400)"
+_P_RGH_RAMP = np.array([100.0, 200.0, 300.0, 400.0])
 
 #: The ``fixedFluxPressure`` wall both pressure-reference rows share.
-_FIXED_FLUX_WALLS = {"type": "fixedFluxPressure", "value": "uniform 0"}
+_FIXED_FLUX_WALL = FixedFluxPressureBC(value=0.0)
 
 
 def _set_alpha_controls(dict_file: DictFile, entries: dict[str, object]) -> None:
@@ -212,22 +237,12 @@ DIVERGENT = patch("0/U", **{"boundaryField.inlet.value": "uniform (1 0 0)"})
 #: porosity outside that range), switched on by ``porosityEnabled``.
 POROUS = (
     empty()
-    | write(
-        "0/porosity",
-        {
-            "FoamFile": {
-                "version": "2.0",
-                "format": "ascii",
-                "class": "volScalarField",
-                "object": "porosity",
-            },
-            "dimensions": "[0 0 0 0 0 0 0]",
-            "internalField": "nonuniform List<scalar> 4(1 0.75 0.5 0.25)",
-            "boundaryField": {
-                "inlet": {"type": "zeroGradient"},
-                "walls": {"type": "zeroGradient"},
-            },
-        },
+    | block_mesh()
+    | field(
+        "porosity",
+        dimensions=Dim.NONE,
+        internal=np.array([1.0, 0.75, 0.5, 0.25]),
+        bc={ALL_PATCHES: ZeroGradientBC()},
     )
     | write("constant/porosityProperties", {"porosityEnabled": True})
 )
@@ -236,25 +251,17 @@ POROUS = (
 #: ``totalPressure`` patch fixes the pressure level, so the domain is open.
 OPEN_DOMAIN = (
     empty()
-    | patch(
-        "0/U",
-        internalField="uniform (0 0 0)",
-        boundaryField={
-            "inlet": {"type": "pressureInletOutletVelocity", "value": "uniform (0 0 0)"},
-            "walls": {"type": "noSlip"},
-        },
+    | block_mesh()
+    | field(
+        "U",
+        internal=(0.0, 0.0, 0.0),
+        bc={"inlet": PressureInletOutletVelocityBC(value=[0.0, 0.0, 0.0]), "walls": NoSlipBC()},
     )
-    | patch(
-        "0/alpha.water",
-        **{"boundaryField.inlet.inletValue": "uniform 0", "boundaryField.inlet.value": "uniform 0"},
-    )
-    | patch(
-        "0/p_rgh",
-        internalField=_P_RGH_RAMP,
-        boundaryField={
-            "inlet": {"type": "totalPressure", "p0": "uniform 0"},
-            "walls": _FIXED_FLUX_WALLS,
-        },
+    | field("alpha.water", bc={"inlet": InletOutletBC(inletValue=0.0, value=0.0)})
+    | field(
+        "p_rgh",
+        internal=_P_RGH_RAMP,
+        bc={"inlet": GenericBC(type="totalPressure", p0=0.0), "walls": _FIXED_FLUX_WALL},
     )
 )
 
@@ -262,16 +269,16 @@ OPEN_DOMAIN = (
 #: fixes a gradient only, so the domain is closed.
 CLOSED_BOX = (
     empty()
-    | patch("0/U", internalField="uniform (0 0 0)", boundaryField={"walls": {"type": "noSlip"}})
-    | patch("0/alpha.water", boundaryField={"walls": {"type": "zeroGradient"}})
-    | patch("0/p_rgh", internalField=_P_RGH_RAMP, boundaryField={"walls": _FIXED_FLUX_WALLS})
-    | patch(
-        "system/blockMeshDict",
-        boundary=(
-            "( walls { type wall; faces ( (0 4 7 3) (0 3 2 1) (4 5 6 7) (3 7 6 2) (2 6 5 1)"
-            " (1 5 4 0) ); } )"
-        ),
+    | block_mesh(
+        box(
+            n=(4, 1, 1),
+            dims=(1.0, 1.0, 1.0),
+            patches={"walls": Patch("xMin", "zMin", "zMax", "yMax", "xMax", "yMin", type="wall")},
+        )
     )
+    | field("U", internal=(0.0, 0.0, 0.0), bc={"walls": NoSlipBC()})
+    | field("alpha.water", bc={"walls": ZeroGradientBC()})
+    | field("p_rgh", internal=_P_RGH_RAMP, bc={"walls": _FIXED_FLUX_WALL})
 )
 
 
