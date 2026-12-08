@@ -3,7 +3,7 @@
 
 """Steady-state (simpleFoam) parity for incompressibleFluid on pitzDaily.
 
-This is the steady counterpart to ``test_pitzDaily_comparison.py`` (which covers
+This is the steady counterpart to ``test_pimpleFoam_comparison.py`` (which covers
 the transient ``pimpleFoam`` path). It runs ``incompressibleFluid`` and native
 ``simpleFoam`` on ``tutorials/pitzDaily_steady`` (``ddtSchemes steadyState``, a
 ``SIMPLE`` dict with ``residualControl`` + ``relaxationFactors``) and diffs the
@@ -27,17 +27,13 @@ as a real 1e-6 change to the algorithm. At five it is at most 1.5e-11, while a
 1e-6 relative change to the U relaxation factor or ``nu`` gives 6.9e-7 or more.
 """
 
-import subprocess
 from pathlib import Path
 
-from _helpers import run_python
+from _helpers import run_solver
 
-from .comparison_helpers import (
-    get_time_directories,
-    read_internal_fields,
-    relative_l2_error,
-    setup_case,
-)
+from neofoam.tooling.casebuild import CaseDir
+
+from .comparison_helpers import relative_l2_error, setup_case
 
 FIELDS_TO_COMPARE = [
     ("U", "volVectorField"),
@@ -53,46 +49,24 @@ _WRITE_INTERVAL = 5.0
 _WRITE_PRECISION = 17
 _REL_L2_TOL = 1e-9
 
-# The framework solver runs in its own interpreter: on a SIMPLE case it aborts
-# via FOAM's ``FatalIOError`` -> ``::exit()``, which would kill the test process
-# if run in-process. A subprocess contains the abort as a non-zero return code.
-_FRAMEWORK_DRIVER = """
-from neofoam.solver.incompressibleFluid import run
-run(["incompressibleFluid"])
-"""
-
 
 def test_framework_matches_native_simpleFoam(tmp_path: Path) -> None:
     """incompressibleFluid (SIMPLE) matches native simpleFoam after five iterations."""
     repo_root = Path(__file__).parent.parent.parent.parent
     source_case = repo_root / "tutorials" / "pitzDaily_steady"
 
-    case_framework = tmp_path / "pitzDaily_steady_framework"
-    case_native = tmp_path / "pitzDaily_steady_native"
+    case = tmp_path / "pitzDaily_steady"
+    setup_case(source_case, case, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
 
-    for case in (case_framework, case_native):
-        setup_case(source_case, case, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
+    framework = run_solver("incompressibleFluid", CaseDir(case))
+    native = run_solver("simpleFoam", CaseDir(case))
 
-    run_python(_FRAMEWORK_DRIVER, case_framework)
-
-    native = subprocess.run(
-        ["simpleFoam", "-case", str(case_native)],
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert native.returncode == 0, f"simpleFoam failed: {native.stderr}"
-
-    final_framework = get_time_directories(case_framework)[-1]
-    final_native = get_time_directories(case_native)[-1]
-    assert final_framework.name == final_native.name == "5", (
-        f"final times {final_framework.name} / {final_native.name}, expected 5"
+    assert framework.time == native.time == 5, (
+        f"final times {framework.time} / {native.time}, expected 5"
     )
     names = [name for name, _ in FIELDS_TO_COMPARE]
-    framework_fields = read_internal_fields(case_framework, final_framework, names)
-    native_fields = read_internal_fields(case_native, final_native, names)
     errors = {
-        name: relative_l2_error(framework_fields[name], native_fields[name]) for name in names
+        name: relative_l2_error(getattr(framework, name), getattr(native, name)) for name in names
     }
     for name, error in errors.items():
         print(f"[pitzDaily_steady] {name}: relative L2 = {error:.3e}")

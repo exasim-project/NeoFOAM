@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_worker``,
-``prepare_case`` and ``assert_fields_match``.
+"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_utility``,
+``run_worker``, ``prepare_case`` and ``assert_fields_match``.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
 every one of its two time steps, so a run takes about a second. (``incompressibleFluid``
@@ -18,7 +18,14 @@ from pathlib import Path
 
 import _helpers
 import pytest
-from _helpers import FPE_TRAP_OFF, assert_fields_match, run_python, run_solver, run_worker
+from _helpers import (
+    FPE_TRAP_OFF,
+    assert_fields_match,
+    run_python,
+    run_solver,
+    run_utility,
+    run_worker,
+)
 from _templates import LAMINAR_BOX
 from _worker import RESULT
 
@@ -153,6 +160,21 @@ def test_run_python_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) ->
 def test_run_python_fails_with_the_log_tail_on_a_timeout(tmp_path: Path) -> None:
     with pytest.raises(pytest.fail.Exception, match=r"(?s)timed out after 1 s.*started"):
         run_python("import time; print('started', flush=True); time.sleep(60)", tmp_path, timeout=1)
+
+
+def test_run_utility_returns_the_utility_log(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    log = run_utility("foamDictionary", case, "system/controlDict", "-entry", "endTime", "-value")
+
+    assert log.strip() == "1"
+
+
+def test_run_utility_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
+    unmeshed = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    with pytest.raises(pytest.fail.Exception, match=r"(?s)checkMesh failed .*FOAM FATAL"):
+        run_utility("checkMesh", unmeshed)
 
 
 def test_run_worker_returns_what_the_worker_emitted(

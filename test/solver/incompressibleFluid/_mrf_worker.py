@@ -20,14 +20,11 @@ Three assemblies, in this order, so both hooks can be read off independently:
 The case sets ``momentumPredictor no``, so no call solves and ``U``'s internal
 field still carries its ``0/U`` values throughout.
 
-Usage: ``python _mrf_worker.py <case-dir>``; writes ``<case-dir>/mrf.json``.
+Run through ``_helpers.run_worker``, in the case directory.
 """
 
 from __future__ import annotations
 
-import os
-import sys
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -69,9 +66,6 @@ def _assemble(ctx: Any, ext: Any) -> list[list[float]]:
 
 
 if __name__ == "__main__":
-    case_dir = Path(sys.argv[1]).resolve()
-    os.chdir(case_dir)
-
     ctx = incompressibleFluid.instantiate(argv=["incompressibleFluid"]).initialize()
     mesh = ctx.mesh
     U = ctx.fields["U"]

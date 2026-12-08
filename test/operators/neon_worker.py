@@ -3,7 +3,7 @@
 
 """Persistent NeoN evaluation worker for one staged case and executor.
 
-Started as ``python neon_worker.py <case_dir> <executor>`` by
+Started as ``python neon_worker.py <executor>`` in the case directory by
 ``backends.Worker``; owns the one ``Foam::Time`` and the Kokkos runtime of
 its process, reads the staged fields once, then serves JSON-line requests
 from stdin (``{"func", "args", "scheme", "out"}``), saving each result as
@@ -43,27 +43,23 @@ Operator notes:
 from __future__ import annotations
 
 import gc
-import json
-import os
 import sys
-from pathlib import Path
 from typing import Any, Callable
 
 import neon._neon as nn
 import numpy as np
 import pybFoam as pyf
+from _serve import Op, serve_ops
 from schemes import div_scheme, grad_key
 
 from neofoam import neofoam_bindings as nfb
-
-Op = Callable[[str, "np.ndarray | None"], "np.ndarray | None"]
 
 
 def _to_numpy(vec: Any) -> np.ndarray:
     return np.asarray(vec.copy_to_host())
 
 
-def serve(case_dir: Path, executor: str) -> None:
+def serve(executor: str) -> None:
     """Read the case once, then serve requests.
 
     Everything lives in this frame for the whole serve loop: ``arg_list`` and
@@ -71,7 +67,6 @@ def serve(case_dir: Path, executor: str) -> None:
     NeoN objects must be destroyed when this frame ends — before ``main``
     finalizes Kokkos.
     """
-    os.chdir(case_dir)
     arg_list = pyf.argList(["neonOpsWorker"])
     run_time = pyf.Time(arg_list)
     rt = nfb.create_adapter_run_time(run_time, executor)
@@ -191,31 +186,12 @@ def serve(case_dir: Path, executor: str) -> None:
             nn.imp.laplacian(fields["Gamma"], fields["U"]), fields["U"], fv_schemes
         ),
     }
-    _serve(ops)
-
-
-def _serve(ops: dict[tuple[str, tuple[str, ...]], Op]) -> None:
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        request = json.loads(line)
-        if request.get("exit"):
-            return
-        try:
-            data = np.load(request["data"]) if request.get("data") else None
-            result = ops[(request["func"], tuple(request["args"]))](request.get("scheme"), data)
-            if result is not None:
-                np.save(request["out"], result)
-            reply: dict[str, str] = {"status": "ok"}
-        except Exception as exc:  # noqa: BLE001 — report to the client, keep serving
-            reply = {"status": "error", "message": f"{type(exc).__name__}: {exc}"}
-        print("#RESULT " + json.dumps(reply), flush=True)
+    serve_ops(ops)
 
 
 def main() -> None:
     nn.initialize(["neonOpsWorker"])
-    serve(Path(sys.argv[1]).resolve(), sys.argv[2])
+    serve(sys.argv[1])
     gc.collect()  # drop any cyclic refs holding Kokkos views before finalize
     nn.finalize()
 

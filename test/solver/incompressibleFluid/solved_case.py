@@ -14,7 +14,8 @@ what keeps the three from drifting apart, as they already had over
 ``sys.path`` for both packages.
 
 **Subprocess per run.** One ``Foam::Time`` per process, so the solver runs in a
-fresh interpreter (``_helpers.run_python``) with OpenFOAM's floating-point trap on.
+fresh interpreter (``_helpers.run_solver``, on a copy of the case) with OpenFOAM's
+floating-point trap on.
 
 **``writePrecision 12``.** Every e2e expectation is recomputed from the *written*
 time directory, so its ASCII round-trip is the whole error budget; twelve digits
@@ -27,17 +28,12 @@ import csv
 from pathlib import Path
 from typing import Optional
 
-from _helpers import run_python
+from _helpers import run_solver
 from _templates.meshes import CAVITY_3X3
 
 from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, copy, empty, patch
 
 from .case_presets import lid_driven_cavity
-
-_SOLVER_DRIVER = """
-from neofoam.solver.incompressibleFluid import run
-run(["incompressibleFluid"])
-"""
 
 
 def built_cavity(
@@ -71,7 +67,7 @@ def solved_cavity(
     delta_t: float = 0.001,
     write_precision: int = 12,
 ) -> CaseDir:
-    """Build the ``CAVITY_3X3`` cavity at *dest*, overlay *declarations_dir*, solve it.
+    """Build the ``CAVITY_3X3`` cavity at *dest*, overlay *declarations_dir*, return it solved.
 
     Pass the directory holding the case's ``system/postProcess.yaml`` (or
     ``.py``) as *declarations_dir*, or leave it out for a case that declares no
@@ -84,13 +80,12 @@ def solved_cavity(
         delta_t=delta_t,
         write_precision=write_precision,
     )
-    solve_serially(case)
-    return case
+    return solve_serially(case)
 
 
-def solve_serially(case: CaseDir) -> None:
-    """Run ``incompressibleFluid`` to the end in ``case``, in a fresh interpreter."""
-    run_python(_SOLVER_DRIVER, case)
+def solve_serially(case: CaseDir) -> CaseDir:
+    """Run ``incompressibleFluid`` to the end on a copy of *case*; return the solved copy."""
+    return run_solver("incompressibleFluid", case).case
 
 
 def read_table(case: CaseDir, name: str) -> tuple[list[str], list[list[str]]]:

@@ -13,22 +13,20 @@ so the log-equivalence check is the source-branch's chosen acceptance
 criterion.
 """
 
-import os
 import re
-import subprocess
 from pathlib import Path
 
+from _helpers import FPE_TRAP_OFF, run_solver, run_utility
 from _templates.control import run_for
 
-from neofoam.solver.incompressibleFluid import run
 from neofoam.tooling.casebuild import block_mesh, from_template
 
-from .._run_case import cwd
-
-# Disable OpenFOAM floating-point exception trapping for in-process runs;
-# the solver constructs intermediate fields whose deltas legitimately
-# underflow on the first iteration.
-os.environ["FOAM_SIGFPE"] = ""
+#: The bundled hotRoom, meshed, run to 1000 s and written every 200 s.
+HOT_ROOM = (
+    from_template(Path(__file__).parents[3] / "tutorials" / "hotRoom")
+    | block_mesh()
+    | run_for(1000.0, every=200.0)
+)
 
 
 def _extract_solving_lines(log: str) -> list[str]:
@@ -42,59 +40,13 @@ def _extract_residual_fields(log: str) -> list[str]:
 
 def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
     """Compare incompressibleFluid+boussinesq vs buoyantBoussinesqPimpleFoam."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "tutorials" / "hotRoom"
+    case = HOT_ROOM.build_at(tmp_path / "hotRoom")
+    run_utility("setFields", case)  # setFields has no casebuild step yet
 
-    end_time = 1000.0
-    write_interval = 200.0
-
-    # Build custom case: copy, mesh, patch timing.
-    custom_case = (
-        from_template(source_case) | block_mesh() | run_for(end_time, every=write_interval)
-    ).build_at(tmp_path / "hotRoom_custom_solver")
-
-    # setFields has no casebuild step yet.
-    result = subprocess.run(
-        ["setFields", "-case", str(custom_case.path)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"setFields failed: {result.stderr}"
-
-    # Build native case: copy, mesh, patch timing.
-    native_case = (
-        from_template(source_case) | block_mesh() | run_for(end_time, every=write_interval)
-    ).build_at(tmp_path / "hotRoom_native_solver")
-
-    # setFields has no casebuild step yet.
-    result = subprocess.run(
-        ["setFields", "-case", str(native_case.path)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"setFields failed: {result.stderr}"
-
-    custom_log = custom_case.path / "solver.log"
-    with cwd(custom_case.path):
-        run(["incompressibleFluid"], log_file=custom_log)
-
-    custom_output = custom_log.read_text() if custom_log.exists() else ""
-
-    native_log = native_case.path / "solver.log"
-    with open(native_log, "w") as f:
-        result = subprocess.run(
-            ["buoyantBoussinesqPimpleFoam", "-case", str(native_case.path)],
-            stdout=f,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=120,
-        )
-    assert result.returncode == 0, (
-        f"buoyantBoussinesqPimpleFoam failed with returncode {result.returncode}"
-    )
-    native_output = native_log.read_text()
+    # The solver builds intermediate fields whose deltas legitimately underflow on the
+    # first iteration, so its run has the floating-point trap off.
+    custom_output = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF).stdout
+    native_output = run_solver("buoyantBoussinesqPimpleFoam", case).stdout
 
     custom_fields = _extract_residual_fields(custom_output)
     native_fields = _extract_residual_fields(native_output)

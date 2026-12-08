@@ -58,7 +58,7 @@ from neofoam.viscosity.config import TransportPropertiesConfig
 _HERE = Path(__file__).parent
 
 #: The worker the tests run once per role, with the trap on: ``run_python(PARITY_WORKER,
-#: case, role, str(case))``. It writes its result as ``.npy`` files in the case.
+#: case, role)``. It writes its result as ``.npy`` files in the case.
 PARITY_WORKER = _HERE / "_parity_worker.py"
 
 #: Every side of the box zeroGradient.

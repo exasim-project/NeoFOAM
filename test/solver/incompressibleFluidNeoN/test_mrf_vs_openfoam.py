@@ -71,7 +71,7 @@ ROTOR_ACCELERATION = (-10.0, 5.0, 0.0)
 
 
 def _run(case: Path, backend: str) -> dict[str, np.ndarray]:
-    result = run_worker(_WORKER, case, str(case), backend, *PATCHES, env=FPE_TRAP_OFF)
+    result = run_worker(_WORKER, case, backend, *PATCHES, env=FPE_TRAP_OFF)
     return {name: np.asarray(values) for name, values in result.items()}
 
 

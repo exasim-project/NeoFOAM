@@ -92,9 +92,9 @@ def test_wall_cells_match_pybfoam_after_one_correct(
     case = wall_function_case(model).build_at(tmp_path / "case").path
 
     # pybFoam wall functions
-    run_python(PARITY_WORKER, case, "reference", str(case))
+    run_python(PARITY_WORKER, case, "reference")
     # the NeoN closure's wall functions
-    run_python(PARITY_WORKER, case, "subject", str(case))
+    run_python(PARITY_WORKER, case, "subject")
 
     for name in fields:
         reference = np.load(case / f"reference_{name}.npy")

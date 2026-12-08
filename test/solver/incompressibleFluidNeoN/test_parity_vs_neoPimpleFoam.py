@@ -22,13 +22,12 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import FPE_TRAP_OFF, run_python, run_utility
 
 from neofoam.tooling.casebuild import CaseDir
 
@@ -63,10 +62,7 @@ def _prepare_case(source: Path, dest: Path) -> None:
         shutil.rmtree(dest)
     shutil.copytree(source, dest)
     _set_timings(dest)
-    result = subprocess.run(
-        ["blockMesh", "-case", str(dest)], capture_output=True, text=True, timeout=120
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
+    run_utility("blockMesh", dest)
 
 
 def _final_time_dir(case: Path) -> Path:

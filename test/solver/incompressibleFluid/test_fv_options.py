@@ -84,9 +84,7 @@ def _run_case(
         .build_at(tmp_path_factory.mktemp(name) / "case")
         .path
     )
-    return {
-        variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
-    }
+    return {variant: run_worker(_WORKER, case, variant) for variant in ("with", "without")}
 
 
 @pytest.fixture(

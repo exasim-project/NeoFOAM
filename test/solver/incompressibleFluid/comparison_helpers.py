@@ -13,11 +13,11 @@ previous case's fields.
 """
 
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
+from _helpers import run_utility
 
 from neofoam.tooling.casebuild import CaseDir, write
 
@@ -100,22 +100,9 @@ def setup_case(
             shutil.rmtree(zero_dir)
         shutil.copytree(orig_dir, zero_dir)
 
-    result = subprocess.run(
-        ["blockMesh", "-case", str(test_case)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
-
+    run_utility("blockMesh", test_case)
     if run_setfields:
-        result = subprocess.run(
-            ["setFields", "-case", str(test_case)],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        assert result.returncode == 0, f"setFields failed: {result.stderr}"
+        run_utility("setFields", test_case)
 
     control_dict = test_case / "system" / "controlDict"
     lines = control_dict.read_text().split("\n")

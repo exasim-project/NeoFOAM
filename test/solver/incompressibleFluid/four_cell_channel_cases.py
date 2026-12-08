@@ -106,7 +106,7 @@ _VARIANTS: dict[str, Pipeline] = {
         | patch("system/controlDict", application="pimpleFoam", endTime=0.01, deltaT=0.01)
         | patch(
             "system/fvSchemes",
-            **{
+            {
                 "ddtSchemes.default": "Euler",
                 # the steady base bounds the convection term; a transient run does not
                 "divSchemes.div(phi,U)": "Gauss linearUpwind grad(U)",
@@ -114,8 +114,7 @@ _VARIANTS: dict[str, Pipeline] = {
         )
         | patch(
             "system/fvSolution",
-            remove=["SIMPLE"],
-            **{
+            {
                 "solvers.pFinal": _P_FINAL,
                 "solvers.UFinal": _U_FINAL,
                 "PIMPLE": {
@@ -125,6 +124,7 @@ _VARIANTS: dict[str, Pipeline] = {
                     "momentumPredictor": False,
                 },
             },
+            remove=["SIMPLE"],
         )
     ),
     # A constant explicit momentum source on the ``modelZone`` cellZone (the two
@@ -137,7 +137,7 @@ _VARIANTS: dict[str, Pipeline] = {
         | field("U", internal=(3.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(3.0, 0.0, 0.0))})
         # The clamp is applied by ``fvOptions.correct(U)``, which native calls right
         # after the momentum solve — so this case has to run that solve.
-        | patch("system/fvSolution", **{"SIMPLE.momentumPredictor": True})
+        | patch("system/fvSolution", {"SIMPLE.momentumPredictor": True})
     ),
     # Spins the ``modelZone`` cellZone (the two cells at x < 2) about (0 0 1) through
     # the origin at omega 2 -- the frame terms UEqn.H carries as

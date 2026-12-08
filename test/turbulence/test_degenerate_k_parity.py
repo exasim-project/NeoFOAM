@@ -129,9 +129,9 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         pipeline = walled_case() | block_mesh() | SEEDING[scenario]
         case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
         # OpenFOAM's kEpsilon, same files
-        run_python(PARITY_WORKER, case, "reference", str(case))
+        run_python(PARITY_WORKER, case, "reference")
         # the NeoN closure
-        run_python(PARITY_WORKER, case, "subject", str(case))
+        run_python(PARITY_WORKER, case, "subject")
         cases[scenario] = case
     return cases
 

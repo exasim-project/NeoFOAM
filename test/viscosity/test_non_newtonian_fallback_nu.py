@@ -88,7 +88,7 @@ def test_non_newtonian_fallback_publishes_transport_nu(tmp_path: Path) -> None:
     """The fallback's ``nu_field`` carries the pybFoam transport's rate-dependent nu."""
     case = NON_NEWTONIAN_CASE.build_at(tmp_path / "case").path
 
-    result = run_worker(_WORKER, case, str(case))
+    result = run_worker(_WORKER, case)
 
     assert result["selected"] == "OpenFOAMViscosityModel"
     assert result["name"] == "nu"

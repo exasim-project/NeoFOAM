@@ -97,7 +97,7 @@ def test_n_outer_correctors_stays_one_even_if_the_piso_block_asks_for_more(
     Derived from the piso_cavity fvSolution with ``patch`` (TEST_STYLE rule 3), since
     no pisoFoam tutorial writes ``nOuterCorrectors`` into a PISO block.
     """
-    case = (_PISO_CAVITY | patch("system/fvSolution", **{"PISO.nOuterCorrectors": 7})).build_at(
+    case = (_PISO_CAVITY | patch("system/fvSolution", {"PISO.nOuterCorrectors": 7})).build_at(
         tmp_path / "piso_cavity"
     )
 

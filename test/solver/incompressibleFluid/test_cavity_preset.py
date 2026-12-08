@@ -19,12 +19,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from _helpers import run_solver
 from _templates.meshes import CAVITY_3X3
 
-from neofoam.solver.incompressibleFluid import run
 from neofoam.tooling.casebuild import block_mesh, configs, empty
 
-from .._run_case import cwd
 from .case_presets import CAVITY_PATCHES, lid_driven_cavity
 
 
@@ -52,16 +51,10 @@ def test_cavity_preset_runs_one_iteration(tmp_path: Path) -> None:
 
     # The contract: the solver advances one step without a missing/mis-wired
     # config raising during init or the PIMPLE loop.
-    with cwd(case.path):
-        run(["incompressibleFluid"])
+    run = run_solver("incompressibleFluid", case)
 
-    written = {
-        p.name
-        for p in case.path.iterdir()
-        if p.is_dir() and p.name not in {"0", "constant", "system"}
-    }
-    assert written, "solver wrote no time directory — it did not advance"
-    assert float(max(written, key=float)) == pytest.approx(0.001)
+    # run.time falls back to the initial 0 when the solver wrote no time directory.
+    assert run.time == pytest.approx(0.001), "solver wrote no time directory — it did not advance"
 
 
 def test_preset_parameters_flow_into_configs() -> None:

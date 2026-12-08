@@ -120,7 +120,7 @@ _ATOL = 1e-12
 
 def _run(case: Path) -> dict:
     block_mesh(_MOVING_ROW)(CaseDir(case))
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 @pytest.fixture(scope="module")

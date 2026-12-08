@@ -18,25 +18,18 @@ Gated on pybFoam (the NeoN solver); meshing via blockMesh (native OpenFOAM utili
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
 
 pytest.importorskip("pybFoam")
 
+from _helpers import FPE_TRAP_OFF, run_solver  # noqa: E402
 from _templates.meshes import CAVITY_3X3  # noqa: E402
 
-from neofoam.solver.incompressibleFluid import run  # noqa: E402
 from neofoam.tooling.casebuild import block_mesh, configs, empty  # noqa: E402
 
-from .._run_case import cwd  # noqa: E402
 from .case_presets import buoyant_cavity  # noqa: E402
-
-# Boussinesq builds intermediate fields whose first-iteration deltas legitimately
-# underflow; disable OpenFOAM FP-exception trapping for the in-process run (matches
-# ``test_hotRoom_comparison``).
-os.environ["FOAM_SIGFPE"] = ""
 
 
 def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
@@ -56,19 +49,15 @@ def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
 
     # The contract: native laminar + boussinesq advances one step. Before the fix
     # this raised AttributeError in solve_energy during the time loop.
-    log = case.path / "solver.log"
-    with cwd(case.path):
-        run(["incompressibleFluid"], log_file=log)
-
-    output = log.read_text() if log.exists() else ""
+    # Boussinesq builds intermediate fields whose first-iteration deltas legitimately
+    # underflow, so the run has the floating-point trap off (as ``test_hotRoom_comparison``).
+    run = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    output = run.stdout
 
     # The energy equation actually solved (the code path that used to crash).
     assert "Solving for T" in output, f"energy equation did not run.\nLog:\n{output}"
 
-    written = {
-        p.name
-        for p in case.path.iterdir()
-        if p.is_dir() and p.name not in {"0", "constant", "system"}
-    }
-    assert written, f"solver wrote no time directory — it did not advance.\nLog:\n{output}"
-    assert float(max(written, key=float)) == pytest.approx(0.001)
+    # run.time falls back to the initial 0 when the solver wrote no time directory.
+    assert run.time == pytest.approx(0.001), (
+        f"solver wrote no time directory — it did not advance.\nLog:\n{output}"
+    )
