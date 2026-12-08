@@ -12,6 +12,8 @@ Demonstrates:
 - FileNotFoundError / KeyError on missing file or subdict
 """
 
+from pathlib import Path
+
 import pytest
 from pydantic import Field, ValidationError
 
@@ -22,6 +24,8 @@ from neofoam.io import (
     BaseConfig,
     IOStrategy,
 )
+
+CONFIGS = Path(__file__).parent / "configs"
 
 # -- YAML models -----------------------------------------------------------
 
@@ -112,7 +116,7 @@ class Stage2OpenFOAMConfig(BaseConfig):
         (MetadataOpenFOAMConfig, Stage1OpenFOAMConfig, Stage2OpenFOAMConfig),
     ],
 )
-def test_load_nested(io_fixtures, metadata_class, stage1_class, stage2_class):
+def test_load_nested(metadata_class, stage1_class, stage2_class):
     """Test loading multiple nested subdicts from fixture (YAML, JSON and OpenFOAM).
 
     Demonstrates:
@@ -123,9 +127,9 @@ def test_load_nested(io_fixtures, metadata_class, stage1_class, stage2_class):
     - Field validators (gt=0, le=1000)
     """
     # Load each subdict independently
-    metadata = metadata_class.load(case_dir=io_fixtures)
-    stage1 = stage1_class.load(case_dir=io_fixtures)
-    stage2 = stage2_class.load(case_dir=io_fixtures)
+    metadata = metadata_class.load(case_dir=CONFIGS)
+    stage1 = stage1_class.load(case_dir=CONFIGS)
+    stage2 = stage2_class.load(case_dir=CONFIGS)
 
     # Verify isolation - each config only sees its subdict
     assert metadata.name == "TestApp"
@@ -184,7 +188,7 @@ def test_write_and_reload_identical(tmp_path, metadata_class, stage1_class, file
         (MetadataOpenFOAMConfig, "invalid_nested.of"),
     ],
 )
-def test_validation_error_missing_field(io_fixtures, config_class, invalid_file):
+def test_validation_error_missing_field(config_class, invalid_file):
     """Test that validation correctly identifies missing required fields and validator violations.
 
     The invalid configs are missing the 'version' field and have priority=0 (violates gt=0).
@@ -192,13 +196,13 @@ def test_validation_error_missing_field(io_fixtures, config_class, invalid_file)
     load(validate=True) raises ValidationError with all errors.
     """
     # Load without validation - all data is available for inspection
-    loaded_data = config_class.load(case_dir=io_fixtures, validate=False, file=invalid_file)
+    loaded_data = config_class.load(case_dir=CONFIGS, validate=False, file=invalid_file)
     assert loaded_data.name == "TestApp"
     assert loaded_data.priority == 0  # Invalid value loaded without validation
 
     # Load with validation - raises ValidationError with all errors
     with pytest.raises(ValidationError) as exc_info:
-        config_class.load(case_dir=io_fixtures, validate=True, file=invalid_file)
+        config_class.load(case_dir=CONFIGS, validate=True, file=invalid_file)
 
     # Verify the error details
     errors = exc_info.value.errors()
@@ -238,13 +242,13 @@ def test_load_missing_file_raises(tmp_path, config_class, missing_file):
         (MetadataOpenFOAMConfig, "simple.of"),
     ],
 )
-def test_load_missing_subdict_raises(io_fixtures, config_class, config_file):
+def test_load_missing_subdict_raises(config_class, config_file):
     """Loading from an existing file but wrong subdict path raises KeyError.
 
     Uses a file that exists but doesn't contain the 'metadata' subdict.
     """
     with pytest.raises(KeyError, match="not found"):
-        config_class.load(case_dir=io_fixtures, file=config_file)
+        config_class.load(case_dir=CONFIGS, file=config_file)
 
 
 @pytest.mark.parametrize(

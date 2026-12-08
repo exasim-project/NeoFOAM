@@ -22,18 +22,19 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Any, Iterator, cast
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
 
 from neofoam.algorithms.field_writer.write_control import WriteControl
-from neofoam.core.plugin_system import PluginSystem
 from neofoam.postprocess.config import PostProcessConfig, resolve_table
 from neofoam.postprocess.node import Node
 from neofoam.postprocess.script import load_script
 from neofoam.postprocess.table import tables_for_case
 from neofoam.tooling.workspace import CaseAccessError
+
+pytestmark = pytest.mark.usefixtures("restore_plugins")
 
 CASES = Path(__file__).parent / "cases"
 
@@ -43,17 +44,6 @@ def _case(tmp_path: Path, name: str) -> Path:
     case_dir = tmp_path / name
     shutil.copytree(CASES / name, case_dir)
     return case_dir
-
-
-@pytest.fixture(autouse=True)
-def restore_plugin_registries() -> Iterator[None]:
-    """Unregister what a script registered, so the next test sees a clean union."""
-    before = {family: list(plugins) for family, plugins in PluginSystem.list_plugins().items()}
-    yield
-    for family, plugins in PluginSystem.list_plugins().items():
-        for plugin_cls in list(plugins):
-            if plugin_cls not in before.get(family, []):
-                PluginSystem.remove_plugin_model(family, plugin_cls)
 
 
 def test_script_table_is_the_pipeline_the_spec_file_resolves_to(tmp_path: Path) -> None:

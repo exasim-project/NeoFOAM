@@ -8,15 +8,11 @@ from pathlib import Path
 
 import pytest
 
-
-@pytest.fixture
-def io_fixtures():
-    """IO decorator test configs directory."""
-    return Path(__file__).parent / "configs"
+CONFIGS = Path(__file__).parent / "configs"
 
 
 @pytest.fixture
-def temp_fixture_copy(io_fixtures, tmp_path):
+def temp_fixture_copy(tmp_path):
     """Copy a config file to temp dir for modification tests.
 
     Usage:
@@ -25,7 +21,7 @@ def temp_fixture_copy(io_fixtures, tmp_path):
     """
 
     def _copy(fixture_name):
-        src = io_fixtures / fixture_name
+        src = CONFIGS / fixture_name
         dst = tmp_path / fixture_name
         shutil.copy(src, dst)
         return dst

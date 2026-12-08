@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-import subprocess
-import sys
-from typing import Any
 
 import pytest
+from _import_checks import assert_imports_without_mcp
 
 from neofoam.io.schema import (
     ConfigInfo,
@@ -26,11 +24,6 @@ from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import (
 )
 
 pytest.importorskip("pybFoam")  # resolving the solver spec imports pybFoam
-
-
-@pytest.fixture
-def solver() -> Any:
-    return incompressibleFluid
 
 
 class _Documented:
@@ -54,19 +47,19 @@ def test_describe_falls_back_when_no_docstring() -> None:
     assert _describe(_Undocumented) is None
 
 
-def test_list_configs_uses_snake_name_and_reports_file(solver: Any) -> None:
-    configs = list_configs(solver)
+def test_list_configs_uses_snake_name_and_reports_file() -> None:
+    configs = list_configs(incompressibleFluid)
     assert all(isinstance(c, ConfigInfo) for c in configs)
     cd = next(c for c in configs if c.cls_name == "ControlDictConfig")
     assert cd.name == "control_dict_config"
     assert cd.file == "system/controlDict"
 
 
-def test_list_configs_classifies_origin(solver: Any) -> None:
+def test_list_configs_classifies_origin() -> None:
     # origin tells a caller what it must author: controlDict is solver-declared
     # (always applies, not model-owned); transport/turbulence are owned by the
     # required Newtonian/laminar models; gravity is owned by the optional boussinesq.
-    by_cls = {c.cls_name: c for c in list_configs(solver)}
+    by_cls = {c.cls_name: c for c in list_configs(incompressibleFluid)}
     assert by_cls["ControlDictConfig"].origin == "solver"
     assert by_cls["TransportPropertiesConfig"].origin == "required_model"
     assert by_cls["TurbulencePropertiesConfig"].origin == "required_model"
@@ -90,34 +83,34 @@ def test_list_configs_neon_transport_is_solver_turbulence_is_model_owned() -> No
     assert "TurbulencePropertiesConfig" in owned
 
 
-def test_config_schema_returns_schema_ui_and_defaults(solver: Any) -> None:
-    dto = config_schema(solver, "ControlDictConfig")
+def test_config_schema_returns_schema_ui_and_defaults() -> None:
+    dto = config_schema(incompressibleFluid, "ControlDictConfig")
     assert isinstance(dto, ConfigSchema)
     assert dto.json_schema and "properties" in dto.json_schema
     assert dto.defaults["application"] == "pimpleFoam"
     assert isinstance(dto.ui_schema, dict)
 
 
-def test_config_schema_accepts_snake_case_name(solver: Any) -> None:
-    dto = config_schema(solver, "control_dict_config")
+def test_config_schema_accepts_snake_case_name() -> None:
+    dto = config_schema(incompressibleFluid, "control_dict_config")
     assert dto.json_schema and "properties" in dto.json_schema
 
 
-def test_config_schema_response_name_is_canonical_snake_case(solver: Any) -> None:
+def test_config_schema_response_name_is_canonical_snake_case() -> None:
     # Either spelling in → the same canonical snake-case name out (no echo of input).
-    from_class = config_schema(solver, "ControlDictConfig")
-    from_snake = config_schema(solver, "control_dict_config")
+    from_class = config_schema(incompressibleFluid, "ControlDictConfig")
+    from_snake = config_schema(incompressibleFluid, "control_dict_config")
     assert from_class.name == "control_dict_config"
     assert from_snake.name == "control_dict_config"
 
 
-def test_config_schema_unknown_name_raises(solver: Any) -> None:
+def test_config_schema_unknown_name_raises() -> None:
     with pytest.raises(ValueError):
-        config_schema(solver, "NoSuchConfig")
+        config_schema(incompressibleFluid, "NoSuchConfig")
 
 
-def test_tool_catalog_links_tools_to_writing_config(solver: Any) -> None:
-    catalog = tool_catalog(solver)
+def test_tool_catalog_links_tools_to_writing_config() -> None:
+    catalog = tool_catalog(incompressibleFluid)
     by_name = {t.name: t for t in catalog}
     assert all(isinstance(t, ToolInfo) for t in catalog)
     assert {"blockMesh", "snappyHexMesh", "checkMesh"} <= set(by_name)
@@ -129,8 +122,8 @@ def test_tool_catalog_links_tools_to_writing_config(solver: Any) -> None:
     assert by_name["checkMesh"].config is None
 
 
-def test_model_catalog_reports_required_and_optional(solver: Any) -> None:
-    entries = model_catalog(solver)
+def test_model_catalog_reports_required_and_optional() -> None:
+    entries = model_catalog(incompressibleFluid)
     assert all(isinstance(e, ModelSummary) for e in entries)
     names = {e.name for e in entries}
     assert {"courant", "maxDeltaT", "boussinesq"} <= names
@@ -145,10 +138,4 @@ def test_schema_module_imports_without_mcp() -> None:
     # mcp / fastmcp (run in a subprocess so reloading its classes can't contaminate the
     # aliased mcp.dto types the rest of the suite isinstance-checks against). pybFoam is
     # a hard dependency the eager ``neofoam`` import always pulls, so it is not asserted.
-    code = (
-        "import sys, neofoam.io.schema\n"
-        "assert not any(m.startswith('neofoam.mcp') for m in sys.modules), 'mcp leaked'\n"
-        "assert 'fastmcp' not in sys.modules, 'fastmcp leaked'\n"
-    )
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
+    assert_imports_without_mcp("neofoam.io.schema")

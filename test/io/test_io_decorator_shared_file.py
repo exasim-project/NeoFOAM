@@ -11,6 +11,8 @@ Demonstrates:
 - FileNotFoundError / KeyError on missing file or subdict
 """
 
+from pathlib import Path
+
 import pytest
 from pydantic import Field, ValidationError
 
@@ -21,6 +23,8 @@ from neofoam.io import (
     BaseConfig,
     IOStrategy,
 )
+
+CONFIGS = Path(__file__).parent / "configs"
 
 # -- YAML models -----------------------------------------------------------
 
@@ -151,7 +155,7 @@ def test_write_preserves_other_subdicts(
         (ServiceBOpenFOAMConfig, "invalid_shared.of"),
     ],
 )
-def test_validation_error_missing_field_in_subdict(io_fixtures, config_class, invalid_file):
+def test_validation_error_missing_field_in_subdict(config_class, invalid_file):
     """Test that validation correctly identifies missing required fields and
     validator violations in subdicts.
 
@@ -160,13 +164,13 @@ def test_validation_error_missing_field_in_subdict(io_fixtures, config_class, in
     load(validate=True) raises ValidationError with all errors.
     """
     # Load without validation - all data is available for inspection
-    loaded_data = config_class.load(case_dir=io_fixtures, validate=False, file=invalid_file)
+    loaded_data = config_class.load(case_dir=CONFIGS, validate=False, file=invalid_file)
     assert loaded_data.endpoint == "example.com"
     assert loaded_data.poolSize == -5  # Invalid value loaded
 
     # Load with validation - raises ValidationError with all errors
     with pytest.raises(ValidationError) as exc_info:
-        config_class.load(case_dir=io_fixtures, validate=True, file=invalid_file)
+        config_class.load(case_dir=CONFIGS, validate=True, file=invalid_file)
 
     # Verify the error details
     errors = exc_info.value.errors()
@@ -206,13 +210,13 @@ def test_load_missing_file_raises(tmp_path, config_class, missing_file):
         (ServiceBOpenFOAMConfig, "simple.of"),
     ],
 )
-def test_load_missing_subdict_raises(io_fixtures, config_class, config_file):
+def test_load_missing_subdict_raises(config_class, config_file):
     """Loading from an existing file but wrong subdict path raises KeyError.
 
     Uses a file that exists but doesn't contain the 'config.service_b' subdict.
     """
     with pytest.raises(KeyError, match="not found"):
-        config_class.load(case_dir=io_fixtures, file=config_file)
+        config_class.load(case_dir=CONFIGS, file=config_file)
 
 
 if __name__ == "__main__":
