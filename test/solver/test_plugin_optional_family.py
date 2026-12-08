@@ -58,9 +58,7 @@ def _neon_cavity(dest: Path) -> Path:
 
 
 def _vof_box(dest: Path) -> Path:
-    pipeline = (
-        DAM_BREAK_BOX | patch("system/controlDict", endTime=0.005, deltaT=0.005) | block_mesh()
-    )
+    pipeline = DAM_BREAK_BOX | patch("system/controlDict", endTime=0.005, deltaT=0.005)
     return pipeline.build_at(dest).path
 
 

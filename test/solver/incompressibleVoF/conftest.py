@@ -15,8 +15,9 @@ exact, hand-derivable value:
 * :data:`VOF_FOUR_CELL_CHANNEL_DUCT` (``cases/vof_four_cell_channel/duct``) — the same row re-cut
   as an open duct (an ``outlet`` with a fixed pressure, so no pressure reference) whose
   first two cells form the ``source`` cellZone (``test_fv_options.py``);
-* :data:`DAM_BREAK_BOX` (``cases/damBreakBox``) — a closed 4x4x1 box holding a
-  water column in its two left-hand columns (``test_post_process.py``).
+* :data:`DAM_BREAK_BOX` — the four-cell channel's dictionaries on a closed, meshed
+  4x4x1 :func:`~neofoam.tooling.casebuild.box` holding a water column in its two
+  left-hand columns (``test_post_process.py``).
 
 A variant is a :data:`~neofoam.tooling.casebuild.Step`, or an ``empty() | …``
 pipeline of them, composed onto a template:
@@ -78,6 +79,7 @@ from neofoam.fields.bc import (
     ZeroGradientBC,
 )
 from neofoam.io import DictFile
+from neofoam.postprocess import Box
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     CaseDir,
@@ -91,6 +93,7 @@ from neofoam.tooling.casebuild import (
     field,
     from_template,
     patch,
+    set_regions,
     write,
 )
 from neofoam.tooling.casebuild.pipeline import pipe
@@ -105,8 +108,21 @@ VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common
 #: The 4-cell row as an open duct with a ``source`` cellZone on its first two cells.
 VOF_FOUR_CELL_CHANNEL_DUCT = from_template(_CASES / "vof_four_cell_channel" / "duct")
 
-#: The closed 4x4x1 box with a water column in its two left-hand columns.
-DAM_BREAK_BOX = from_template(_CASES / "damBreakBox")
+#: The two left-hand cell columns of the 4x4x1 unit box, over its full height.
+_WATER_COLUMN = Box(min=(0.0, 0.0, -1.0), max=(0.5, 1.0, 1.0))
+
+#: The closed 4x4x1 box with a water column in its two left-hand columns, meshed.
+DAM_BREAK_BOX = (
+    VOF_FOUR_CELL_CHANNEL
+    | block_mesh(box(n=(4, 4, 1), dims=(1.0, 1.0, 1.0)))
+    | field(
+        "alpha.water",
+        internal=set_regions(0.0, (_WATER_COLUMN, 1.0)),
+        bc={ALL_PATCHES: ZeroGradientBC()},
+    )
+    | field("U", internal=(0.0, 0.0, 0.0), bc={ALL_PATCHES: NoSlipBC()})
+    | field("p_rgh", internal=0.0, bc={ALL_PATCHES: FixedFluxPressureBC(value=0.0)})
+)
 
 #: The bare PIMPLE-dict case the control-factory tests fork (see :func:`pimple_case`).
 PIMPLE_CASE = empty() | write(
