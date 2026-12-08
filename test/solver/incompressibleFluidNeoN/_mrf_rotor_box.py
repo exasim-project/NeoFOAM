@@ -5,12 +5,17 @@
 
 from pathlib import Path
 
+from _templates.physics import LAMINAR
+
 from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
-from neofoam.tooling.casebuild import SIDES, Dim, field, from_template
+from neofoam.tooling.casebuild import SIDES, Dim, configs, field, from_template
+from neofoam.viscosity.config import TransportPropertiesConfig
 
 #: The complete steady case: a uniform (1 2 3) velocity, fixed on every side, at rest pressure.
 MRF_ROTOR_BOX = (
     from_template(Path(__file__).parent / "cases" / "mrf_rotor_box")
+    | LAMINAR
+    | configs(TransportPropertiesConfig(nu=1e-05))
     | field(
         "p",
         dimensions=Dim.PRESSURE_KINEMATIC,

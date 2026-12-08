@@ -47,6 +47,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import run_worker
+from _templates.physics import LAMINAR
 
 from neofoam.fields.bc import SlipBC
 from neofoam.tooling.casebuild import (
@@ -54,9 +55,11 @@ from neofoam.tooling.casebuild import (
     Patch,
     block_mesh,
     box,
+    configs,
     field,
     from_template,
 )
+from neofoam.viscosity.config import TransportPropertiesConfig
 
 from .four_cell_channel_cases import FOUR_CELL_CHANNEL_FIELDS
 
@@ -77,6 +80,8 @@ _MOVING_ROW = box(
 #: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
 _CASE = (
     from_template(_HERE / "cases" / "moving_four_cell_channel")
+    | LAMINAR
+    | configs(TransportPropertiesConfig(nu=0.01))
     | FOUR_CELL_CHANNEL_FIELDS
     | field("U", bc={"walls": SlipBC()})
     | field("p", bc={"walls": SlipBC()})
