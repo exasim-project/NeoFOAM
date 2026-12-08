@@ -651,6 +651,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">DictFile</span><span class="p">,</span> <span class="n">write_configs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">foam_header</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.meshing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BoxMesh</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.pipeline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">Step</span>
 
 <span class="c1"># One address segment: a double-quoted OpenFOAM regex key, or a run without dots.</span>
@@ -760,7 +761,7 @@
 
 <div class="viewcode-block" id="write">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.steps.html#neofoam.tooling.casebuild.steps.write">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="n">rel_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="n">rel_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">],</span> <span class="n">BoxMesh</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write the whole file at *rel_path*, replacing it if it exists.</span>
 
 <span class="sd">    Use it for a file the start of the pipeline lacks (``constant/dynamicMeshDict``,</span>
@@ -768,14 +769,21 @@
 <span class="sd">    entries of an existing file, :func:`copy` brings a committed one. A ``str`` is</span>
 <span class="sd">    written as it is. A mapping is written as the entries of a new dictionary, keyed</span>
 <span class="sd">    as in :func:`patch`; an OpenFOAM file gets a ``FoamFile`` header (``class</span>
-<span class="sd">    dictionary``), which a ``FoamFile`` entry of the mapping replaces::</span>
+<span class="sd">    dictionary``), which a ``FoamFile`` entry of the mapping replaces. A</span>
+<span class="sd">    :class:`~neofoam.tooling.casebuild.meshing.BoxMesh` (:func:`box`) is written as its</span>
+<span class="sd">    ``blockMeshDict`` without meshing, for a case meshed later; ``block_mesh(box(...))``</span>
+<span class="sd">    writes and meshes::</span>
 
 <span class="sd">        write("constant/dynamicMeshDict", {"dynamicFvMesh": "staticFvMesh"})</span>
+<span class="sd">        write("system/blockMeshDict", box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0)))</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">rel_path</span>
         <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="n">BoxMesh</span><span class="p">):</span>
+            <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">content</span><span class="o">.</span><span class="n">render</span><span class="p">())</span>
+            <span class="k">return</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
             <span class="k">return</span>
