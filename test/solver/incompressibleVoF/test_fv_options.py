@@ -52,8 +52,9 @@ import numpy as np
 import pytest
 from _helpers import run_worker
 
-from neofoam.tooling.casebuild import Pipeline, block_mesh, empty, patch, write
+from neofoam.tooling.casebuild import Pipeline, block_mesh, patch
 
+from .._fv_options import limit, source
 from .conftest import VOF_FOUR_CELL_CHANNEL_DUCT
 
 _HERE = Path(__file__).parent
@@ -72,48 +73,16 @@ _SOURCE_X_MAX = 0.5
 _ATOL = 1e-14
 
 
-#: A constant explicit momentum source on the ``source`` cellZone. ``volumeMode
-#: specific`` means the value is the source per unit volume, so SemiImplicitSource
-#: adds it to the equation as ``eqn += Su``, i.e. shifts the matrix source by
-#: ``+V*Su`` on those cells and by nothing elsewhere.
-_SOURCE = write(
-    "system/fvOptions",
-    {
-        "momentumSource": {
-            "type": "vectorSemiImplicitSource",
-            "selectionMode": "cellZone",
-            "cellZone": "source",
-            "volumeMode": "specific",
-            "sources": {"U": "((0 5 0) 0)"},
-        }
-    },
-)
-
-#: ``limitVelocity`` is a *correction*: it contributes nothing to the momentum
-#: matrix and acts only through ``fvOptions.correct(U)``, by scaling U down to
-#: ``max`` on the ``source`` cellZone. It lives in ``constant/`` on purpose:
-#: fv::options searches ``constant/`` first and ``system/`` second, and the solver
-#: must find it in either place.
+#: ``limitVelocity`` on the ``source`` cellZone.
 _LIMITED = (
-    empty()
-    | write(
-        "constant/fvOptions",
-        {
-            "velocityLimit": {
-                "type": "limitVelocity",
-                "selectionMode": "cellZone",
-                "cellZone": "source",
-                "max": 1,
-            }
-        },
-    )
+    limit("source")
     # The clamp is applied by fvOptions.correct(U), which native calls right
     # after the momentum solve -- so this case has to run that solve.
     | patch("system/fvSolution", **{"PIMPLE.momentumPredictor": True})
 )
 
 _VARIANTS: dict[str, Pipeline] = {
-    "source": empty() | _SOURCE,
+    "source": source("source"),
     "limited": _LIMITED,
 }
 
