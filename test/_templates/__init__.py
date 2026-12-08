@@ -24,6 +24,7 @@ from pathlib import Path
 from _templates.meshes import CAVITY_20X20, LAMINAR_DUCT, RAS_CUBE, scalar_square
 from neofoam.fields.bc import (
     CalculatedBC,
+    EmptyBC,
     FixedValueBC,
     GenericBC,
     NoSlipBC,
@@ -70,18 +71,58 @@ LAMINAR_BOX = (
 
 #: Laplacian test box (``scale 1``, 3 x 3 x 1 cells) with T and U; from
 #: develop's ``test/setup_compatibility``. The other operator setups in ``_cases/cpp.py`` patch it.
-SCALAR_BOX_3X3 = from_template(_HERE / "scalar_box_3x3") | write(
-    "system/blockMeshDict", scalar_square(3)
+SCALAR_BOX_3X3 = (
+    from_template(_HERE / "scalar_box_3x3")
+    | write("system/blockMeshDict", scalar_square(3))
+    | field("T", dimensions=Dim.TEMPERATURE, internal=273.0, bc={"fixedWalls": ZeroGradientBC()})
+    | field(
+        "U", dimensions=Dim.VELOCITY, internal=(1.0, 1.0, 1.0), bc={"fixedWalls": ZeroGradientBC()}
+    )
 )
 
 #: The Laplacian test box on a parallelogram mesh (non-orthogonal faces), 3 subdomains; from
 #: develop's ``test/setup_snGrad``.
-SCALAR_BOX_5X5 = from_template(_HERE / "scalar_box_5x5")
+SCALAR_BOX_5X5 = (
+    from_template(_HERE / "scalar_box_5x5")
+    | field(
+        "T",
+        dimensions=Dim.TEMPERATURE,
+        internal=0.0,
+        bc={"fixedWalls": ZeroGradientBC(), "frontAndBack": EmptyBC()},
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(0.0, 0.0, 0.0),
+        bc={"fixedWalls": ZeroGradientBC(), "frontAndBack": EmptyBC()},
+    )
+)
 
 #: Laminar lid-driven cavity, 20 x 20 x 1 cells, neoPimpleFoam; from develop's
 #: ``test/setup_pimple``.
-LID_DRIVEN_CAVITY_20X20 = from_template(_HERE / "lid_driven_cavity_20x20") | write(
-    "system/blockMeshDict", CAVITY_20X20
+LID_DRIVEN_CAVITY_20X20 = (
+    from_template(_HERE / "lid_driven_cavity_20x20")
+    | write("system/blockMeshDict", CAVITY_20X20)
+    | field(
+        "p",
+        dimensions=Dim.PRESSURE_KINEMATIC,
+        internal=0.0,
+        bc={
+            "movingWall": ZeroGradientBC(),
+            "fixedWalls": ZeroGradientBC(),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(0.0, 0.0, 0.0),
+        bc={
+            "movingWall": FixedValueBC(value=(1.0, 0.0, 0.0)),
+            "fixedWalls": FixedValueBC(value=(0.0, 0.0, 0.0)),
+            "frontAndBack": EmptyBC(),
+        },
+    )
 )
 
 #: Turbulent k-epsilon box with wall functions, simpleFoam; from develop's
