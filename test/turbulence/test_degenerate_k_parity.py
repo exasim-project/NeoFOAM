@@ -51,13 +51,15 @@ One ``Foam::Time`` per process, so the roles run as subprocesses of
 
 from __future__ import annotations
 
+import operator
+from functools import reduce
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _helpers import run_python
 
-from neofoam.tooling.casebuild import Step, block_mesh, field
+from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, empty, field
 from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: The closure's floors (``models.kEpsilon.kMin`` / ``epsilonMin``).
@@ -111,9 +113,11 @@ def seeded(name: str, negatives: dict[int, float]) -> Step:
 
 
 #: ``scenario -> the 0/ rewrites that turn the walled case into it``.
-SEEDING: dict[str, tuple[Step, ...]] = {
-    "near_zero_k": (field("k", internal=BACKGROUND["k"]),),
-    "sub_floor_k": tuple(seeded(name, cells) for name, cells in SUB_FLOOR_SEEDS.items()),
+SEEDING: dict[str, Pipeline] = {
+    "near_zero_k": empty() | field("k", internal=BACKGROUND["k"]),
+    "sub_floor_k": reduce(
+        operator.or_, (seeded(name, cells) for name, cells in SUB_FLOOR_SEEDS.items()), empty()
+    ),
 }
 
 
@@ -122,9 +126,7 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """Take the one ``correct`` step per scenario, once, on both backends."""
     cases = {}
     for scenario in SCENARIOS:
-        pipeline = walled_case() | block_mesh()
-        for step in SEEDING[scenario]:
-            pipeline = pipeline | step
+        pipeline = walled_case() | block_mesh() | SEEDING[scenario]
         case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
         # OpenFOAM's kEpsilon, same files
         run_python(PARITY_WORKER, case, "reference", str(case))

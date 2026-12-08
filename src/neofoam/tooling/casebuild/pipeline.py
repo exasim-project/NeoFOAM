@@ -132,11 +132,3 @@ def from_template(src: Union[Path, str]) -> Pipeline:
             shutil.copytree(orig, zero)
 
     return Pipeline(start)
-
-
-def pipe(head: Union[Pipeline, CaseDir], *steps: Step) -> Pipeline:
-    """Compose *steps* onto *head* (a pipeline, or a case to fork). ``|`` without operators."""
-    base = head if isinstance(head, Pipeline) else Pipeline(_copy_from(head.path))
-    for step in steps:
-        base = base | step
-    return base
