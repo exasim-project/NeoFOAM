@@ -131,7 +131,7 @@ print(
 )
 print(
     "PimpleFvSolution.solvers :",
-    sorted(PimpleFvSolution.model_fields["solvers"].annotation.model_fields),
+    sorted(PimpleFvSolution.required_solvers()),
 )
 
 
@@ -147,7 +147,7 @@ solution = PimpleFvSolution.load(case_dir=CASE_DIR)
 
 print("schemes.divSchemes.div_phi_U  :", schemes.divSchemes.div_phi_U)
 print("schemes.gradSchemes.grad_U    :", schemes.gradSchemes.grad_U)
-print("solution.solvers.U            :", solution.solvers.U)
+print('solution.solvers["U"]         :', solution.solvers["U"])
 
 
 # %%
