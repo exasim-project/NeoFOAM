@@ -10,11 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-pytest.importorskip("pybFoam")
-
-from neofoam.io.dictread import foam_case, set_foam_case  # noqa: E402
+from neofoam.io.dictread import foam_case, set_foam_case
 
 #: A case whose snappyHexMeshDict includes OpenFOAM's shipped .cfg, which ends in
 #: ``#include "<system>/meshQualityDict"``.

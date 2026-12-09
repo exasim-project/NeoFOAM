@@ -20,9 +20,7 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("pybFoam")  # the OpenFOAM write/read path needs pybFoam
-
-from neofoam.solver.incompressibleVoF.configs import (  # noqa: E402
+from neofoam.solver.incompressibleVoF.configs import (
     ControlDictConfig,
     GravityConfig,
     PhaseTransport,

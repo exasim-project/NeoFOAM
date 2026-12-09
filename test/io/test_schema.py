@@ -23,8 +23,6 @@ from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import (
     incompressibleFluidNeoN,
 )
 
-pytest.importorskip("pybFoam")  # resolving the solver spec imports pybFoam
-
 
 class _Documented:
     """First line is the purpose.

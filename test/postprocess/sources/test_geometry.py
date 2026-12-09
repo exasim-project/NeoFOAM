@@ -30,6 +30,7 @@ import inspect
 from types import SimpleNamespace
 from typing import Any
 
+import neon
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -114,7 +115,6 @@ def test_the_cell_geometry_satisfies_the_internal_mesh_protocol() -> None:
 
 
 def test_the_neon_cell_geometry_holds_the_meshs_numbers_on_the_given_executor() -> None:
-    neon = pytest.importorskip("neon")
     executor = neon.SerialExecutor()
 
     geometry = NeonCellGeometry(FakeMesh(), executor)
@@ -126,15 +126,12 @@ def test_the_neon_cell_geometry_holds_the_meshs_numbers_on_the_given_executor() 
 
 
 def test_the_neon_cell_geometry_satisfies_the_internal_mesh_protocol() -> None:
-    neon = pytest.importorskip("neon")
-
     assert isinstance(NeonCellGeometry(FakeMesh(), neon.SerialExecutor()), InternalMesh)
 
 
 def test_one_mesh_and_executor_are_mirrored_once() -> None:
     # the mesh is static, so a table must not copy it onto the executor again
     # on every write step
-    neon = pytest.importorskip("neon")
     mesh = FakeMesh()
 
     first = neon_cell_geometry(mesh, neon.SerialExecutor())
@@ -144,8 +141,6 @@ def test_one_mesh_and_executor_are_mirrored_once() -> None:
 
 
 def test_another_mesh_gets_its_own_copy() -> None:
-    neon = pytest.importorskip("neon")
-
     first = neon_cell_geometry(FakeMesh(), neon.SerialExecutor())
     second = neon_cell_geometry(FakeMesh(), neon.SerialExecutor())
 

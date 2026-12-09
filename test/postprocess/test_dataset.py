@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import neon
 import numpy as np
 import pytest
 from pydantic import ValidationError
@@ -151,7 +152,6 @@ def test_a_pybfoam_field_is_read_as_host_numpy_on_the_host_cell_geometry() -> No
 
 
 def test_a_neon_field_keeps_its_vector_and_gets_the_cells_on_its_executor() -> None:
-    neon = pytest.importorskip("neon")
     executor = neon.SerialExecutor()
     vector = neon.ScalarVector(executor, list(PRESSURE))
 
@@ -170,7 +170,6 @@ def test_a_neon_field_keeps_its_vector_and_gets_the_cells_on_its_executor() -> N
 def test_the_cell_geometry_of_a_neon_field_is_built_once_per_mesh() -> None:
     # a static mesh, so the copy onto the executor must not be repeated every
     # write step
-    neon = pytest.importorskip("neon")
     executor = neon.SerialExecutor()
     mesh = FakeMesh()
     field = _NeonField(neon.ScalarVector(executor, list(PRESSURE)))
