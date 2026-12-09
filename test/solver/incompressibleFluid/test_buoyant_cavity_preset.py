@@ -13,7 +13,7 @@ diffusivity. This test builds the smallest complete laminar-Boussinesq case
 (:func:`buoyant_cavity`) on the ``CAVITY_3X3`` cavity mesh and runs a single step; the
 original blocker crashed on step 1 during the time loop.
 
-Gated on pybFoam (the NeoN solver); meshing via blockMesh (native OpenFOAM utility).
+Meshing via blockMesh (native OpenFOAM utility).
 """
 
 from __future__ import annotations
@@ -21,15 +21,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver
+from _templates.meshes import CAVITY_3X3
 
-pytest.importorskip("pybFoam")
+from neofoam.tooling.casebuild import block_mesh, configs, empty
 
-from _helpers import FPE_TRAP_OFF, run_solver  # noqa: E402
-from _templates.meshes import CAVITY_3X3  # noqa: E402
-
-from neofoam.tooling.casebuild import block_mesh, configs, empty  # noqa: E402
-
-from .case_presets import buoyant_cavity  # noqa: E402
+from .case_presets import buoyant_cavity
 
 
 def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
