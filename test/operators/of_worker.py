@@ -147,8 +147,14 @@ def run(case_dir: Path) -> None:
         ("fvm.div", ("phi", "U")): lambda s, d: _matrix_apply(
             fvVectorMatrix(fvm.div(phi, u, scheme=div_scheme(s, "U"))), u
         ),
+        ("fvm.div.flux", ("phi", "T")): lambda s, d: _internal(
+            fvScalarMatrix(fvm.div(phi, t)).flux()
+        ),
         ("fvm.laplacian", ("Gamma", "T")): lambda s, d: _matrix_apply(
             fvScalarMatrix(fvm.laplacian(gamma, t)), t
+        ),
+        ("fvm.laplacian.flux", ("Gamma", "T")): lambda s, d: _internal(
+            fvScalarMatrix(fvm.laplacian(gamma, t)).flux()
         ),
         ("fvm.laplacian", ("Gamma", "U")): lambda s, d: _matrix_apply(
             fvVectorMatrix(fvm.laplacian(gamma, u)), u

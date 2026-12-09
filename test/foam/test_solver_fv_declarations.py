@@ -4,8 +4,9 @@
 """Spec for the ``fvSchemes`` / ``fvSolution`` entries the application solvers declare.
 
 The declarations are what ``configurations(solver)`` and the MCP export, and what
-``write_configs`` treats as owned: two slices of one file that declare the same entry
-must agree on it, so a key is declared by one slice only.
+``write_configs`` treats as owned. Each operation declares the keys it reads, so a key
+may be declared by several slices of one file (``grad(U)`` by momentum and the
+turbulence closure); a save that gives such a key two different values is refused.
 """
 
 from typing import Any
@@ -18,13 +19,15 @@ from neofoam.solver.incompressibleFluid.models.pressure_velocity.pimpleAlgorithm
     PimpleFvSchemes,
 )
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
-    PimpleNeoNFvSolution,
+    PimpleFvSolution,
 )
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgorithm import (
-    SimpleNeoNFvSolution,
+    SimpleFvSolution,
 )
 from neofoam.turbulence.models.kEpsilon import KEpsilonFvSchemes
+from neofoam.turbulence.models.kOmegaSST import KOmegaSSTFvSchemes
 from neofoam.turbulence.models.realizableKE import RealizableKEFvSchemes
+from neofoam.turbulence.models.spalartAllmaras import SpalartAllmarasFvSchemes
 
 
 def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
@@ -40,7 +43,7 @@ def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
     ("spec_slice", "section", "expected"),
     [
         (
-            PimpleNeoNFvSolution,
+            PimpleFvSolution,
             "PIMPLE",
             {
                 "nOuterCorrectors",
@@ -50,7 +53,7 @@ def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
                 "pRefValue",
             },
         ),
-        (SimpleNeoNFvSolution, "SIMPLE", {"nNonOrthogonalCorrectors", "pRefCell", "pRefValue"}),
+        (SimpleFvSolution, "SIMPLE", {"nNonOrthogonalCorrectors", "pRefCell", "pRefValue"}),
     ],
 )
 def test_neon_slice_declares_the_controls_its_loop_reads(
@@ -73,3 +76,12 @@ def test_boussinesq_schemes_leave_the_pimple_keys_to_pimple() -> None:
 )
 def test_epsilon_closure_declares_the_gradient_openfoam_reads(spec_slice: Any, key: str) -> None:
     assert ("gradSchemes", key) in _declared_scheme_keys(spec_slice)
+
+
+@pytest.mark.parametrize(
+    "spec_slice",
+    [KEpsilonFvSchemes, KOmegaSSTFvSchemes, SpalartAllmarasFvSchemes],
+    ids=lambda c: c.__name__,
+)
+def test_closure_declares_the_velocity_gradient_it_reads(spec_slice: Any) -> None:
+    assert ("gradSchemes", "grad(U)") in _declared_scheme_keys(spec_slice)

@@ -141,6 +141,79 @@ def serve(case_dir: Path, executor: str) -> None:
         grad_u = nfb.GradScheme(rt, "U").grad_tensor(fields["U"])
         return explicit_vector(nfb.viscous_stress(nu, nut, grad_u), fv_schemes)
 
+    def grad_tensor_from_schemes(scheme: str, field: str) -> np.ndarray:
+        """``nfb.exp.grad`` with the staged ``grad(<field>_<scheme>)`` entry as grad(<field>)."""
+        schemes = nn.Dictionary(fv_schemes)
+        grad_schemes = nn.Dictionary(schemes.subDict("gradSchemes"))
+        staged = grad_schemes.get_token_list(f"grad({grad_key(scheme, field)})")
+        grad_schemes.insert_token_list(f"grad({field})", staged)
+        schemes.insert_dict("gradSchemes", grad_schemes)
+        return _to_numpy(nfb.exp.grad(fields[field], schemes).internal_vector())
+
+    def laplacian_flux() -> np.ndarray:
+        """``nfb.flux`` of the assembled laplacian(Gamma, T) equation."""
+        laplacian = nn.ExpressionScalar(rt.executor) + nn.imp.laplacian(
+            fields["Gamma"], fields["T"]
+        )
+        eqn = nfb.PDESolverScalar(laplacian, fields["T"], rt)
+        eqn.assemble()
+        return _to_numpy(nfb.flux(eqn).internal_vector())
+
+    def div_flux() -> np.ndarray:
+        """``nfb.flux`` of the assembled div(phi, T) equation: an asymmetric matrix."""
+        div = nn.ExpressionScalar(rt.executor) + nn.imp.div(fields["phi"], fields["T"])
+        eqn = nfb.PDESolverScalar(div, fields["T"], rt)
+        eqn.assemble()
+        return _to_numpy(nfb.flux(eqn).internal_vector())
+
+    def ddt_corr(schemes_source: str) -> np.ndarray:
+        """``nfb.exp.ddt_corr(U, phi)`` with the case's fvSchemes or with no ddtSchemes at all."""
+        schemes = fv_schemes if schemes_source == "fvSchemes" else nn.Dictionary()
+        # the BDF1 correction reads U and phi at the old time, as a solver step would
+        nn.rotate_old_times(fields["U"])
+        nn.rotate_old_times(fields["phi"])
+        corr = nfb.exp.ddt_corr(fields["U"], fields["phi"], rt.dt, schemes)
+        return _to_numpy(corr.internal_vector())
+
+    def input_refcounts(call: str) -> np.ndarray:
+        """``sys.getrefcount`` of the input before, while and after the result of ``call`` lives.
+
+        A ``keep_alive<0, 1>`` result holds one reference to its input."""
+        if call == "flux(eqn)":
+            laplacian = nn.ExpressionScalar(rt.executor) + nn.imp.laplacian(
+                fields["Gamma"], fields["T"]
+            )
+            source = nfb.PDESolverScalar(laplacian, fields["T"], rt)
+            source.assemble()
+        elif call == "exp.ddt_corr(U)":
+            source = fields["U"]
+            nn.rotate_old_times(source)
+            nn.rotate_old_times(fields["phi"])
+        else:
+            source = fields["U" if call == "exp.grad(U)" else "T"]
+        calls: dict[str, Callable[[], Any]] = {
+            "exp.grad(U)": lambda: nfb.exp.grad(source, fv_schemes),
+            "exp.grad(T)": lambda: nfb.exp.grad(source, fv_schemes),
+            "exp.ddt_corr(U)": lambda: nfb.exp.ddt_corr(source, fields["phi"], rt.dt, fv_schemes),
+            "flux(eqn)": lambda: nfb.flux(source),
+        }
+        before = sys.getrefcount(source)
+        result = calls[call]()
+        alive = sys.getrefcount(source)
+        del result
+        after = sys.getrefcount(source)
+        return np.array([before, alive, after])
+
+    def convection_rau(relax: str) -> np.ndarray:
+        """rAU of the assembled div(phi, U) equation, with or without ``relax()``."""
+        div = nn.ExpressionVector(rt.executor) + nn.imp.div(fields["phi"], fields["U"])
+        eqn = nfb.PDESolverVec3(div, fields["U"], rt)
+        if relax == "relaxed":
+            eqn.relax()
+        eqn.assemble_and_relax()
+        rau, _ = nfb.compute_rau_and_hbya(eqn)
+        return _to_numpy(rau.internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -160,10 +233,22 @@ def serve(case_dir: Path, executor: str) -> None:
         ),
         ("flux.update", ("U",)): lambda s, d: reload_field("phi", lambda: nfb.create_phi(rt, "U")),
         ("interpolate", ("T",)): interpolate_t,
+        ("interpolate.schemes", ("T",)): lambda s, d: _to_numpy(
+            nn.exp.interpolate(fields["T"], fv_schemes).internal_vector()
+        ),
         ("flux", ("U",)): lambda s, d: _to_numpy(nfb.flux(fields["U"]).internal_vector()),
+        ("imp.laplacian.flux", ("Gamma", "T")): lambda s, d: laplacian_flux(),
+        ("imp.div.flux", ("phi", "T")): lambda s, d: div_flux(),
+        ("exp.ddtCorr", ("U", "phi")): lambda s, d: ddt_corr(s),
+        ("imp.div.rAU", ("phi", "U")): lambda s, d: convection_rau(s),
+        ("refcounts", ()): lambda s, d: input_refcounts(s),
+        ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
+            nfb.exp.grad(fields["T"], fv_schemes).internal_vector()
+        ),
         ("simplecFluxCorrection", ("rAU", "rAtU", "T")): lambda s, d: simplec_flux_correction(s),
         ("exp.grad", ("T",)): lambda s, d: explicit_vector(nn.exp.grad(fields["T"]), fv_schemes),
         ("exp.gradTensor", ("U",)): lambda s, d: grad_tensor(s, "U"),
+        ("exp.gradTensor.schemes", ("U",)): lambda s, d: grad_tensor_from_schemes(s, "U"),
         ("exp.viscousStress", ("U",)): lambda s, d: viscous_stress(),
         ("exp.div", ("phi",)): lambda s, d: explicit_scalar(nn.exp.div(fields["phi"]), fv_schemes),
         ("exp.div", ("phi", "T")): lambda s, d: explicit_scalar(
