@@ -72,7 +72,7 @@ import pytest
 from _helpers import run_utility
 from _templates.control import CONTROL
 from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
-from _templates.physics import LAMINAR
+from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import (
     FixedFluxPressureBC,

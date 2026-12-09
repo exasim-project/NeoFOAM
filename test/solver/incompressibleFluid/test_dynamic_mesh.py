@@ -48,7 +48,7 @@ import numpy as np
 import pytest
 from _helpers import run_worker
 from _templates.control import CONTROL
-from _templates.physics import LAMINAR
+from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import SlipBC
 from neofoam.tooling.casebuild import (
