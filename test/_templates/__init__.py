@@ -56,7 +56,7 @@ from pathlib import Path
 
 from _templates.control import CONTROL
 from _templates.meshes import CAVITY_20X20, LAMINAR_DUCT, RAS_CUBE, scalar_square
-from _templates.physics import LAMINAR
+from _templates.turbulence import LAMINAR
 from neofoam.fields.bc import (
     CalculatedBC,
     EmptyBC,

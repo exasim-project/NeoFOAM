@@ -37,7 +37,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from _templates.control import CONTROL
-from _templates.physics import LAMINAR
+from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import EmptyBC, FixedValueBC, NoSlipBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (

@@ -6,7 +6,7 @@
 from pathlib import Path
 
 from _templates.control import CONTROL
-from _templates.physics import LAMINAR
+from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
 from neofoam.tooling.casebuild import SIDES, Dim, configs, field, from_template, write
