@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""End-to-end cavity run test for the framework ``incompressibleFluidNeoN`` solver.
+"""End-to-end cavity run test for ``incompressibleFluidNeoN`` and ``incompressibleFluid``.
 
 Builds the lid-driven-cavity case (``test/setup_pimple``) with the ``casebuild``
 pipeline — short-transient ``controlDict`` timings + ``blockMesh`` — then runs the
-framework solver in an isolated subprocess (NeoN/Kokkos + OpenFOAM keep per-process
+solver in an isolated subprocess (NeoN/Kokkos + OpenFOAM keep per-process
 global state that does not survive a second in-process run), and asserts the run
 completed with finite ``p`` / ``U`` output fields.
 """
@@ -18,8 +18,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from solver.incompressibleFluid.comparison_helpers import SOLVERS
 
 # Short transient: fixed steps (deltaT 0.005) over 100 steps exercises the full
 # outer-PIMPLE / inner-PISO machinery while staying fast.
@@ -27,8 +29,9 @@ END_TIME = 0.5
 N_STEPS = 100  # END_TIME / deltaT
 
 
-def test_incompressibleFluidNeoN_cavity_runs(tmp_path: Path) -> None:
-    """The framework NeoN solver completes the cavity case with finite fields."""
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_cavity_runs_to_finite_fields(tmp_path: Path, solver: str) -> None:
+    """The solver completes the cavity case with finite fields."""
     repo_root = Path(__file__).parents[3]
     source_case = repo_root / "test" / "setup_pimple"
     case = (
@@ -44,8 +47,7 @@ def test_incompressibleFluidNeoN_cavity_runs(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
+            f"from neofoam.solver.{solver} import run; run(['{solver}'])",
         ],
         cwd=str(case.path),
         env=env,
@@ -54,7 +56,7 @@ def test_incompressibleFluidNeoN_cavity_runs(tmp_path: Path) -> None:
         timeout=600,
     )
     assert result.returncode == 0, (
-        f"incompressibleFluidNeoN failed (rc={result.returncode}):\n"
+        f"{solver} failed (rc={result.returncode}):\n"
         f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
     )
     assert "End" in result.stdout
