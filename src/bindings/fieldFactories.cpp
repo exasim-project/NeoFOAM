@@ -5,6 +5,7 @@
 #include <nanobind/ndarray.h> // copy_from_host (host array -> field)
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
+#include <nanobind/stl/vector.h>
 
 // NeoN headers
 #include "NeoN/core/database/fieldCollection.hpp"
@@ -74,6 +75,31 @@ using ScalarSurfBCFactory = NeoN::finiteVolume::cellCentred::SurfaceBoundaryFact
     &VectorVolBCFactory::Register<vb::Processor<NeoN::Vec3>>::REGISTERED,
     &ScalarSurfBCFactory::Register<sb::Processor<NeoN::scalar>>::REGISTERED,
 };
+// A boundaryField entry with every number as a scalar: OpenFOAM writes `p uniform 0` with a
+// label token, which Python would otherwise have to tell apart from `p uniform 0.5`.
+NeoN::Dictionary patchDict(const Foam::dictionary& dict)
+{
+    auto converted = nf::convert(dict);
+    for (const Foam::entry& entry : dict)
+    {
+        if (!entry.isStream()) continue;
+        NeoN::TokenList tokens {};
+        for (const auto& token : entry.stream())
+        {
+            if (token.isNumber())
+            {
+                tokens.insert(static_cast<NeoN::scalar>(token.number()));
+            }
+            else if (token.isWord())
+            {
+                tokens.insert(std::string(token.wordToken()));
+            }
+        }
+        if (tokens.size() > 1) converted.insert(nf::dictKey(entry), tokens);
+    }
+    return converted;
+}
+
 } // namespace
 
 namespace NeoFOAM::bindings
@@ -209,11 +235,59 @@ void registerFieldFactories(nb::module_& m)
 
     m.def(
         "set_ref_cell",
-        [](nf::RunTime& rt, const std::string& fieldName, const std::string& pisoDict
-        ) -> std::tuple<int, double, bool>
+        [](nf::RunTime& rt,
+           const std::string& fieldName,
+           const std::string& pisoDict,
+           const std::string& solvedFieldName) -> std::tuple<int, double, bool>
         {
-            // Read OF field temporarily just to check needReference
-            Foam::volScalarField ofField(
+            // Read the OF fields temporarily just to check needReference
+            auto readField = [&rt](const std::string& name)
+            {
+                return Foam::volScalarField(
+                    Foam::IOobject(
+                        name,
+                        rt.mesh.time().timeName(),
+                        rt.mesh,
+                        Foam::IOobject::MUST_READ,
+                        Foam::IOobject::NO_WRITE,
+                        Foam::IOobject::NO_REGISTER
+                    ),
+                    rt.mesh
+                );
+            };
+            const Foam::volScalarField ofField(readField(fieldName));
+            // A Boussinesq solver references p (pRefCell/pRefValue) but solves for p_rgh,
+            // whose boundary conditions decide whether a reference is needed.
+            const Foam::volScalarField solvedField(
+                readField(solvedFieldName.empty() ? fieldName : solvedFieldName)
+            );
+            Foam::label refCell = 0;
+            Foam::scalar refValue = 0.0;
+            Foam::setRefCell(
+                ofField,
+                solvedField,
+                rt.mesh.solutionDict().subDict(pisoDict),
+                refCell,
+                refValue
+            );
+            bool needs = solvedField.needReference() && refCell >= 0;
+            return {static_cast<int>(refCell), refValue, needs};
+        },
+        "runtime"_a,
+        "field_name"_a = std::string("p"),
+        "piso_dict"_a = std::string("PISO"),
+        "solved_field_name"_a = std::string(),
+        "Get (refCell, refValue, needsReference) from fvSolution: the <field_name>RefCell/"
+        "RefValue entries, needed when solved_field_name (default field_name) needs a reference"
+    );
+
+    m.def(
+        "read_patch_dicts",
+        [](nf::RunTime& rt, const std::string& fieldName) -> std::vector<NeoN::Dictionary>
+        {
+            // Reading the field lets OpenFOAM pick each patch's boundaryField entry (its name,
+            // then its groups, then a regex key) in the time directory of the runtime's mesh.
+            const Foam::volScalarField ofField(
                 Foam::IOobject(
                     fieldName,
                     rt.mesh.time().timeName(),
@@ -224,16 +298,22 @@ void registerFieldFactories(nb::module_& m)
                 ),
                 rt.mesh
             );
-            Foam::label refCell = 0;
-            Foam::scalar refValue = 0.0;
-            Foam::setRefCell(ofField, rt.mesh.solutionDict().subDict(pisoDict), refCell, refValue);
-            bool needs = ofField.needReference() && refCell >= 0;
-            return {static_cast<int>(refCell), refValue, needs};
+            Foam::OStringStream os;
+            ofField.boundaryField().writeEntries(os);
+            Foam::IStringStream is(os.str());
+            const Foam::dictionary entries(is);
+            std::vector<NeoN::Dictionary> dicts;
+            for (const auto& patch : rt.nfMesh.boundaryMesh().patchNames())
+            {
+                dicts.push_back(patchDict(entries.subDict(patch)));
+            }
+            return dicts;
         },
         "runtime"_a,
-        "field_name"_a = std::string("p"),
-        "piso_dict"_a = std::string("PISO"),
-        "Get (refCell, refValue, needsReference) from fvSolution"
+        "field_name"_a,
+        "The boundaryField entry OpenFOAM applies to each patch of the scalar field <field_name> "
+        "at the runtime's current time (the start time while the solver initialises), in the "
+        "NeoN patch order; the numbers of a multi-token entry (`p uniform 0`) are floats"
     );
 
     // -------------------------------------------------------------------

@@ -545,6 +545,16 @@ TEST_CASE("PressureVelocityCoupling")
         REQUIRE_THAT(nfHbyA, EqualsInternal(HbyArel, ApproxVector({0.5, 0.5, 0.5})));
     }
 
+    SECTION("cellValue reads one cell" + execName)
+    {
+        const auto last = static_cast<NeoN::localIdx>(ofp.size()) - 1;
+
+        REQUIRE(nf::cellValue(nfP, 0) == ofp[0]);
+        REQUIRE(nf::cellValue(nfP, last) == ofp[last]);
+        REQUIRE_THROWS_AS(nf::cellValue(nfP, -1), std::out_of_range);
+        REQUIRE_THROWS_AS(nf::cellValue(nfP, last + 1), std::out_of_range);
+    }
+
     SECTION("constrainHbyA")
     {
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
