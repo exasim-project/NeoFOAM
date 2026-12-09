@@ -23,6 +23,7 @@ encoding).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import (
     Annotated,
@@ -35,7 +36,9 @@ from typing import (
     get_origin,
 )
 
+import pybFoam as pyf
 from pydantic import BaseModel
+from pydantic.fields import FieldInfo
 
 _BOOL_TRUE = frozenset({"yes", "true", "on", "1"})
 _BOOL_FALSE = frozenset({"no", "false", "off", "0"})
@@ -63,7 +66,15 @@ READ_DISPATCH: dict[type, Callable[[str], Any]] = {
     bool: _read_bool,
 }
 
-WRITE_DISPATCH: dict[type, Callable[[Any, str, Any], None]] = {
+
+def foam_key(key: str) -> Union[str, pyf.Pattern]:
+    """The pybFoam key for ``key``: a double-quoted key is the regex entry it spells."""
+    if len(key) > 1 and key.startswith('"') and key.endswith('"'):
+        return pyf.Pattern(key[1:-1])
+    return key
+
+
+WRITE_DISPATCH: dict[type, Callable[[Any, Any, Any], None]] = {
     str: lambda d, key, v: d.set(key, v),
     int: lambda d, key, v: d.set(key, v),
     float: lambda d, key, v: d.set(key, v),
@@ -89,16 +100,75 @@ def foam_header(path: Path) -> dict[str, str]:
     }
 
 
-def _to_python(foam_dict: Any) -> dict[str, Any]:
-    """Convert a pybFoam dictionary into a plain ``dict`` of strings/sub-dicts."""
+def _alias(name: str, field_info: FieldInfo) -> str:
+    """The key a field is read from: its validation alias, its alias or its name."""
+    return str(field_info.validation_alias or field_info.alias or name)
+
+
+def _field_aliases(section: type[BaseModel]) -> list[str]:
+    """The keys the fields of ``section`` are read from."""
+    return [_alias(name, info) for name, info in section.model_fields.items()]
+
+
+def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
+    """Convert a pybFoam dictionary into a plain ``dict`` of strings/sub-dicts.
+
+    Only literal entries are taken: a regex entry such as ``"(U|k)"`` is no key of
+    the result. A key a field of ``section`` is read from that no literal entry
+    spells is read through OpenFOAM's own matching, so ``"(U|k)"`` gives ``U`` when
+    ``section`` declares it. Nested sections declared as models resolve their keys
+    the same way.
+    """
     out: dict[str, Any] = {}
-    for entry in foam_dict.toc():
-        key = str(entry)
-        if foam_dict.isDict(key):
-            out[key] = _to_python(foam_dict.subDict(key))
-        else:
-            out[key] = str(foam_dict.get[str](key))
+    for key in foam_dict.keys():
+        if isinstance(key, str):
+            out[key] = _entry(foam_dict, key, section)
+    if section is None:
+        return out
+    for key in _field_aliases(section):
+        if key not in out and foam_dict.found(key):
+            out[key] = _entry(foam_dict, key, section)
     return out
+
+
+def _entry(foam_dict: Any, key: str, section: Optional[type[BaseModel]]) -> Any:
+    """One entry as a string, or a sub-dict converted with its declared section model."""
+    if not foam_dict.isDict(key):
+        return str(foam_dict.get[str](key))
+    return _to_python(foam_dict.subDict(key), _section_model(section, key))
+
+
+@dataclass(frozen=True)
+class DeclaredEntries:
+    """Marks a ``dict``-typed sub-dict with the model whose fields name its declared entries.
+
+    Use it as ``Annotated[dict[str, ...], DeclaredEntries(model)]`` where a sub-dict keeps
+    every entry under its own key, yet some keys are declared: reading resolves those
+    through the declared field keys of ``model``, as for a sub-dict declared as a model.
+    Immutable and thread-safe.
+
+    Example::
+
+        solvers: Annotated[dict[str, Any], DeclaredEntries(create_model("U", U=(Any, None)))]
+    """
+
+    model: type[BaseModel]
+
+
+def _section_model(section: Optional[type[BaseModel]], key: str) -> Optional[type[BaseModel]]:
+    """The model that ``section`` declares for the sub-dict ``key``, if any."""
+    if section is None:
+        return None
+    for name, field_info in section.model_fields.items():
+        if _alias(name, field_info) != key:
+            continue
+        typ = _unwrap_type(field_info.annotation)
+        if isinstance(typ, type) and issubclass(typ, BaseModel):
+            return typ
+        if get_origin(typ) is Annotated:
+            marks = [mark for mark in get_args(typ)[1:] if isinstance(mark, DeclaredEntries)]
+            return marks[0].model if marks else None
+    return None
 
 
 def _unwrap_type(tp: Any) -> Any:
@@ -131,7 +201,7 @@ def _read_fields(model_cls: type[BaseModel], data: dict[str, Any]) -> dict[str, 
     """
     out: dict[str, Any] = {}
     for name, field_info in model_cls.model_fields.items():
-        key = str(field_info.validation_alias or field_info.alias or name)
+        key = _alias(name, field_info)
         if key not in data:
             continue
         value = data[key]
@@ -174,15 +244,12 @@ class OpenFOAMStrategy:
         appends ``extra="allow"`` extras at the end, so on-disk ordering
         matches the Python model.
         """
-        for key, value in data.items():
+        for name, value in data.items():
             if value is None:
                 continue
+            key = foam_key(name)
             if isinstance(value, dict):
-                # ``subDictOrAdd`` creates the sub-dict if missing but returns
-                # a *detached* reference; re-fetch via ``subDict`` to get a
-                # live handle whose mutations propagate to the parent.
-                foam_dict.subDictOrAdd(key)
-                sub = foam_dict.subDict(key)
+                sub = foam_dict.subDictOrAdd(key)
                 sub.clear()
                 self._write(sub, value)
                 continue

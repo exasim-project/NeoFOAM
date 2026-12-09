@@ -10,21 +10,23 @@ case-fill agent of ``neofoam_ui``); to load or save one config, use its own
 - :func:`build_case_output_model` — aggregate ``CaseSpec`` pydantic model,
   one ``Optional`` field per ``BaseConfig`` the solver may consume. Suitable
   as a pydantic-ai ``output_type``.
-- :func:`load_case_from_disk` — read each config from a source case via the
+- :func:`load_case` — read each config from a source case via the
   registered IO strategy.
 - :func:`save_case` — write every non-None field of a ``CaseSpec`` instance
   to the target case via ``write_configs``.
 - :func:`read_case_text` — every config-bound file of a case as raw text.
+- :func:`case_uses` — whether a case uses a config: its file mentions a key only
+  that config requires (:func:`own_keys`, :func:`mentions`).
 
 Example::
 
-    spec = load_case_from_disk("pitzDaily")
-    save_case(spec, "pitzDaily_copy")
+    spec = load_case("pitzDaily")
+    save_case(spec, "pitzDaily_copy", source="pitzDaily")
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Optional, Union
 
@@ -41,7 +43,10 @@ _KeyPath = tuple[str, ...]
 __all__ = [
     "build_case_output_model",
     "case_spec_to_configs",
-    "load_case_from_disk",
+    "case_uses",
+    "load_case",
+    "mentions",
+    "own_keys",
     "read_case_text",
     "save_case",
 ]
@@ -120,14 +125,14 @@ def read_case_text(
     return seen
 
 
-def load_case_from_disk(
+def load_case(
     case_dir: Union[Path, str],
     *,
     solver: Optional[Any] = None,
     output_model: Optional[type[BaseModel]] = None,
     warnings: Optional[list[dict[str, str]]] = None,
 ) -> BaseModel:
-    """Build a ``CaseSpec`` by loading each config from disk (no LLM).
+    """Build a ``CaseSpec`` by loading each config of the case at ``case_dir``.
 
     Skips classes without an ``@IOStrategy`` binding and classes whose file
     is not present — the resulting aggregate carries ``None`` in those
@@ -160,7 +165,7 @@ def load_case_from_disk(
             # for ``CourantConfig``, a non-buoyant ``fvSchemes`` no ``div(phi,T)`` for
             # the boussinesq slice), so a slice the file carries nothing of is absent:
             # leave the field ``None`` silently. Anything else is surfaced (F5).
-            reason = _invalid_reason(exc, _own_keys(cls, classes), case_dir / io.file)
+            reason = _invalid_reason(exc, own_keys(cls, classes), case_dir / io.file)
             if warnings is not None and reason:
                 warnings.append({"file": io.file, "config": cls.__name__, "reason": reason})
             continue
@@ -171,7 +176,7 @@ def _invalid_reason(exc: Exception, own_keys: set[_KeyPath], path: Path) -> Opti
     """Why a config that failed to load is present-but-invalid; ``None`` when it is absent."""
     if not _is_incomplete(exc):
         return str(exc).strip() or type(exc).__name__
-    if not isinstance(exc, ValidationError) or not _holds_any(path, own_keys):
+    if not isinstance(exc, ValidationError) or not _spells_out(path, own_keys):
         return None
     return "missing " + ", ".join(".".join(map(str, error["loc"])) for error in exc.errors())
 
@@ -206,18 +211,53 @@ def _required_keys(model: type[BaseModel], prefix: _KeyPath) -> Iterator[_KeyPat
 
 def _file_keys(cls: type[BaseConfig]) -> set[_KeyPath]:
     """The required keys of ``cls`` as paths from the root of its file."""
+    return {*_required_keys(cls, _prefix(cls)), *_solver_keys(cls)}
+
+
+def _solver_keys(cls: type[BaseConfig]) -> set[_KeyPath]:
+    """The solver blocks an fvSolution slice requires, as paths from the root of its file."""
+    # ``solvers`` is a dictionary: the fields an fvSolution slice declared are no model fields.
+    solvers: list[str] = getattr(cls, "required_solvers", list)()
+    return {(*_prefix(cls), "solvers", name) for name in solvers}
+
+
+def _prefix(cls: type[BaseConfig]) -> _KeyPath:
+    """The path of the sub-dict ``cls`` is bound to, from the root of its file."""
     subdict = cls.io_config.subdict if cls.io_config else None
-    return set(_required_keys(cls, tuple(subdict.split(".")) if subdict else ()))
+    return tuple(subdict.split(".")) if subdict else ()
 
 
-def _own_keys(cls: type[BaseConfig], classes: list[type[BaseConfig]]) -> set[_KeyPath]:
-    """The required keys only ``cls`` declares for its file.
+def own_keys(cls: type[BaseConfig], classes: list[type[BaseConfig]]) -> set[_KeyPath]:
+    """The required keys only ``cls`` declares for its file, as paths from its root.
 
-    A key another config of the same file requires as well (``solvers.p`` of the
-    Pimple and the Simple slice) is no evidence of either.
+    Use it with :func:`mentions` to tell a config the file carries nothing of (absent)
+    from one it mentions in part; :func:`case_uses` does both. ``classes`` are every
+    config of the solver (:func:`configurations`). A pattern key that matches an own key
+    counts (``"(U|k|epsilon)"`` for ``kEpsilon``'s ``solvers.epsilon``), so a pattern naming
+    the fields of a model the case does not run counts for that model too.
+    :func:`load_case` warns about a slice the file mentions in part that fails to
+    load, but counts only the keys the file spells out: ``"p.*"`` is no ``p_rgh`` of a
+    buoyant slice.
+
+    A key another config of the same file requires as well (``solvers.p`` of the Pimple
+    and the Simple slice) is no evidence of either. A rival requiring the very same
+    solver blocks is an alternative to ``cls`` (``kEpsilon`` and ``realizableKE``), not
+    counted against its blocks, or neither would own one and a partly present slice
+    would load as absent. Schemes get no such allowance: tutorials list the schemes of
+    models they do not run (``div(phi,epsilon)`` in a SpalartAllmaras ``pitzDaily``).
+
+    Example::
+
+        classes = list(configurations(incompressibleFluid))
+        own_keys(Pimple_fvSolution, classes)  # {("solvers", "UFinal"), ("solvers", "pFinal")}
     """
     rivals = [c for c in classes if c is not cls and _file(c) == _file(cls)]
-    return _file_keys(cls) - {key for rival in rivals for key in _file_keys(rival)}
+    blocks = _solver_keys(cls)
+    shared = {key for rival in rivals for key in _file_keys(rival)}
+    other_blocks = {
+        key for rival in rivals if _solver_keys(rival) != blocks for key in _solver_keys(rival)
+    }
+    return (_file_keys(cls) - shared) | (blocks - other_blocks)
 
 
 def _file(cls: type[BaseModel]) -> Optional[str]:
@@ -226,32 +266,78 @@ def _file(cls: type[BaseModel]) -> Optional[str]:
     return io.file if io else None
 
 
-def _holds_any(path: Path, keys: set[_KeyPath]) -> bool:
-    """True when the OpenFOAM dict at ``path`` spells one of ``keys`` out."""
+def case_uses(cls: type[BaseConfig], classes: list[type[BaseConfig]], case_dir: Path) -> bool:
+    """True when the case at ``case_dir`` uses the config ``cls``.
+
+    That is: ``cls`` owns no key (:func:`own_keys`), so nothing tells it from its rivals,
+    or its file in ``case_dir`` (from its ``@IOStrategy`` binding) mentions one of its own
+    keys (:func:`mentions`). ``classes`` are every config of the solver. A config bound
+    to no file (``KEpsilonCoeffs``, part of a turbulenceProperties slice) raises
+    ``ValueError``.
+
+    Example::
+
+        classes = list(configurations(incompressibleFluid))
+        case_uses(kEpsilon_fvSolution, classes, Path("pitzDaily"))  # True: "(U|k|epsilon)"
+        case_uses(kOmegaSST_fvSolution, classes, Path("pitzDaily"))  # False: no omega
+    """
+    if cls.io_config is None:
+        raise ValueError(f"{cls.__name__} is bound to no file")
+    own = own_keys(cls, classes)
+    return not own or mentions(case_dir / cls.io_config.file, own)
+
+
+def mentions(path: Path, keys: set[_KeyPath]) -> bool:
+    """True when the OpenFOAM dict at ``path`` mentions one of ``keys``.
+
+    A key is a path from the file's root, as :func:`own_keys` returns them. Keys match
+    as OpenFOAM matches them, so a pattern key counts like a literal one:
+    ``"(U|k|epsilon)"`` mentions ``solvers.epsilon``, as it gives that block when the
+    slice loads. Reads the file with pybFoam on each call; no keys is ``False`` without
+    reading it.
+
+    Example::
+
+        mentions(case_dir / "system/fvSolution", {("solvers", "pFinal")})
+    """
+    return _any_key(path, keys, lambda node, name: bool(node.found(name)))
+
+
+def _spells_out(path: Path, keys: set[_KeyPath]) -> bool:
+    """True when the dict at ``path`` spells one of ``keys`` out; ``"p.*"`` is no ``p_rgh``."""
+    return _any_key(path, keys, lambda node, name: name in map(str, node.toc()))
+
+
+def _any_key(path: Path, keys: set[_KeyPath], has: Callable[[Any, str], bool]) -> bool:
+    """True when ``has`` finds one of ``keys`` in the dict at ``path``, level by level."""
     if not keys:
         return False
     root = pyf.dictionary.read(str(path))
-    return any(_holds(root, key) for key in keys)
+    return any(_finds(root, key, has) for key in keys)
 
 
-def _holds(node: Any, key: _KeyPath) -> bool:
-    """True when the dict spells ``key`` out; ``found`` lets ``"p.*"`` answer ``p_rgh``."""
+def _finds(node: Any, key: _KeyPath, has: Callable[[Any, str], bool]) -> bool:
+    """True when ``has`` finds every level of ``key``, each but the last a sub-dict."""
     for part in key[:-1]:
-        if part not in map(str, node.toc()) or not node.isDict(part):
+        if not has(node, part) or not node.isDict(part):
             return False
         node = node.subDict(part)
-    return key[-1] in map(str, node.toc())
+    return has(node, key[-1])
 
 
 def save_case(
     case_spec: BaseModel,
     target_case: Union[Path, str],
+    *,
+    source: Optional[Union[Path, str]] = None,
 ) -> list[Path]:
     """Write every populated config in ``case_spec`` to ``target_case``.
 
     Delegates to :func:`neofoam.io.write_configs`, which groups configs that
     target the same file (e.g. ``TransportProperties`` + ``Boussinesq``) and
-    writes each file once, so co-owners don't clobber each other.
+    writes each file once, so co-owners don't clobber each other. Pass the case
+    ``case_spec`` was loaded from as ``source``: a file ``target_case`` lacks starts
+    as its copy, so the entries no config holds (regex keys) are kept.
     """
-    report = write_configs(case_spec_to_configs(case_spec), target_case)
+    report = write_configs(case_spec_to_configs(case_spec), target_case, source=source)
     return [Path(target_case) / file for file in report]

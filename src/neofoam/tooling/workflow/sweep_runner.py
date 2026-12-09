@@ -114,9 +114,9 @@ def apply_configs(
 
     Co-owners of a swept target file (e.g. ``BoussinesqConfig`` sharing
     ``constant/transportProperties`` with ``TransportPropertiesConfig``) are
-    reloaded from the case and written together with the swept configs — swept
-    last, so their keys win — because the OpenFOAM writer clears each file
-    before rewriting it.
+    reloaded from the case and written together with the swept configs. The
+    writer edits only the entries a config changed against the file, so a
+    reloaded co-owner adds no edit and keeps its entries as they are.
 
     Returns:
         The relative paths of the files written.
@@ -154,7 +154,7 @@ def apply_configs(
             co_owners.append(cls.load(case_dir=case_dir))
         except Exception:
             # File present but not (or no longer) carrying this config's slice —
-            # same tolerant read as load_case_from_disk.
+            # same tolerant read as load_case.
             continue
 
     report = write_configs([*co_owners, *swept], case_dir)

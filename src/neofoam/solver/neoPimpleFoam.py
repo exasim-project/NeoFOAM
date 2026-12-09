@@ -5,7 +5,7 @@
 neoPimpleFoam.py — Transient incompressible PIMPLE solver using NeoN + NeoFOAM
 bindings.
 
-Python port of ``examples/neoPimpleFoam/neoPimpleFoam.cpp``: a PISO inner
+Python port of NeoFOAM-solver's ``examples/neoPimpleFoam/neoPimpleFoam.cpp``: a PISO inner
 corrector loop nested inside an outer, residual-driven PIMPLE loop. This is the
 NeoN-backed analogue of OpenFOAM's ``pimpleFoam``.
 
@@ -15,7 +15,7 @@ plus the explicit dev2 viscous-stress term. ``nuEff``/``nut``/``gradU`` come fro
 a runtime-selected turbulence model (``nf::TurbulenceModel::create``) chosen from
 ``constant/turbulenceProperties`` — ``laminar`` (nut = 0) or the LES
 ``SpalartAllmarasDDES`` model, corrected once per time step after the PIMPLE loop.
-This mirrors ``examples/neoPimpleFoam/neoPimpleFoam.cpp``.
+This mirrors NeoFOAM-solver's ``examples/neoPimpleFoam/neoPimpleFoam.cpp``.
 """
 
 from __future__ import annotations

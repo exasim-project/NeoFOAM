@@ -16,7 +16,6 @@ if(NOT $ENV{FOAM_API} GREATER_EQUAL 2406)
   message(WARNING "OpenFOAM version < 2406")
 endif()
 
-option(NEOFOAM_BUILD_EXAMPLES "Build the NeoN examples" ON)
 option(NEOFOAM_BUILD_TESTS "Build the unit tests" OFF)
 option(NEOFOAM_BUILD_BENCHMARKS "Build benchmarks" OFF)
 option(NEOFOAM_WITH_MPI "Enable MPI support" ON)
@@ -132,7 +131,7 @@ include(cmake/CxxThirdParty.cmake)
 # shared internals, which are keyed by its ABI version. Building both in one tree makes that key
 # match by construction instead of by a version pin kept in step by hand.
 if(DEFINED SKBUILD)
-  cpmaddpackage(NAME pybFoam GITHUB_REPOSITORY HenningScheufler/pybFoam GIT_TAG v0.7.0)
+  cpmaddpackage(NAME pybFoam GITHUB_REPOSITORY HenningScheufler/pybFoam GIT_TAG v0.8.0)
 
   # pybFoam's own CMake installs only __init__.py and _version.py. Everything else in its wheel —
   # examples.py, the io/ subpackage, py.typed and the .pyi stubs — comes from its scikit-build-core
@@ -187,10 +186,6 @@ endif()
 
 add_subdirectory(include)
 add_subdirectory(src)
-
-if(NEOFOAM_BUILD_EXAMPLES)
-  add_subdirectory(examples)
-endif()
 
 if(NEOFOAM_BUILD_TESTS)
   enable_testing()

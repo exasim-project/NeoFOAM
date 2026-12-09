@@ -1,0 +1,24 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      ginkgoBlocks;
+}
+
+ConfigFile { solver Ginkgo; configFile settings.json; }
+ConfigFileControls { solver Ginkgo; configFile settings.json; tolerance 1e-06; maxIter 50; l1ScaledResidual true; checkFrequency 2; }
+NativeCg { solver Ginkgo; type solver::Cg; preconditioner { type preconditioner::Jacobi; max_block_size 1; } tolerance 1e-06; }
+NativeCriteria { solver Ginkgo; type solver::Bicgstab; preconditioner DILU; criteria { initial_residual_norm 0.01; absolute_residual_norm 1e-06; } }
+
+// Blocks under Ginkgo's short names, typed as the Ginkgo plugins.
+CgIc { solver Cg; preconditioner Ic; tolerance 1e-06; relTol 0.05; maxIter 1000; }
+CgNone { solver Cg; preconditioner none; tolerance 1e-06; minIter 2; }
+CgMultigrid { solver Cg; preconditioner Multigrid; tolerance 1e-06; }
+CgMultigridTuned { solver Cg; preconditioner { type Multigrid; nCellsInCoarsestLevel 50; max_levels 8; cycle f; nPreSweeps 2; nCoarsestSweeps 12; coarsening { max_iterations 20; deterministic yes; } } tolerance 1e-06; }
+CgIcExact { solver Cg; preconditioner { type Ic; factorization { type Ic; algorithm syncfree; } } }
+BicgIlu { solver Bicg; preconditioner Ilu; tolerance 1e-07; }
+BicgstabJacobiBlocks { solver Bicgstab; preconditioner { type Jacobi; max_block_size 4; } relTol 0.1; }
+GmresKrylov { solver Gmres; preconditioner Ic; maxIter 200; krylov_dim 40; ortho_method cgs2; }
+IrRelaxed { solver Ir; preconditioner Jacobi; tolerance 1e-08; relaxation_factor 0.8; }
+UnknownKeys { solver Cg; preconditioner { type Multigrid; notAKey 1; } notModelled 3; }

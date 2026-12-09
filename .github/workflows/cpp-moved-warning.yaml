@@ -1,0 +1,74 @@
+name: C++ solver code moved
+run-name: 'Check for changes to the C++ solver code'
+
+# The C++ solvers and the C++ solver framework moved to NeoFOAM-solver. This
+# workflow warns (it never fails) when a PR adds or changes files there, so new
+# C++ solver work goes to https://github.com/exasim-project/NeoFOAM-solver.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      # examples/ also holds the Python documentation gallery; only C++ there is flagged.
+      - 'examples/**.C'
+      - 'examples/**.H'
+      - 'examples/**.cpp'
+      - 'examples/**.hpp'
+      - 'examples/**CMakeLists.txt'
+      - 'tutorials/neo*Foam/**'
+      - 'include/NeoFOAM/**'
+      - 'src/algorithms/**'
+      - 'src/auxiliary/**'
+      - 'src/compatibility/**'
+      - 'src/datastructures/**'
+      - 'src/fvcc/**'
+      - 'src/solutionControl/**'
+      - 'src/turbulenceModels/**'
+      - 'test/**.cpp'
+      - 'test/**.hpp'
+
+permissions:
+  contents: read
+
+jobs:
+  warn:
+    name: Warn about changes to the C++ solver code
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Annotate changed C++ solver files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          solver_repo="https://github.com/exasim-project/NeoFOAM-solver"
+          pattern='^(examples/.*(\.(C|H|cpp|hpp)|CMakeLists\.txt)$|tutorials/neo[^/]*Foam/|include/NeoFOAM/|src/(algorithms|auxiliary|compatibility|datastructures|fvcc|solutionControl|turbulenceModels)/|test/.*\.(cpp|hpp)$)'
+
+          # Added, copied, modified and renamed files; a deletion is fine.
+          files=$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...${HEAD_SHA}" \
+            | grep -E "$pattern" || true)
+
+          if [ -z "$files" ]; then
+            echo "No added or changed C++ solver files."
+            exit 0
+          fi
+
+          {
+            echo "## The C++ solvers moved to NeoFOAM-solver"
+            echo
+            echo "This PR adds or changes files of the C++ solvers or the C++ solver framework."
+            echo "New C++ solver work belongs in [NeoFOAM-solver](${solver_repo});"
+            echo "this repository keeps the Python solvers and the library code the Python bindings use."
+            echo
+            echo "| File |"
+            echo "| --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS= read -r f; do
+            echo "::warning file=${f},line=1,title=C++ solver code moved::The C++ solvers and their framework now live in NeoFOAM-solver (${solver_repo}). Please make C++ solver changes there; keep only changes the Python bindings need here."
+            echo "| \`${f}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$files"

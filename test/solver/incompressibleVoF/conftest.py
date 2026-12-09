@@ -81,10 +81,9 @@ VOF_ROW4 = _HERE / "cases" / "vofRow4"
 #: The bare PIMPLE-dict case the control-factory tests fork (see :func:`pimple_case`).
 PIMPLE_CASE = _HERE / "cases" / "pimple"
 
-#: The address of fvSolution's alpha solver dict. ``patch`` addresses sub-dicts
-#: by splitting a dotted key, which cannot name the regex key ``"alpha.water.*"``
-#: — so the steps below spell the address as a tuple instead.
-_ALPHA_DICT = ("solvers", "alpha.water.*")
+#: The address of fvSolution's alpha solver dict. The quotes address the regex
+#: entry ``"alpha.water.*"`` itself; a bare key would name a literal entry.
+_ALPHA_DICT = ("solvers", '"alpha.water.*"')
 
 
 def overlay(*layers: Path) -> Step:

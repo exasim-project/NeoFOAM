@@ -77,8 +77,10 @@ simpleNeoN = Model("SimpleNeoN")
 SimpleNeoNFvSchemes = simpleNeoN.config(fvSchemes)
 SimpleNeoNFvSolution = simpleNeoN.config(fvSolution)
 
-# Optional SIMPLE control keys read by ``set_ref_cell``.
-SimpleNeoNFvSolution.add_controls("SIMPLE", pRefCell=int, pRefValue=float)
+# Optional SIMPLE control keys: the corrector count, and those ``set_ref_cell`` reads.
+SimpleNeoNFvSolution.add_controls(
+    "SIMPLE", nNonOrthogonalCorrectors=int, pRefCell=int, pRefValue=float
+)
 
 # 0/<name> field declarations (same arm sets as the PIMPLE spec; the actual
 # NeoN reads are emitted by ``@simpleNeoN.build`` below).
@@ -248,7 +250,8 @@ def rotate_and_report(
     grad="grad(U)",
     laplacian="laplacian(nuEff,U)",
 )
-@SimpleNeoNFvSolution.add("U", final_required=False)
+@SimpleNeoNFvSolution.add("U", backend="ginkgo", final_required=False)
+@SimpleNeoNFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     phi: Any,
@@ -307,7 +310,8 @@ def momentum(
     interpolation=["flux(HbyA)", "interpolate(rAU)"],
     snGrad="snGrad(p)",
 )
-@SimpleNeoNFvSolution.add("p", final_required=False)
+@SimpleNeoNFvSolution.add("p", backend="ginkgo", final_required=False)
+@SimpleNeoNFvSolution.relax("p", kind="fields")
 def continuity(
     U: Any,
     p: Any,

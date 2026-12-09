@@ -3,25 +3,35 @@
 
 """Tests for ``write_configs`` (``neofoam.io.write_configs``).
 
-``write_configs`` groups configs by their target file and deep-merges co-owners
-into one write, so multi-owner files (e.g. ``constant/transportProperties`` from
-both ``TransportPropertiesConfig`` and ``BoussinesqConfig``) keep every
-contribution while the writer still clears-and-rewrites each file (so re-saving a
-single config drops keys it no longer carries). Writing goes through pybFoam.
+``write_configs`` groups configs by their target file and writes each file once,
+so multi-owner files (e.g. ``constant/transportProperties`` from both
+``TransportPropertiesConfig`` and ``BoussinesqConfig``) keep every contribution.
+An existing file is edited entry by entry against what each config reads back
+from it, so regex keys survive and an untouched case is left byte-identical; the
+edit cases are copies of ``cases/regex_keys`` and of pitzDaily, whose
+``"(U|nuTilda)"`` solver key is the realistic pattern. Writing goes through pybFoam.
 """
 
 from __future__ import annotations
 
+import re
+import shutil
 from pathlib import Path
+from typing import Any
 
 import pybFoam as pyf
+import pytest
 from pydantic import BaseModel, ConfigDict
 
+from neofoam.foam import fvSolution
+from neofoam.framework.model import Model
 from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.tools.graph import PreprocessConfig
 from neofoam.io import write_configs
 from neofoam.io.base import BaseConfig
+from neofoam.io.case_spec import load_case, save_case
 from neofoam.io.decorator import OF, IOStrategy
+from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.solver.incompressibleFluid.incompressibleFluid import (
     incompressibleFluid,
 )
@@ -218,3 +228,323 @@ def test_write_configs_writes_yaml_strategy_config(tmp_path: Path) -> None:
 
     loaded = PreprocessConfig.load(case_dir=tmp_path)
     assert [t["tool"] for t in loaded.tools] == ["blockMesh", "checkMesh"]
+
+
+_CASES = Path(__file__).parent / "cases"
+_PITZ_DAILY = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "val_pitzDaily"
+
+
+def _copied(case: Path, tmp_path: Path) -> Path:
+    return Path(shutil.copytree(case, tmp_path / "case"))
+
+
+def _solution_slice(name: str, *fields: str) -> Any:
+    """A per-spec ``fvSolution`` slice declaring ``fields``, built as operations build it."""
+    slice_cls = Model(name).config(fvSolution)
+    slice_cls.add(*fields, final_required=False)
+    return slice_cls
+
+
+def _solvers(case: Path) -> Any:
+    return pyf.dictionary.read(str(case / "system" / "fvSolution")).subDict("solvers")
+
+
+@pytest.mark.parametrize("file", ["system/fvSolution", "system/fvSchemes"])
+def test_write_configs_leaves_an_untouched_case_byte_identical(tmp_path: Path, file: str) -> None:
+    """pitzDaily spells ``"(U|nuTilda)"`` and ``"dotInterpolate(S,U_0)"`` as quoted regex keys."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    before = (case / file).read_bytes()
+
+    save_case(load_case(case), case)
+
+    assert (case / file).read_bytes() == before
+
+
+def test_write_configs_writes_an_edited_pattern_field_as_a_literal_entry(tmp_path: Path) -> None:
+    """``U`` read from ``"(U|nuTilda)"`` is written back as ``U``; ``nuTilda`` keeps the pattern."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    config = _solution_slice("EditsPatternU", "U").load(case_dir=case)
+    config.solvers["U"]["solver"] = "PBiCGStab"
+
+    write_configs([config], case_dir=case)
+
+    solvers = _solvers(case)
+    assert [str(key) for key in solvers.keys()] == [
+        "p",
+        "pFinal",
+        "(U|nuTilda)",
+        "(U|nuTilda)Final",
+        "U",
+    ]
+    assert str(solvers.subDict("U").get[str]("solver")) == "PBiCGStab"
+    assert str(solvers.subDict("nuTilda").get[str]("solver")) == "smoothSolver"
+
+
+def test_write_configs_writes_only_the_entry_a_slice_changed(tmp_path: Path) -> None:
+    """Both slices read a field from ``"(k|epsilon).*"``; only the edited ``k`` turns literal."""
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    edits_k = _solution_slice("EditsK", "k").load(case_dir=case)
+    edits_k.solvers["k"]["tolerance"] = 1e-09
+    holds_epsilon = _solution_slice("HoldsEpsilon", "epsilon").load(case_dir=case)
+
+    write_configs([edits_k, holds_epsilon], case_dir=case)
+
+    solvers = _solvers(case)
+    assert [str(key) for key in solvers.keys()] == ["p", "(k|epsilon).*", "k"]
+    assert solvers.subDict("k").get[float]("tolerance") == pytest.approx(1e-09)
+
+
+def test_write_configs_refuses_two_slices_changing_an_entry_differently(tmp_path: Path) -> None:
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    before = (case / "system" / "fvSolution").read_bytes()
+    gamg = _solution_slice("SetsGamgOnP", "p").load(case_dir=case)
+    gamg.solvers["p"]["solver"] = "GAMG"
+    pbicg = _solution_slice("SetsPbicgOnP", "p").load(case_dir=case)
+    pbicg.solvers["p"]["solver"] = "PBiCGStab"
+
+    with pytest.raises(
+        ValueError,
+        match=r"SetsGamgOnP_fvSolution and SetsPbicgOnP_fvSolution change solvers\.p\.solver",
+    ):
+        write_configs([gamg, pbicg], case_dir=case)
+
+    assert (case / "system" / "fvSolution").read_bytes() == before
+
+
+def test_write_configs_writes_an_integer_as_a_label(tmp_path: Path) -> None:
+    """``1e+07`` would not read back as the label OpenFOAM's ``maxIter`` is."""
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    config = _solution_slice("CapsIterations", "p").load(case_dir=case)
+    config.solvers["p"]["maxIter"] = 10000000
+
+    write_configs([config], case_dir=case)
+
+    assert re.search(r"maxIter\s+10000000;", (case / "system" / "fvSolution").read_text())
+
+
+def test_write_configs_writes_an_edit_of_a_pattern_spelled_entry_as_a_literal_entry(
+    tmp_path: Path,
+) -> None:
+    """``"dotInterpolate(S,U_0)"`` reads as that name; an edit replaces it by the literal key."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    schemes_cls = _cfgs()["Pimple_fvSchemes"]
+    payload = schemes_cls.load(case_dir=case).model_dump(by_alias=True, exclude_none=True)
+    payload["interpolationSchemes"]["dotInterpolate(S,U_0)"] = {"type": "upwind"}
+    schemes = schemes_cls.model_validate(payload)
+
+    write_configs([schemes], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSchemes"))
+    interpolation = root.subDict("interpolationSchemes")
+    assert [type(key) for key in interpolation.keys()] == [str] * 5
+    assert str(interpolation.get[str]("dotInterpolate(S,U_0)")) == "upwind"
+
+
+def test_write_configs_replaces_a_scalar_entry_by_a_sub_dict(tmp_path: Path) -> None:
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    config = _solution_slice("NestsPreconditioner", "p").load(case_dir=case)
+    config.solvers["p"]["preconditioner"] = {"preconditioner": "GAMG", "smoother": "DIC"}
+
+    write_configs([config], case_dir=case)
+
+    preconditioner = _solvers(case).subDict("p").subDict("preconditioner")
+    assert str(preconditioner.get[str]("smoother")) == "DIC"
+
+
+def test_write_configs_refuses_a_slice_removing_a_section_another_edits(tmp_path: Path) -> None:
+    """One slice drops ``PIMPLE`` while another changes ``PIMPLE.nCorrectors``."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    before = (case / "system" / "fvSolution").read_bytes()
+    drops_pimple = _cfgs()["Pimple_fvSolution"].load(case_dir=case)
+    drops_pimple.PIMPLE = None
+    algorithm = _cfgs()["PimpleAlgorithmConfig"].load(case_dir=case)
+    algorithm.nCorrectors = 3
+
+    with pytest.raises(ValueError, match=r"change PIMPLE and PIMPLE\.nCorrectors"):
+        write_configs([drops_pimple, algorithm], case_dir=case)
+
+    assert (case / "system" / "fvSolution").read_bytes() == before
+
+
+def test_write_configs_keeps_an_entry_the_saved_schema_does_not_declare(tmp_path: Path) -> None:
+    """A config built from form defaults never knew ``relaxationFactors``; it is no removal."""
+    case = _copied(_CASES / "relaxation_factors", tmp_path)
+    solution_cls = _cfgs()["Pimple_fvSolution"]
+    built = solution_cls.model_validate(solution_cls.form_defaults())
+
+    write_configs([built], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == [
+        "FoamFile",
+        "solvers",
+        "PIMPLE",
+        "relaxationFactors",
+    ]
+
+
+def test_write_configs_removes_a_declared_entry_a_loaded_config_drops(tmp_path: Path) -> None:
+    case = _copied(_CASES / "regex_keys", tmp_path)
+    config = _solution_slice("DropsPPreconditioner", "p").load(case_dir=case)
+    del config.solvers["p"]["preconditioner"]
+
+    write_configs([config], case_dir=case)
+
+    assert not _solvers(case).subDict("p").found("preconditioner")
+
+
+def test_write_configs_keeps_a_declared_section_a_built_config_leaves_unset(
+    tmp_path: Path,
+) -> None:
+    """A payload without ``PIMPLE`` says nothing about the file's ``PIMPLE``."""
+    case = _copied(_PITZ_DAILY, tmp_path)
+    solution_cls = _cfgs()["Pimple_fvSolution"]
+    built = solution_cls.model_validate({"solvers": solution_cls.form_defaults()["solvers"]})
+
+    write_configs([built], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == ["FoamFile", "solvers", "PIMPLE"]
+
+
+def test_write_configs_removes_a_declared_section_set_to_none(tmp_path: Path) -> None:
+    case = _copied(_PITZ_DAILY, tmp_path)
+    config = _cfgs()["Pimple_fvSolution"].load(case_dir=case)
+    config.PIMPLE = None
+
+    write_configs([config], case_dir=case)
+
+    root = pyf.dictionary.read(str(case / "system" / "fvSolution"))
+    assert [str(key) for key in root.keys()] == ["FoamFile", "solvers"]
+
+
+def test_write_configs_keeps_the_pattern_patch_of_the_source_in_a_new_case(
+    tmp_path: Path,
+) -> None:
+    """The ``".*"`` patch resolves no declared key; the new ``0/U`` starts as the source's copy."""
+    source = _CASES / "pattern_boundary"
+    field = _cfgs()["UFieldConfig"].load(case_dir=source)
+
+    write_configs([field], case_dir=tmp_path, source=source)
+
+    patches = pyf.dictionary.read(str(tmp_path / "0" / "U")).subDict("boundaryField")
+    assert [str(key) for key in patches.keys()] == ["inlet", ".*"]
+
+
+def test_save_case_keeps_the_regex_final_solver_of_the_source_in_a_new_case(
+    tmp_path: Path,
+) -> None:
+    """pitzDaily's ``"(U|nuTilda)Final"`` also holds ``nuTildaFinal``, which no config declares."""
+    save_case(load_case(_PITZ_DAILY), tmp_path, source=_PITZ_DAILY)
+
+    assert [str(key) for key in _solvers(tmp_path).keys()] == [
+        "p",
+        "pFinal",
+        "(U|nuTilda)",
+        "(U|nuTilda)Final",
+    ]
+
+
+_REGEX_KEYS_CASE = Path(__file__).parent / "cases" / "regex_keys"
+
+
+@IOStrategy(OF("system/fvSolution"))
+class _FvSolutionFile(BaseConfig):
+    """The whole ``system/fvSolution`` of the ``regex_keys`` case, every entry as read."""
+
+    model_config = ConfigDict(extra="allow")
+
+
+def _regex_keys_case(tmp_path: Path) -> Path:
+    return Path(shutil.copytree(_REGEX_KEYS_CASE, tmp_path / "case"))
+
+
+def _on_disk(case: Path) -> dict[str, Any]:
+    return _to_python(pyf.dictionary.read(str(case / "system/fvSolution")))
+
+
+def test_write_configs_keeps_the_pattern_keys_of_an_unedited_file(tmp_path: Path) -> None:
+    """OpenFOAM reads a pattern key only in quotes: unquoted, the file aborts the reader."""
+    case = _regex_keys_case(tmp_path)
+    before = _on_disk(case)
+
+    write_configs([_FvSolutionFile.load(case_dir=case)], case_dir=case)
+
+    text = (case / "system/fvSolution").read_text()
+    assert '"(U|k|epsilon)" 0.7;' in text and '"(k|epsilon).*"' in text
+    assert _on_disk(case) == before
+
+
+def _fv_solution_slice(name: str, *fields: str) -> Any:
+    """A per-spec ``fvSolution`` slice declaring ``fields``, built as operations build it."""
+    slice_cls = Model(name).config(fvSolution)
+    slice_cls.add(*fields, final_required=False)
+    return slice_cls
+
+
+def _with_gamg_on_p(case: Path) -> dict[str, Any]:
+    """The case's ``fvSolution`` with ``solvers.p`` switched to another solver."""
+    data = _on_disk(case)
+    data["solvers"]["p"] = {"solver": "GAMG", "smoother": "GaussSeidel"}
+    return data
+
+
+@pytest.mark.parametrize("edited_first", [True, False])
+def test_write_configs_lets_a_declared_entry_replace_an_undeclared_copy(
+    tmp_path: Path, edited_first: bool
+) -> None:
+    """Every slice of a loaded file holds the whole file, so the unedited copy is stale.
+
+    The entry is replaced whole: merged into the stale block, the new solver would keep
+    the ``preconditioner`` of the old one.
+    """
+    case = _regex_keys_case(tmp_path)
+    edited = _fv_solution_slice(f"DeclaresP{edited_first}", "p").model_validate(
+        _with_gamg_on_p(case)
+    )
+    stale = _fv_solution_slice(f"HoldsP{edited_first}").load(case_dir=case)
+
+    write_configs([edited, stale] if edited_first else [stale, edited], case_dir=case)
+
+    assert _on_disk(case)["solvers"]["p"] == {"solver": "GAMG", "smoother": "GaussSeidel"}
+
+
+def test_write_configs_writes_a_new_value_whose_key_only_looks_like_a_pattern(
+    tmp_path: Path,
+) -> None:
+    """A scheme entry such as ``interpolate((1|A(U)))`` is a plain key, not a pattern."""
+    case = _regex_keys_case(tmp_path)
+    data = _on_disk(case)
+    data["interpolationSchemes"] = {"interpolate((1|A(U)))": "linear"}
+
+    write_configs([_FvSolutionFile.model_validate(data)], case_dir=case)
+
+    assert _on_disk(case)["interpolationSchemes"] == {"interpolate((1|A(U)))": "linear"}
+
+
+def _relax_k_with_u(config: Any) -> None:
+    config.relaxationFactors.equations["(U|k)"] = 0.5
+
+
+def _solve_k_with_u(config: Any) -> None:
+    config.solvers["(U|k)"] = {"solver": "PBiCGStab", "preconditioner": "DILU"}
+
+
+@pytest.mark.parametrize("add_key", [_relax_k_with_u, _solve_k_with_u])
+def test_write_configs_refuses_a_key_that_is_not_one_word(tmp_path: Path, add_key: Any) -> None:
+    """Unquoted, ``(U|k)`` does not read back; quoted, it is a regex, not the literal key meant.
+
+    The file is left untouched, including the slice's valid edit of ``p``.
+    """
+    case = _regex_keys_case(tmp_path)
+    before = (case / "system/fvSolution").read_bytes()
+    slice_cls = _fv_solution_slice(f"AddsNotOneWord{add_key.__name__}", "p")
+    slice_cls.relax("U", kind="equations")
+    loaded = slice_cls.load(case_dir=case)
+    loaded.solvers["p"]["tolerance"] = 1e-07
+    add_key(loaded)
+
+    with pytest.raises(ValueError, match=r"'\(U\|k\)' is not one word.*Pattern"):
+        write_configs([loaded], case_dir=case)
+
+    assert (case / "system/fvSolution").read_bytes() == before

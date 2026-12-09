@@ -8,7 +8,7 @@
 
 Framework port of the loop body of
 :mod:`neofoam.solver.neoPimpleFoam` (itself a port of
-``examples/neoPimpleFoam/neoPimpleFoam.cpp``): a PISO inner corrector nested
+NeoFOAM-solver's ``examples/neoPimpleFoam/neoPimpleFoam.cpp``): a PISO inner corrector nested
 inside an outer, residual-driven PIMPLE loop, assembled through the NeoN
 bindings (``neon._neon`` / ``neofoam.neofoam_bindings``).
 
@@ -73,9 +73,17 @@ pimpleNeoN = Model("PimpleNeoN")
 PimpleNeoNFvSchemes = pimpleNeoN.config(fvSchemes)
 PimpleNeoNFvSolution = pimpleNeoN.config(fvSolution)
 
-# Optional PIMPLE control keys read by ``set_ref_cell``: a closed domain (no
-# fixed-pressure BC) needs a pressure reference; an open domain doesn't.
-PimpleNeoNFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
+# Optional PIMPLE control keys: the corrector counts the loop reads, and the
+# pressure reference ``set_ref_cell`` reads: a closed domain (no fixed-pressure
+# BC) needs one; an open domain doesn't.
+PimpleNeoNFvSolution.add_controls(
+    "PIMPLE",
+    nOuterCorrectors=int,
+    nCorrectors=int,
+    nNonOrthogonalCorrectors=int,
+    pRefCell=int,
+    pRefValue=float,
+)
 
 # 0/<name> field declarations PIMPLE owns — schema-only here: the framework's
 # read-field synthesis is pybFoam-backed, so the actual NeoN reads are emitted
@@ -286,7 +294,8 @@ def rotate_and_report(
     # case aborts with *Entry 'flux(U)' not found*.
     interpolation="flux(U)",
 )
-@PimpleNeoNFvSolution.add("U")
+@PimpleNeoNFvSolution.add("U", backend="ginkgo")
+@PimpleNeoNFvSolution.relax("U", kind="equations")
 def momentum(
     U: Any,
     phi: Any,
@@ -353,7 +362,8 @@ def momentum(
     interpolation=["flux(HbyA)", "interpolate(rAU)", "dotInterpolate(S,U_0)"],
     snGrad="snGrad(p)",
 )
-@PimpleNeoNFvSolution.add("p")
+@PimpleNeoNFvSolution.add("p", backend="ginkgo")
+@PimpleNeoNFvSolution.relax("p", kind="fields")
 def continuity(
     U: Any,
     p: Any,

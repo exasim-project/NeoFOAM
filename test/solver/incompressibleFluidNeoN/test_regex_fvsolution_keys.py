@@ -78,7 +78,7 @@ def test_field_without_solver_entry_reports_field_and_available_keys(tmp_path: P
     case = (
         regex_solver_keys_case()
         | patch("system/controlDict", endTime=END_TIME)
-        | patch("system/fvSolution", remove=["solvers.(U|k|epsilon)"])
+        | patch("system/fvSolution", remove=['solvers."(U|k|epsilon)"'])
         | block_mesh()
     ).build_at(tmp_path / "missingSolverKey")
 

@@ -1,9 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2025 NeoFOAM authors
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Callable, Optional, Type, Union
+from typing import Annotated, Any, Callable, Optional, Type, Union, get_args
 
-from pydantic import BaseModel, Field, create_model
+from pydantic import (
+    BaseModel,
+    Field,
+    GetCoreSchemaHandler,
+    ValidatorFunctionWrapHandler,
+    create_model,
+)
+from pydantic_core import CoreSchema, core_schema
+
+from neofoam.core.lookup import Lookup, Step, dump_as_read, exact, remember_as_read
 
 
 @dataclass
@@ -13,6 +22,7 @@ class PluginRegistry:
     discriminator: str
     plugin_registry: list[Type[BaseModel]] = field(default_factory=list)
     plugin_model: Optional[Type[BaseModel]] = None
+    lookup_steps: tuple[Step, ...] = (exact,)
 
     def get_plugin_names(self) -> list[str]:
         names: list[str] = []
@@ -20,6 +30,54 @@ class PluginRegistry:
             model_type = getattr(plugin_cls, "model_type", None)
             names.append(model_type or plugin_cls.__name__)
         return names
+
+
+class _ByLookup:
+    """Validate a plugin entry as the plugin its discriminator value stands for; dump it as read."""
+
+    def __init__(self, registry: PluginRegistry) -> None:
+        self.registry = registry
+
+    def _own_names(self) -> dict[str, Type[BaseModel]]:
+        """The plugins registered now, by the discriminator values they take."""
+        field_name = self.registry.discriminator
+        return {
+            name: plugin
+            for plugin in self.registry.plugin_registry
+            for name in get_args(plugin.model_fields[field_name].annotation)
+        }
+
+    def _validate(self, value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+        """``value`` under the plugin's own name, with the defaults its name implies beneath it."""
+        field_name = self.registry.discriminator
+        name = value.get(field_name) if isinstance(value, dict) else None
+        if not isinstance(name, str):
+            return handler(value)
+        hit = Lookup(self._own_names(), self.registry.lookup_steps)(name)
+        if hit is None or (hit.key == name and not hit.defaults):
+            return handler(value)
+        return remember_as_read(value, handler({**hit.defaults, **value, field_name: hit.key}))
+
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        """The union's schema, entered through the lookup and dumped as read."""
+        return core_schema.no_info_wrap_validator_function(
+            self._validate,
+            handler(source),
+            serialization=core_schema.wrap_serializer_function_ser_schema(dump_as_read),
+        )
+
+
+def _plugin_union(registry: PluginRegistry) -> Any:
+    """The discriminated union of the family's plugins; entered through its lookup unless exact."""
+    union: Any = Annotated[
+        Union[tuple(registry.plugin_registry)],
+        Field(discriminator=registry.discriminator),
+    ]
+    if registry.lookup_steps == (exact,):
+        return union
+    return Annotated[union, _ByLookup(registry)]
 
 
 class PluginSystem:
@@ -52,6 +110,12 @@ class PluginSystem:
             plugin_type: Literal["add_one"]
             amount: int
 
+    A family may resolve a discriminator value through further lookup steps, such as
+    an OpenFOAM alias a plugin declares (``lookup=(exact, aliases("openfoam_aliases"))``);
+    the entry is then validated under the plugin's own name and dumped as read unless
+    it was changed. The plugins of such a family derive from
+    :class:`~neofoam.core.lookup.Remembered`. See :mod:`neofoam.core.lookup`.
+
     3. Access the extensible model:
         PluginModel = PluginBase._extensible_model
 
@@ -66,7 +130,7 @@ class PluginSystem:
 
     @staticmethod
     def register(
-        discriminator_variable: str, discriminator: str
+        discriminator_variable: str, discriminator: str, lookup: tuple[Step, ...] = (exact,)
     ) -> Callable[[Type[BaseModel]], Type[BaseModel]]:
         def base_decorator(base_cls: Type[BaseModel]) -> Type[BaseModel]:
             PluginSystem._reject_foreign_family(base_cls)
@@ -77,16 +141,13 @@ class PluginSystem:
                 discriminator_variable=discriminator_variable,
                 discriminator=discriminator,
                 plugin_model=None,
+                lookup_steps=lookup,
             )
 
             def plugin_decorator(plugin_cls: Type[BaseModel]) -> Type[BaseModel]:
                 registry_obj = PluginSystem._registry[base_cls.__name__]
                 registry_obj.plugin_registry.append(plugin_cls)
-                registry = registry_obj.plugin_registry
-                union: Any = Annotated[
-                    Union[tuple(registry)],
-                    Field(discriminator=registry_obj.discriminator),
-                ]
+                union = _plugin_union(registry_obj)
                 model = create_model(  # type: ignore[call-overload]
                     f"{base_cls.__name__}ExtensibleModel",
                     **{registry_obj.discriminator_variable: (union, ...)},
@@ -151,10 +212,7 @@ class PluginSystem:
             return False
         if registered_class in registry.plugin_registry:
             registry.plugin_registry.remove(registered_class)
-            union: Any = Annotated[
-                Union[tuple(registry.plugin_registry)],
-                Field(discriminator=registry.discriminator),
-            ]
+            union = _plugin_union(registry)
             model = create_model(  # type: ignore[call-overload]
                 f"{base_cls_name}ExtensibleModel",
                 **{registry.discriminator_variable: (union, ...)},

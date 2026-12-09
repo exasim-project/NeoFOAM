@@ -8,10 +8,9 @@ committed ``cavity`` template. Configs are built the way production does, from
 ``configurations(incompressibleFluid)``.
 
 The ``regexKeys`` template ships an ``fvSolution`` holding double-quoted regex keys.
-OpenFOAM parses such a key into an *unquoted* pattern keyword, so patching or
-removing one lands on the existing entry only if the lookup uses that stored form.
-Only sub-dict values are covered: pybFoam's scalar ``set`` strips a keyword's quotes,
-so a regex-keyed *leaf* cannot be written at all.
+A double-quoted key in a patch address names that regex entry itself (a pybFoam
+``Pattern``), so patching or removing one lands on the existing entry, for a
+sub-dict and a scalar value alike.
 """
 
 import shutil
@@ -46,8 +45,8 @@ def test_patch_merges_dict_and_kwargs_with_kwargs_winning(tmp_path: Path) -> Non
     case = _staged(tmp_path)
     patch("system/controlDict", {"endTime": 1.0, "deltaT": 0.5}, endTime=2.0)(case)
     d = pyf.dictionary.read(str(case.path / "system" / "controlDict"))
-    assert d.get_scalar("endTime") == pytest.approx(2.0)  # kwargs override the dict
-    assert d.get_scalar("deltaT") == pytest.approx(0.5)
+    assert d.get[float]("endTime") == pytest.approx(2.0)  # kwargs override the dict
+    assert d.get[float]("deltaT") == pytest.approx(0.5)
 
 
 def test_patch_missing_file_raises(tmp_path: Path) -> None:
@@ -70,7 +69,7 @@ def test_patch_sets_and_removes_in_one_step(tmp_path: Path) -> None:
     case = _staged(tmp_path)
     patch("system/controlDict", {"endTime": 2.0}, remove=["deltaT"])(case)
     d = pyf.dictionary.read(str(case.path / "system" / "controlDict"))
-    assert d.get_scalar("endTime") == pytest.approx(2.0)
+    assert d.get[float]("endTime") == pytest.approx(2.0)
     assert not d.found("deltaT")
 
 
@@ -82,7 +81,7 @@ def test_patch_creates_quoted_regex_key_via_dotted_address(tmp_path: Path) -> No
     )(case)
     solvers = _solvers(case)
     assert _keys(solvers) == [".*Final"]  # one key, stored as the parsed pattern
-    assert solvers.subDict(".*Final").get_word("solver") == "PBiCGStab"
+    assert solvers.subDict(pyf.Pattern(".*Final")).get[pyf.Word]("solver") == "PBiCGStab"
 
 
 def test_patch_creates_quoted_regex_key_via_nested_mapping(tmp_path: Path) -> None:
@@ -102,8 +101,8 @@ def test_patch_unquoted_dotted_key_descends_into_subdicts(tmp_path: Path) -> Non
     case = _staged(tmp_path, REGEX_KEYS)
     patch("system/fvSolution", **{"solvers.p.relTol": 0.05})(case)
     p = _solvers(case).subDict("p")
-    assert p.get_scalar("relTol") == pytest.approx(0.05)
-    assert p.get_word("solver") == "GAMG"  # siblings untouched
+    assert p.get[float]("relTol") == pytest.approx(0.05)
+    assert p.get[pyf.Word]("solver") == "GAMG"  # siblings untouched
 
 
 def test_patch_updates_existing_regex_key_without_duplicating_it(tmp_path: Path) -> None:
@@ -111,7 +110,7 @@ def test_patch_updates_existing_regex_key_without_duplicating_it(tmp_path: Path)
     patch("system/fvSolution", **{'solvers.".*Final"': {"solver": "PCG", "relTol": 0}})(case)
     solvers = _solvers(case)
     assert _keys(solvers) == ["p", ".*Final", "(U|k|epsilon)"]  # no second ".*Final"
-    assert solvers.subDict(".*Final").get_word("solver") == "PCG"
+    assert solvers.subDict(pyf.Pattern(".*Final")).get[pyf.Word]("solver") == "PCG"
 
 
 def test_patch_removes_quoted_regex_key(tmp_path: Path) -> None:
@@ -128,3 +127,12 @@ def test_configs_writes_config_file(tmp_path: Path) -> None:
     )
     configs(transport)(case)
     assert (case.path / "constant" / "transportProperties").is_file()
+
+
+def test_patch_sets_a_scalar_under_a_quoted_regex_key(tmp_path: Path) -> None:
+    case = _staged(tmp_path, REGEX_KEYS)
+    patch("system/fvSolution", **{'relaxationFactors.equations.".*"': 0.5})(case)
+    relaxation = pyf.dictionary.read(str(case.path / "system" / "fvSolution"))
+    equations = relaxation.subDict("relaxationFactors").subDict("equations")
+    assert _keys(equations) == [".*"]  # the regex entry itself, not a second key
+    assert equations.get[float](pyf.Pattern(".*")) == pytest.approx(0.5)

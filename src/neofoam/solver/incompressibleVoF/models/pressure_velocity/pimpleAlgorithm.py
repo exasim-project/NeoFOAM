@@ -509,6 +509,7 @@ def mesh_update(
     snGrad=["snGrad(rho)", "snGrad(p_rgh)"],
 )
 @PimpleFvSolution.add("U")
+@PimpleFvSolution.relax("U", kind="equations")
 def momentum(
     U: volVectorField,
     rho: volScalarField,
