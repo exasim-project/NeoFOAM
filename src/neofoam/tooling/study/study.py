@@ -71,7 +71,8 @@ class Study:
 
         Needs the ``verification`` extra (Snakemake). Snakemake runs what is missing or
         out of date: every run of the last stage, each upstream run a later run takes
-        from, then the final function. Returns the last stage's runs.
+        from, then the final function. A run needing more than *jobs* cores (its ``np``)
+        raises ``ValueError``. Returns the last stage's runs.
         """
         if importlib.util.find_spec("snakemake") is None:
             raise ModuleNotFoundError(
@@ -79,6 +80,10 @@ class Study:
             )
         dest = Path(dest).resolve()
         self.export(dest)
+        # Snakemake would quietly cut a rule's threads to jobs: np would not match them
+        cores = max(_cores(w, cells) for w in self.workflows for cells in _table(self, w).values())
+        if cores > jobs:
+            raise ValueError(f"a run needs np={cores} cores: run the study with jobs >= {cores}")
         # the rules call `neofoam`, which sits next to this interpreter
         path = f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}"
         command = [sys.executable, "-m", "snakemake", "--cores", str(jobs)]
@@ -259,6 +264,9 @@ def _setup(
             pipeline |= _checked_patch(fill(args, cells))
         elif kind == "take" and takes is not None:
             pipeline |= _copy(takes[args["path"]], args["path"])
+    cores = _cores(w, cells)
+    if cores > 1:
+        pipeline |= _decomposed(cores)
     # A re-run must not mix with an earlier run's results (time folders, logs).
     shutil.rmtree(run_dir, ignore_errors=True)
     return pipeline.build_at(run_dir)
@@ -274,6 +282,26 @@ def _checked_patch(args: Mapping[str, Any]) -> Step:
         if missing:
             raise ValueError(f"{args['file']} has no entries {missing}")
         apply(case)
+
+    return step
+
+
+def _cores(w: Workflow, cells: Mapping[str, str]) -> int:
+    """The cores a run of *w* needs: the largest ``np`` of its ``run`` steps."""
+    nps = [str(fill(n, cells)) for n in w.nps()]
+    bad = [n for n in nps if not n.isdecimal() or int(n) < 1]
+    if bad:
+        raise ValueError(f"np {bad[0]!r} must be a whole number of at least 1")
+    return max(map(int, nps), default=1)
+
+
+def _decomposed(cores: int) -> Step:
+    """Set ``numberOfSubdomains`` to *cores* in the case's ``system/decomposeParDict``."""
+
+    def step(case: CaseDir) -> None:
+        if not (case.path / "system/decomposeParDict").is_file():
+            raise ValueError(f"np={cores} needs a system/decomposeParDict in the template")
+        patch("system/decomposeParDict", numberOfSubdomains=cores)(case)
 
     return step
 
@@ -358,6 +386,7 @@ class _Run(_Model):
     args: list[Union[str, dict[str, str]]] = Field(min_length=1)
     outputs: list[str] = []
     log: str = ""
+    np: Union[int, dict[str, str]] = 1
 
 
 class _Step(_Model):

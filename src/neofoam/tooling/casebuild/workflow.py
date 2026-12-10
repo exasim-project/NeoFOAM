@@ -126,6 +126,10 @@ class Workflow:
         """Every output its ``run`` steps declare; a trailing ``/`` marks a directory."""
         return [out for args in self.args("run") for out in args.get("outputs", ())]
 
+    def nps(self) -> list[Union[int, Param]]:
+        """Each ``run`` step's number of cores ``np``: an int or a :class:`Param`."""
+        return [args.get("np", 1) for args in self.args("run")]
+
     def logs(self) -> list[str]:
         """Each ``run`` step's log: ``log.<program>``, numbered from a program's second use."""
         seen: Counter[str] = Counter()

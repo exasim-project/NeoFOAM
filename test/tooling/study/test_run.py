@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from neofoam.io import DictFile
+from neofoam.tooling.casebuild import from_template, param, run
 from neofoam.tooling.study import Runs, Study
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 
@@ -28,6 +29,7 @@ pytest.importorskip("snakemake")
 CASES = Path(__file__).parent / "cases"
 MESH_STUDY = CASES / "mesh_study"
 CAVITY_STUDY = CASES / "cavity_study"
+MPI_STUDY = CASES / "mpi_study"
 
 
 def _run(folder: Path, dest: Path) -> Runs:
@@ -134,3 +136,11 @@ def test_cavity_study_lays_params_over_the_template_configs(cavity: Path) -> Non
 
 def test_cavity_study_final_function_plots_the_profiles(cavity: Path) -> None:
     assert (cavity / "compare.png").is_file()
+
+
+def test_run_rejects_a_run_needing_more_cores_than_jobs(tmp_path: Path) -> None:
+    solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(
+        "mpi.csv"
+    )
+    with pytest.raises(ValueError, match="a run needs np=4 cores: run the study with jobs >= 4"):
+        Study(solve, base_dir=MPI_STUDY).run(tmp_path, jobs=2)

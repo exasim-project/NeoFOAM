@@ -4,6 +4,7 @@
 """The Snakefile of a study: a rule per workflow and one for the final function."""
 
 import json
+import re
 import shlex
 from collections.abc import Sequence
 from typing import Any, Optional
@@ -11,6 +12,9 @@ from typing import Any, Optional
 from neofoam.tooling.casebuild.workflow import Final, Param, Workflow
 
 Stages = Sequence[Sequence[Workflow]]
+
+#: What a ``{...}`` placeholder of a ``run`` arg is in a ``shell:`` block.
+_PLACEHOLDERS = {"{study_dir}": "{STUDY_DIR:q}", "{threads}": "{threads}"}
 
 
 def snakefile(stages: Stages, final: Optional[Final], title: str, study_dir: str) -> str:
@@ -73,15 +77,34 @@ def _shell_word(arg: Any) -> str:
     """A ``run`` arg in a ``shell:`` block: a param from ``params``, the rest shell-quoted."""
     if isinstance(arg, Param):
         return f"{{params.{arg.name}:q}}"
-    pieces = str(arg).split("{study_dir}")
-    quoted = [shlex.quote(p) if p or len(pieces) == 1 else "" for p in pieces]
-    return "{STUDY_DIR:q}".join(p.replace("{", "{{").replace("}", "}}") for p in quoted)
+    pieces = re.split("(" + "|".join(map(re.escape, _PLACEHOLDERS)) + ")", str(arg))
+    if len(pieces) == 1:
+        return _escaped(shlex.quote(pieces[0]))
+    return "".join(
+        _PLACEHOLDERS[p] if i % 2 else _escaped(shlex.quote(p)) if p else ""
+        for i, p in enumerate(pieces)
+    )
+
+
+def _escaped(text: str) -> str:
+    """*text* with its braces doubled, so Snakemake leaves them as written."""
+    return text.replace("{", "{{").replace("}", "}}")
 
 
 def _command(args: dict[str, Any], log: str) -> str:
     """A ``run`` step as a shell line, its output in *log* as when run here."""
     words = [_shell_word(arg) for arg in args["args"]]
     return " ".join(words) + f" > {_shell_word(log)} 2>&1"
+
+
+def _threads(w: Workflow) -> list[str]:
+    """A rule's ``threads``: the largest ``np`` of its runs, read per row for a param."""
+    constant = max([n for n in w.nps() if isinstance(n, int)], default=1)
+    cells = [f'int({_var(w)}[wc.id]["{n.name}"])' for n in w.nps() if isinstance(n, Param)]
+    if not cells:
+        return [str(constant)] if constant > 1 else []
+    terms = list(dict.fromkeys(cells)) + ([str(constant)] if constant > 1 else [])
+    return [f"lambda wc: {terms[0]}" if len(terms) == 1 else f"lambda wc: max({', '.join(terms)})"]
 
 
 def _python_text(line: str) -> str:
@@ -106,6 +129,7 @@ def _workflow_rule(upstream: Sequence[Workflow], w: Workflow) -> str:
     commands = [_command(args, log) for args, log in zip(w.args("run"), w.logs())]
     shell += [f"cd runs/{w.name}/{{wildcards.id:q}}", *commands] if commands else []
     sections = [("input", inputs), ("output", [_output(p) for p in _paths(w)]), ("params", params)]
+    sections += [("threads", _threads(w))]
     return _rule(w.name, [*sections, ("shell", ['"""', *map(_python_text, shell), '"""'])])
 
 
