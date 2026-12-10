@@ -17,6 +17,7 @@ from neofoam.solver.neoIcoFoam import NeoIcoFoam
 from neofoam.solver.neoPimpleFoam import NeoPimpleFoam
 from neofoam.solver.pimplefoam import PimpleFoam
 from neofoam.telemetry.report import write_chrome_trace, write_summary_plot
+from neofoam.tooling.study.study import setup_run
 
 app = typer.Typer()
 
@@ -255,6 +256,25 @@ def preprocess(case: Path) -> None:
     from neofoam.tools.run import run_preprocess  # noqa: PLC0415
 
     run_preprocess([sys.argv[0], "-case", str(case)])
+
+
+# Parameter-study plumbing: only the Snakefiles that Study.export writes call it
+study_app = typer.Typer()
+
+app.add_typer(study_app, name="study", hidden=True, help="Parameter studies (Snakefile plumbing).")
+
+
+@study_app.command("setup", hidden=True)
+def study_setup(
+    study: Path = typer.Argument(..., help="The study.json Study.export wrote."),
+    workflow: str = typer.Argument(..., help="The workflow of the run."),
+    run_id: str = typer.Argument(..., metavar="ID", help="The run's id: its row in the table."),
+) -> None:
+    """Set up one run in runs/<workflow>/<id> with every step but run (a Snakefile line).
+
+    Run it in the folder of the exported Snakefile, as its rules do.
+    """
+    setup_run(study, workflow, run_id)
 
 
 def _load_command_group(entry_point: metadata.EntryPoint) -> typer.Typer:

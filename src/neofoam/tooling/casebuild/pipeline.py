@@ -32,11 +32,32 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
+from neofoam.tooling.casebuild.workflow import Workflow
+
 if TYPE_CHECKING:
     import numpy as np
 
 #: Populates a (not-yet-existing) destination directory.
 Start = Callable[[Path], None]
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """A start or step that also keeps its kind and arguments, so a study can replay it.
+
+    It behaves exactly like the function it wraps; ``Pipeline.over`` needs every part
+    of the pipeline recorded. Example::
+
+        step = Recorded("run", {"args": ["blockMesh"]}, lambda case: ...)
+    """
+
+    kind: str
+    args: Any
+    apply: Callable[[Any], None]
+
+    def __call__(self, target: Any) -> None:
+        """Apply the wrapped start or step to *target*."""
+        self.apply(target)
 
 
 @dataclass(frozen=True)
@@ -101,6 +122,27 @@ class Pipeline:
             step(case)
         return case
 
+    def over(self, table: Union[Path, str], *, name: str = "") -> Workflow:
+        """This pipeline as a study workflow: one run per row of the CSV *table*.
+
+        Use it to sweep a case over a table (see :mod:`neofoam.tooling.study`). The
+        table holds ``id`` and one column per ``param`` and ``take`` of the steps. The
+        name (of the rule and of the runs' folder) defaults to the table's file stem.
+        Only recorded steps (``from_template``, ``configs``, ``patch``, ``take``,
+        ``run``) can be part of a workflow. Example::
+
+            hexes = (from_template("mesh/hex") | run("blockMesh")).over("hex.csv")
+        """
+        parts: tuple[Any, ...] = (self.start, *self.steps)
+        unrecorded = [part for part in parts if not isinstance(part, Recorded)]
+        if unrecorded:
+            raise TypeError(
+                f"{unrecorded[0]!r} cannot be part of a workflow: it records no arguments"
+            )
+        return Workflow(
+            name or Path(table).stem, str(table), tuple((p.kind, p.args) for p in parts)
+        )
+
 
 def _copy_from(src: Path) -> Start:
     def start(dest: Path) -> None:
@@ -133,4 +175,4 @@ def from_template(src: Union[Path, str]) -> Pipeline:
                 shutil.rmtree(zero)
             shutil.copytree(orig, zero)
 
-    return Pipeline(start)
+    return Pipeline(Recorded("from_template", str(src), start))

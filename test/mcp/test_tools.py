@@ -38,6 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CASE = REPO_ROOT / "test" / "solver" / "incompressibleFluid" / "val_pitzDaily"
 NO_FINAL_VELOCITY_SOLVER = REPO_ROOT / "test" / "io" / "cases" / "no_final_velocity_solver"
 TUBE_BANK = Path(__file__).parent / "cases" / "tube_bank"
+STUDIES = REPO_ROOT / "test" / "tooling" / "study" / "cases"
 
 SOLVER = resolve_solver("incompressibleFluid")
 
@@ -62,6 +63,7 @@ def test_all_tool_names_match_the_spec_literal_list() -> None:
         "save_case",
         "post_catalog",
         "save_post",
+        "study_export",
     )
 
 
@@ -817,3 +819,52 @@ def test_save_preprocess_refuses_to_shadow_a_set_fields_file_the_loader_prefers(
     assert not (tmp_path / "system" / "setFields.yaml").exists()
     # nothing at all is written: the pipeline shares the call
     assert not (tmp_path / "system" / "preprocess.yaml").exists()
+
+
+def _mesh_study(tmp_path: Path) -> tuple[dict[str, Any], Workspace]:
+    """The mesh study's JSON and a workspace holding a copy of its folder as ``study``."""
+    shutil.copytree(STUDIES / "mesh_study", tmp_path / "study")
+    return json.loads((tmp_path / "study" / "study.json").read_text()), Workspace.at(tmp_path)
+
+
+def test_study_export_rejects_a_value_the_config_rejects(tmp_path: Path) -> None:
+    study = json.loads((STUDIES / "cavity_study" / "study.json").read_text())
+    study["workflows"]["cavity"]["table"] = "bad_cells.csv"
+    with pytest.raises(ValueError, match="bad_cells.csv, run ten: .*BlockMeshDictConfig"):
+        tools.study_export(study, str(tmp_path), study_dir=str(STUDIES / "cavity_study"))
+
+
+def test_study_export_writes_the_snakefile_without_importing_the_final_module(
+    tmp_path: Path,
+) -> None:
+    study, workspace = _mesh_study(tmp_path)
+    (tmp_path / "study" / "study.py").write_text("raise SystemExit('imported')\n")
+    snakefile = tools.study_export(study, "work", study_dir="study", workspace=workspace)
+    assert Path(snakefile) == tmp_path / "work" / "Snakefile"
+
+
+def test_study_export_without_study_dir_reads_the_workspace_root(tmp_path: Path) -> None:
+    study, _ = _mesh_study(tmp_path)
+    snakefile = tools.study_export(study, "work", workspace=Workspace.at(tmp_path / "study"))
+    assert Path(snakefile) == tmp_path / "study" / "work" / "Snakefile"
+
+
+def test_study_export_rejects_an_escaping_workdir(tmp_path: Path) -> None:
+    study, workspace = _mesh_study(tmp_path)
+    with pytest.raises(CaseAccessError):
+        tools.study_export(study, "../out", study_dir="study", workspace=workspace)
+
+
+@pytest.mark.parametrize("table", ["../../outside.csv", "/etc/passwd"])
+def test_study_export_rejects_a_table_outside_the_workspace(tmp_path: Path, table: str) -> None:
+    study, workspace = _mesh_study(tmp_path)
+    study["workflows"]["hex"]["table"] = table
+    with pytest.raises(CaseAccessError, match="study path escapes the workspace root"):
+        tools.study_export(study, "work", study_dir="study", workspace=workspace)
+
+
+def test_study_export_rejects_a_template_outside_the_workspace(tmp_path: Path) -> None:
+    study, workspace = _mesh_study(tmp_path)
+    study["workflows"]["hex"]["steps"][0] = {"from_template": str(STUDIES / "mesh_study" / "case")}
+    with pytest.raises(CaseAccessError, match="study path escapes the workspace root"):
+        tools.study_export(study, "work", study_dir="study", workspace=workspace)

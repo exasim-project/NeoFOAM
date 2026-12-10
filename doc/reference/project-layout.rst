@@ -100,3 +100,9 @@ the linked reference pages for the full API.
 ``tooling/``
     The "above the library" layer: the stdlib-only ``Workspace`` path sandbox and
     other frontend/trust-boundary concerns.
+
+    - ``casebuild/`` — pipe-composed case construction (``from_template(...) | step``)
+      and, with ``Pipeline.over(table)``, workflows run once per table row.
+    - ``study/`` — parameter studies: workflows chained into stages (``&``, ``>>``)
+      and a final function, exported as a Snakefile (``Study.export``) and run by
+      Snakemake (``Study.run``); ``{study_dir}`` in a ``run`` arg is the study's folder.
