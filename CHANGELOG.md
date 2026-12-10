@@ -1,3 +1,5 @@
+# Version 0.4.0 (unreleased)
+
 # Version 0.3.0 (unreleased)
 - Fix `test_read_switch_reads_a_switch_a_typed_getter_rejects` for NeoN develop, whose `Dictionary.get_bool` now raises a `TypeError` for a string value instead of the `bad any_cast` RuntimeError; the test accepts both, so it passes with the pinned NeoN and with the nightly package CI installs
 - Remove the C++ solvers (`neoIcoFoam`, `neoPisoFoam`, `neoPimpleFoam`, `neoSimpleFoam`), their tutorials and smoke/validation runs, and the library code only they used (`neoForces`/`neoForceCoeffs` function objects, `velocityDamping`, the unused `Solver` cache); they now live in [NeoFOAM-solver](https://github.com/exasim-project/NeoFOAM-solver); the README now presents NeoFOAM as a Python framework and points to NeoFOAM-solver, and a new workflow warns when a PR adds or changes C++ solver code [#558](https://github.com/exasim-project/NeoFOAM/pull/558)
