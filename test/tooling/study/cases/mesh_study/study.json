@@ -1,0 +1,169 @@
+{
+  "stages": [
+    [
+      "hex",
+      "tet"
+    ],
+    [
+      "solve"
+    ]
+  ],
+  "workflows": {
+    "hex": {
+      "table": "hex.csv",
+      "steps": [
+        {
+          "from_template": "mesh/hex"
+        },
+        {
+          "run": {
+            "args": [
+              "touch",
+              {
+                "param": "n"
+              }
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "cp",
+              "-r",
+              "shape",
+              "mesh"
+            ],
+            "outputs": [
+              "mesh/"
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "cp",
+              "shape/kind",
+              "kind"
+            ],
+            "outputs": [
+              "kind"
+            ]
+          }
+        }
+      ]
+    },
+    "tet": {
+      "table": "tet.csv",
+      "steps": [
+        {
+          "from_template": "mesh/tet"
+        },
+        {
+          "run": {
+            "args": [
+              "touch",
+              {
+                "param": "h"
+              }
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "cp",
+              "-r",
+              "shape",
+              "mesh"
+            ],
+            "outputs": [
+              "mesh/"
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "cp",
+              "shape/kind",
+              "kind"
+            ],
+            "outputs": [
+              "kind"
+            ]
+          }
+        }
+      ]
+    },
+    "solve": {
+      "table": "solve.csv",
+      "steps": [
+        {
+          "from_template": "case"
+        },
+        {
+          "take": {
+            "path": "mesh",
+            "by": "mesh"
+          }
+        },
+        {
+          "take": {
+            "path": "kind",
+            "by": "mesh"
+          }
+        },
+        {
+          "patch": {
+            "file": "system/settings",
+            "set": {
+              "endTime": {
+                "param": "end"
+              }
+            }
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "cp",
+              "{study_dir}/solve.csv",
+              "table.csv"
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "printf",
+              "\"\"\"%s|%s\\n",
+              "",
+              "x"
+            ],
+            "log": "printed"
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "touch",
+              "solved"
+            ],
+            "outputs": [
+              "solved"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "final": {
+    "function": "study:summary",
+    "runs": {
+      "runs": "solved"
+    },
+    "outputs": {
+      "table": "summary.csv"
+    }
+  }
+}

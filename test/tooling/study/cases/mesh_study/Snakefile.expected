@@ -1,0 +1,88 @@
+# The study mesh_study, written by Study.export: change the study, then export again.
+import sys
+from pathlib import Path
+
+from neofoam.tooling.study.tables import checked_table, files_in, run_path, runs_table
+
+STUDY_DIR = Path(workflow.basedir, "..").resolve()
+sys.path.insert(0, str(STUDY_DIR))
+from study import summary
+
+HEX = checked_table(STUDY_DIR / "hex.csv", ["n"])
+TET = checked_table(STUDY_DIR / "tet.csv", ["h"])
+SOLVE = checked_table(STUDY_DIR / "solve.csv", ["mesh", "end"])
+
+
+wildcard_constraints:
+    id="[^/]+",
+
+
+rule summary:
+    input:
+        STUDY_DIR / "study.py",
+        expand("runs/solve/{id}/solved", id=SOLVE),
+    output:
+        table="summary.csv",
+    run:
+        summary(
+            runs=runs_table({"solve": SOLVE}),
+            table=Path(output.table),
+        )
+
+
+rule hex:
+    input:
+        "study.json",
+        files_in(STUDY_DIR / "mesh/hex"),
+    output:
+        directory("runs/hex/{id}/mesh"),
+        "runs/hex/{id}/kind",
+    params:
+        n=lambda wc: HEX[wc.id]["n"],
+    shell:
+        """
+        neofoam study setup study.json hex {wildcards.id:q}
+        cd runs/hex/{wildcards.id:q}
+        touch {params.n:q} > log.touch 2>&1
+        cp -r shape mesh > log.cp 2>&1
+        cp shape/kind kind > log.cp.2 2>&1
+        """
+
+
+rule tet:
+    input:
+        "study.json",
+        files_in(STUDY_DIR / "mesh/tet"),
+    output:
+        directory("runs/tet/{id}/mesh"),
+        "runs/tet/{id}/kind",
+    params:
+        h=lambda wc: TET[wc.id]["h"],
+    shell:
+        """
+        neofoam study setup study.json tet {wildcards.id:q}
+        cd runs/tet/{wildcards.id:q}
+        touch {params.h:q} > log.touch 2>&1
+        cp -r shape mesh > log.cp 2>&1
+        cp shape/kind kind > log.cp.2 2>&1
+        """
+
+
+rule solve:
+    input:
+        "study.json",
+        files_in(STUDY_DIR / "case"),
+        take_0=lambda wc: run_path(SOLVE[wc.id]["mesh"], {"hex": HEX, "tet": TET}, "mesh"),
+        take_1=lambda wc: run_path(SOLVE[wc.id]["mesh"], {"hex": HEX, "tet": TET}, "kind"),
+    output:
+        "runs/solve/{id}/solved",
+    params:
+        end=lambda wc: SOLVE[wc.id]["end"],
+    shell:
+        """
+        neofoam study setup study.json solve {wildcards.id:q}
+        cd runs/solve/{wildcards.id:q}
+        cp {STUDY_DIR:q}/solve.csv table.csv > log.cp 2>&1
+        printf '\"\"\"%s|%s\\n' '' x > printed 2>&1
+        touch solved > log.touch 2>&1
+        """

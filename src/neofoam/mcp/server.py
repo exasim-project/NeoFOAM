@@ -95,6 +95,14 @@ the CLI to run. Intended tool order:
      a spec against them and writes <case>/system/postProcess.yaml. Optional: a case
      with no spec file simply post-processes nothing.
   6. validate_case        — static pre-flight (completeness + BC/mesh-patch checks).
+  7. study_export         — a parameter study as JSON: "stages" (lists of workflow
+     names), "workflows" (each a CSV "table" of id + one column per param, and
+     "steps" from_template/configs/patch/take/run, a value {"param": "n"} filled per
+     row, a configs key "solver:ConfigClass", "{study_dir}" in a run arg the study's
+     folder), optional "final" {"function": "module:function", "runs": {param: file},
+     "outputs": {param: file}}. Pass study_dir (the study's folder): every path
+     resolves there. It checks every row, then writes a Snakefile for
+     `snakemake --cores N`; no code runs.
 
 Workspace: when the server is started with a root (`mcp serve --root` /
 NEOFOAM_MCP_ROOT), every path argument must be a RELATIVE path under that root;
@@ -280,6 +288,15 @@ def post_catalog() -> list[PostPluginInfoDTO]:
 def save_post(case_dir: str, post_spec: dict[str, Any]) -> PostSaveDTO:
     """Validate a post-processing spec, then write ``<case>/system/postProcess.yaml``."""
     return tools.save_post(case_dir, post_spec, workspace=_workspace())
+
+
+# -- parameter studies --------------------------------------------------------
+
+
+@mcp.tool(tags={"authoring", "study"}, meta=_META)
+def study_export(study: dict[str, Any], workdir: str, study_dir: str | None = None) -> str:
+    """Write the Snakefile and study.json into ``workdir``; return the Snakefile."""
+    return tools.study_export(study, workdir, study_dir=study_dir, workspace=_workspace())
 
 
 # -- read-only resources mirroring the introspection tools --------------------

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``.
+"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``,
+``run``, ``take``.
 
 Meshing steps are tested in ``test_meshing``.
 
@@ -42,9 +43,12 @@ from neofoam.tooling.casebuild import (
     copy,
     from_template,
     patch,
+    run,
     set_fields,
+    take,
     write,
 )
+from neofoam.tools.block_mesh import BlockMeshDictConfig
 
 CAVITY = Path(__file__).parent / "cases" / "cavity"
 DAM_BREAK = Path(__file__).parents[3] / "tutorials" / "damBreak"
@@ -317,3 +321,41 @@ def test_set_fields_without_a_set_fields_dict_raises_with_the_log(tmp_path: Path
         RuntimeError, match=r"(?s)setFields failed in .*cannot find file.*setFieldsDict"
     ):
         pipeline.build_at(tmp_path / "c")
+
+
+def test_run_logs_the_program_output_in_the_case(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    run("echo", "meshed")(case)
+    assert (case.path / "log.echo").read_text() == "meshed\n"
+
+
+def test_run_raises_naming_the_failed_command(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    with pytest.raises(RuntimeError, match="false failed"):
+        run("false")(case)
+
+
+def test_run_raises_naming_a_declared_output_it_did_not_write(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    with pytest.raises(RuntimeError, match="did not write"):
+        run("true", outputs=["result.csv"])(case)
+
+
+def test_run_logs_in_the_file_it_is_given(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    run("echo", "meshed", log="log.second")(case)
+    assert (case.path / "log.second").read_text() == "meshed\n"
+
+
+def test_configs_lays_a_payload_over_the_config_the_case_holds(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    configs({BlockMeshDictConfig: {"blocks": [{"cells": [7, 8, 1]}]}})(case)
+    written = BlockMeshDictConfig.load(case_dir=case.path).blocks[0]
+    template = BlockMeshDictConfig.load(case_dir=CAVITY).blocks[0]
+    assert (written.cells, written.vertices) == ((7, 8, 1), template.vertices)
+
+
+def test_take_outside_a_study_raises(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    with pytest.raises(TypeError, match="use it in a study"):
+        take("constant/polyMesh", by="mesh")(case)

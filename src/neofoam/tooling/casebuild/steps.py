@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The built-in case-build steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``.
+"""The built-in case-build steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``,
+``run``, ``take``, and ``param``.
 
 Each is a free function returning a :data:`~neofoam.tooling.casebuild.pipeline.Step`
 (``Callable[[CaseDir], None]``) so it can be injected into a pipeline with ``|``.
@@ -13,16 +14,17 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 from pydantic import BaseModel
 
-from neofoam.io import DictFile, write_configs
+from neofoam.io import BaseConfig, DictFile, write_configs
 from neofoam.io.strategies.openfoam_strategy import foam_header
 from neofoam.tooling.casebuild.meshing import BoxMesh
-from neofoam.tooling.casebuild.pipeline import CaseDir, Step
+from neofoam.tooling.casebuild.pipeline import CaseDir, Recorded, Step
+from neofoam.tooling.casebuild.workflow import Param
 
 # One address segment: a double-quoted OpenFOAM regex key, or a run without dots.
 _SEGMENT = re.compile(r'"[^"]*"|[^.]+')
@@ -75,8 +77,15 @@ def _literal(key: tuple[str, ...]) -> Address:
     return key if len(key) > 1 else key[0]
 
 
-def _addr(key: Address) -> Address:
-    """Split a dotted key into a tuple address; a quoted key stays one segment."""
+def address(key: Address) -> Address:
+    """The :class:`~neofoam.io.DictFile` address of a ``patch`` key.
+
+    A dotted key is split at its dots, a quoted segment staying one segment; a tuple
+    key is taken literally. Use it to look up an entry the way ``patch`` sets it.
+    Example::
+
+        DictFile(case.path / "system/fvSchemes").found(address("divSchemes.div(phi,U)"))
+    """
     if isinstance(key, tuple):
         return _literal(key)
     parts = _SEGMENT.findall(key)
@@ -146,14 +155,15 @@ def patch(
         _require_no_macro(path)
         d = DictFile(path)
         for key, value in merged.items():
-            address = _addr(key)
-            _require_parent(d, address)
-            d.set(address, value)
+            at = address(key)
+            _require_parent(d, at)
+            d.set(at, value)
         for key in removals:
-            d.remove(_addr(key))
+            d.remove(address(key))
         d.write()
 
-    return step
+    args: dict[str, Any] = {"file": rel_path, "set": merged}
+    return Recorded("patch", {**args, "remove": removals} if removals else args, step)
 
 
 def _empty_text(path: Path) -> str:
@@ -220,13 +230,120 @@ def copy(src: Union[Path, str], rel_dest: str) -> Step:
     return step
 
 
-def configs(*instances: BaseModel) -> Step:
-    """Write pydantic case configs to disk via :func:`neofoam.io.write_configs`."""
+def configs(*items: Union[BaseModel, Mapping[type[BaseConfig], Mapping[str, Any]]]) -> Step:
+    """Write case configs: instances as they are, payloads laid over the case's configs.
+
+    An instance is written via :func:`neofoam.io.write_configs`. A mapping
+    ``{ConfigClass: payload}`` lays the payload over that config as the case holds it
+    (mappings merge per key, equal-length lists of mappings per item, anything else
+    replaces), so ``{BlockMeshDictConfig: {"blocks": [{"cells": [40, 40, 1]}]}}``
+    changes the cell counts and keeps the vertices and grading. In a study workflow a
+    payload may hold :func:`param` values. Example::
+
+        step = configs({BlockMeshDictConfig: {"blocks": [{"cells": [param("n"), param("n"), 1]}]}})
+    """
+    instances = [item for item in items if isinstance(item, BaseModel)]
+    payloads = {k: v for item in items if not isinstance(item, BaseModel) for k, v in item.items()}
 
     def step(case: CaseDir) -> None:
-        write_configs(instances, case_dir=case.path)
+        laid = [_laid_over(case, cls, payload) for cls, payload in payloads.items()]
+        write_configs([*instances, *laid], case_dir=case.path)
 
-    return step
+    dumped = {type(i): i.model_dump(mode="json", by_alias=True) for i in instances}
+    return Recorded("configs", {**dumped, **payloads}, step)
+
+
+def _overlay(base: Any, update: Any) -> Any:
+    """``update`` laid over ``base``: mappings per key, equal-length lists of mappings per item."""
+    if isinstance(base, Mapping) and isinstance(update, Mapping):
+        return {**base, **{k: _overlay(base[k], v) if k in base else v for k, v in update.items()}}
+    if isinstance(base, list) and isinstance(update, list) and len(base) == len(update):
+        if all(isinstance(item, Mapping) for item in update):
+            return [_overlay(b, u) for b, u in zip(base, update)]
+    return update
+
+
+def _laid_over(case: CaseDir, cls: type[BaseConfig], payload: Mapping[str, Any]) -> BaseConfig:
+    """Config *cls* as *case* holds it (or its defaults), with *payload* laid over it."""
+    held = cls.get_default_path(case.path)
+    base = (
+        cls.load(case_dir=case.path).model_dump(mode="json", by_alias=True)
+        if held.is_file()
+        else {}
+    )
+    return cls.model_validate(_overlay(base, payload))
+
+
+def run(
+    program: Union[str, Param],
+    *args: Union[str, Param],
+    outputs: Sequence[str] = (),
+    log: str = "",
+) -> Step:
+    """Run *program* with *args* in the case directory, its output in *log*.
+
+    Use it for any command-line tool (``blockMesh``, ``neofoam solver ...``); the
+    in-process :func:`~neofoam.tooling.casebuild.block_mesh` needs no subprocess but
+    cannot be part of a study. *log* defaults to ``log.<program>``. The program and
+    each arg may be a :func:`param`. *outputs* are the paths (relative to the case)
+    the program writes, a trailing ``/`` marking a directory: a study exports them as
+    the rule's output, and a later workflow may :func:`take` them. In a study,
+    ``{study_dir}`` in an arg is the study's folder (outside one it stays as written).
+    A non-zero exit or a missing output raises ``RuntimeError``. Example::
+
+        mesh = run("blockMesh", outputs=["constant/polyMesh/"])
+        case = (from_template(src) | mesh).build_at(dst)
+    """
+    argv: list[Any] = [program, *args]
+    files = list(outputs)
+
+    def step(case: CaseDir) -> None:
+        log_file = case.path / (log or f"log.{Path(str(program)).name}")
+        with log_file.open("w") as out:
+            code = subprocess.run(
+                [str(arg) for arg in argv], cwd=case.path, stdout=out, stderr=subprocess.STDOUT
+            ).returncode
+        command = " ".join(map(str, argv))
+        if code != 0:
+            raise RuntimeError(f"{command} failed in {case.path} (exit {code}); see {log_file}")
+        missing = [f for f in files if not (case.path / f).exists()]
+        if missing:
+            raise RuntimeError(f"{command} did not write {missing} in {case.path}")
+
+    recorded: dict[str, Any] = {"args": argv}
+    if files:
+        recorded["outputs"] = files
+    if log:
+        recorded["log"] = log
+    return Recorded("run", recorded, step)
+
+
+def take(rel_path: str, *, by: str) -> Step:
+    """Copy *rel_path* from the run of the stage before whose id is in column *by*.
+
+    Use it in a study workflow to share a mesh (or any file) between runs; the
+    upstream workflow must declare *rel_path* as a ``run`` output, and no step of this
+    workflow may patch what it takes (patch it upstream instead). An upstream run is built once
+    however many take from it. Outside a study it raises. Example::
+
+        neon = (from_template("case") | take("constant/polyMesh", by="mesh")).over("runs.csv")
+    """
+
+    def step(case: CaseDir) -> None:
+        raise TypeError(f"take({rel_path!r}) copies from an upstream run: use it in a study")
+
+    return Recorded("take", {"path": rel_path, "by": by}, step)
+
+
+def param(name: str) -> Param:
+    """A value the workflow's table gives per row (column *name*), placed in a step.
+
+    Use it in a ``configs`` payload (typed by the config field it fills), a ``patch``
+    entry or a ``run`` arg. Example::
+
+        run("gmsh", "-3", "cavity.geo", "-clmax", param("h"), "-o", "cavity.msh")
+    """
+    return Param(name)
 
 
 def set_fields() -> Step:

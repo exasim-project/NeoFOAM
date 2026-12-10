@@ -27,9 +27,10 @@ Interface (``__all__`` — grouped by role):
 * **Steps** (each returns a :data:`Step`, injected with ``|``): :func:`patch` edits
   entries of an existing file, :func:`write` writes a whole file, :func:`copy` brings a
   committed file or directory, :func:`configs`, :func:`block_mesh`,
-  :func:`snappy_hex_mesh`, :func:`set_fields`, which runs OpenFOAM's ``setFields``, and
-  :func:`field`, which defines or updates a field of the case
-  (after the meshing step when a value or :data:`ALL_PATCHES` reads the mesh).
+  :func:`snappy_hex_mesh`, :func:`run`, which runs a command in the case,
+  :func:`set_fields`, which runs OpenFOAM's ``setFields``, and :func:`field`, which
+  defines or updates a field of the case (after the meshing step when a value or
+  :data:`ALL_PATCHES` reads the mesh).
 * **Values** passed to a step: :func:`box` returns a :class:`BoxMesh`, a box
   ``blockMeshDict`` that ``block_mesh(box(...))`` writes before meshing
   (``write("system/blockMeshDict", box(...))`` writes it alone), its patches named by
@@ -38,6 +39,9 @@ Interface (``__all__`` — grouped by role):
   :func:`set_regions` returns a per-cell value for ``field(internal=...)`` from setFields
   selectors, :class:`Dim` the field's ``dimensions``, :data:`ALL_PATCHES` the ``bc`` key
   for every patch of the mesh, and :data:`VOLUME` / :data:`SURFACE` the field's ``kind``.
+* **Workflows** (``Pipeline.over(table)``: one run per table row, chained with ``&``
+  and ``>>``; run or exported by :mod:`neofoam.tooling.study`): :func:`param` for a
+  value the table gives, :func:`take` to copy a path from an upstream run.
 * **Read back**: :func:`open_fields` opens one time folder of a case and reads its
   fields by name on one ``Time`` and mesh, in this process; :meth:`CaseDir.read_field`
   is the one-field shortcut on the case you hold.
@@ -72,7 +76,16 @@ from neofoam.tooling.casebuild.pipeline import (
     from_template,
 )
 from neofoam.tooling.casebuild.reader import open_fields
-from neofoam.tooling.casebuild.steps import configs, copy, patch, set_fields, write
+from neofoam.tooling.casebuild.steps import (
+    configs,
+    copy,
+    param,
+    patch,
+    run,
+    set_fields,
+    take,
+    write,
+)
 
 __all__ = [
     "CaseDir",
@@ -85,6 +98,9 @@ __all__ = [
     "patch",
     "write",
     "set_fields",
+    "run",
+    "param",
+    "take",
     "block_mesh",
     "snappy_hex_mesh",
     "box",
