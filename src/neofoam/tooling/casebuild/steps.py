@@ -279,6 +279,7 @@ def run(
     *args: Union[str, Param],
     outputs: Sequence[str] = (),
     log: str = "",
+    np: Union[int, Param] = 1,
 ) -> Step:
     """Run *program* with *args* in the case directory, its output in *log*.
 
@@ -289,10 +290,16 @@ def run(
     the program writes, a trailing ``/`` marking a directory: a study exports them as
     the rule's output, and a later workflow may :func:`take` them. In a study,
     ``{study_dir}`` in an arg is the study's folder (outside one it stays as written).
+    *np* (an int or a :func:`param`) is the number of cores the program runs on, and
+    ``{threads}`` in an arg becomes it. In a study the rule reserves that many cores,
+    and for np > 1 the run's setup sets ``numberOfSubdomains`` in the case's
+    ``system/decomposeParDict`` (which must exist); decompose and reconstruct with
+    ``run`` steps of their own.
     A non-zero exit or a missing output raises ``RuntimeError``. Example::
 
         mesh = run("blockMesh", outputs=["constant/polyMesh/"])
         case = (from_template(src) | mesh).build_at(dst)
+        solve = run("mpirun", "-np", "{threads}", "icoFoam", "-parallel", np=param("np"))
     """
     argv: list[Any] = [program, *args]
     files = list(outputs)
@@ -301,7 +308,10 @@ def run(
         log_file = case.path / (log or f"log.{Path(str(program)).name}")
         with log_file.open("w") as out:
             code = subprocess.run(
-                [str(arg) for arg in argv], cwd=case.path, stdout=out, stderr=subprocess.STDOUT
+                [str(arg).replace("{threads}", str(np)) for arg in argv],
+                cwd=case.path,
+                stdout=out,
+                stderr=subprocess.STDOUT,
             ).returncode
         command = " ".join(map(str, argv))
         if code != 0:
@@ -315,6 +325,8 @@ def run(
         recorded["outputs"] = files
     if log:
         recorded["log"] = log
+    if np != 1:
+        recorded["np"] = np
     return Recorded("run", recorded, step)
 
 

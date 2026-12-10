@@ -7,7 +7,8 @@ The committed ``mesh_study`` is copied into a temporary folder and exported to
 ``<copy>/work``, so the Snakefile's study folder is ``..`` and its text the committed
 one: ``Snakefile.expected`` for the whole study, ``meshes.Snakefile.expected`` for its
 two mesh workflows alone (no final function). Snakemake running it is tested in
-``test_run.py``.
+``test_run.py``. ``mpi_study`` holds an MPI workflow whose ``np`` is a table column
+(``mpi.Snakefile.expected``) or a constant, over a template with a decomposeParDict.
 """
 
 import json
@@ -19,9 +20,11 @@ from typing import Any
 
 import pytest
 
+from neofoam.tooling.casebuild import from_template, param, run
 from neofoam.tooling.study import Study
 
 MESH_STUDY = Path(__file__).parent / "cases" / "mesh_study"
+MPI_STUDY = Path(__file__).parent / "cases" / "mpi_study"
 
 
 def _module(folder: Path) -> dict[str, Any]:
@@ -67,3 +70,30 @@ def test_export_leaves_an_unchanged_file_untouched(tmp_path: Path, file: str) ->
     os.utime(folder / "work" / file, ns=(0, 0))
     _whole(folder).export(folder / "work")
     assert (folder / "work" / file).stat().st_mtime_ns == 0
+
+
+def _mpi(folder: Path, np: Any, table: str) -> Study:
+    """Decompose, solve on *np* cores, reconstruct: the MPI workflow ``mpi`` over *table*."""
+    solve = (
+        from_template("case")
+        | run("decomposePar")
+        | run("mpirun", "-np", "{threads}", "icoFoam", "-parallel", np=np)
+        | run("reconstructPar", "-latestTime")
+    ).over(table, name="mpi")
+    return Study(solve, base_dir=folder)
+
+
+def test_export_reserves_the_np_column_of_each_row_as_threads(tmp_path: Path) -> None:
+    folder = shutil.copytree(MPI_STUDY, tmp_path / "mpi_study")
+    snakefile = _mpi(folder, param("np"), "mpi.csv").export(folder / "work")
+    assert snakefile.read_text() == (MPI_STUDY / "mpi.Snakefile.expected").read_text()
+
+
+def test_export_reserves_a_constant_np_as_threads(tmp_path: Path) -> None:
+    snakefile = _mpi(MPI_STUDY, 4, "plain.csv").export(tmp_path)
+    assert "    threads:\n        4\n" in snakefile.read_text()
+
+
+def test_export_leaves_threads_in_a_run_arg_for_snakemake(tmp_path: Path) -> None:
+    snakefile = _mpi(MPI_STUDY, 4, "plain.csv").export(tmp_path)
+    assert "mpirun -np {threads} icoFoam -parallel > log.mpirun 2>&1" in snakefile.read_text()

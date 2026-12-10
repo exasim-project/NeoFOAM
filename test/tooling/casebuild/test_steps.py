@@ -347,6 +347,12 @@ def test_run_logs_in_the_file_it_is_given(tmp_path: Path) -> None:
     assert (case.path / "log.second").read_text() == "meshed\n"
 
 
+def test_run_fills_its_np_into_threads_in_an_arg(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    run("echo", "cores", "{threads}", np=3)(case)
+    assert (case.path / "log.echo").read_text() == "cores 3\n"
+
+
 def test_configs_lays_a_payload_over_the_config_the_case_holds(tmp_path: Path) -> None:
     case = _staged(tmp_path)
     configs({BlockMeshDictConfig: {"blocks": [{"cells": [7, 8, 1]}]}})(case)

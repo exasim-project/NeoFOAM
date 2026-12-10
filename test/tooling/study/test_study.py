@@ -5,7 +5,8 @@
 
 The workflows come from the committed studies' ``study.py`` (loaded as the module
 ``study``), re-pointed at a table of their folder that breaks one rule, or are built
-here over ``mesh_study``'s ``case`` template. Nothing runs: ``export`` sets each row
+here over ``mesh_study``'s ``case`` template or ``mpi_study``'s templates (``case``
+with a decomposeParDict, ``serial`` without). Nothing runs: ``export`` sets each row
 up in a scratch folder only, and raises before it writes the Snakefile.
 """
 
@@ -16,13 +17,16 @@ from typing import Annotated, Any
 
 import pytest
 
+from neofoam.io import DictFile
 from neofoam.tooling.casebuild import configs, from_template, param, patch, run, take
 from neofoam.tooling.study import Out, Runs, Study
+from neofoam.tooling.study.study import setup_run
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 
 CASES = Path(__file__).parent / "cases"
 MESH_STUDY = CASES / "mesh_study"
 CAVITY_STUDY = CASES / "cavity_study"
+MPI_STUDY = CASES / "mpi_study"
 
 
 @pytest.fixture(scope="module")
@@ -161,3 +165,37 @@ def test_export_names_a_taken_path_the_upstream_run_does_not_declare(
     study = Study((mesh["hexes"] & mesh["tets"]) >> shape, base_dir=MESH_STUDY)
     with pytest.raises(ValueError, match="solve.csv, run r1: takes shape, no run output of hex"):
         study.export(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        ("np_word.csv", "np_word.csv, run a: np 'two'"),
+        ("np_zero.csv", "np_zero.csv, run a: np '0'"),
+    ],
+    ids=["word", "zero"],
+)
+def test_export_names_a_run_whose_np_is_no_whole_number_of_at_least_one(
+    tmp_path: Path, table: str, message: str
+) -> None:
+    solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(table)
+    with pytest.raises(ValueError, match=f"{message} must be a whole number of at least 1"):
+        Study(solve, base_dir=MPI_STUDY).export(tmp_path)
+
+
+def test_export_names_a_parallel_run_whose_case_has_no_decompose_par_dict(tmp_path: Path) -> None:
+    solve = (from_template("serial") | run("mpirun", "-np", "{threads}", np=2)).over("plain.csv")
+    with pytest.raises(ValueError, match="plain.csv, run a: np=2 needs a system/decomposeParDict"):
+        Study(solve, base_dir=MPI_STUDY).export(tmp_path)
+
+
+def test_setup_sets_the_subdomains_of_a_parallel_run_to_its_np(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(
+        "mpi.csv"
+    )
+    Study(solve, base_dir=MPI_STUDY).export(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    case = setup_run(tmp_path / "study.json", "mpi", "quad")
+    assert DictFile(case.path / "system/decomposeParDict").get[int]("numberOfSubdomains") == 4
