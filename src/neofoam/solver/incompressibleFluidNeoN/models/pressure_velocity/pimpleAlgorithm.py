@@ -49,6 +49,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
 from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
@@ -130,15 +131,6 @@ pimple.field(
     ],
     write=True,
 )
-
-
-def _read_int(d: nn.Dictionary, key: str, default: int) -> int:
-    return Dictionary(d).get[int](key, default)
-
-
-def _read_switch(d: nn.Dictionary, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch (stored as a word by the NeoN conversion)."""
-    return Dictionary(d).get[bool](key, default)
 
 
 def _control_block_name(fv_solution: nn.Dictionary) -> str:
@@ -239,19 +231,20 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
 
     def create_pimple_state(context: dict[str, object]) -> PimpleState:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
-        # momentumPredictor defaults to true (OpenFOAM solutionControl); the outer
-        # loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
+        # The outer loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
         fv_solution = rt.fv_solution_dict
-        control_dict = fv_solution.subDict(_control_block_name(fv_solution))
+        controls = PimpleAlgorithmConfig.from_dict(
+            Dictionary(fv_solution)[_control_block_name(fv_solution)]
+        )
         piso = PisoControl(
-            n_correctors=_read_int(control_dict, "nCorrectors", 1),
-            n_non_orthogonal_correctors=_read_int(control_dict, "nNonOrthogonalCorrectors", 0),
-            momentum_predictor=_read_switch(control_dict, "momentumPredictor", True),
+            n_correctors=controls.nCorrectors,
+            n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
+            momentum_predictor=controls.momentumPredictor,
         )
         return PimpleState(
             nfb.PimpleControl(rt.fv_solution_dict),
             piso,
-            _read_switch(control_dict, "finalOnLastPimpleIterOnly", False),
+            controls.finalOnLastPimpleIterOnly,
         )
 
     def create_pressure_reference(context: dict[str, object]) -> PressureReference:
