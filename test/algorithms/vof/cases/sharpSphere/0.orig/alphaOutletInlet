@@ -1,0 +1,34 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      alphaOutletInlet;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [0 0 0 0 0 0 0];
+
+// setExprFields writes a profile rising towards the walls. outletInlet walls
+// (OpenFOAM: a mixed patch, so fixesValue() and MULES widens the extrema by the
+// patch value): the outflow faces take 1, the inflow faces the cell value.
+internalField   uniform 0;
+
+boundaryField
+{
+    walls
+    {
+        type            outletInlet;
+        outletValue     uniform 1;
+        value           uniform 1;
+    }
+}
+
+// ************************************************************************* //

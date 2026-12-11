@@ -1,0 +1,50 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      setExprFieldsDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+_centre
+{
+    #include "sphereCentre"
+}
+
+expressions
+(
+    // solid-body rotation about the mesh centroid with a vertical drift
+    URotation
+    {
+        field       URotation;
+        create      yes;
+        dimensions  [0 1 -1 0 0 0 0];
+        $_centre;
+        expression  #{ vector(-(pos().y() - $[(scalar)cy]), pos().x() - $[(scalar)cx], 0.2) #};
+    }
+    // phase fractions rising from 0 at the mesh centroid to 1 at 0.9 from it, so
+    // that the wall cells are local maxima: the value 1 of their mixed walls then
+    // widens their MULES extrema, as OpenFOAM's fixesValue() of a mixed patch does
+    alphaInletOutlet
+    {
+        field       alphaInletOutlet;
+        $_centre;
+        expression  #{ min(mag(pos() - vector($[(scalar)cx], $[(scalar)cy], $[(scalar)cz]))/0.9, 1) #};
+    }
+    alphaOutletInlet
+    {
+        field       alphaOutletInlet;
+        $_centre;
+        expression  #{ min(mag(pos() - vector($[(scalar)cx], $[(scalar)cy], $[(scalar)cz]))/0.9, 1) #};
+    }
+);
+
+// ************************************************************************* //

@@ -357,6 +357,18 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
                      );
                  }
              }},
+            {"outletInlet",
+             [&](auto& dict)
+             {
+                 dict.insert("type", std::string("outletInlet"));
+                 detail::insertUniformValue<type_primitive_t>(
+                     dict,
+                     "outletValue",
+                     "outletValue",
+                     activePatchName,
+                     activeFoamPatch
+                 );
+             }},
             {"freestream",
              [&](auto& dict)
              {
