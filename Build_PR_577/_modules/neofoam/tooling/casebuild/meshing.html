@@ -672,15 +672,18 @@
 
 <span class="sd">``block_mesh`` reads the case's ``blockMeshDict``, or first writes the one a :func:`box`</span>
 <span class="sd">value synthesizes from ``n``/``dims`` (the OpenFOAM ``blocks``/``boundary`` grammar can't</span>
-<span class="sd">be built through the typed ``dictionary`` API, so it is emitted as text); ``box`` is a</span>
+<span class="sd">be built through the typed ``dictionary`` API, so it is filled into the text template</span>
+<span class="sd">``templates/box_blockMeshDict``); ``box`` is a</span>
 <span class="sd">value, not a step. ``snappy_hex_mesh`` refines the mesh</span>
 <span class="sd">a prior ``block_mesh`` left on disk (reconstructed via ``pyf.fvMesh``).</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.resources</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">string</span><span class="w"> </span><span class="kn">import</span> <span class="n">Template</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">MappingProxyType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">get_args</span>
 
@@ -825,6 +828,11 @@
     <span class="s2">"zMax"</span><span class="p">:</span> <span class="s2">"(4 5 6 7)"</span><span class="p">,</span>
 <span class="p">}</span>
 
+<span class="c1">#: The ``blockMeshDict`` of a :class:`BoxMesh`; ``$lx``.. ``$nz`` and ``$boundary`` are filled in.</span>
+<span class="n">_BOX_TEMPLATE</span> <span class="o">=</span> <span class="n">Template</span><span class="p">(</span>
+    <span class="n">importlib</span><span class="o">.</span><span class="n">resources</span><span class="o">.</span><span class="n">files</span><span class="p">(</span><span class="n">__package__</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"templates/box_blockMeshDict"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
+<span class="p">)</span>
+
 
 <div class="viewcode-block" id="Patch">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.Patch">[docs]</a>
@@ -890,33 +898,9 @@
 <span class="w">        </span><span class="sd">"""The ``blockMeshDict`` text (front/back ``empty`` when 2D, unless *patches* say)."""</span>
         <span class="n">lx</span><span class="p">,</span> <span class="n">ly</span><span class="p">,</span> <span class="n">lz</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dims</span>
         <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">,</span> <span class="n">nz</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">n</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"""FoamFile</span>
-<span class="se">{{</span>
-<span class="s2">    version     2.0;</span>
-<span class="s2">    format      ascii;</span>
-<span class="s2">    class       dictionary;</span>
-<span class="s2">    object      blockMeshDict;</span>
-<span class="se">}}</span>
-
-<span class="s2">scale 1;</span>
-
-<span class="s2">vertices</span>
-<span class="s2">(</span>
-<span class="s2">    (0 0 0) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> 0 0) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> 0) (0 </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> 0)</span>
-<span class="s2">    (0 0 </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> 0 </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">) (0 </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">)</span>
-<span class="s2">);</span>
-
-<span class="s2">blocks ( hex (0 1 2 3 4 5 6 7) (</span><span class="si">{</span><span class="n">nx</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ny</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">nz</span><span class="si">}</span><span class="s2">) simpleGrading (1 1 1) );</span>
-
-<span class="s2">edges ();</span>
-
-<span class="s2">boundary</span>
-<span class="s2">(</span>
-<span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="p">()</span><span class="si">}</span>
-<span class="s2">);</span>
-
-<span class="s2">mergePatchPairs ();</span>
-<span class="s2">"""</span></div>
+        <span class="k">return</span> <span class="n">_BOX_TEMPLATE</span><span class="o">.</span><span class="n">substitute</span><span class="p">(</span>
+            <span class="n">lx</span><span class="o">=</span><span class="n">lx</span><span class="p">,</span> <span class="n">ly</span><span class="o">=</span><span class="n">ly</span><span class="p">,</span> <span class="n">lz</span><span class="o">=</span><span class="n">lz</span><span class="p">,</span> <span class="n">nx</span><span class="o">=</span><span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="o">=</span><span class="n">ny</span><span class="p">,</span> <span class="n">nz</span><span class="o">=</span><span class="n">nz</span><span class="p">,</span> <span class="n">boundary</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="p">()</span>
+        <span class="p">)</span></div>
 </div>
 
 
