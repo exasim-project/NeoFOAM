@@ -37,7 +37,7 @@ def declared_solvers(slices: Iterable[type[fvSolution]]) -> list[str]:
 
     Example::
 
-        declared_solvers([PimpleNeoNFvSolution])  # ["U", "UFinal", "p", "pFinal"]
+        declared_solvers([PimpleFvSolution])  # ["U", "UFinal", "p", "pFinal"]
     """
     return list(dict.fromkeys(name for cls in slices for name in cls.declared_solvers()))
 
@@ -103,7 +103,7 @@ def fv_solution_entries(slices: Iterable[type[fvSolution]], case_dir: Path) -> d
 
     Example::
 
-        entries = fv_solution_entries([PimpleNeoNFvSolution], Path("."))
+        entries = fv_solution_entries([PimpleFvSolution], Path("."))
         entries["solvers"]["U"]  # the block "(U|k|epsilon)" gives U
     """
     entries: dict[str, Any] = {}
