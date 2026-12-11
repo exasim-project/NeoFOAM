@@ -8,7 +8,7 @@ The case wizard prefills every config of ``configurations(incompressibleVoFNeoN)
 solver requires and refuses: ``momentumPredictor no``, the alpha controls with ``cAlpha``,
 the Gauss vanLeer/linear alpha schemes and a linear interpolation. The rest of the case is
 ``tutorials/damBreak``. Only dictionaries are read; the checks that need the mesh are the
-solver runs' (``test_closed_domain_is_refused``, ``test_damBreak_comparison``).
+solver runs' (``test_closedTank_frame_acceleration``, ``test_damBreak_comparison``).
 """
 
 import shutil

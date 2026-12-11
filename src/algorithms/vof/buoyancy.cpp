@@ -1,15 +1,24 @@
 // SPDX-FileCopyrightText: 2026 NeoFOAM authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <memory>
 #include <stdexcept>
 #include <string>
 
 #include "NeoN/core/parallelAlgorithms.hpp"
 
 #include "NeoFOAM/algorithms/vof/buoyancy.hpp"
+#include "NeoFOAM/auxiliary/gravity.hpp"
+#include "NeoFOAM/auxiliary/readers.hpp"
 #include "../detail.hpp"
 #include "detail.hpp"
 #include "foamGeometry.hpp"
+
+#include "Function1.H"
+#include "IOdictionary.H"
+#include "OSspecific.H"
+#include "surfaceFields.H"
+#include "volFields.H"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 
@@ -551,6 +560,98 @@ void updateStaticPressure(
         },
         "buoyancy::staticPressureBoundary"
     );
+}
+
+struct FrameGravity::Impl
+{
+    const NeoN::UnstructuredMesh* mesh;
+    Foam::vector g;
+    scalar hRef;
+    Foam::autoPtr<Foam::Function1<Foam::vector>> acceleration;
+    // NeoN's GeometryScheme frees the mesh's cell and face centres once it has used them, so
+    // the internal ones are copied here; its boundary face centres stay.
+    NeoN::Vector<Vec3> C, Cf;
+};
+
+namespace
+{
+
+// out[i] = (g & centres[i]) - ghRef.
+void fillHead(NeoN::Vector<scalar>& out, NeoN::View<const Vec3> centres, Vec3 g, scalar ghRef)
+{
+    if (out.size() != static_cast<localIdx>(centres.size()))
+    {
+        throw std::invalid_argument(
+            "FrameGravity: the field has " + std::to_string(out.size()) + " values, the mesh "
+            + std::to_string(centres.size()) + " centres"
+        );
+    }
+    auto outValues = out.view();
+    NeoN::parallelFor(
+        out.exec(),
+        {0, outValues.size()},
+        NEON_LAMBDA(const localIdx i) { outValues[i] = (g & centres[i]) - ghRef; },
+        "buoyancy::frameGravityHead"
+    );
+}
+
+} // namespace
+
+FrameGravity::FrameGravity(RunTime& rt)
+    : impl_(std::make_unique<Impl>(Impl {
+        &rt.nfMesh,
+        readGravity(rt).value(),
+        readHRef(rt),
+        nullptr,
+        NeoN::Vector<Vec3>(rt.exec, 0),
+        NeoN::Vector<Vec3>(rt.exec, 0)
+    }))
+{
+    const Foam::IOobject io(
+        "frameAcceleration",
+        rt.mesh.time().constant(),
+        rt.mesh.thisDb(),
+        Foam::IOobject::MUST_READ,
+        Foam::IOobject::NO_WRITE,
+        Foam::IOobject::NO_REGISTER
+    );
+    // The file's presence alone switches the frame on: a file OpenFOAM cannot read as a
+    // dictionary with `acceleration` stops the run instead of silently keeping g.
+    if (!Foam::isFile(io.objectPath()))
+    {
+        return;
+    }
+    requireNoProcessorFaces(rt.nfMesh, "FrameGravity");
+    const Foam::IOdictionary dict(io);
+    impl_->acceleration =
+        Foam::Function1<Foam::vector>::New("acceleration", dict, &rt.mesh.thisDb());
+    impl_->C = fromFoamField(rt.exec, rt.mesh.C().primitiveField());
+    impl_->Cf = fromFoamField(rt.exec, rt.mesh.Cf().primitiveField());
+}
+
+FrameGravity::~FrameGravity() = default;
+
+bool FrameGravity::timeVarying() const { return impl_->acceleration.valid(); }
+
+void FrameGravity::update(scalar t, fvcc::VolumeField<scalar>& gh, fvcc::SurfaceField<scalar>& ghf)
+    const
+{
+    if (!timeVarying())
+    {
+        return;
+    }
+    requireSameMesh(*impl_->mesh, gh.mesh(), "FrameGravity::update", "gh");
+    requireSameMesh(*impl_->mesh, ghf.mesh(), "FrameGravity::update", "ghf");
+    const Foam::vector gEff = impl_->g - impl_->acceleration->value(t);
+    const scalar ghRefValue = ghRef(gEff, impl_->hRef);
+    const Vec3 g(gEff.x(), gEff.y(), gEff.z());
+    // NeoN's boundary face centres are the patch Cf in patch order, an empty patch has none:
+    // gh's boundary values, as gh.H's (g & C) gives them.
+    const auto boundaryCentres = impl_->mesh->boundaryMesh().faceCenters().view();
+    fillHead(gh.internalVector(), impl_->C.view(), g, ghRefValue);
+    fillHead(gh.boundaryData().value(), boundaryCentres, g, ghRefValue);
+    fillHead(ghf.internalVector(), impl_->Cf.view(), g, ghRefValue);
+    fillHead(ghf.boundaryData().value(), boundaryCentres, g, ghRefValue);
 }
 
 } // namespace NeoFOAM

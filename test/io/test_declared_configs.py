@@ -113,6 +113,7 @@ _EXPECTED: dict[str, set[str]] = {
         "GravityConfig",
         "TurbulencePropertiesConfig",
         "PostProcessConfig",
+        "FrameAccelerationConfig",
         "MULESNeoN_fvSchemes",
         "MULESNeoN_fvSolution",
         "PimpleVoFNeoN_fvSchemes",

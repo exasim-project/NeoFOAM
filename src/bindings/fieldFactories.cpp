@@ -279,26 +279,32 @@ void registerFieldFactories(nb::module_& m)
            const std::string& pisoDict,
            const std::string& solvedFieldName) -> std::tuple<int, double, bool>
         {
-            // Read the OF fields temporarily just to check needReference
-            auto readField = [&rt](const std::string& name)
-            {
-                return Foam::volScalarField(
-                    Foam::IOobject(
-                        name,
-                        rt.mesh.time().timeName(),
-                        rt.mesh,
-                        Foam::IOobject::MUST_READ,
-                        Foam::IOobject::NO_WRITE,
-                        Foam::IOobject::NO_REGISTER
-                    ),
-                    rt.mesh
-                );
-            };
-            const Foam::volScalarField ofField(readField(fieldName));
-            // A Boussinesq solver references p (pRefCell/pRefValue) but solves for p_rgh,
-            // whose boundary conditions decide whether a reference is needed.
+            // A Boussinesq or VoF solver references p (pRefCell/pRefValue) but solves for
+            // p_rgh, whose boundary conditions decide whether a reference is needed; read only
+            // that one temporarily: interFoam cases carry no 0/p.
             const Foam::volScalarField solvedField(
-                readField(solvedFieldName.empty() ? fieldName : solvedFieldName)
+                Foam::IOobject(
+                    solvedFieldName.empty() ? fieldName : solvedFieldName,
+                    rt.mesh.time().timeName(),
+                    rt.mesh,
+                    Foam::IOobject::MUST_READ,
+                    Foam::IOobject::NO_WRITE,
+                    Foam::IOobject::NO_REGISTER
+                ),
+                rt.mesh
+            );
+            // setRefCell takes only the name of the referenced field, for its keys.
+            const Foam::volScalarField ofField(
+                Foam::IOobject(
+                    fieldName,
+                    rt.mesh.time().timeName(),
+                    rt.mesh,
+                    Foam::IOobject::NO_READ,
+                    Foam::IOobject::NO_WRITE,
+                    Foam::IOobject::NO_REGISTER
+                ),
+                rt.mesh,
+                Foam::dimensionedScalar(solvedField.dimensions(), Foam::Zero)
             );
             Foam::label refCell = 0;
             Foam::scalar refValue = 0.0;

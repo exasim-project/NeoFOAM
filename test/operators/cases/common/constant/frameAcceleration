@@ -1,0 +1,26 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      frameAcceleration;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// nfb.FrameGravity's a(t): g - a is constant/g at t = 0, zero at t = 1 and (-2 0 0) at t = 2
+// (linear in between). create_gh/create_ghf do not read this file.
+acceleration    table
+(
+    (0 (0 0 0))
+    (1 (0 -9.81 -2))
+    (3 (4 -9.81 -2))
+);
+
+// ************************************************************************* //

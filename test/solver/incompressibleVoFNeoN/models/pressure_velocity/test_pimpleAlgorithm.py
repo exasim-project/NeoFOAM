@@ -7,8 +7,12 @@ The base case is ``tutorials/damBreak`` (laminar, Euler, ``momentumPredictor no`
 and three pressure correctors, no field relaxation), which the solver runs. Each refused
 variant changes one entry of a copy through ``DictFile``, OpenFOAM's own reader/writer (an
 entry set to ``None`` is removed), and must fail naming the setting. ``_read_controls`` is what
-the build calls. Only dictionaries are read, so no mesh or NeoN runtime is needed; the refusal
-that needs the mesh (a pressure reference) is ``test_closed_domain_is_refused``'s.
+the build calls. Only dictionaries are read, so no mesh or NeoN runtime is needed; the
+pressure reference, which needs the mesh, is ``test_closedTank_frame_acceleration``'s.
+
+A closed domain's U patches are judged on ``cases/closedTank``'s ``0.orig/U`` with its
+``walls`` patch changed: interFoam's adjustPhi is not ported, so any patch that may carry
+flux is refused, conservatively even a fixedValue whose flux would sum to zero.
 
 The p_rgh relaxation factor is resolved once at build for the only, final, outer pass, on
 damBreak's ``system/fvSolution`` staged alone with its ``relaxationFactors`` edited. Only
@@ -27,10 +31,13 @@ from neofoam.io import DictFile
 from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
     PimpleVoFControls,
+    VofNeoNPimpleAlgorithmConfig,
+    _check_no_boundary_flux,
     _read_controls,
 )
 
 _CASE = Path(__file__).parents[5] / "tutorials" / "damBreak"
+_CLOSED_TANK = Path(__file__).parents[2] / "cases" / "closedTank"
 
 # (file under the case, entry, value) edits per variant; None removes the entry.
 _Edits = list[tuple[str, tuple[str, ...], Any]]
@@ -149,6 +156,73 @@ def test_read_controls_returns_the_corrector_counts(
     monkeypatch.chdir(_case_with(edits, tmp_path))
 
     assert _read_controls() == expected
+
+
+def test_pimple_config_reads_the_pressure_reference_of_a_closed_tank() -> None:
+    config = VofNeoNPimpleAlgorithmConfig.load(case_dir=_CLOSED_TANK)
+
+    assert (config.pRefCell, config.pRefPoint, config.pRefValue) == (
+        None,
+        (0.5125, 0.0125, 0.5625),
+        1e5,
+    )
+
+
+def test_pimple_config_leaves_the_pressure_reference_of_an_open_case_unset() -> None:
+    config = VofNeoNPimpleAlgorithmConfig.load(case_dir=_CASE)
+
+    assert (config.pRefCell, config.pRefPoint, config.pRefValue) == (None, None, None)
+
+
+# The closedTank's walls patch of U, per variant.
+NO_FLUX_WALLS: dict[str, dict[str, str]] = {
+    "noSlip": {"type": "noSlip"},
+    "slip": {"type": "slip"},
+    "symmetryPlane": {"type": "symmetryPlane"},
+    "fixedValue_zero": {"type": "fixedValue", "value": "uniform (0 0 0)"},
+    "fixedValue_signed_zero": {"type": "fixedValue", "value": "uniform (0.0 -0 0)"},
+}
+FLUX_WALLS: dict[str, dict[str, str]] = {
+    "zeroGradient": {"type": "zeroGradient"},
+    "fixedValue_inflow": {"type": "fixedValue", "value": "uniform (0 0 1)"},
+    "fixedValue_lid": {"type": "fixedValue", "value": "uniform (1 0 0)"},
+    "inletOutlet": {
+        "type": "inletOutlet",
+        "inletValue": "uniform (0 0 0)",
+        "value": "uniform (0 0 0)",
+    },
+    "pressureInletOutletVelocity": {
+        "type": "pressureInletOutletVelocity",
+        "value": "uniform (0 0 0)",
+    },
+}
+
+
+def _closed_tank_u(walls: dict[str, str], tmp_path: Path) -> Path:
+    u_file = tmp_path / "U"
+    shutil.copy(_CLOSED_TANK / "0.orig" / "U", u_file)
+    dict_file = DictFile(u_file)
+    dict_file.set(("boundaryField", "walls"), walls)
+    dict_file.write()
+    return u_file
+
+
+@pytest.mark.parametrize("name", list(NO_FLUX_WALLS))
+def test_check_no_boundary_flux_accepts_a_closed_tank(name: str, tmp_path: Path) -> None:
+    u_file = _closed_tank_u(NO_FLUX_WALLS[name], tmp_path)
+
+    _check_no_boundary_flux(u_file)
+
+
+@pytest.mark.parametrize("name", list(FLUX_WALLS))
+def test_check_no_boundary_flux_refuses_a_patch_that_may_carry_flux(
+    name: str, tmp_path: Path
+) -> None:
+    walls = FLUX_WALLS[name]
+    u_file = _closed_tank_u(walls, tmp_path)
+
+    with pytest.raises(NotImplementedError, match=f"'walls': '{walls['type']}'.*adjustPhi"):
+        _check_no_boundary_flux(u_file)
 
 
 # relaxationFactors/fields entries of damBreak's fvSolution per variant, and the factor.
