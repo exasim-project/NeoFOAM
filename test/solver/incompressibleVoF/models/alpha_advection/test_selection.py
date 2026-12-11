@@ -32,6 +32,7 @@ import pytest
 from pybFoam import dictionary
 
 from neofoam.solver.incompressibleVoF.models.alpha_advection.selection import (
+    AdvectionSchemeConfig,
     model_name,
     select_advection_scheme,
     select_from_case,
@@ -133,3 +134,14 @@ def test_select_from_case_explicit_advectionScheme_overrides_the_alpha_controls(
     monkeypatch.chdir(tmp_path)
     spec = select_from_case()
     assert spec.name == "MULES"
+
+
+@pytest.mark.parametrize(
+    "case_name, expected",
+    [
+        pytest.param("damBreak_mules", None, id="absent"),
+        pytest.param("damBreak_isoAdvector", "isoAdvector", id="isoAdvector"),
+    ],
+)
+def test_advection_scheme_config_reads_the_key_or_none(case_name: str, expected: str) -> None:
+    assert AdvectionSchemeConfig.load(case_dir=_CASES / case_name).advectionScheme == expected

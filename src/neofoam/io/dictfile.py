@@ -578,15 +578,22 @@ class DictFile:
 
     # -- pydantic bridge -----------------------------------------------------
 
-    def fill(self, model_cls: type[TModel], *, validate: bool = True) -> TModel:
+    def fill(
+        self,
+        model_cls: type[TModel],
+        *,
+        validate: bool = True,
+        subdict: Optional[tuple[str, ...]] = None,
+    ) -> TModel:
         """Read a config out of the file (dict -> validated model).
 
-        The sub-dict is the model's declared ``subdict`` (the model's *file* is
-        ignored -- this ``DictFile`` owns the file). With ``validate=False`` the
-        data is coerced but not validated (``model_construct``), mirroring
-        :meth:`BaseConfig.load`.
+        The sub-dict is ``subdict`` when given, else the model's declared ``subdict``
+        (the model's *file* is ignored -- this ``DictFile`` owns the file). Each level
+        is found as OpenFOAM finds it, so ``("solvers", "alpha.water")`` reaches a
+        ``"alpha.water.*"`` block. With ``validate=False`` the data is coerced but not
+        validated (``model_construct``), mirroring :meth:`BaseConfig.load`.
         """
-        scope = self._scope(self._model_key(model_cls))
+        scope = self._scope(subdict if subdict is not None else self._model_key(model_cls))
         data = scope._backend.read_fields(model_cls)
         if validate:
             return model_cls.model_validate(data)
