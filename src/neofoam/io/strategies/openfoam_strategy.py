@@ -108,7 +108,7 @@ def _field_aliases(section: type[BaseModel]) -> list[str]:
     return [_alias(name, info) for name, info in section.model_fields.items()]
 
 
-def _to_python(foam_dict: Dictionary, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
+def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
     """Convert a dictionary into a plain ``dict`` of strings/sub-dicts.
 
     Only literal entries are taken: a regex entry such as ``"(U|k)"`` is no key of
@@ -117,6 +117,8 @@ def _to_python(foam_dict: Dictionary, section: Optional[type[BaseModel]] = None)
     ``section`` declares it. Nested sections declared as models resolve their keys
     the same way.
     """
+    if not isinstance(foam_dict, Dictionary):
+        foam_dict = Dictionary(foam_dict)  # callers on develop pass a pybFoam dictionary
     out: dict[str, Any] = {}
     for key in foam_dict._backend.keys():
         if not _is_pattern(key):
