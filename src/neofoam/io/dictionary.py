@@ -20,6 +20,8 @@ from typing import (
     overload,
 )
 
+from neofoam.io.switch import _parse_switch
+
 __all__ = ["Dictionary", "Key"]
 
 T = TypeVar("T")
@@ -30,12 +32,6 @@ Key = Union[str, tuple[str, ...]]
 Backend = Literal["python", "pybfoam", "neon"]
 
 _MISSING: Any = object()
-
-# Foam::Switch's names (Switch.C), plus the 0/1 labels it also accepts.
-_SWITCH = {
-    "true": True, "false": False, "on": True, "off": False, "yes": True, "no": False,
-    "y": True, "n": False, "t": True, "f": False, "none": False, "1": True, "0": False,
-}  # fmt: skip
 
 # The getter for each type name that NeoN's ``entryType`` reports.
 _NEON_GETTERS = {
@@ -111,7 +107,7 @@ def _tokens(text: str) -> list[str]:
 
 
 def _parse_bool(text: str) -> bool:
-    return _SWITCH[text.strip().lower()]
+    return bool(_parse_switch(text))
 
 
 def _parse_vec3(text: str) -> Any:
@@ -160,7 +156,7 @@ def _convert(value: Any, typ: type[T], key: Key) -> T:
         raise TypeError(f"Dictionary.get does not support type {name}")
     try:
         return _PARSERS[name](_render(value))  # type: ignore[no-any-return]
-    except (ValueError, KeyError, IndexError) as err:
+    except (ValueError, IndexError) as err:
         raise TypeError(f"Entry {key!r} = {_render(value)!r} is not a {name}") from err
 
 

@@ -40,6 +40,7 @@ from neofoam.io.strategies import (
     OpenFOAMStrategy,
     YAMLStrategy,
 )
+from neofoam.io.switch import Switch
 from neofoam.io.validation_types import (
     IOMetadata,
     ValidationErrors,
@@ -73,6 +74,8 @@ __all__ = [
     "DictFile",
     # Read-only view over pybFoam / NeoN / plain dictionaries
     "Dictionary",
+    # Config field type for Foam::Switch words
+    "Switch",
     # JSON-schema form helpers
     "default_values",
     "rjsf_uischema",
