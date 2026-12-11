@@ -705,6 +705,17 @@
 
 
 
+<div class="viewcode-block" id="launched">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.workflow.html#neofoam.tooling.casebuild.workflow.launched">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">launched</span><span class="p">(</span><span class="n">argv</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">np</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Param</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""A ``run`` step's command: *argv* under ``mpirun -np {threads}`` for an *np* above 1."""</span>
+    <span class="c1"># A Snakefile rule's shell serves every row, so a param np wraps even a row's np of 1.</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">np</span><span class="p">,</span> <span class="n">Param</span><span class="p">)</span> <span class="ow">or</span> <span class="n">np</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="s2">"mpirun"</span><span class="p">,</span> <span class="s2">"-np"</span><span class="p">,</span> <span class="s2">"</span><span class="si">{threads}</span><span class="s2">"</span><span class="p">,</span> <span class="o">*</span><span class="n">argv</span><span class="p">]</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">argv</span><span class="p">)</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_params_in</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Param</span><span class="p">):</span>
         <span class="k">yield</span> <span class="n">value</span><span class="o">.</span><span class="n">name</span>

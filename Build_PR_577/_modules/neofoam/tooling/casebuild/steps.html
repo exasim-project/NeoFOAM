@@ -679,7 +679,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">foam_header</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.meshing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BoxMesh</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.pipeline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">Recorded</span><span class="p">,</span> <span class="n">Step</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.workflow</span><span class="w"> </span><span class="kn">import</span> <span class="n">Param</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.workflow</span><span class="w"> </span><span class="kn">import</span> <span class="n">Param</span><span class="p">,</span> <span class="n">launched</span>
 
 <span class="c1"># One address segment: a double-quoted OpenFOAM regex key, or a run without dots.</span>
 <span class="n">_SEGMENT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'"[^"]*"|[^.]+'</span><span class="p">)</span>
@@ -963,29 +963,34 @@
 <span class="sd">    the rule's output, and a later workflow may :func:`take` them. In a study,</span>
 <span class="sd">    ``{study_dir}`` in an arg is the study's folder (outside one it stays as written).</span>
 <span class="sd">    *np* (an int or a :func:`param`) is the number of cores the program runs on, and</span>
-<span class="sd">    ``{threads}`` in an arg becomes it. In a study the rule reserves that many cores,</span>
-<span class="sd">    and for np &gt; 1 the run's setup sets ``numberOfSubdomains`` in the case's</span>
-<span class="sd">    ``system/decomposeParDict`` (which must exist); decompose and reconstruct with</span>
-<span class="sd">    ``run`` steps of their own.</span>
+<span class="sd">    ``{threads}`` in an arg becomes it. An np above 1, or a :func:`param` (even for a</span>
+<span class="sd">    row whose np is 1), runs the program as ``mpirun -np &lt;np&gt; &lt;program&gt; &lt;args&gt;``; in a</span>
+<span class="sd">    study the rule also reserves that many cores. The pipeline sets</span>
+<span class="sd">    ``numberOfSubdomains`` with a :func:`patch` of ``system/decomposeParDict`` and</span>
+<span class="sd">    decomposes and reconstructs with ``run`` steps of its own. A *program* that is</span>
+<span class="sd">    ``mpirun`` or ``mpiexec`` together with *np* raises ``ValueError``.</span>
 <span class="sd">    A non-zero exit or a missing output raises ``RuntimeError``. Example::</span>
 
 <span class="sd">        mesh = run("blockMesh", outputs=["constant/polyMesh/"])</span>
 <span class="sd">        case = (from_template(src) | mesh).build_at(dst)</span>
-<span class="sd">        solve = run("mpirun", "-np", "{threads}", "icoFoam", "-parallel", np=param("np"))</span>
+<span class="sd">        solve = run("icoFoam", "-parallel", np=param("np"))  # mpirun -np &lt;np&gt; icoFoam -parallel</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">np</span> <span class="o">!=</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">Path</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">program</span><span class="p">))</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"mpirun"</span><span class="p">,</span> <span class="s2">"mpiexec"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"run(</span><span class="si">{</span><span class="n">program</span><span class="si">!r}</span><span class="s2">, ..., np=</span><span class="si">{</span><span class="n">np</span><span class="si">!r}</span><span class="s2">): np= already runs the program under mpirun; "</span>
+            <span class="s2">"pass the program itself, e.g. run('icoFoam', '-parallel', np=...)"</span>
+        <span class="p">)</span>
     <span class="n">argv</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">program</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">]</span>
     <span class="n">files</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">outputs</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">log_file</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="p">(</span><span class="n">log</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"log.</span><span class="si">{</span><span class="n">Path</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">program</span><span class="p">))</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">command_line</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">arg</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="si">{threads}</span><span class="s2">"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">np</span><span class="p">))</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">launched</span><span class="p">(</span><span class="n">argv</span><span class="p">,</span> <span class="n">np</span><span class="p">)]</span>
         <span class="k">with</span> <span class="n">log_file</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">out</span><span class="p">:</span>
             <span class="n">code</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-                <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">arg</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="si">{threads}</span><span class="s2">"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">np</span><span class="p">))</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">argv</span><span class="p">],</span>
-                <span class="n">cwd</span><span class="o">=</span><span class="n">case</span><span class="o">.</span><span class="n">path</span><span class="p">,</span>
-                <span class="n">stdout</span><span class="o">=</span><span class="n">out</span><span class="p">,</span>
-                <span class="n">stderr</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">STDOUT</span><span class="p">,</span>
+                <span class="n">command_line</span><span class="p">,</span> <span class="n">cwd</span><span class="o">=</span><span class="n">case</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">stdout</span><span class="o">=</span><span class="n">out</span><span class="p">,</span> <span class="n">stderr</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">STDOUT</span>
             <span class="p">)</span><span class="o">.</span><span class="n">returncode</span>
-        <span class="n">command</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">argv</span><span class="p">))</span>
+        <span class="n">command</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">command_line</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">command</span><span class="si">}</span><span class="s2"> failed in </span><span class="si">{</span><span class="n">case</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2"> (exit </span><span class="si">{</span><span class="n">code</span><span class="si">}</span><span class="s2">); see </span><span class="si">{</span><span class="n">log_file</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">files</span> <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">f</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()]</span>
