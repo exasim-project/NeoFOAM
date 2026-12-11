@@ -3,11 +3,10 @@
 
 """Run one momentum + continuity pass, with or without the case's ``fv::options``.
 
-One ``Foam::Time`` per process, so the staged init runs here and the test reads
-what it emits. Both operations are the *production* ones, the only difference being
-the injected momentum / pressure extensions — the ones the case's own models
-resolve to, against the empty seams a case without an ``fvOptions``
-dictionary would get.
+The staged init runs here and the test reads what it emits. Both operations are the
+*production* ones, the only difference being the injected momentum / pressure extensions
+— the ones the case's own models resolve to, against the empty seams a case without an
+``fvOptions`` dictionary would get.
 
 The two variants run in two processes rather than twice in one, so each starts
 from the pristine ``0/`` state: the momentum matrices are then assembled from the

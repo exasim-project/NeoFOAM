@@ -14,8 +14,8 @@ that the number in the CSV is the volume integral of the field as it was written
 cavity ``test_cavity_run.py`` runs: 20x20x1 uniform cells in a 0.1 m box, so
 every cell carries the same volume. Three steps of 0.005 s with
 ``writeInterval 1`` so the last time directory and the last CSV row describe the
-same state. NeoN/Kokkos and OpenFOAM keep per-process global state, so the
-solver runs in a fresh interpreter.
+same state. NeoN/Kokkos keep per-process global state, so the solver runs in a fresh
+interpreter.
 
 **Tolerance.** The reference value is recomputed from the *written* time
 directory, so its error budget is the ASCII round-trip of those files — the case

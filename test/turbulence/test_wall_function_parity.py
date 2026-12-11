@@ -31,9 +31,8 @@ Three properties of the case make it discriminating where a stock walled box is 
   conservative. Seeding a ``U`` whose interpolated flux is *not* conservative
   would measure that omission instead of the wall functions.
 
-The case is meshed and seeded while it is built; one ``Foam::Time`` per model build, so
-the roles run as subprocesses of :mod:`_parity_worker` and hand their fields over as
-``.npy`` — see that module.
+The case is meshed and seeded while it is built; the roles run as subprocesses of
+:mod:`_parity_worker` and hand their fields over as ``.npy`` — see that module.
 """
 
 from __future__ import annotations

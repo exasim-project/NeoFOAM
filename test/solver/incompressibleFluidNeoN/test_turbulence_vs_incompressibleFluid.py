@@ -20,7 +20,7 @@ discretisation parity of the full PIMPLE + turbulence step, not linear-solver
 residuals.
 
 Process hygiene follows the established comparison tests: each solver runs in
-its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
+its own subprocess (NeoN/Kokkos per-process global state), and each
 field is read back in its own subprocess too (``run_solver``).
 
 Tolerance: ``pytest.approx`` takes ``max(RTOL * |reference|, atol)`` per cell, which

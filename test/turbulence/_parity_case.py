@@ -22,8 +22,7 @@ The seeded random ``0/`` fields of the solver comparisons are not committed eith
 :data:`SEEDED_TURBULENCE` writes them with
 :func:`~neofoam.tooling.casebuild.field`, after ``block_mesh()``. Building such a case
 reads the mesh in this process; every model build still happens in
-:data:`PARITY_WORKER`, run per role with ``_helpers.run_python``, one ``Foam::Time`` per
-process.
+:data:`PARITY_WORKER`, run per role with ``_helpers.run_python``.
 """
 
 from __future__ import annotations

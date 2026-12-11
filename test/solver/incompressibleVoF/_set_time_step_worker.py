@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Batch ``set_time_step`` evaluator for one staged case (one ``Foam::Time``).
+"""Batch ``set_time_step`` evaluator for one staged case.
 
 Run in the case as ``python _set_time_step_worker.py <request.json>``; emits its
-result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
-mesh (the conftest's ``ROW4`` mesh, reused as-is): U/alpha1 are
-re-seeded per scenario (uniform fields, see ``test_set_time_step.py`` for why
-that makes both Courant numbers exact linear functions of ``u_x``/``dt0``),
-``system/controlDict`` is rewritten from a pristine template via pybFoam's own
-``dictionary``/``set``/``write`` (never text-patched), and ``set_time_step`` is
-called directly on the live fields/runtime.
+result through ``_worker.emit``. One mesh serves every scenario (the conftest's ``ROW4``
+mesh, reused as-is): U/alpha1 are re-seeded per scenario (uniform fields, see
+``test_set_time_step.py`` for why that makes both Courant numbers exact linear functions
+of ``u_x``/``dt0``), ``system/controlDict`` is rewritten from a pristine template via
+pybFoam's own ``dictionary``/``set``/``write`` (never text-patched), and
+``set_time_step`` is called directly on the live fields/runtime.
 
 A ``_SpyRuntime`` wraps the real ``Foam::Time`` passed as the ``runtime``
 argument so ``setDeltaT`` calls can be counted (proves the early-return path

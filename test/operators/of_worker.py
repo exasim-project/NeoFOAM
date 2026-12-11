@@ -3,11 +3,10 @@
 
 """Persistent pybFoam evaluation worker for one staged case.
 
-Started as ``python of_worker.py`` in the case directory by ``backends.Worker``; owns the
-one ``Foam::Time`` of its process. At startup it reads the mesh the stager
-meshed, prints ``#READY`` and serves JSON-line
-requests from stdin (``{"func", "args", "scheme", "out", "data"?}``), saving
-each array result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
+Started as ``python of_worker.py`` in the case directory by ``backends.Worker``. At
+startup it reads the mesh the stager meshed, prints ``#READY`` and serves JSON-line
+requests from stdin (``{"func", "args", "scheme", "out", "data"?}``), saving each array
+result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
 
 Field values come from the tests: ``field.set`` copies a pushed numpy array
 into the field's ``internalField``, corrects the boundary conditions, and

@@ -10,7 +10,7 @@ solves momentum + pressure *and* the SA ``nuTilda`` transport, and the NeoN
 write hook persists ``nut`` / ``nuTilda`` through ``turb.write``.
 
 The case is built with the ``casebuild`` pipeline (``from_template`` + ``blockMesh``)
-and run in an isolated subprocess (NeoN/Kokkos + OpenFOAM keep per-process global
+and run in an isolated subprocess (NeoN/Kokkos keep per-process global
 state that does not survive a second in-process run). The solver settings live in
 the case dicts, not in this file.
 """

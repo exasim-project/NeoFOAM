@@ -34,9 +34,8 @@ announce themselves: ``freestream`` is OpenFOAM's ``inletOutlet`` under another 
 name, but NeoN's ``inletOutlet`` degenerates to zeroGradient without a flux context,
 so the value is pinned instead of lost.
 
-The read runs in a subprocess (see :mod:`_local_patch_types_worker`): one
-``Foam::Time`` per process, and an unsupported type aborts the process rather than
-raising in-process.
+The read runs in a subprocess (see :mod:`_local_patch_types_worker`): an
+unsupported type aborts the process rather than raising in-process.
 """
 
 from __future__ import annotations
@@ -259,7 +258,7 @@ TOLERANCE = 1e-12
 
 
 def _run_worker(role: str, case: Path) -> subprocess.CompletedProcess[str]:
-    """Run one worker role in a fresh process (one ``Foam::Time`` per process)."""
+    """Run one worker role in a fresh process."""
     return run_python(_WORKER, case, role, check=False, env=FPE_TRAP_OFF)
 
 

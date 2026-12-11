@@ -3,10 +3,8 @@
 
 """Tests for the in-process field reader (``open_fields`` and ``CaseDir.read_field``).
 
-Proves the reader returns the internal fields that were written, and stays correct
-when it constructs ``Foam::Time`` more than once in the pytest process: again on the
-same case, on a later time folder, and on a second case. ``block_mesh`` has already
-constructed one ``Time`` in this process before each read. The committed ``cavity``
+Proves the reader returns the internal fields that were written: again on the same
+case, on a later time folder, and on a second case. The committed ``cavity``
 template is staged into ``tmp_path`` and meshed with ``block_mesh`` first.
 
 ``writtenFields`` is a ``cavity`` overlay with a non-uniform ``p`` and ``U`` at ``0``

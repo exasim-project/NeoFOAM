@@ -3,8 +3,7 @@
 
 """Subprocess worker for ``test_sampling_e2e``: evaluate surface pipelines on a real mesh.
 
-One ``Foam::Time`` per process (and the test process already built the mesh), so
-the pipelines are evaluated here and only their numbers travel back, as JSON.
+The pipelines are evaluated here and only their numbers travel back, as JSON.
 
 The two probe fields are seeded analytically through the numpy view rather than
 solved for, which is what makes the expected values in the test analytic: ``p``

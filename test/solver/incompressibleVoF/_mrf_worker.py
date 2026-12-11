@@ -4,12 +4,11 @@
 """Assemble the VoF momentum equation with and without the MRF zones.
 
 The incompressibleVoF twin of ``test/solver/incompressibleFluid/_mrf_worker.py``:
-one ``Foam::Time`` per process, three assemblies through the *production*
-``momentum`` operation that differ only in the injected momentum extensions —
-the ones the case's own models resolve to, against the empty seam a case without
-``MRFProperties`` would get — and the third one repeated without the zones so the
-source shift isolates the frame acceleration from the wall-velocity correction
-the second one applied.
+three assemblies through the *production* ``momentum`` operation that differ only in the
+injected momentum extensions — the ones the case's own models resolve to, against the
+empty seam a case without ``MRFProperties`` would get — and the third one repeated
+without the zones so the source shift isolates the frame acceleration from the
+wall-velocity correction the second one applied.
 
 Here the term is the mass-weighted ``MRF.DDt(rho, U)`` of ``interFoam``'s
 ``UEqn.H``, so the shift must carry the mixture density. The case sets

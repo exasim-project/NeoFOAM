@@ -4,9 +4,9 @@
 """Run a solver, an OpenFOAM utility, a Python snippet or a worker in a process of its own.
 
 Each run gets a process of its own so an OpenFOAM fatal error, which ends the process,
-fails one test instead of the whole run (several ``Foam::Time`` objects per process are
-fine). Each runner fails the test with the tail of the log when the process exits non-zero
-or times out; every other check stays in the test body::
+fails one test instead of the whole run. Each runner fails the test with the tail of the
+log when the process exits non-zero or times out; every other check stays in the test
+body::
 
     pimpleFoam = run_solver("pimpleFoam", case)
     assert pimpleFoam.U == pytest.approx(expected_U, rel=1e-8, abs=1e-15)

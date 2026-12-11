@@ -13,7 +13,7 @@ orchestration — only the loop plumbing differs (framework solutionLoop +
 operations vs the inline while loops) — so on this fixed-step case the two
 must agree to round-off. This is the port's acceptance gate.
 
-Each solver runs in its own subprocess (NeoN/Kokkos + OpenFOAM per-process
+Each solver runs in its own subprocess (NeoN/Kokkos per-process
 global state); each case is read back with ``CaseDir.read_field``.
 """
 

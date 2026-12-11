@@ -16,9 +16,8 @@ its wall, and non-wall patches hold 0 (OpenFOAM's ``nearWallDist`` zeroes them).
 are the expected values below.
 
 The model is built in a subprocess (the ``near_wall_dist`` role of
-:mod:`_parity_worker`): one ``Foam::Time`` per process. A missing ``wallDist``
-entry aborts the process rather than raising, so the regression shows up as a
-failed subprocess.
+:mod:`_parity_worker`). A missing ``wallDist`` entry aborts the process rather than
+raising, so the regression shows up as a failed subprocess.
 """
 
 from __future__ import annotations

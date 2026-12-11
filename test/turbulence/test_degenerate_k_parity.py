@@ -43,10 +43,9 @@ Discriminating power for the repair: swapping it for the old hard floor
 the seeded cells and ``nut`` by a factor of ~1e4 — four orders outside that
 scenario's tolerance.
 
-One ``Foam::Time`` per process, so the roles run as subprocesses of
-:mod:`_parity_worker` (see :mod:`_parity_case`) and hand their fields over as
-``.npy``. The three roles are driven **once per scenario** by the module-scoped
-:func:`stepped_cases` fixture, not once per compared field.
+The roles run as subprocesses of :mod:`_parity_worker` (see :mod:`_parity_case`) and
+hand their fields over as ``.npy``. The three roles are driven **once per scenario** by
+the module-scoped :func:`stepped_cases` fixture, not once per compared field.
 """
 
 from __future__ import annotations

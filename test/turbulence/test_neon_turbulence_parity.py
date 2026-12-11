@@ -18,9 +18,8 @@ the linear-solver tolerance rather than merely qualitatively.
 
 The case is meshed and seeded while it is built (:func:`_parity_case.parity_case`);
 the pybFoam reference and the NeoN subject each run in a fresh process (see
-:mod:`_parity_worker`), because several ``Foam::Time`` objects in one process corrupt
-the shared OpenFOAM registry and segfault. This module only orchestrates those
-subprocesses and compares the ``.npy`` arrays they emit.
+:mod:`_parity_worker`). This module only orchestrates those subprocesses and compares
+the ``.npy`` arrays they emit.
 
 Adding a model is one entry in :data:`CASES`; the body is generic.
 """

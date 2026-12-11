@@ -3,8 +3,8 @@
 
 """One-role-per-process worker for the NeoN local-patch-type translation test.
 
-Exactly one ``Foam::Time`` per process, so the field read runs in a process of its
-own, on the case the test meshed, and hands its result to the parent through a file.
+The field read runs in a process of its own, on the case the test meshed, and hands its
+result to the parent through a file.
 
 Roles (``python _local_patch_types_worker.py <role>``, run in the case directory):
 

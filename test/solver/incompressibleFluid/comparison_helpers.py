@@ -8,8 +8,7 @@ port. Provides case setup, field loading via pybFoam, and field-level numerical
 comparison. OpenFOAM/pybFoam are treated as always available.
 
 Field reads go through ``CaseDir.read_field``, which stages each case's time
-folder and reads it on a ``Foam::Time`` of its own, so a read never sees the
-previous case's fields.
+folder and reads it on a ``Foam::Time`` of its own.
 """
 
 import shutil

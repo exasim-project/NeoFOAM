@@ -16,9 +16,8 @@ across the box, so both halves of the ``SuSp`` split bind within one run.
 
 Bounds are the wall-function module's: round-off for ``kEpsilon``, 1e-6 for
 ``kOmegaSST``, whose ``F1``/``F2`` blending associates differently on the two
-backends. The case is meshed while it is built; one ``Foam::Time`` per model build, so
-the roles run as subprocesses of :mod:`_parity_worker` — once per model, not once per
-compared field.
+backends. The case is meshed while it is built; the roles run as subprocesses of
+:mod:`_parity_worker` — once per model, not once per compared field.
 """
 
 from __future__ import annotations

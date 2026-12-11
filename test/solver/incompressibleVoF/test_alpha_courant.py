@@ -34,8 +34,7 @@ with ``deltaT = 0.25`` the expectations ``0.5*max(sumPhi/V)*deltaT`` and
 ``0.5*(sum(sumPhi)/sum(V))*deltaT`` are exact decimals; the 1e-12 tolerance only
 covers OpenFOAM's geometric cell-volume computation.
 
-Every scenario runs in a worker subprocess: one ``Foam::Time`` (and one mesh)
-per process is a hard OpenFOAM constraint. ``_alpha_courant_worker.py`` takes
+Every scenario runs in a worker subprocess. ``_alpha_courant_worker.py`` takes
 one synthetic mesh and evaluates all its scenarios in one pass;
 ``_native_alpha_courant_worker.py`` takes one time directory of the interFoam
 case (the start time is itself a ``controlDict`` entry, so it cannot be varied

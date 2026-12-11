@@ -3,11 +3,10 @@
 
 """Assemble the case's momentum equation with and without the MRF zones.
 
-One ``Foam::Time`` per process, so the staged init runs here and the test reads
-what it emits. Every matrix comes out of the *production* ``momentum`` operation, the
-only difference being the injected momentum extensions — the ones the
-case's own models resolve to, against the empty seam a case without
-``MRFProperties`` would get.
+The staged init runs here and the test reads what it emits. Every matrix comes out of
+the *production* ``momentum`` operation, the only difference being the injected momentum
+extensions — the ones the case's own models resolve to, against the empty seam a case
+without ``MRFProperties`` would get.
 
 Three assemblies, in this order, so both hooks can be read off independently:
 

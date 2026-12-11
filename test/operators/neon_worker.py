@@ -4,10 +4,9 @@
 """Persistent NeoN evaluation worker for one staged case and executor.
 
 Started as ``python neon_worker.py <executor>`` in the case directory by
-``backends.Worker``; owns the one ``Foam::Time`` and the Kokkos runtime of
-its process, reads the staged fields once, then serves JSON-line requests
-from stdin (``{"func", "args", "scheme", "out"}``), saving each result as
-``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
+``backends.Worker``; owns the Kokkos runtime of its process, reads the staged fields
+once, then serves JSON-line requests from stdin (``{"func", "args", "scheme", "out"}``),
+saving each result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
 
 Field values come from the tests via the pybFoam worker: after it persists
 ``0/<name>``, a ``field.reload`` request re-reads the field from disk into a

@@ -26,7 +26,7 @@ of interFoam, and 9 of the 17 moving tutorials switch it off too.
 
 The staged-init assertions read the session-scoped pipeline dumps from
 ``conftest.py``; the run assertion needs a whole time loop and goes through
-``_dynamic_mesh_worker.py`` (one ``Foam::Time`` per process).
+``_dynamic_mesh_worker.py``.
 """
 
 from __future__ import annotations

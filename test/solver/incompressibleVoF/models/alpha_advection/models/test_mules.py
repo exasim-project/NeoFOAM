@@ -18,8 +18,7 @@ OpenFOAM's own regex dict-key matching (``found``/``subDict`` default to
   mirroring ``test_selection.py``'s technique.
 
 The ``alphaPhiUn`` tests exercise ``cases/vof_four_cell_channel/common``'s executed pipeline
-plus one live ``alpha_advection`` call, through ``_mules_worker.py alpha_phi_un`` (its
-own ``Foam::Time`` — see TEST_STYLE's "one Foam::Time per process").
+plus one live ``alpha_advection`` call, through ``_mules_worker.py alpha_phi_un``.
 
 The sub-cycle tests do the same with ``nAlphaSubCycles 3`` written into the case
 (the package conftest's ``alpha_controls`` step) through ``_mules_worker.py sub_cycle``,

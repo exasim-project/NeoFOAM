@@ -3,13 +3,9 @@
 
 """One-role-per-process worker for the NeoN turbulence tests that need OpenFOAM.
 
-pybFoam and NeoN both hang state off the global OpenFOAM ``objectRegistry``, so a
-single process that constructs several ``Foam::Time`` objects (the pybFoam reference
-read, the NeoN subject read) corrupts that registry and segfaults intermittently. Each
-role here therefore runs in its own fresh process — exactly **one** ``Foam::Time`` per
-process — and hands its result to the parent through a ``.npy`` file. The parents only
-build and mesh the case (see :mod:`_parity_case`), orchestrate subprocesses and compare
-arrays; they never build a model.
+Each role here runs in its own fresh process and hands its result to the parent through
+a ``.npy`` file. The parents only build and mesh the case (see :mod:`_parity_case`),
+orchestrate subprocesses and compare arrays; they never build a model.
 
 Roles (``python _parity_worker.py <role>``, run in the case directory):
 

@@ -6,12 +6,12 @@
 Run as ``python mrf_worker.py {openfoam|neon} <patch>...`` through
 ``_helpers.run_worker``, in the case directory; the answer maps quantity name to a nested list.
 
-A subprocess and not a helper the test imports: ``Foam::Time`` and the Kokkos
-runtime are per-process singletons, and the NeoN runtime's ``MeshAdapter``
-occupies the same ``region0`` registry slot a pybFoam ``fvMesh`` would, so the
-two backends cannot be built in one interpreter. The values come back as JSON
-rather than as ``.npy`` artifacts because this probe case is 128 cells — the
-``.npy`` convention elsewhere in this suite is for whole-case field dumps.
+A subprocess and not a helper the test imports: the Kokkos runtime is a per-process
+singleton, and the NeoN runtime's ``MeshAdapter`` occupies the same ``region0`` registry
+slot a pybFoam ``fvMesh`` would, so the two backends cannot be built in one interpreter.
+The values come back as JSON rather than as ``.npy`` artifacts because this probe case
+is 128 cells — the ``.npy`` convention elsewhere in this suite is for whole-case field
+dumps.
 
 The two branches are deliberately adjacent: they are the same six operations,
 and a reader should be able to see that the comparison is like-for-like.

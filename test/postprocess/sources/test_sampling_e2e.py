@@ -15,9 +15,8 @@ tolerance around a solver result — the ``p == 0.05`` iso-surface *is* the plan
 ``x = 0.05``, whose area is the 0.1 x 0.01 m cross-section of the cavity, and a
 ``cell``-scheme sample of ``U`` on that plane is the value of each cut cell.
 
-**Subprocess.** One ``Foam::Time`` per process, and the fixture already spends
-this process's on ``blockMesh``, so the pipelines run in
-``_sampling_driver.py`` and only their numbers come back as JSON.
+**Subprocess.** The pipelines run in ``_sampling_driver.py`` and only their numbers come
+back as JSON.
 
 **Tolerances.** ``_AREA_RTOL`` is the plan's 2 % budget for a cut area (OpenFOAM
 in fact returns it to round-off). ``_SPEED_RTOL`` is looser than round-off

@@ -19,8 +19,8 @@ Two levels, mirroring ``test/solver/incompressibleVoF/test_create_fields.py``:
   ``constant/porosityProperties`` gets no extra step;
 * the **field it produces** comes from one executed pipeline of
   the porous case (see ``test/solver/incompressibleVoF/conftest.py``:
-  one ``Foam::Time`` per process, so it runs in a worker subprocess). That the
-  worker returns at all is the proof that ``isoAdvection`` constructed.
+  it runs in a worker subprocess). That the worker returns at all is the proof that
+  ``isoAdvection`` constructed.
 
 The porous case is the conftest's 4-cell ``VOF_FOUR_CELL_CHANNEL`` row switched to
 ``advectionScheme isoAdvector`` (the conftest's ``iso_advector`` step) plus the

@@ -4,8 +4,7 @@
 """Spec for ``set_time_step`` — interFoam's ``setInitialDeltaT.H`` +``setDeltaT.H``
 dual Courant/alpha-Courant adaptive time step, transcribed in ``incompressibleVoF.py``.
 
-Every scenario runs in ``_set_time_step_worker.py``: one ``Foam::Time`` (and one
-mesh) per process is a hard OpenFOAM constraint, so all scenarios share the one
+Every scenario runs in ``_set_time_step_worker.py``: all scenarios share the one
 ``row4`` mesh already used by ``test_alpha_courant.py`` (four cells, each volume
 exactly 0.25, x-face area exactly 1) and are evaluated in a single worker pass.
 
