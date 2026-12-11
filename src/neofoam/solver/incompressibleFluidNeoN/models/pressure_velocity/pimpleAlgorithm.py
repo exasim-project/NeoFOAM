@@ -26,6 +26,7 @@ lives on :class:`PimpleState` (``ctx.models["pimple_state"]``);
 ``continuity`` through ``FieldUpdates`` (never write-flagged).
 """
 
+from pathlib import Path
 from typing import Annotated, Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
@@ -62,7 +63,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Dictionary
+from neofoam.io import mentions
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
@@ -133,7 +134,7 @@ pimple.field(
 )
 
 
-def _control_block_name(fv_solution: nn.Dictionary) -> str:
+def _control_block_name(fv_solution: Path) -> str:
     """Pick the fvSolution block the pressure-velocity control is read from.
 
     Mirrors the pybFoam control factory: a pisoFoam case ships ``PISO`` (a
@@ -142,7 +143,7 @@ def _control_block_name(fv_solution: nn.Dictionary) -> str:
     this selection.
     """
     for name in ("PIMPLE", "PISO"):
-        if name in Dictionary(fv_solution):
+        if mentions(fv_solution, {(name,)}):
             return name
     raise ValueError(
         "incompressibleFluidNeoN: system/fvSolution has neither a PIMPLE "
@@ -232,10 +233,8 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     def create_pimple_state(context: dict[str, object]) -> PimpleState:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
         # The outer loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
-        fv_solution = rt.fv_solution_dict
-        controls = PimpleAlgorithmConfig.from_dict(
-            Dictionary(fv_solution)[_control_block_name(fv_solution)]
-        )
+        block = _control_block_name(Path("system/fvSolution"))
+        controls = PimpleAlgorithmConfig.load(subdict=(block,))
         piso = PisoControl(
             n_correctors=controls.nCorrectors,
             n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
@@ -251,7 +250,7 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
         # Same block as the corrector counts: a pisoFoam case would otherwise
         # abort with *Entry 'PIMPLE' not found in fvSolution*.
-        algorithm = _control_block_name(rt.fv_solution_dict)
+        algorithm = _control_block_name(Path("system/fvSolution"))
         return _pressure_reference(rt, algorithm, _uses_boussinesq(self))
 
     return [

@@ -24,6 +24,7 @@ relative to the mesh motion → ``advect`` → make ``U`` absolute again →
 the sub-steps, and closes the step with ``rho = alpha1*rho1 + alpha2*rho2``.
 """
 
+from pathlib import Path
 from typing import Annotated, Any
 
 import pybFoam as pyf
@@ -44,7 +45,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, mentions
 
 from ..advectionModel import Model, advectionModel
 from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
@@ -127,8 +128,9 @@ def read_n_alpha_sub_cycles(alpha_name: str) -> int:
     Re-read on every alpha solve, as ``alphaControls.H`` does, so a
     ``runTimeModifiable`` case can change it mid-run.
     """
-    fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
-    return fv_solution.get[int](("solvers", alpha_name, "nAlphaSubCycles"), 1)
+    if not mentions(Path("system/fvSolution"), {("solvers", alpha_name)}):
+        return AlphaSubCyclesConfig().nAlphaSubCycles
+    return AlphaSubCyclesConfig.load(subdict=("solvers", alpha_name)).nAlphaSubCycles
 
 
 def advect_alpha(

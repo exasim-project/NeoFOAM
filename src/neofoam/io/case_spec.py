@@ -26,15 +26,15 @@ Example::
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Optional, Union
 
-import pybFoam as pyf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from neofoam.framework.solver.configurations import _snake_case, configurations
-from neofoam.io import BaseConfig, Dictionary, write_configs
+from neofoam.io import BaseConfig, write_configs
+from neofoam.io.dictread import _any_key, mentions
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
 
 #: A key's address in a dict file, from the file's root.
@@ -287,42 +287,9 @@ def case_uses(cls: type[BaseConfig], classes: list[type[BaseConfig]], case_dir: 
     return not own or mentions(case_dir / cls.io_config.file, own)
 
 
-def mentions(path: Path, keys: set[_KeyPath]) -> bool:
-    """True when the OpenFOAM dict at ``path`` mentions one of ``keys``.
-
-    A key is a path from the file's root, as :func:`own_keys` returns them. Keys match
-    as OpenFOAM matches them, so a pattern key counts like a literal one:
-    ``"(U|k|epsilon)"`` mentions ``solvers.epsilon``, as it gives that block when the
-    slice loads. Reads the file with pybFoam on each call; no keys is ``False`` without
-    reading it.
-
-    Example::
-
-        mentions(case_dir / "system/fvSolution", {("solvers", "pFinal")})
-    """
-    return _any_key(path, keys, lambda node, name: name in node)
-
-
 def _spells_out(path: Path, keys: set[_KeyPath]) -> bool:
     """True when the dict at ``path`` spells one of ``keys`` out; ``"p.*"`` is no ``p_rgh``."""
     return _any_key(path, keys, lambda node, name: name in list(node))
-
-
-def _any_key(path: Path, keys: set[_KeyPath], has: Callable[[Dictionary, str], bool]) -> bool:
-    """True when ``has`` finds one of ``keys`` in the dict at ``path``, level by level."""
-    if not keys:
-        return False
-    root = Dictionary(pyf.dictionary.read(str(path)))
-    return any(_finds(root, key, has) for key in keys)
-
-
-def _finds(node: Dictionary, key: _KeyPath, has: Callable[[Dictionary, str], bool]) -> bool:
-    """True when ``has`` finds every level of ``key``, each but the last a sub-dict."""
-    for part in key[:-1]:
-        if not has(node, part) or not isinstance(node[part], Dictionary):
-            return False
-        node = node[part]
-    return has(node, key[-1])
 
 
 def save_case(

@@ -31,6 +31,7 @@ from pybFoam import (
 
 from neofoam import telemetry
 from neofoam.algorithms import PressureReference
+from neofoam.algorithms.pressure_reference import PressureReferenceConfig
 from neofoam.fields import (
     CalculatedBC,
     CyclicBC,
@@ -59,7 +60,6 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Dictionary
 
 from ..incompressibleFluidModel import Model
 from .control_factory import create_simple_control
@@ -143,8 +143,8 @@ def build(self: Any, controls: SimpleAlgorithmConfig) -> list[Any]:
         p = context["fields.p"]
         mesh = context["mesh"]
 
-        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
-        pRefCell, pRefValue = pyf.setRefCell(p, fv_solution["SIMPLE"].native)
+        reference = PressureReferenceConfig.load(subdict=("SIMPLE",))
+        pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict())
 
         mesh.setFluxRequired(pyf.Word("p"))
         # ``needs_ref`` is the same boolean pEqn.H queries off the field,

@@ -46,7 +46,7 @@ from neofoam.fields import (
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import ConfigContext, field, lazy
-from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, mentions
 
 from .incompressibleFluidModel import Model, incompressibleFluidModel
 
@@ -259,8 +259,8 @@ def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
 def detect_model() -> bool:
     """Boussinesq is active when transportProperties has both beta and TRef."""
     try:
-        props = Dictionary(pyf.dictionary.read("constant/transportProperties"))
-        return "beta" in props and "TRef" in props
+        props = Path("constant/transportProperties")
+        return mentions(props, {("beta",)}) and mentions(props, {("TRef",)})
     except Exception:
         return False
 

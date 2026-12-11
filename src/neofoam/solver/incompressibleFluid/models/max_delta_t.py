@@ -19,11 +19,11 @@ owning ``maxTimeStep`` interface by ``ModelSpec`` identity, not a name lookup in
 
 import os
 
-import pybFoam as pyf
 from pydantic import Field
 
+from neofoam.algorithms.solution_loop.config import AdjustTimeStepConfig
 from neofoam.algorithms.solution_loop.interfaces import maxTimeStep
-from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy
 
 from .incompressibleFluidModel import Model, incompressibleFluidModel
 
@@ -53,8 +53,8 @@ def detect_model() -> bool:
     """
     if not os.path.isfile("system/controlDict"):
         return False
-    cd = Dictionary(pyf.dictionary.read("system/controlDict"))
-    return cd.get[bool]("adjustTimeStep", False) and "maxDeltaT" in cd
+    step = AdjustTimeStepConfig.load()
+    return step.adjustTimeStep and step.maxDeltaT is not None
 
 
 @maxDeltaT.contributes(maxTimeStep)

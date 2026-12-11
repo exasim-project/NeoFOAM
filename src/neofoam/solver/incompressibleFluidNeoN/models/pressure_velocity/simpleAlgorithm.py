@@ -68,7 +68,6 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Dictionary
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
@@ -156,9 +155,8 @@ class SimpleState:
         self.outer_open: bool = True
 
 
-def _build_simple_state(fv_solution: nn.Dictionary) -> SimpleState:
-    """Read the SIMPLE loop state from the case's ``SIMPLE`` control block."""
-    controls = SimpleAlgorithmConfig.from_dict(Dictionary(fv_solution)["SIMPLE"])
+def _build_simple_state(controls: SimpleAlgorithmConfig) -> SimpleState:
+    """The SIMPLE loop state of the case's ``SIMPLE`` control block."""
     piso = PisoControl(
         n_correctors=1,
         n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
@@ -188,7 +186,7 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         return SimpleFvSolution.load_relaxation_factors()
 
     def create_simple_state(context: dict[str, object]) -> SimpleState:
-        return _build_simple_state(cast(nfb.RunTime, context["_neon_runtime"]).fv_solution_dict)
+        return _build_simple_state(SimpleAlgorithmConfig.load())
 
     def create_pressure_reference(context: dict[str, object]) -> PressureReference:
         rt = context["_neon_runtime"]
