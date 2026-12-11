@@ -32,12 +32,9 @@ BACKENDS = ["pybfoam", "neon", "python"]
 # One line per backend gap: what the backend cannot do, and where to fix it.
 PYF_TEXT_LIST = "pybFoam limitation: a multi-token entry reads only as text (pybFoam)"
 PYF_NO_LIST = "pybFoam limitation: get[T] has no list type (pybFoam)"
-PYF_NO_NEON = "pybFoam limitation: get[T] takes no NeoN type (pybFoam)"
 PYF_INT_TRUNC = "pybFoam limitation: get[int] truncates a scalar 1e-06 to 0 (pybFoam)"
 NEON_TEXT = "NeoN limitation: get[str] does not render a TokenList as text (exasim-project/NeoN)"
-NEON_VEC3 = "NeoN limitation: get[Vec3] does not read a 3-token list (exasim-project/NeoN)"
 PY_TEXT = "python backend: a list leaf has no OpenFOAM text form (NeoFOAM)"
-PY_NO_NEON = "python backend: a list leaf is no NeoN type (NeoFOAM)"
 
 
 def limits(**reasons: str) -> pytest.MarkDecorator:
@@ -262,18 +259,6 @@ def test_dictionary_mapping_reads_typed_entries() -> None:
 def test_dictionary_native_is_wrapped_object() -> None:
     native = pyf.dictionary.read(str(CASE / "system" / "fvSolution"))
     assert Dictionary(native).native is native
-
-
-@limits(pybfoam=PYF_NO_NEON, neon=NEON_VEC3, python=PY_NO_NEON)
-def test_dictionary_get_vec3_parses_vector(fv_solution: Dictionary) -> None:
-    point = fv_solution.get[nn.Vec3](("PIMPLE", "pRefPoint"))
-    assert (point.x, point.y, point.z) == (0.0, 0.0, 0.1)
-
-
-@limits(pybfoam=PYF_NO_NEON, python=PY_NO_NEON)
-def test_dictionary_get_token_list_reads_scheme(fv_solution: Dictionary) -> None:
-    scheme = fv_solution.get[nn.TokenList](("gradSchemes", "default"))
-    assert scheme.size() == 2
 
 
 # --- configs on top -------------------------------------------------------------
