@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
-from neofoam.io import Dictionary
+from neofoam.io import BaseConfig, Dictionary
 
 CASE = Path(__file__).parent / "cases" / "dictionary"
 
@@ -189,3 +189,14 @@ def test_base_config_from_dict_reads_block_with_defaults(fv_solution: Dictionary
         False,
         1,
     )
+
+
+class _ListConfig(BaseConfig):
+    cells: list[int] = []
+
+
+@pytest.mark.parametrize("backend", ["neon", "python"])
+def test_base_config_from_dict_keeps_typed_list_leaves(backend: str) -> None:
+    # Typed backends hand a list field its values, not their OpenFOAM text "1 2".
+    data = Dictionary.from_python({"cells": [1, 2]}, backend=backend)
+    assert _ListConfig.from_dict(data).cells == [1, 2]

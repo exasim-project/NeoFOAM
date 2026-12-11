@@ -40,7 +40,13 @@ import pybFoam as pyf
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from neofoam.io.dictionary import Dictionary, _is_pattern, _parse_bool, _read_scalar
+from neofoam.io.dictionary import (
+    Dictionary,
+    _is_pattern,
+    _parse_bool,
+    _PyFoamBackend,
+    _read_scalar,
+)
 
 
 def _read_bool(raw: str) -> bool:
@@ -126,9 +132,22 @@ def _to_python(foam_dict: Dictionary, section: Optional[type[BaseModel]] = None)
 def _entry(foam_dict: Dictionary, key: str, section: Optional[type[BaseModel]]) -> Any:
     """One entry as a string, or a sub-dict converted with its declared section model."""
     value = foam_dict[key]
-    if not isinstance(value, Dictionary):
-        return foam_dict.get[str](key)
-    return _to_python(value, _section_model(section, key))
+    if isinstance(value, Dictionary):
+        return _to_python(value, _section_model(section, key))
+    typed_backend = not isinstance(foam_dict._backend, _PyFoamBackend)
+    if typed_backend and isinstance(value, list) and _is_list_field(section, key):
+        return value  # NeoN / mapping: the typed list, not its OpenFOAM text
+    return foam_dict.get[str](key)
+
+
+def _is_list_field(section: Optional[type[BaseModel]], key: str) -> bool:
+    """Whether ``section`` reads ``key`` into a ``list``/``tuple`` field."""
+    if section is None:
+        return False
+    for name, info in section.model_fields.items():
+        if _alias(name, info) == key:
+            return get_origin(info.annotation) in (list, tuple)
+    return False
 
 
 @dataclass(frozen=True)
