@@ -40,20 +40,15 @@ import pybFoam as pyf
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from neofoam.io.dictionary import Dictionary, _is_pattern, _read_scalar
-
-_BOOL_TRUE = frozenset({"yes", "true", "on", "1"})
-_BOOL_FALSE = frozenset({"no", "false", "off", "0"})
+from neofoam.io.dictionary import Dictionary, _is_pattern, _parse_bool, _read_scalar
 
 
 def _read_bool(raw: str) -> bool:
-    """Parse an OpenFOAM Switch token into a Python ``bool``."""
-    low = raw.strip().lower()
-    if low in _BOOL_TRUE:
-        return True
-    if low in _BOOL_FALSE:
-        return False
-    raise ValueError(f"Cannot parse '{raw}' as bool")
+    """Parse a ``Foam::Switch`` token, with the vocabulary ``Dictionary.get[bool]`` accepts."""
+    try:
+        return _parse_bool(raw)
+    except KeyError:
+        raise ValueError(f"Cannot parse '{raw}' as bool") from None
 
 
 READ_DISPATCH: dict[type, Callable[[str], Any]] = {
