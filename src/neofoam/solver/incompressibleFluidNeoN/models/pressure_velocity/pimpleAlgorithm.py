@@ -49,6 +49,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import BoundExtension
@@ -128,15 +129,6 @@ pimpleNeoN.field(
 )
 
 
-def _read_int(d: Any, key: str, default: int) -> int:
-    return Dictionary(d).get[int](key, default)
-
-
-def _read_switch(d: Any, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch (stored as a word by the NeoN conversion)."""
-    return Dictionary(d).get[bool](key, default)
-
-
 def _control_block_name(fv_solution: Any) -> str:
     """Pick the fvSolution block the pressure-velocity control is read from.
 
@@ -202,14 +194,15 @@ def build(self: Any) -> list[Any]:
 
     def create_pimple_state(context: dict[str, Any]) -> PimpleNeoNState:
         rt = context["_neon_runtime"]
-        # momentumPredictor defaults to true (OpenFOAM solutionControl); the outer
-        # loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
+        # The outer loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
         fv_solution = rt.fv_solution_dict
-        control_dict = fv_solution.subDict(_control_block_name(fv_solution))
+        controls = PimpleAlgorithmConfig.from_dict(
+            Dictionary(fv_solution)[_control_block_name(fv_solution)]
+        )
         piso = PisoControl(
-            n_correctors=_read_int(control_dict, "nCorrectors", 1),
-            n_non_orthogonal_correctors=_read_int(control_dict, "nNonOrthogonalCorrectors", 0),
-            momentum_predictor=_read_switch(control_dict, "momentumPredictor", True),
+            n_correctors=controls.nCorrectors,
+            n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
+            momentum_predictor=controls.momentumPredictor,
         )
         return PimpleNeoNState(nfb.PimpleControl(rt.fv_solution_dict), piso)
 

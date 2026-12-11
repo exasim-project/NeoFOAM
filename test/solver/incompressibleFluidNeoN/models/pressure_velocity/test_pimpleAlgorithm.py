@@ -24,10 +24,10 @@ import neon._neon as nn  # NeoN Python bindings
 import pytest
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
+from neofoam.io import Dictionary
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     _control_block_name,
-    _read_int,
-    _read_switch,
     pimpleNeoN,
 )
 
@@ -92,17 +92,17 @@ def test_pressure_reference_uses_the_selected_control_block(
     assert passed == ["PISO"]
 
 
-def test_read_int_reads_the_entry() -> None:
+def test_pimple_config_reads_the_corrector_count() -> None:
     """A written corrector count is returned instead of the default."""
     control = nn.Dictionary()
     control.insert_int("nCorrectors", 2)
 
-    assert _read_int(control, "nCorrectors", 1) == 2
+    assert PimpleAlgorithmConfig.from_dict(Dictionary(control)).nCorrectors == 2
 
 
-def test_read_int_falls_back_to_the_default() -> None:
-    """An absent key yields the OpenFOAM default the caller passes."""
-    assert _read_int(nn.Dictionary(), "nCorrectors", 1) == 1
+def test_pimple_config_corrector_count_falls_back_to_the_default() -> None:
+    """An absent key yields OpenFOAM's default."""
+    assert PimpleAlgorithmConfig.from_dict(Dictionary(nn.Dictionary())).nCorrectors == 1
 
 
 @pytest.mark.parametrize(
@@ -119,25 +119,28 @@ def test_read_int_falls_back_to_the_default() -> None:
         ("  Yes  ", True),
     ],
 )
-def test_read_switch_reads_an_openfoam_switch_word(written: str, expected: bool) -> None:
+def test_pimple_config_reads_an_openfoam_switch_word(written: str, expected: bool) -> None:
     """Every switch spelling OpenFOAM accepts maps to the same boolean."""
     control = nn.Dictionary()
+    # Two switches with opposite defaults (true, false), so an unread value shows up.
     control.insert_string("momentumPredictor", written)
+    control.insert_string("finalOnLastPimpleIterOnly", written)
 
-    # The default is the opposite of the expectation, so an unread value shows up.
-    assert _read_switch(control, "momentumPredictor", not expected) is expected
+    controls = PimpleAlgorithmConfig.from_dict(Dictionary(control))
 
-
-def test_read_switch_falls_back_to_the_default() -> None:
-    """An absent switch yields the OpenFOAM default the caller passes."""
-    assert _read_switch(nn.Dictionary(), "momentumPredictor", True) is True
+    assert (controls.momentumPredictor, controls.finalOnLastPimpleIterOnly) == (expected, expected)
 
 
-def test_read_switch_reads_a_switch_a_typed_getter_rejects() -> None:
+def test_pimple_config_switch_falls_back_to_the_default() -> None:
+    """An absent switch yields OpenFOAM's default (true)."""
+    assert PimpleAlgorithmConfig.from_dict(Dictionary(nn.Dictionary())).momentumPredictor is True
+
+
+def test_pimple_config_reads_a_switch_a_typed_getter_rejects() -> None:
     """The conversion stores switches as words, so the read must not use get_bool."""
     control = nn.Dictionary()
     control.insert_string("momentumPredictor", "no")
     with pytest.raises(TypeError, match="is a string, not a bool"):
         control.get_bool("momentumPredictor")
 
-    assert _read_switch(control, "momentumPredictor", True) is False
+    assert PimpleAlgorithmConfig.from_dict(Dictionary(control)).momentumPredictor is False
