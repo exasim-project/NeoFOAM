@@ -183,13 +183,33 @@ def test_export_names_a_run_whose_np_is_no_whole_number_of_at_least_one(
         Study(solve, base_dir=MPI_STUDY).export(tmp_path)
 
 
+#: The pipeline's own step setting the subdomains to the run's ``np``.
+_SUBDOMAINS = patch("system/decomposeParDict", numberOfSubdomains=param("np"))
+
+
 def test_export_names_a_parallel_run_whose_case_has_no_decompose_par_dict(tmp_path: Path) -> None:
-    solve = (from_template("serial") | run("mpirun", "-np", "{threads}", np=2)).over("plain.csv")
-    with pytest.raises(ValueError, match="plain.csv, run a: np=2 needs a system/decomposeParDict"):
+    solve = (
+        from_template("serial") | _SUBDOMAINS | run("mpirun", "-np", "{threads}", np=param("np"))
+    ).over("mpi.csv")
+    with pytest.raises(
+        ValueError, match="mpi.csv, run serial: the case has no system/decomposeParDict to patch"
+    ):
         Study(solve, base_dir=MPI_STUDY).export(tmp_path)
 
 
-def test_setup_sets_the_subdomains_of_a_parallel_run_to_its_np(
+def test_setup_sets_the_subdomains_the_pipeline_patches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    solve = (
+        from_template("case") | _SUBDOMAINS | run("mpirun", "-np", "{threads}", np=param("np"))
+    ).over("mpi.csv")
+    Study(solve, base_dir=MPI_STUDY).export(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    case = setup_run(tmp_path / "study.json", "mpi", "quad")
+    assert DictFile(case.path / "system/decomposeParDict").get[int]("numberOfSubdomains") == 4
+
+
+def test_setup_leaves_the_subdomains_to_the_pipeline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(
@@ -198,4 +218,4 @@ def test_setup_sets_the_subdomains_of_a_parallel_run_to_its_np(
     Study(solve, base_dir=MPI_STUDY).export(tmp_path)
     monkeypatch.chdir(tmp_path)
     case = setup_run(tmp_path / "study.json", "mpi", "quad")
-    assert DictFile(case.path / "system/decomposeParDict").get[int]("numberOfSubdomains") == 4
+    assert DictFile(case.path / "system/decomposeParDict").get[int]("numberOfSubdomains") == 1

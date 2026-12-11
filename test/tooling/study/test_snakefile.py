@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from neofoam.tooling.casebuild import from_template, param, run
+from neofoam.tooling.casebuild import from_template, param, patch, run
 from neofoam.tooling.study import Study
 
 MESH_STUDY = Path(__file__).parent / "cases" / "mesh_study"
@@ -76,6 +76,7 @@ def _mpi(folder: Path, np: Any, table: str) -> Study:
     """Decompose, solve on *np* cores, reconstruct: the MPI workflow ``mpi`` over *table*."""
     solve = (
         from_template("case")
+        | patch("system/decomposeParDict", numberOfSubdomains=np)
         | run("decomposePar")
         | run("mpirun", "-np", "{threads}", "icoFoam", "-parallel", np=np)
         | run("reconstructPar", "-latestTime")

@@ -264,19 +264,19 @@ def _setup(
             pipeline |= _checked_patch(fill(args, cells))
         elif kind == "take" and takes is not None:
             pipeline |= _copy(takes[args["path"]], args["path"])
-    cores = _cores(w, cells)
-    if cores > 1:
-        pipeline |= _decomposed(cores)
+    _cores(w, cells)  # raises on an np that is no whole number of at least 1
     # A re-run must not mix with an earlier run's results (time folders, logs).
     shutil.rmtree(run_dir, ignore_errors=True)
     return pipeline.build_at(run_dir)
 
 
 def _checked_patch(args: Mapping[str, Any]) -> Step:
-    """``patch``, once the case has every entry it sets: a misspelt key would add one."""
+    """``patch``, once the case has the file and each entry it sets (a misspelt key adds one)."""
     apply = patch(args["file"], args["set"], remove=args.get("remove", ()))
 
     def step(case: CaseDir) -> None:
+        if not (case.path / args["file"]).is_file():
+            raise ValueError(f"the case has no {args['file']} to patch")
         d = DictFile(case.path / args["file"])
         missing = [key for key in args["set"] if not d.found(address(key))]
         if missing:
@@ -293,17 +293,6 @@ def _cores(w: Workflow, cells: Mapping[str, str]) -> int:
     if bad:
         raise ValueError(f"np {bad[0]!r} must be a whole number of at least 1")
     return max(map(int, nps), default=1)
-
-
-def _decomposed(cores: int) -> Step:
-    """Set ``numberOfSubdomains`` to *cores* in the case's ``system/decomposeParDict``."""
-
-    def step(case: CaseDir) -> None:
-        if not (case.path / "system/decomposeParDict").is_file():
-            raise ValueError(f"np={cores} needs a system/decomposeParDict in the template")
-        patch("system/decomposeParDict", numberOfSubdomains=cores)(case)
-
-    return step
 
 
 def _copy(source: Path, rel_path: str) -> Step:
