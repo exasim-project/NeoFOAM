@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, Switch
 
 __all__ = [
     "DynamicMeshControls",
@@ -36,9 +36,9 @@ class DynamicMeshControls(BaseConfig):
     case", and :meth:`resolved` substitutes the mesh's answer.
     """
 
-    correctPhi: Optional[bool] = None
-    checkMeshCourantNo: bool = False
-    moveMeshOuterCorrectors: bool = False
+    correctPhi: Optional[Switch] = None
+    checkMeshCourantNo: Switch = False
+    moveMeshOuterCorrectors: Switch = False
 
     def resolved(self, *, mesh_dynamic: bool) -> "DynamicMeshControls":
         """A copy whose ``correctPhi`` is the value the algorithm acts on."""
@@ -67,10 +67,10 @@ class PimpleAlgorithmConfig(BaseConfig):
     nOuterCorrectors: int = 1
     nCorrectors: int = 1
     nNonOrthogonalCorrectors: int = 0
-    momentumPredictor: bool = True
-    turbCorr: bool = True
-    turbOnFinalIterOnly: bool = True
-    finalOnLastPimpleIterOnly: bool = False
+    momentumPredictor: Switch = True
+    turbCorr: Switch = True
+    turbOnFinalIterOnly: Switch = True
+    finalOnLastPimpleIterOnly: Switch = False
 
 
 @IOStrategy(OF("system/fvSolution", subdict="PISO"))
@@ -93,5 +93,5 @@ class SimpleAlgorithmConfig(BaseConfig):
     """
 
     nNonOrthogonalCorrectors: int = 0
-    momentumPredictor: bool = True
-    consistent: bool = False
+    momentumPredictor: Switch = True
+    consistent: Switch = False

@@ -21,7 +21,7 @@ import pybFoam.multiphase as multiphase
 from pybFoam import fvc, surfaceScalarField, volScalarField
 
 from neofoam.framework.initialization import field, model
-from neofoam.io import BaseConfig
+from neofoam.io import BaseConfig, Switch
 
 
 class MixtureProtocol(Protocol):
@@ -53,8 +53,8 @@ class AlphaControlsConfig(BaseConfig):
 
     nAlphaCorr: int = 1
     nAlphaSubCycles: int = 1
-    MULESCorr: bool = False
-    alphaApplyPrevCorr: bool = False
+    MULESCorr: Switch = False
+    alphaApplyPrevCorr: Switch = False
 
 
 @contextmanager

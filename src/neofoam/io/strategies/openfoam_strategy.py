@@ -37,31 +37,25 @@ from typing import (
 )
 
 import pybFoam as pyf
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from pydantic.fields import FieldInfo
 
 from neofoam.io.dictionary import (
     Dictionary,
     _is_pattern,
-    _parse_bool,
     _PyFoamBackend,
     _read_scalar,
 )
+from neofoam.io.switch import Switch
 
-
-def _read_bool(raw: str) -> bool:
-    """Parse a ``Foam::Switch`` token, with the vocabulary ``Dictionary.get[bool]`` accepts."""
-    try:
-        return _parse_bool(raw)
-    except KeyError:
-        raise ValueError(f"Cannot parse '{raw}' as bool") from None
+_SWITCH_ADAPTER: TypeAdapter[bool] = TypeAdapter(Switch)
 
 
 READ_DISPATCH: dict[type, Callable[[str], Any]] = {
     str: lambda v: v,
     int: int,
     float: _read_scalar,
-    bool: _read_bool,
+    bool: _SWITCH_ADAPTER.validate_python,
 }
 
 
@@ -223,6 +217,8 @@ def _read_fields(model_cls: type[BaseModel], data: dict[str, Any]) -> dict[str, 
         if isinstance(value, dict) and isinstance(typ, type) and issubclass(typ, BaseModel):
             out[key] = _read_fields(typ, value)
             continue
+        if get_origin(typ) is Annotated:  # Optional[Switch]: the Switch under the Optional
+            typ = get_args(typ)[0]
         reader = READ_DISPATCH.get(typ) if isinstance(value, str) else None
         out[key] = reader(value) if reader is not None else value
     # Extras under ``ConfigDict(extra="allow")`` pass through untouched.
