@@ -695,7 +695,8 @@ class fvSolution(BaseConfig):
         if solvers_out:
             out["solvers"] = solvers_out
         for section_name, entries in cls._pending_sections.items():
-            aliases = [alias for _attr, (_vt, alias, _opt) in entries.items()]
+            # A sub-dict control (``residualControl``) has no runnable scalar to seed.
+            aliases = [alias for _attr, (vt, alias, _opt) in entries.items() if vt in (int, float)]
             block = _canonical_controls(section_name, aliases)
             if block:
                 out[section_name] = block

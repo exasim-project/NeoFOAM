@@ -46,6 +46,7 @@ def _declared_scheme_keys(schemes: Any) -> set[tuple[str, str]]:
                 "nOuterCorrectors",
                 "nCorrectors",
                 "nNonOrthogonalCorrectors",
+                "residualControl",
                 "pRefCell",
                 "pRefValue",
             },
