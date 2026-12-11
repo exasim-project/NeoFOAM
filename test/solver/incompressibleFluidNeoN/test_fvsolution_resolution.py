@@ -3,33 +3,59 @@
 
 """How a field name is resolved against ``system/fvSolution`` entries.
 
-Both lookups accept an OpenFOAM regex keyword. ``map_solver_settings`` converts
-the ``solvers`` entry a field resolves to into its Ginkgo form in place, and
-``create_fields`` calls it once per mapped field — so one regex entry is reached
-several times and must not be converted twice (the conversion consumes
-``maxIter``). ``lookup_field_relaxation`` reads the pressure under-relaxation
-factor from ``relaxationFactors.fields`` only.
+NeoN holds literal keys only: an OpenFOAM regex keyword is resolved by the fill
+(``neon_fv_solution.fill_fv_solution``), which writes the block a regex key covers
+under each declared field's own name. ``build_neon_solver_settings`` then converts
+each field's entry into its Ginkgo form in place — a block the regex shares must
+come out converted once per field (the conversion consumes ``maxIter``).
+``lookup_field_relaxation`` reads the pressure under-relaxation factor from
+``relaxationFactors.fields`` only.
 
-Both are pure functions of a ``NeoN::Dictionary``, so they run in-process. The
-dictionaries are built with the NeoN API — NeoFOAM exposes no Python-level
-OpenFOAM->NeoN conversion — and mirror ``cases/regexSolverKeys``, whose on-disk
-behaviour ``test_regex_fvsolution_keys`` covers with a real run.
+All are pure functions of dictionaries, so they run in-process. The regex tests
+fill from ``cases/regexSolverKeys`` (its on-disk behaviour
+``test_regex_fvsolution_keys`` covers with a real run); the others build the
+dictionary with the NeoN API.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
 import pytest
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
+from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
+    PimpleNeoNFvSolution,
+)
+from neofoam.solver.incompressibleFluidNeoN.neon_fv_solution import fill_fv_solution
+from neofoam.tooling.casebuild import patch
+from neofoam.turbulence.models.kEpsilon import KEpsilonFvSolution
+from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 
 # The committed case's ``maxIter 1000`` is also the count the conversion inserts by
 # default, so a re-converted entry would be indistinguishable; 250 keeps it visible.
 _REGEX_MAX_ITER = 250
 
-_REGEX_SOLVER_KEY = '"(U|k|epsilon)"'
+_REGEX_FIELDS = ("U", "k", "epsilon")
+
+
+@pytest.fixture
+def regex_solvers(tmp_path: Path) -> Any:
+    """The NeoN ``solvers`` of ``cases/regexSolverKeys``, filled for a kEpsilon PIMPLE run.
+
+    The regex block's ``maxIter`` is set to ``_REGEX_MAX_ITER`` through the case's own
+    writer, so a re-converted entry stays visible.
+    """
+    case = (
+        regex_solver_keys_case()
+        | patch("system/fvSolution", {'solvers."(U|k|epsilon)".maxIter': _REGEX_MAX_ITER})
+    ).build_at(tmp_path / "regexSolverKeys")
+    fv_solution = nn.Dictionary()
+    fill_fv_solution(fv_solution, [PimpleNeoNFvSolution, KEpsilonFvSolution], case.path)
+    return fv_solution.subDict("solvers")
 
 
 def _solver_entry(solver: str, preconditioner: str, max_iter: int) -> Any:
@@ -43,18 +69,10 @@ def _solver_entry(solver: str, preconditioner: str, max_iter: int) -> Any:
     return entry
 
 
-def _solvers() -> Any:
-    """The ``solvers`` dict of ``cases/regexSolverKeys``: p literal, the rest regex."""
-    solvers = nn.Dictionary()
-    solvers.insert_dict("p", _solver_entry("PCG", "diagonal", 5000))
-    solvers.insert_dict(_REGEX_SOLVER_KEY, _solver_entry("PBiCGStab", "DILU", _REGEX_MAX_ITER))
-    return solvers
-
-
 def _fv_solution_with_relaxation() -> Any:
     """``relaxationFactors`` of ``cases/regexSolverKeys``: equations and fields."""
     equations = nn.Dictionary()
-    equations.insert_double(_REGEX_SOLVER_KEY, 0.7)
+    equations.insert_double("U", 0.7)
     equations.insert_int("UFinal", 1)
 
     fields = nn.Dictionary()
@@ -70,24 +88,22 @@ def _fv_solution_with_relaxation() -> Any:
     return fv_solution
 
 
-@pytest.mark.parametrize("field", ["U", "k", "epsilon"])
-def test_regex_solver_key_resolves_for_every_field_it_covers(field: str) -> None:
-    """Each field the pattern names converts that entry; ``reportName`` says which."""
-    solvers = _solvers()
+@pytest.mark.parametrize("field", _REGEX_FIELDS)
+def test_regex_solver_key_resolves_for_every_field_it_covers(
+    field: str, regex_solvers: Any
+) -> None:
+    """Each field the pattern names gets that entry, converted; ``reportName`` says which."""
+    build_neon_solver_settings(regex_solvers, _REGEX_FIELDS)
 
-    nfb.map_solver_settings(solvers, field)
-
-    assert solvers.subDict(_REGEX_SOLVER_KEY).get_string("reportName") == "Ilu+Bicgstab"
+    assert regex_solvers.subDict(field).get_string("reportName") == "Ilu+Bicgstab"
 
 
-def test_literal_solver_entry_is_untouched_by_a_regex_field() -> None:
+def test_literal_solver_entry_is_untouched_by_a_regex_field(regex_solvers: Any) -> None:
     """Converting the entry U resolves to leaves the literal p entry alone."""
-    solvers = _solvers()
+    build_neon_solver_settings(regex_solvers, ("U",))
 
-    nfb.map_solver_settings(solvers, "U")
-
-    assert solvers.subDict("p").get_string("solver") == "PCG"
-    assert not solvers.subDict("p").contains("reportName")
+    assert regex_solvers.subDict("p").get_string("solver") == "PCG"
+    assert not regex_solvers.subDict("p").contains("reportName")
 
 
 def _smooth_solver_entry(**extra: object) -> Any:
@@ -190,19 +206,17 @@ def test_gamg_only_tuning_keys_are_dropped_from_the_entry() -> None:
         assert not mapped.contains(key)
 
 
-def test_one_entry_reached_by_several_fields_is_converted_once() -> None:
-    """U, k and epsilon share an entry; the second and third calls must no-op.
+def test_one_entry_reached_by_several_fields_is_converted_once(regex_solvers: Any) -> None:
+    """U, k and epsilon share an entry; each comes out converted exactly once.
 
     The conversion moves ``maxIter`` into ``criteria.iteration`` and removes it, so
     a second pass would silently reset the limit to the default 1000.
     """
-    solvers = _solvers()
+    build_neon_solver_settings(regex_solvers, _REGEX_FIELDS)
 
-    for field in ("U", "k", "epsilon"):
-        nfb.map_solver_settings(solvers, field)
-
-    criteria = solvers.subDict(_REGEX_SOLVER_KEY).subDict("criteria")
-    assert criteria.get_int("iteration") == _REGEX_MAX_ITER
+    for field in _REGEX_FIELDS:
+        criteria = regex_solvers.subDict(field).subDict("criteria")
+        assert criteria.get_int("iteration") == _REGEX_MAX_ITER, field
 
 
 def test_field_relaxation_reads_the_fields_entry() -> None:
