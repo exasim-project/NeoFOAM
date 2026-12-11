@@ -23,6 +23,7 @@ from neofoam.io.dictread import (
     set_foam_case,
 )
 from neofoam.io.input_validation import validate_models
+from neofoam.io.neon_dict import to_neon
 from neofoam.io.pydantic_schema import default_values, rjsf_uischema, slice_schema
 from neofoam.io.scaffold import collect_config_classes, save_configs
 from neofoam.io.schema import (
@@ -74,6 +75,8 @@ __all__ = [
     "DictFile",
     # Read-only view over pybFoam / NeoN / plain dictionaries
     "Dictionary",
+    # Fill an in-memory NeoN dictionary from plain values
+    "to_neon",
     # Config field type for Foam::Switch words
     "Switch",
     # JSON-schema form helpers

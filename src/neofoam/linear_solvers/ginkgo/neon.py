@@ -11,6 +11,7 @@ import pybFoam as pyf
 from pydantic import TypeAdapter, ValidationError
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.io import to_neon
 from neofoam.io.strategies.openfoam_strategy import foam_key
 from neofoam.linear_solvers import SOLVERS, Keyed, RunsOnGinkgo, find_plugin
 from neofoam.linear_solvers.ginkgo.solvers import check_config_file
@@ -38,22 +39,6 @@ def _read_leaf(settings: Any, key: str) -> Any:
 def _read_block(settings: Any) -> dict[str, Any]:
     """A NeoN dictionary as plain values."""
     return {key: _read_leaf(settings, key) for key in settings.keys()}
-
-
-def _to_neon(values: dict[str, Any], target: Any) -> Any:
-    """``target`` filled with ``values``, keeping each value's type."""
-    inserters = {
-        str: target.insert_string,
-        int: target.insert_int,
-        float: target.insert_double,
-        bool: target.insert_bool,
-    }
-    for key, value in values.items():
-        if isinstance(value, dict):
-            target.insert_dict(key, _to_neon(value, type(target)()))
-        else:
-            inserters[type(value)](key, value)
-    return target
 
 
 def _ginkgo_block(settings: Any) -> Optional[RunsOnGinkgo]:
@@ -109,6 +94,6 @@ def build_neon_solver_settings(solvers: Any, fields: Iterable[str]) -> None:
     for key in _selected_keys(solvers, fields):
         block = _ginkgo_block(solvers.subDict(key))
         if block is not None:
-            solvers.insert_dict(key, _to_neon(block.as_ginkgo_json(distributed), type(solvers)()))
+            solvers.insert_dict(key, to_neon(block.as_ginkgo_json(distributed), type(solvers)()))
     for field in fields:
         nfb.map_solver_settings(solvers, field)
