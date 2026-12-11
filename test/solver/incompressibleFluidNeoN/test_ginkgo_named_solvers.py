@@ -174,10 +174,14 @@ def test_block_reaches_neon_as_its_ginkgo_setting(
     assert (value, type(value)) == (expected, type(expected))
 
 
-@pytest.mark.parametrize(("key", "field"), [("U", "U"), ("p", "p"), ('"p.*"', "pFinal")])
-def test_openfoam_block_keeps_dic_on_any_field(key: str, field: str) -> None:
-    settings = _converted({key: {**_CONTROLS, "solver": "PCG", "preconditioner": "DIC"}}, (field,))
-    assert settings[key]["reportName"] == "Ic+Cg"
+# NeoN holds literal keys: the fill writes the block a pattern key ("p.*") covers
+# under the field's own name (pFinal), so every field is looked up literally.
+@pytest.mark.parametrize("field", ["U", "p", "pFinal"])
+def test_openfoam_block_keeps_dic_on_any_field(field: str) -> None:
+    settings = _converted(
+        {field: {**_CONTROLS, "solver": "PCG", "preconditioner": "DIC"}}, (field,)
+    )
+    assert settings[field]["reportName"] == "Ic+Cg"
 
 
 @pytest.mark.parametrize(
@@ -190,9 +194,9 @@ def test_openfoam_block_keeps_dic_on_any_field(key: str, field: str) -> None:
 def test_pattern_key_shared_by_fields_is_converted_once(
     block: dict[str, Any], fields: tuple[str, ...], path: str, expected: Any
 ) -> None:
-    key = f'"({"|".join(fields)})"'
-    settings = _converted({key: {**_CONTROLS, **block}}, fields)
-    assert _at(settings[key], path) == expected
+    # The fill gives every field the pattern key "(a|b)" covers its own copy of the block.
+    settings = _converted({field: {**_CONTROLS, **block} for field in fields}, fields)
+    assert [_at(settings[field], path) for field in fields] == [expected] * len(fields)
 
 
 def test_named_multigrid_equals_its_openfoam_spelling() -> None:
