@@ -27,9 +27,10 @@ lives on :class:`PimpleState` (``ctx.models["pimple_state"]``);
 """
 
 from pathlib import Path
-from typing import Annotated, Callable, Optional, cast
+from typing import Annotated, Any, Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
+from pydantic import create_model
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms import PressureReference
@@ -64,6 +65,7 @@ from neofoam.framework.operations import (
 )
 from neofoam.framework.types import OperationMetadata
 from neofoam.io import mentions
+from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
@@ -80,14 +82,20 @@ pimple = ModelSpec("Pimple")
 PimpleFvSchemes = pimple.config(fvSchemes)
 PimpleFvSolution = pimple.config(fvSolution)
 
-# Optional PIMPLE control keys: the corrector counts the loop reads, and the
-# pressure reference ``set_ref_cell`` reads: a closed domain (no fixed-pressure
-# BC) needs one; an open domain doesn't.
+# The residuals ``nfb.PimpleControl`` converges on; declared so a regex key
+# (``"(p|U)"``) resolves to them by name when the NeoN fvSolution is filled.
+_ResidualControl = create_model("ResidualControl", U=(Optional[Any], None), p=(Optional[Any], None))
+
+# Optional PIMPLE control keys: the corrector counts the loop reads, the
+# residuals the outer loop converges on, and the pressure reference
+# ``set_ref_cell`` reads: a closed domain (no fixed-pressure BC) needs one; an
+# open domain doesn't.
 PimpleFvSolution.add_controls(
     "PIMPLE",
     nOuterCorrectors=int,
     nCorrectors=int,
     nNonOrthogonalCorrectors=int,
+    residualControl=Annotated[dict[str, Any], DeclaredEntries(_ResidualControl)],
     pRefCell=int,
     pRefValue=float,
 )
