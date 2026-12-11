@@ -38,7 +38,7 @@ def run(case_dir: Path) -> dict[str, Any]:
 
     runtime = ctx.models["runtime"]
     alpha1 = ctx.fields["alpha1"]
-    _, n_alpha_sub_cycles, _, _ = read_alpha_controls(alpha1.name())
+    n_alpha_sub_cycles = read_alpha_controls(alpha1.name()).n_alpha_sub_cycles
 
     oc_coeffs: list[float] = []
     for _ in range(_N_TIME_STEPS):

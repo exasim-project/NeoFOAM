@@ -37,6 +37,26 @@ the linked reference pages for the full API.
     The pure-Python time loop, with an injectable constraint list and a named
     measurement registry; time-step rules are opt-in models.
 
+``algorithms/mules/``
+    interFoam's MULES alpha equation written once: ``alpha_eqn`` (the
+    ``alphaEqn.H`` corrector loop) and ``sub_cycled_alpha_eqn``
+    (``alphaEqnSubCycle.H``) run over a ``MulesOps`` backend. ``openfoam.py``
+    holds the pybFoam primitives, controls and ``OpenFOAMMulesOps`` (every
+    branch); ``controls.py`` the typed, declarable alpha solver dict
+    (``MulesAlphaControls``); ``neon.py`` composes the NeoN PDE solver and the NeoFOAM
+    VoF bindings for every branch too, without LTS or the MULES limiter's
+    extrema and smoothing controls. Used by incompressibleVoF and
+    ``algorithms/vof``.
+
+``algorithms/vof/``
+    Advection-only VoF (TwoPhaseFlow's ``advectorVoF`` with MULES): ``advect``
+    moves a case's ``alpha.<phase>`` through the fixed flux of its ``U`` on the
+    ``openfoam`` backend (pybFoam) or the ``neon`` backend (NeoN MULES kernels
+    on Serial/CPU/GPU), both through ``algorithms/mules``;
+    ``advect_in_subprocess`` runs it in its own process, one ``Foam::Time`` and
+    Kokkos runtime each. ``create_transport`` and ``run_time_loop`` are ``advect``'s
+    two halves, for a caller that wraps one time step (an ``AlphaTransport``).
+
 ``solver/incompressibleFluid/``
     The reference solver: its ``SolverSpec``, field wiring, and the
     PIMPLE/viscosity/turbulence/boussinesq/adaptiveTimeStep models.
