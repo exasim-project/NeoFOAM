@@ -176,6 +176,8 @@ class _OFBackend(_Backend):
         self.node.remove(self._stored(key))  # pybFoam >= 0.5.1; returns False when absent
 
     def child(self, key: str) -> "_Backend":
+        if self.found(key) and not self.has_dict(key):
+            raise TypeError(f"Entry '{key}' is not a sub-dictionary")
         if not self.has_dict(key):
             raise KeyError(f"Subdict '{key}' not found")
         return _OFBackend(self.root, self.node.subDict(self._stored(key)), self.path)
@@ -221,6 +223,8 @@ class _MapBackend(_Backend):
         self.node.pop(key, None)
 
     def child(self, key: str) -> "_Backend":
+        if self.found(key) and not self.has_dict(key):
+            raise TypeError(f"Entry '{key}' is not a sub-dictionary")
         if not self.has_dict(key):
             raise KeyError(f"Subdict '{key}' not found")
         return _MapBackend(self.root, self.node[key], self.path, self.fmt)
