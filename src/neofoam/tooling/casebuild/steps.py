@@ -291,10 +291,10 @@ def run(
     the rule's output, and a later workflow may :func:`take` them. In a study,
     ``{study_dir}`` in an arg is the study's folder (outside one it stays as written).
     *np* (an int or a :func:`param`) is the number of cores the program runs on, and
-    ``{threads}`` in an arg becomes it. In a study the rule reserves that many cores,
-    and for np > 1 the run's setup sets ``numberOfSubdomains`` in the case's
-    ``system/decomposeParDict`` (which must exist); decompose and reconstruct with
-    ``run`` steps of their own.
+    ``{threads}`` in an arg becomes it. In a study the rule reserves that many cores.
+    Nothing else follows from *np*: the pipeline sets ``numberOfSubdomains`` with a
+    :func:`patch` of ``system/decomposeParDict`` and decomposes and reconstructs with
+    ``run`` steps of its own.
     A non-zero exit or a missing output raises ``RuntimeError``. Example::
 
         mesh = run("blockMesh", outputs=["constant/polyMesh/"])
