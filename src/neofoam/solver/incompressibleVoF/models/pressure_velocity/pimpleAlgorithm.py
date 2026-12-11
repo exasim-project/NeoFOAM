@@ -29,6 +29,7 @@ from pybFoam import (
 )
 
 from neofoam.algorithms import PressureReference, correct_phi
+from neofoam.algorithms.pressure_reference import PressureReferenceConfig
 from neofoam.algorithms.solution_loop.control import PimpleControl
 from neofoam.fields import (
     CalculatedBC,
@@ -60,7 +61,6 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Dictionary
 
 from ..alpha_advection.shared import MixtureProtocol
 from ..incompressibleVoFModel import Model
@@ -323,8 +323,7 @@ def build(  # noqa: C901
         """Set reference cell/value for p_rgh and level p/p_rgh against it."""
         p = context["fields.p"]
         p_rgh = context["fields.p_rgh"]
-        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
-        algo_dict = fv_solution["PIMPLE"].native
+        algo_dict = PressureReferenceConfig.load(subdict=("PIMPLE",)).as_foam_dict()
         # Two-field setRefCell(p, p_rgh, dict) overload. The pybFoam binding drops
         # native's "reference needed" return value, so ``need_reference`` recovers it
         # from the negative cell index — which holds only for ``forceReference=False``.

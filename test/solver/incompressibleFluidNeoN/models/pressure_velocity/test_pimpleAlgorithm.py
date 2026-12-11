@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Dictionary reads the NeoN PIMPLE build performs, tested without a case.
+"""Dictionary reads the NeoN PIMPLE build performs, tested without a solver run.
 
-``pimpleAlgorithm`` decides three things by reading the *converted* (NeoN)
-``system/fvSolution``: which control block the case ships (``PIMPLE`` or
-``PISO``), the corrector counts in it, and the momentumPredictor switch. Those
-reads are pure functions of a ``NeoN::Dictionary``, so they run in-process here
-instead of through a solver run.
-
-The dictionaries are built with the NeoN API because NeoFOAM exposes no
-Python-level OpenFOAM->NeoN conversion; they mirror the blocks the cases here
-ship, and the on-disk counterpart stays covered by
-``test_control_block_selection``, which initializes a real pisoFoam case.
+``pimpleAlgorithm`` decides three things from ``system/fvSolution``: which
+control block the case ships (``PIMPLE`` or ``PISO``), the corrector counts in
+it, and the momentumPredictor switch. The block is picked from the case file
+(``cases/<blocks>``); the counts and switches are read by
+``PimpleAlgorithmConfig``, whose tests here build in-memory NeoN dictionaries
+with the NeoN API. A real pisoFoam case initializing stays covered by
+``test_control_block_selection``.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -31,29 +29,26 @@ from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgor
     pimpleNeoN,
 )
 
+_CASES = Path(__file__).parent / "cases"
 
-def _fv_solution(*control_blocks: str) -> Any:
-    """An fvSolution dictionary carrying the named (empty) control blocks."""
-    fv_solution = nn.Dictionary()
-    for block in control_blocks:
-        fv_solution.insert_dict(block, nn.Dictionary())
-    return fv_solution
+
+def _fv_solution(case: str) -> Path:
+    """The ``system/fvSolution`` of ``cases/<case>``, which holds empty control blocks."""
+    return _CASES / case / "system" / "fvSolution"
 
 
 @pytest.mark.parametrize(
-    ("control_blocks", "expected"),
+    ("case", "expected"),
     [
-        (("PIMPLE",), "PIMPLE"),
-        (("PISO",), "PISO"),
-        (("PIMPLE", "PISO"), "PIMPLE"),
+        ("pimple", "PIMPLE"),
+        ("piso", "PISO"),
+        ("pimple_piso", "PIMPLE"),
     ],
     ids=["pimpleFoam case", "pisoFoam case", "both blocks"],
 )
-def test_control_block_name_selects_the_block_the_case_ships(
-    control_blocks: tuple[str, ...], expected: str
-) -> None:
+def test_control_block_name_selects_the_block_the_case_ships(case: str, expected: str) -> None:
     """PIMPLE wins where both are written; a PISO-only case selects PISO."""
-    fv_solution = _fv_solution(*control_blocks)
+    fv_solution = _fv_solution(case)
 
     assert _control_block_name(fv_solution) == expected
 
@@ -65,7 +60,7 @@ def test_control_block_name_without_either_block_raises() -> None:
     ``Key 'PIMPLE' not found in Dictionary``, naming neither file nor alternative.
     """
     with pytest.raises(ValueError, match="neither a PIMPLE nor a PISO block"):
-        _control_block_name(_fv_solution())
+        _control_block_name(_fv_solution("no_control"))
 
 
 def test_pressure_reference_uses_the_selected_control_block(
@@ -85,9 +80,10 @@ def test_pressure_reference_uses_the_selected_control_block(
         return (0, 0.0, False)
 
     monkeypatch.setattr(nfb, "set_ref_cell", record_algorithm)
+    monkeypatch.chdir(_CASES / "piso")
     step = next(s for s in pimpleNeoN.build_steps() if s.name == "models.pressure_reference")
 
-    step.initializer({"_neon_runtime": SimpleNamespace(fv_solution_dict=_fv_solution("PISO"))})
+    step.initializer({"_neon_runtime": SimpleNamespace()})
 
     assert passed == ["PISO"]
 

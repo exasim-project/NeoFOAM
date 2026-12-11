@@ -12,12 +12,11 @@ subdict only).
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-import pybFoam as pyf
-
 from neofoam.framework.model import ModelRuntime, ModelSpec
-from neofoam.io import Dictionary
+from neofoam.io import mentions
 
 from .pimpleAlgorithm import pimpleNeoN
 from .simpleAlgorithm import simpleNeoN
@@ -56,16 +55,11 @@ class PressureVelocityAlgorithmNeoN:
     @classmethod
     def detect_and_create(cls) -> ModelRuntime:
         """Detect the algorithm from fvSolution: a fresh runtime of its spec."""
-        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
-
-        if "PIMPLE" in fv_solution:
-            algorithm_type = "PIMPLE"
-        elif "SIMPLE" in fv_solution:
-            algorithm_type = "SIMPLE"
-        elif "PISO" in fv_solution:
-            algorithm_type = "PISO"
-        else:
-            algorithm_type = "PIMPLE"
+        fv_solution = Path("system/fvSolution")
+        algorithm_type = next(
+            (block for block in ("PIMPLE", "SIMPLE", "PISO") if mentions(fv_solution, {(block,)})),
+            "PIMPLE",
+        )
 
         return _runtime(simpleNeoN if algorithm_type == "SIMPLE" else pimpleNeoN, algorithm_type)
 

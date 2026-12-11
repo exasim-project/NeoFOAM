@@ -66,7 +66,6 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Dictionary
 from neofoam.solver.pisoControl import PisoControl
 
 from ..incompressibleFluidNeoNModel import Model
@@ -152,9 +151,8 @@ class SimpleNeoNState:
         self.outer_open: bool = True
 
 
-def _build_simple_state(fv_solution: Any) -> SimpleNeoNState:
-    """Read the SIMPLE loop state from the case's ``SIMPLE`` control block."""
-    controls = SimpleAlgorithmConfig.from_dict(Dictionary(fv_solution)["SIMPLE"])
+def _build_simple_state(controls: SimpleAlgorithmConfig) -> SimpleNeoNState:
+    """The SIMPLE loop state of the case's ``SIMPLE`` control block."""
     piso = PisoControl(
         n_correctors=1,
         n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
@@ -177,7 +175,7 @@ def build(self: Any) -> list[Any]:
         return nfb.create_phi(context["_neon_runtime"], "U")
 
     def create_simple_state(context: dict[str, Any]) -> SimpleNeoNState:
-        return _build_simple_state(context["_neon_runtime"].fv_solution_dict)
+        return _build_simple_state(SimpleAlgorithmConfig.load())
 
     def create_pressure_reference(context: dict[str, Any]) -> PressureReference:
         rt = context["_neon_runtime"]

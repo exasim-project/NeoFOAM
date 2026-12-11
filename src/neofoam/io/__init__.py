@@ -16,6 +16,7 @@ from neofoam.io.dictread import (
     Unreadable,
     Value,
     foam_case,
+    mentions,
     read_entry,
     read_keys,
     read_section,
@@ -101,6 +102,7 @@ __all__ = [
     "read_entry",
     "read_keys",
     "read_toplevel",
+    "mentions",
     "foam_case",
     "set_foam_case",
 ]

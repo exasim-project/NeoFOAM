@@ -24,6 +24,7 @@ Provides the shared VoF fields (via ``shared_field_build_steps``) and the
 ``alpha_advection`` operation (a Python-orchestrated MULES corrector loop).
 """
 
+from pathlib import Path
 from typing import Annotated, Optional
 
 import pybFoam as pyf
@@ -60,7 +61,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Dictionary
+from neofoam.io import mentions
 
 from ..advectionModel import Model, advectionModel
 from ..shared import (
@@ -145,18 +146,19 @@ def read_alpha_controls(alpha_name: str) -> tuple[int, int, bool, bool]:
     OpenFOAM solver keys (damBreak: ``"alpha.water.*"``).
     """
     defaults = (1, 1, False, False)
+    fv_solution = Path("system/fvSolution")
     try:
-        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
+        has_solvers = mentions(fv_solution, {("solvers",)})
     except RuntimeError as err:
         Info(f"read_alpha_controls: cannot read system/fvSolution ({err}); using defaults.")
         return defaults
-    if "solvers" not in fv_solution:
+    if not has_solvers:
         Info("read_alpha_controls: no 'solvers' dict in fvSolution; using defaults.")
         return defaults
-    if alpha_name not in fv_solution["solvers"]:
+    if not mentions(fv_solution, {("solvers", alpha_name)}):
         Info(f"read_alpha_controls: no '{alpha_name}' solver dict; using defaults.")
         return defaults
-    controls = AlphaControlsConfig.from_dict(fv_solution["solvers", alpha_name])
+    controls = AlphaControlsConfig.load(subdict=("solvers", alpha_name))
     return (
         controls.nAlphaCorr,
         controls.nAlphaSubCycles,

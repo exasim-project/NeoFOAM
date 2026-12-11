@@ -13,10 +13,8 @@ import warnings
 from pathlib import Path
 from typing import Any
 
-import pybFoam as pyf
-
 from neofoam.framework.model import ModelRuntime
-from neofoam.io import Dictionary
+from neofoam.io import mentions
 
 from .pimpleAlgorithm import pimple
 
@@ -36,8 +34,7 @@ class PressureVelocityAlgorithm:
     @classmethod
     def detect_and_create(cls) -> ModelRuntime:
         """Detect the algorithm from fvSolution: a fresh runtime of the PIMPLE spec."""
-        fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
-        if "PIMPLE" not in fv_solution:
+        if not mentions(Path("system/fvSolution"), {("PIMPLE",)}):
             warnings.warn(
                 "No PIMPLE dict found in fvSolution. incompressibleVoF always "
                 "uses PIMPLE. Continuing with default PIMPLE settings.",
