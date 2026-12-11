@@ -5,8 +5,9 @@
 
 Their boundary loops treat every boundary face as a face of a non-coupled patch:
 on a processor face that would take the patch value where OpenFOAM takes the
-neighbour rank's cell (the gradient, nHatf, upwind and vanLeer fluxes) or zero a
-compression velocity OpenFOAM keeps. Until the halo values are wired in, each
+neighbour rank's cell (the gradient, nHatf, upwind and vanLeer fluxes, snGrad, the
+curvature's surface integral, reconstruct) or zero a compression velocity OpenFOAM
+keeps. Until the halo values are wired in, each
 binding must raise on a mesh with processor patches, on every rank.
 
 The case is ``sharpSphere`` on the 5x5x5 mesh, split in two along x by its
@@ -44,6 +45,12 @@ EXPECTED_ERRORS = {
     "mules_explicit_solve": _MULES,
     "mules_correct": _MULES,
     "linear_interpolate": f"RuntimeError: linearInterpolate: {_UNSUPPORTED}",
+    "interface_curvature": f"RuntimeError: interfaceCurvature: {_UNSUPPORTED}",
+    "gravity_face_force": f"RuntimeError: snGrad(alpha): {_UNSUPPORTED}",
+    "surface_tension_face_force": f"RuntimeError: snGrad(alpha): {_UNSUPPORTED}",
+    "buoyant_momentum_flux": f"RuntimeError: snGrad(alpha): {_UNSUPPORTED}",
+    "reconstruct": f"RuntimeError: reconstruct: {_UNSUPPORTED}",
+    "update_velocity_buoyant_split": f"RuntimeError: reconstruct: {_UNSUPPORTED}",
 }
 
 

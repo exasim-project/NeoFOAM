@@ -26,6 +26,7 @@
 #include "NeoN/linearAlgebra/matrix.hpp"
 
 #include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
+#include "detail.hpp"
 #include "Kokkos_Core.hpp"
 
 namespace la = NeoN::la;
@@ -57,26 +58,6 @@ void constrainHbyA(
     }
 }
 
-namespace
-{
-
-// The kernels index every operand with the first one's face and cell numbers, so fields of
-// another mesh (another region of a multi-region case) would be read out of bounds.
-void requireSameMesh(
-    const NeoN::UnstructuredMesh& mesh,
-    const NeoN::UnstructuredMesh& other,
-    const std::string& caller,
-    const std::string& operand
-)
-{
-    if (&mesh != &other)
-    {
-        throw std::invalid_argument(caller + ": " + operand + " lives on another mesh");
-    }
-}
-
-} // namespace
-
 void constrainPressure(
     nnfvcc::VolumeField<scalar>& pRgh,
     const nnfvcc::VolumeField<Vec3>& U,
@@ -88,13 +69,23 @@ void constrainPressure(
     requireSameMesh(mesh, U.mesh(), "constrain_pressure", "U");
     requireSameMesh(mesh, phiHbyA.mesh(), "constrain_pressure", "phiHbyA");
     requireSameMesh(mesh, rAUf.mesh(), "constrain_pressure", "rAUf");
-    auto refGrad = pRgh.boundaryData().refGrad().view();
-    const auto [phiHbyABc, uBc, rAUfBc, sfBc, magSfBc] = views(
+    // The other patches first: the fixedFluxPressure values are written below, as
+    // fixedGradientFvPatchField::evaluate rounds them (P + gradient/deltaCoeffs); NeoN's
+    // fixedFluxPressure BC multiplies by 1/deltaCoeffs, which can differ in the last bit.
+    // The OpenFOAM rounding lasts only until the next pRgh.correctBoundaryConditions(), where
+    // NeoN's BC writes P + gradient*(1/deltaCoeffs) again; fixing that BC upstream in NeoN is a
+    // follow-up.
+    pRgh.correctBoundaryConditions();
+    auto [refGrad, pBc] = views(pRgh.boundaryData().refGrad(), pRgh.boundaryData().value());
+    const auto [pIn, phiHbyABc, uBc, rAUfBc, sfBc, magSfBc, bOwn, deltaCoeffs] = views(
+        pRgh.internalVector(),
         phiHbyA.boundaryData().value(),
         U.boundaryData().value(),
         rAUf.boundaryData().value(),
         mesh.boundaryMesh().faceNormals(),
-        mesh.boundaryMesh().faceAreas()
+        mesh.boundaryMesh().faceAreas(),
+        mesh.boundaryMesh().faceOwners(),
+        mesh.boundaryMesh().deltaCoeffs()
     );
 
     const auto& pBCs = pRgh.boundaryConditions();
@@ -111,12 +102,11 @@ void constrainPressure(
                 // geometricOneField / NullMRF branch: rho == 1, MRF.relative == identity.
                 refGrad[bfacei] = (phiHbyABc[bfacei] - (sfBc[bfacei] & uBc[bfacei]))
                                 / (magSfBc[bfacei] * rAUfBc[bfacei]);
+                pBc[bfacei] = pIn[bOwn[bfacei]] + refGrad[bfacei] / deltaCoeffs[bfacei];
             },
             "constrainPressure"
         );
     }
-
-    pRgh.correctBoundaryConditions();
 }
 
 void updateVelocityBuoyant(

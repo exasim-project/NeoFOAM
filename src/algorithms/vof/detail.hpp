@@ -17,6 +17,10 @@ namespace
 
 using NeoN::scalar;
 
+// OpenFOAM doubleScalar constants (doubleScalar.H).
+constexpr scalar small = 1.0e-15;
+constexpr scalar rootVSmall = 1.0e-150;
+
 // surfaceInterpolationScheme::interpolate writes the face value as w*(P - N) + N; any other
 // arrangement of the same weights rounds differently.
 KOKKOS_INLINE_FUNCTION scalar faceValue(scalar w, scalar valueP, scalar valueN)
