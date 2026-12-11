@@ -171,3 +171,15 @@ def test_fill_model_validate_false_allows_incomplete(path: Path) -> None:
 def test_missing_file_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         DictFile(tmp_path / "nope.json")
+
+
+def test_subDict_of_a_scalar_entry_raises_type_error(path: Path) -> None:
+    # OpenFOAM rejects a scalar where a sub-dict is asked for; a missing
+    # sub-dict stays a KeyError, which the optional-block fallback relies on.
+    with pytest.raises(TypeError, match="not a sub-dictionary"):
+        DictFile(path).subDict("application")
+
+
+def test_subDict_of_a_missing_entry_raises_key_error(path: Path) -> None:
+    with pytest.raises(KeyError, match="Subdict 'SIMPLE' not found"):
+        DictFile(path).subDict("SIMPLE")

@@ -118,3 +118,16 @@ def test_a_missing_file_loads_the_schema_defaults() -> None:
     runtime = spec.instantiate(case_dir=_NO_ALGORITHM_BLOCK)
 
     assert runtime.config.porosityEnabled is False
+
+
+def test_a_scalar_where_the_block_belongs_raises(tmp_path: Path) -> None:
+    """``PIMPLE 3;`` is malformed input, not a missing block: no silent defaults."""
+    (tmp_path / "system").mkdir()
+    (tmp_path / "system" / "fvSolution").write_text(
+        "FoamFile { version 2.0; format ascii; class dictionary; object fvSolution; }\nPIMPLE 3;\n"
+    )
+    spec = Model("ScalarBlock")
+    spec.config(_PimpleBlockConfig)
+
+    with pytest.raises(TypeError, match="not a sub-dictionary"):
+        spec.instantiate(case_dir=tmp_path)
