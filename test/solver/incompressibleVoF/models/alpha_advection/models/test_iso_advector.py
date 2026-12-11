@@ -52,6 +52,7 @@ so only double round-off is in play.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -270,3 +271,20 @@ def test_a_static_mesh_hands_the_advector_the_velocity_untouched(
     run = iso_advector_runs["porous"]
     assert run["moving"] is False
     assert run["sub_steps"][0]["U"] == run["U_before"]
+
+
+def test_n_alpha_sub_cycles_ignores_mules_only_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # isoAdvector reads nAlphaSubCycles only; a MULES-only entry it never uses
+    # (here not even a valid Switch) must not stop the run.
+    case = Path(__file__).parent.parent / "cases" / "damBreak_isoAdvector"
+    shutil.copytree(case, tmp_path, dirs_exist_ok=True)
+    fv_solution_path = tmp_path / "system" / "fvSolution"
+    text = fv_solution_path.read_text()
+    fv_solution_path.write_text(
+        text.replace("nAlphaSubCycles 1;", "nAlphaSubCycles 2;\n        MULESCorr auto;")
+    )
+
+    monkeypatch.chdir(tmp_path)
+    assert read_n_alpha_sub_cycles("alpha.water") == 2

@@ -47,12 +47,7 @@ from neofoam.framework.types import OperationMetadata
 from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
 
 from ..advectionModel import Model, advectionModel
-from ..shared import (
-    AlphaControlsConfig,
-    MixtureProtocol,
-    alpha_sub_cycle,
-    shared_field_build_steps,
-)
+from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
 
 __all__ = ["PorosityPropertiesConfig", "iso_advector"]
 
@@ -120,7 +115,7 @@ def read_n_alpha_sub_cycles(alpha_name: str) -> int:
     ``runTimeModifiable`` case can change it mid-run.
     """
     fv_solution = Dictionary(pyf.dictionary.read("system/fvSolution"))
-    return AlphaControlsConfig.from_dict(fv_solution["solvers", alpha_name]).nAlphaSubCycles
+    return fv_solution.get[int](("solvers", alpha_name, "nAlphaSubCycles"), 1)
 
 
 def advect_alpha(
