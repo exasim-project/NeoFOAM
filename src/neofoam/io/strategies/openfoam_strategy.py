@@ -40,13 +40,14 @@ import pybFoam as pyf
 from pydantic import BaseModel, TypeAdapter
 from pydantic.fields import FieldInfo
 
-from neofoam.io.dictionary import (
-    Dictionary,
-    _is_pattern,
-    _PyFoamBackend,
-    _read_scalar,
-)
+from neofoam.io.dictionary import Dictionary, _is_pattern
 from neofoam.io.switch import Switch
+
+
+def _read_scalar(raw: str) -> float:
+    """Parse a plain (``1e-05``) or dimensioned (``[ 0 2 -1 0 0 0 0 ] 1e-05``) entry."""
+    return float(raw.rsplit("]", 1)[-1].split()[-1])
+
 
 _SWITCH_ADAPTER: TypeAdapter[bool] = TypeAdapter(Switch)
 
@@ -126,14 +127,22 @@ def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dic
 
 
 def _entry(foam_dict: Dictionary, key: str, section: Optional[type[BaseModel]]) -> Any:
-    """One entry as a string, or a sub-dict converted with its declared section model."""
+    """One leaf as OpenFOAM text, or a sub-dict converted with its declared section model."""
     value = foam_dict[key]
     if isinstance(value, Dictionary):
         return _to_python(value, _section_model(section, key))
-    typed_backend = not isinstance(foam_dict._backend, _PyFoamBackend)
-    if typed_backend and isinstance(value, list) and _is_list_field(section, key):
-        return value  # NeoN / mapping: the typed list, not its OpenFOAM text
-    return foam_dict.get[str](key)
+    if isinstance(value, list) and _is_list_field(section, key):
+        return value  # NeoN / mapping: the typed list (pybFoam gives a list as text)
+    return _as_text(value)
+
+
+def _as_text(value: Any) -> str:
+    """A leaf as OpenFOAM text: config schemas parse text (schemes, dimensioned values)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return " ".join(_as_text(v) for v in value)
+    return str(value)
 
 
 def _is_list_field(section: Optional[type[BaseModel]], key: str) -> bool:
