@@ -95,7 +95,7 @@ NeoN::Dictionary patchDict(const Foam::dictionary& dict)
                 tokens.insert(std::string(token.wordToken()));
             }
         }
-        if (tokens.size() > 1) converted.insert(nf::dictKey(entry), tokens);
+        if (tokens.size() > 1) converted.insert(entry.keyword(), tokens);
     }
     return converted;
 }
