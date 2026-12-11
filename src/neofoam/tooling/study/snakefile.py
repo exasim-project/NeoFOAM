@@ -9,7 +9,7 @@ import shlex
 from collections.abc import Sequence
 from typing import Any, Optional
 
-from neofoam.tooling.casebuild.workflow import Final, Param, Workflow
+from neofoam.tooling.casebuild.workflow import Final, Param, Workflow, launched
 
 Stages = Sequence[Sequence[Workflow]]
 
@@ -93,7 +93,7 @@ def _escaped(text: str) -> str:
 
 def _command(args: dict[str, Any], log: str) -> str:
     """A ``run`` step as a shell line, its output in *log* as when run here."""
-    words = [_shell_word(arg) for arg in args["args"]]
+    words = [_shell_word(arg) for arg in launched(args["args"], args.get("np", 1))]
     return " ".join(words) + f" > {_shell_word(log)} 2>&1"
 
 

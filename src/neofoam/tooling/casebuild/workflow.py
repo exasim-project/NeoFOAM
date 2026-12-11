@@ -44,6 +44,14 @@ def fill(value: Any, cells: Mapping[str, str]) -> Any:
     return value
 
 
+def launched(argv: Sequence[Any], np: Union[int, Param]) -> list[Any]:
+    """A ``run`` step's command: *argv* under ``mpirun -np {threads}`` for an *np* above 1."""
+    # A Snakefile rule's shell serves every row, so a param np wraps even a row's np of 1.
+    if isinstance(np, Param) or np > 1:
+        return ["mpirun", "-np", "{threads}", *argv]
+    return list(argv)
+
+
 def _params_in(value: Any) -> Iterator[str]:
     if isinstance(value, Param):
         yield value.name

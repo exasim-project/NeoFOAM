@@ -139,8 +139,6 @@ def test_cavity_study_final_function_plots_the_profiles(cavity: Path) -> None:
 
 
 def test_run_rejects_a_run_needing_more_cores_than_jobs(tmp_path: Path) -> None:
-    solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(
-        "mpi.csv"
-    )
+    solve = (from_template("case") | run("icoFoam", "-parallel", np=param("np"))).over("mpi.csv")
     with pytest.raises(ValueError, match="a run needs np=4 cores: run the study with jobs >= 4"):
         Study(solve, base_dir=MPI_STUDY).run(tmp_path, jobs=2)

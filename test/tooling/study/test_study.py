@@ -178,7 +178,7 @@ def test_export_names_a_taken_path_the_upstream_run_does_not_declare(
 def test_export_names_a_run_whose_np_is_no_whole_number_of_at_least_one(
     tmp_path: Path, table: str, message: str
 ) -> None:
-    solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(table)
+    solve = (from_template("case") | run("icoFoam", "-parallel", np=param("np"))).over(table)
     with pytest.raises(ValueError, match=f"{message} must be a whole number of at least 1"):
         Study(solve, base_dir=MPI_STUDY).export(tmp_path)
 
@@ -189,7 +189,7 @@ _SUBDOMAINS = patch("system/decomposeParDict", numberOfSubdomains=param("np"))
 
 def test_export_names_a_parallel_run_whose_case_has_no_decompose_par_dict(tmp_path: Path) -> None:
     solve = (
-        from_template("serial") | _SUBDOMAINS | run("mpirun", "-np", "{threads}", np=param("np"))
+        from_template("serial") | _SUBDOMAINS | run("icoFoam", "-parallel", np=param("np"))
     ).over("mpi.csv")
     with pytest.raises(
         ValueError, match="mpi.csv, run serial: the case has no system/decomposeParDict to patch"
@@ -201,7 +201,7 @@ def test_setup_sets_the_subdomains_the_pipeline_patches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     solve = (
-        from_template("case") | _SUBDOMAINS | run("mpirun", "-np", "{threads}", np=param("np"))
+        from_template("case") | _SUBDOMAINS | run("icoFoam", "-parallel", np=param("np"))
     ).over("mpi.csv")
     Study(solve, base_dir=MPI_STUDY).export(tmp_path)
     monkeypatch.chdir(tmp_path)
@@ -212,9 +212,7 @@ def test_setup_sets_the_subdomains_the_pipeline_patches(
 def test_setup_leaves_the_subdomains_to_the_pipeline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    solve = (from_template("case") | run("mpirun", "-np", "{threads}", np=param("np"))).over(
-        "mpi.csv"
-    )
+    solve = (from_template("case") | run("icoFoam", "-parallel", np=param("np"))).over("mpi.csv")
     Study(solve, base_dir=MPI_STUDY).export(tmp_path)
     monkeypatch.chdir(tmp_path)
     case = setup_run(tmp_path / "study.json", "mpi", "quad")
