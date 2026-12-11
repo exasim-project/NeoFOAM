@@ -17,15 +17,18 @@ runner (:mod:`neofoam.tooling.workflow.sweep_runner`) both drive mesh tools thro
 
 ``block_mesh`` reads the case's ``blockMeshDict``, or first writes the one a :func:`box`
 value synthesizes from ``n``/``dims`` (the OpenFOAM ``blocks``/``boundary`` grammar can't
-be built through the typed ``dictionary`` API, so it is emitted as text); ``box`` is a
+be built through the typed ``dictionary`` API, so it is filled into the text template
+``templates/box_blockMeshDict``); ``box`` is a
 value, not a step. ``snappy_hex_mesh`` refines the mesh
 a prior ``block_mesh`` left on disk (reconstructed via ``pyf.fvMesh``).
 """
 
 from __future__ import annotations
 
+import importlib.resources
 from collections.abc import Mapping
 from pathlib import Path
+from string import Template
 from types import MappingProxyType
 from typing import Any, Literal, Optional, get_args
 
@@ -158,6 +161,11 @@ _SIDE_FACES: dict[str, str] = {
     "zMax": "(4 5 6 7)",
 }
 
+#: The ``blockMeshDict`` of a :class:`BoxMesh`; ``$lx``.. ``$nz`` and ``$boundary`` are filled in.
+_BOX_TEMPLATE = Template(
+    importlib.resources.files(__package__).joinpath("templates/box_blockMeshDict").read_text()
+)
+
 
 class Patch(BaseModel):
     """A patch of a :func:`box`: the sides it covers and its type.
@@ -216,33 +224,9 @@ class BoxMesh(BaseModel):
         """The ``blockMeshDict`` text (front/back ``empty`` when 2D, unless *patches* say)."""
         lx, ly, lz = self.dims
         nx, ny, nz = self.n
-        return f"""FoamFile
-{{
-    version     2.0;
-    format      ascii;
-    class       dictionary;
-    object      blockMeshDict;
-}}
-
-scale 1;
-
-vertices
-(
-    (0 0 0) ({lx} 0 0) ({lx} {ly} 0) (0 {ly} 0)
-    (0 0 {lz}) ({lx} 0 {lz}) ({lx} {ly} {lz}) (0 {ly} {lz})
-);
-
-blocks ( hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1) );
-
-edges ();
-
-boundary
-(
-{self._boundary()}
-);
-
-mergePatchPairs ();
-"""
+        return _BOX_TEMPLATE.substitute(
+            lx=lx, ly=ly, lz=lz, nx=nx, ny=ny, nz=nz, boundary=self._boundary()
+        )
 
 
 def box(
