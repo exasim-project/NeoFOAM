@@ -49,9 +49,22 @@ from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
 from ..advectionModel import Model, advectionModel
 from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
 
-__all__ = ["PorosityPropertiesConfig", "iso_advector"]
+__all__ = ["AlphaSubCyclesConfig", "PorosityPropertiesConfig", "iso_advector"]
 
 iso_advector = Model("isoAdvector").register_with(advectionModel).labeled("isoAdvector")
+
+
+@IOStrategy(OF("system/fvSolution", subdict="solvers"))
+class AlphaSubCyclesConfig(BaseConfig):
+    """The one ``alphaControls.H`` entry interIsoFoam reads from a ``solvers`` "alpha.*" block.
+
+    Load it per alpha field with ``subdict=("solvers", alpha_name)``: the block is named
+    after the phase and usually matched by a regex key (``"alpha.water.*"``). Carries
+    none of MULES' controls (``AlphaControlsConfig``), which isoAdvector does not read.
+    Not declared on a model: the per-spec ``fvSolution`` slice round-trips the block.
+    """
+
+    nAlphaSubCycles: int = 1
 
 
 @IOStrategy(OF("constant/porosityProperties"))

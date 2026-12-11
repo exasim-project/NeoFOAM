@@ -71,6 +71,7 @@ class BaseConfig(BaseModel):
         file: Optional[str] = None,
         validate: bool = True,
         encoding: str = "utf-8",
+        subdict: Optional[tuple[str, ...]] = None,
     ) -> T:
         """Load configuration from file via :class:`~neofoam.io.DictFile`.
 
@@ -87,6 +88,11 @@ class BaseConfig(BaseModel):
                       ``pydantic.ValidationError`` on failure (default: True)
             file: Optional filename override. When provided, resolves relative
                   to ``case_dir`` instead of using the registered default path.
+            subdict: Optional sub-dict path that replaces the registered one, for
+                  a block whose name is known only at run time. Each level is
+                  found as OpenFOAM finds it, so a regex key matches::
+
+                      AlphaSubCyclesConfig.load(subdict=("solvers", "alpha.water"))
 
         Returns:
             Configuration instance loaded from file
@@ -97,7 +103,7 @@ class BaseConfig(BaseModel):
             pydantic.ValidationError: If validate=True and data has errors
         """
         path = cls._resolve_path(case_dir, file)
-        return DictFile(path).fill(cls, validate=validate)
+        return DictFile(path).fill(cls, validate=validate, subdict=subdict)
 
     @classmethod
     def from_dict(

@@ -18,16 +18,16 @@ NeoFOAM-only key), so when it is absent ``select_from_case`` falls back to
 inspecting the ``solvers`` "alpha.*" sub-dict for isoAdvector-only controls.
 """
 
-from typing import Any
+from typing import Any, Optional
 
 import pybFoam as pyf
 from pybFoam import Info
 
-from neofoam.io import Dictionary
+from neofoam.io import OF, BaseConfig, Dictionary, IOStrategy
 
 from .advectionModel import ModelSpec, advectionModel
 
-__all__ = ["model_name", "select_advection_scheme", "select_from_case"]
+__all__ = ["AdvectionSchemeConfig", "model_name", "select_advection_scheme", "select_from_case"]
 
 _DEFAULT_SCHEME = "MULES"
 _ISO_ADVECTOR_SCHEME = "isoAdvector"
@@ -40,6 +40,22 @@ _ISO_ADVECTOR_DISCRIMINATOR_KEYS = (
     "surfCellTol",
     "nAlphaBounds",
 )
+
+
+@IOStrategy(OF("system/fvSolution"))
+class AdvectionSchemeConfig(BaseConfig):
+    """The NeoFOAM-only ``advectionScheme`` entry of ``system/fvSolution``, optional.
+
+    Use it to pick the alpha-advection scheme; ``None`` means the case does not name
+    one and :func:`select_from_case` decides. Not declared on a model, so it is never
+    written. Immutable once loaded.
+
+    Example::
+
+        scheme = AdvectionSchemeConfig.load().advectionScheme
+    """
+
+    advectionScheme: Optional[str] = None
 
 
 def model_name(config: Any) -> str:

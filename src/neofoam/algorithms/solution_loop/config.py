@@ -14,11 +14,12 @@ advances a :class:`~neofoam.algorithms.solution_loop.loop_state.LoopState`. Mirr
 from __future__ import annotations
 
 import math
+from typing import Optional
 
 from pydantic import Field
 
 from neofoam.algorithms.field_writer.write_control import WriteControlConfig
-from neofoam.io import OF, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, Switch
 
 SMALL = 1e-15
 LABEL_MAX = 2**31 - 1
@@ -54,3 +55,23 @@ class TimeControlConfig(WriteControlConfig):
 
     endTime: float = Field(gt=0)
     deltaT: float = Field(gt=0)
+
+
+@IOStrategy(OF("system/controlDict"))
+class AdjustTimeStepConfig(BaseConfig):
+    """The adaptive time-step entries of ``system/controlDict``, each optional.
+
+    Use it to decide whether the ``courant`` / ``maxDeltaT`` models are active:
+    OpenFOAM honours ``maxCo`` and ``maxDeltaT`` only with ``adjustTimeStep`` on.
+    The models' own configs (``CourantConfig``, ``MaxDeltaTConfig``) require their
+    entry; this one reads a case that has none of them. Immutable once loaded.
+
+    Example::
+
+        step = AdjustTimeStepConfig.load()
+        active = step.adjustTimeStep and step.maxCo is not None
+    """
+
+    adjustTimeStep: Switch = False
+    maxCo: Optional[float] = None
+    maxDeltaT: Optional[float] = None

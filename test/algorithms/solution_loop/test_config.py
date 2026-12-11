@@ -21,6 +21,7 @@ from neofoam.algorithms.solution_loop.config import (
     _RUN_TIME,
     _TIME_STEP,
     _WRITE_CONTROL_ALIASES,
+    AdjustTimeStepConfig,
     TimeControlConfig,
     _round_half_away,
 )
@@ -79,3 +80,16 @@ def test_loads_a_real_control_dict() -> None:
     assert config.writeInterval == pytest.approx(0.2)
     assert config.endTime == pytest.approx(0.5)
     assert config.deltaT == pytest.approx(0.1)
+
+
+# --- AdjustTimeStepConfig --------------------------------------------------
+
+
+def test_adjust_time_step_config_defaults_when_no_entry_is_set() -> None:
+    step = AdjustTimeStepConfig.load(case_dir=_CASES / "timeStep")
+    assert (step.adjustTimeStep, step.maxCo, step.maxDeltaT) == (False, None, None)
+
+
+def test_adjust_time_step_config_reads_the_set_entries() -> None:
+    step = AdjustTimeStepConfig.load(case_dir=_CASES / "adjustTimeStep")
+    assert (step.adjustTimeStep, step.maxCo, step.maxDeltaT) == (True, 0.5, None)
