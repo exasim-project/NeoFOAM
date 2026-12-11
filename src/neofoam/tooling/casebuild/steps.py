@@ -24,7 +24,7 @@ from neofoam.io import BaseConfig, DictFile, write_configs
 from neofoam.io.strategies.openfoam_strategy import foam_header
 from neofoam.tooling.casebuild.meshing import BoxMesh
 from neofoam.tooling.casebuild.pipeline import CaseDir, Recorded, Step
-from neofoam.tooling.casebuild.workflow import Param
+from neofoam.tooling.casebuild.workflow import Param, launched
 
 # One address segment: a double-quoted OpenFOAM regex key, or a run without dots.
 _SEGMENT = re.compile(r'"[^"]*"|[^.]+')
@@ -291,29 +291,34 @@ def run(
     the rule's output, and a later workflow may :func:`take` them. In a study,
     ``{study_dir}`` in an arg is the study's folder (outside one it stays as written).
     *np* (an int or a :func:`param`) is the number of cores the program runs on, and
-    ``{threads}`` in an arg becomes it. In a study the rule reserves that many cores.
-    Nothing else follows from *np*: the pipeline sets ``numberOfSubdomains`` with a
-    :func:`patch` of ``system/decomposeParDict`` and decomposes and reconstructs with
-    ``run`` steps of its own.
+    ``{threads}`` in an arg becomes it. An np above 1, or a :func:`param` (even for a
+    row whose np is 1), runs the program as ``mpirun -np <np> <program> <args>``; in a
+    study the rule also reserves that many cores. The pipeline sets
+    ``numberOfSubdomains`` with a :func:`patch` of ``system/decomposeParDict`` and
+    decomposes and reconstructs with ``run`` steps of its own. A *program* that is
+    ``mpirun`` or ``mpiexec`` together with *np* raises ``ValueError``.
     A non-zero exit or a missing output raises ``RuntimeError``. Example::
 
         mesh = run("blockMesh", outputs=["constant/polyMesh/"])
         case = (from_template(src) | mesh).build_at(dst)
-        solve = run("mpirun", "-np", "{threads}", "icoFoam", "-parallel", np=param("np"))
+        solve = run("icoFoam", "-parallel", np=param("np"))  # mpirun -np <np> icoFoam -parallel
     """
+    if np != 1 and Path(str(program)).name in ("mpirun", "mpiexec"):
+        raise ValueError(
+            f"run({program!r}, ..., np={np!r}): np= already runs the program under mpirun; "
+            "pass the program itself, e.g. run('icoFoam', '-parallel', np=...)"
+        )
     argv: list[Any] = [program, *args]
     files = list(outputs)
 
     def step(case: CaseDir) -> None:
         log_file = case.path / (log or f"log.{Path(str(program)).name}")
+        command_line = [str(arg).replace("{threads}", str(np)) for arg in launched(argv, np)]
         with log_file.open("w") as out:
             code = subprocess.run(
-                [str(arg).replace("{threads}", str(np)) for arg in argv],
-                cwd=case.path,
-                stdout=out,
-                stderr=subprocess.STDOUT,
+                command_line, cwd=case.path, stdout=out, stderr=subprocess.STDOUT
             ).returncode
-        command = " ".join(map(str, argv))
+        command = " ".join(command_line)
         if code != 0:
             raise RuntimeError(f"{command} failed in {case.path} (exit {code}); see {log_file}")
         missing = [f for f in files if not (case.path / f).exists()]

@@ -33,6 +33,6 @@ rule mpi:
         neofoam study setup study.json mpi {wildcards.id:q}
         cd runs/mpi/{wildcards.id:q}
         decomposePar > log.decomposePar 2>&1
-        mpirun -np {threads} icoFoam -parallel > log.mpirun 2>&1
+        mpirun -np {threads} icoFoam -parallel > log.icoFoam 2>&1
         reconstructPar -latestTime > log.reconstructPar 2>&1
         """

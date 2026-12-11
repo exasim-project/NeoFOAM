@@ -21,9 +21,14 @@ an ``#include`` (``controlDict``), the scoped ``$..a``, ``$.a`` and ``$:a``, ``$
 and ``"#?q"``, which OpenFOAM still reads as a variable and a directive. A rewrite through
 pybFoam would expand or abort on each, so ``patch`` refuses them; its ``fvSchemes`` spells
 ``$`` and ``#`` only in comments, quoted regex keys and a quoted value.
+
+A ``run`` with an ``np`` above 1 goes through ``mpirun``; ``fakeMpi`` puts a stand-in
+first on ``PATH`` that records its arguments in ``mpirun.argv`` and runs the program
+once, so the tests need no MPI.
 """
 
 import json
+import os
 import re
 import shutil
 from collections.abc import Callable
@@ -55,12 +60,18 @@ DAM_BREAK = Path(__file__).parents[3] / "tutorials" / "damBreak"
 REGEX_KEYS = Path(__file__).parent / "cases" / "regexKeys"
 LITERAL_DOTTED_KEYS = Path(__file__).parent / "cases" / "literalDottedKeys"
 MACROS = Path(__file__).parent / "cases" / "macros"
+FAKE_MPI = Path(__file__).parent / "cases" / "fakeMpi"
 
 
 def _staged(tmp_path: Path, template: Path = CAVITY) -> CaseDir:
     dst = tmp_path / "case"
     shutil.copytree(template, dst)
     return CaseDir(dst)
+
+
+@pytest.fixture
+def fake_mpirun(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", f"{FAKE_MPI}{os.pathsep}{os.environ['PATH']}")
 
 
 def _solvers(case: CaseDir) -> pyf.dictionary:
@@ -347,10 +358,29 @@ def test_run_logs_in_the_file_it_is_given(tmp_path: Path) -> None:
     assert (case.path / "log.second").read_text() == "meshed\n"
 
 
+@pytest.mark.usefixtures("fake_mpirun")
 def test_run_fills_its_np_into_threads_in_an_arg(tmp_path: Path) -> None:
     case = _staged(tmp_path)
     run("echo", "cores", "{threads}", np=3)(case)
     assert (case.path / "log.echo").read_text() == "cores 3\n"
+
+
+@pytest.mark.usefixtures("fake_mpirun")
+def test_run_with_np_above_one_runs_the_program_under_mpirun(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | run("echo", "solved", np=2)).build_at(tmp_path / "c")
+    assert (case.path / "mpirun.argv").read_text().splitlines() == ["-np", "2", "echo", "solved"]
+
+
+@pytest.mark.usefixtures("fake_mpirun")
+def test_run_under_mpirun_logs_under_the_program_name(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | run("echo", "solved", np=2)).build_at(tmp_path / "c")
+    assert (case.path / "log.echo").read_text() == "solved\n"
+
+
+@pytest.mark.parametrize("launcher", ["mpirun", "/usr/bin/mpiexec"])
+def test_run_with_np_refuses_an_explicit_mpi_launcher(launcher: str) -> None:
+    with pytest.raises(ValueError, match="np= already runs the program under mpirun"):
+        run(launcher, "-np", "4", "icoFoam", np=4)
 
 
 def test_configs_lays_a_payload_over_the_config_the_case_holds(tmp_path: Path) -> None:

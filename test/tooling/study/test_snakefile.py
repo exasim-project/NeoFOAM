@@ -78,7 +78,7 @@ def _mpi(folder: Path, np: Any, table: str) -> Study:
         from_template("case")
         | patch("system/decomposeParDict", numberOfSubdomains=np)
         | run("decomposePar")
-        | run("mpirun", "-np", "{threads}", "icoFoam", "-parallel", np=np)
+        | run("icoFoam", "-parallel", np=np)
         | run("reconstructPar", "-latestTime")
     ).over(table, name="mpi")
     return Study(solve, base_dir=folder)
@@ -95,6 +95,13 @@ def test_export_reserves_a_constant_np_as_threads(tmp_path: Path) -> None:
     assert "    threads:\n        4\n" in snakefile.read_text()
 
 
-def test_export_leaves_threads_in_a_run_arg_for_snakemake(tmp_path: Path) -> None:
+def test_export_runs_a_constant_np_under_mpirun_with_threads_left_for_snakemake(
+    tmp_path: Path,
+) -> None:
     snakefile = _mpi(MPI_STUDY, 4, "plain.csv").export(tmp_path)
-    assert "mpirun -np {threads} icoFoam -parallel > log.mpirun 2>&1" in snakefile.read_text()
+    assert "mpirun -np {threads} icoFoam -parallel > log.icoFoam 2>&1" in snakefile.read_text()
+
+
+def test_export_runs_an_np_column_under_mpirun(tmp_path: Path) -> None:
+    snakefile = _mpi(MPI_STUDY, param("np"), "mpi.csv").export(tmp_path)
+    assert "mpirun -np {threads} icoFoam -parallel > log.icoFoam 2>&1" in snakefile.read_text()
