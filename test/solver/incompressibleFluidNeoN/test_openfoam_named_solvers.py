@@ -23,10 +23,10 @@ import pybFoam as pyf
 import pytest
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.io import to_neon
 from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.linear_solvers.ginkgo.neon import (
     _read_block,
-    _to_neon,
     build_neon_solver_settings,
 )
 from neofoam.solver.incompressibleFluidNeoN.create_fields import _MAPPED_SOLVER_DICTS
@@ -55,7 +55,7 @@ def _read(path: Path) -> dict[str, Any]:
 
 def _fixture_solvers(file: str, name: str) -> Any:
     """A NeoN ``solvers`` dictionary holding one fixture block as ``p``."""
-    return _to_neon({"p": _read(_SYSTEM / file)[name]}, nn.Dictionary())
+    return to_neon({"p": _read(_SYSTEM / file)[name]}, nn.Dictionary())
 
 
 def _tutorial_solvers(path: Path) -> Any:
@@ -67,7 +67,7 @@ def _tutorial_solvers(path: Path) -> Any:
     quoted = {
         key if re.fullmatch(r"[\w.]+", key) else f'"{key}"': block for key, block in solvers.items()
     }
-    return _to_neon(quoted, nn.Dictionary())
+    return to_neon(quoted, nn.Dictionary())
 
 
 def _mapped(solvers: Any) -> str:
