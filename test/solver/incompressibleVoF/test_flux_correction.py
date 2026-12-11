@@ -35,7 +35,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_python, run_utility
+from _helpers import run_python
+
+from neofoam.tooling.casebuild import block_mesh
 
 from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
 
@@ -49,9 +51,8 @@ _TIME_STEPS = 4
 def _pcorr_solves(correct_phi: bool, tmp_path_factory: pytest.TempPathFactory) -> int:
     """Run the moving case with/without ``correctPhi`` through the solver; count solves."""
     name = "movingCorrectPhi" if correct_phi else "moving"
-    pipeline = VOF_FOUR_CELL_CHANNEL | moving(correct_phi=correct_phi)
+    pipeline = VOF_FOUR_CELL_CHANNEL | moving(correct_phi=correct_phi) | block_mesh()
     run_dir = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
-    run_utility("blockMesh", run_dir)
     proc = run_python(_WORKER, run_dir)
     return proc.stdout.count("Solving for pcorr")
 
