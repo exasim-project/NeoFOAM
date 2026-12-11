@@ -8,8 +8,8 @@
 is active when the case has ``constant/radiationProperties`` (the checked-in overlay)
 and whose operation is placed after ``momentum``, the one step all three loops share.
 
-**Subprocess per run.** One ``Foam::Time`` per process, and the binding and the
-registration are global: running them in a worker keeps both out of this process.
+**Subprocess per run.** The binding and the registration are global: running them in a
+worker keeps both out of this process.
 
 **Expected calls.** The operation sits in the outer corrector loop, so it runs once
 per time step and outer corrector of the case.

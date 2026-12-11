@@ -36,8 +36,7 @@ that is genuinely changing.
 The cell volume is a pre-written literal: a unit box cut into 4x4x1 cells, so
 every cell holds exactly 1/16.
 
-**Subprocess per run.** One ``Foam::Time`` per process, as everywhere else in
-these tests, so the solver runs in a fresh interpreter (``_helpers.run_python``)
+**Subprocess per run.** The solver runs in a fresh interpreter (``_helpers.run_python``)
 with OpenFOAM's floating-point trap on.
 The reference read of ``alpha.water`` goes through ``CaseDir.read_field``.
 

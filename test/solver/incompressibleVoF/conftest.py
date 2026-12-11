@@ -48,11 +48,9 @@ carrying nothing but a ``PIMPLE`` dict, which the control-factory and
 turbulence-schedule tests read by chdir'ing into a variant of it
 (:func:`pimple_case`).
 
-**The pipeline.** ``create_init(...).run()`` needs a ``Foam::Time`` and a mesh,
-and a process may own exactly one of each — so the pipeline runs once, in
-``_create_fields_worker.py``, and dumps everything the tests assert on to JSON.
-Both ``test_create_fields.py`` and ``models/alpha_advection/test_shared.py``
-read that single dump.
+**The pipeline.** ``create_init(...).run()`` runs once, in ``_create_fields_worker.py``,
+and dumps everything the tests assert on to JSON. Both ``test_create_fields.py`` and
+``models/alpha_advection/test_shared.py`` read that single dump.
 """
 
 from __future__ import annotations

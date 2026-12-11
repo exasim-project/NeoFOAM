@@ -13,9 +13,8 @@ what keeps the three from drifting apart, as they already had over
 ``solver.incompressibleFluid.solved_case`` — pytest puts ``test/`` on
 ``sys.path`` for both packages.
 
-**Subprocess per run.** One ``Foam::Time`` per process, so the solver runs in a
-fresh interpreter (``_helpers.run_solver``, on a copy of the case) with OpenFOAM's
-floating-point trap on.
+**Subprocess per run.** The solver runs in a fresh interpreter (``_helpers.run_solver``,
+on a copy of the case) with OpenFOAM's floating-point trap on.
 
 **``writePrecision 12``.** Every e2e expectation is recomputed from the *written*
 time directory, so its ASCII round-trip is the whole error budget; twelve digits

@@ -35,8 +35,7 @@ The ``ddtSchemes`` entries are patched into the case's own ``fvSchemes``, one
 **Oracle and horizon** are ``test_mules_regimes``': the same damBreak case
 (``dam_break.DAM_BREAK``) run to 0.05 s (~7 adaptive steps) by both solvers
 reading the same dictionaries, compared at ``rtol = atol = 1e-10``. Both run in
-processes of their own — a process may construct exactly one ``Foam::Time`` and
-this module runs four configurations.
+processes of their own.
 """
 
 from __future__ import annotations

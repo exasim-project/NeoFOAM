@@ -4,8 +4,7 @@
 """Record what one isoAdvector ``alpha_advection`` call does to ``Time`` and ``U``.
 
 Run in the case as ``python _iso_advector_worker.py``; emits
-its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``,
-hence a worker: the dump is about what happens *inside* one call.
+its result through ``_worker.emit``. The dump is about what happens *inside* one call.
 
 The advector is swapped for a recorder that logs the ``Foam::Time`` state and
 the velocity field at the moment ``advect()`` is entered, then delegates to the

@@ -14,8 +14,7 @@ plus the mesh — a :func:`~neofoam.tooling.casebuild.box` for the cartesian cub
 ``cases/<mesh>/blockMeshDict`` for the others — is meshed in a temp dir and given
 placeholder fields the tests seed (zeroGradient walls, ``empty`` on the 2D meshes).
 Each backend/executor
-then gets one persistent worker subprocess on that case (one ``Foam::Time``
-/ Kokkos runtime per process — see ``backends.py``); the pybFoam worker
+then gets one persistent worker subprocess on that case; the pybFoam worker
 always starts first, since the neon workers read the mesh and the
 test-seeded fields it writes.
 

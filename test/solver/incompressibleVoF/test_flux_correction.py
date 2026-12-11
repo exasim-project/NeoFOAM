@@ -23,10 +23,10 @@ moving twins are the package conftest's ``moving(correct_phi=False)`` and
 
 The start-up assertion reads the session-scoped staged-init dump from
 ``conftest.py``. The two moving assertions need whole time loops, so they go
-through ``_dynamic_mesh_worker.py`` (one ``Foam::Time`` per process) and count
-``pcorr`` solves in its captured output — every ``fvMatrix::solve`` prints one
-``Solving for pcorr`` line, so the count *is* the number of projections. The
-worker is reused as-is: it runs the solver, which is all that is needed here.
+through ``_dynamic_mesh_worker.py`` and count ``pcorr`` solves in its captured output —
+every ``fvMatrix::solve`` prints one ``Solving for pcorr`` line, so the count *is* the
+number of projections. The worker is reused as-is: it runs the solver, which is all that
+is needed here.
 """
 
 from __future__ import annotations

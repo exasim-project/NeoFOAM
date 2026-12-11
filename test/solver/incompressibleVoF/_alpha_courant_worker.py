@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Batch alpha-Courant evaluator for one staged synthetic case (one ``Foam::Time``).
+"""Batch alpha-Courant evaluator for one staged synthetic case.
 
 Run in the case as ``python _alpha_courant_worker.py <request.json>``; emits its
-result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
-mesh, so every scenario of a mesh is evaluated here in a single pass: the mesh
-is read as the test meshed it, ``alpha.water``/``U`` are
-re-seeded per scenario, and ``compute_alpha_courant_number`` is called on the
-resulting state.
+result through ``_worker.emit``. Every scenario of a mesh is evaluated here in a single
+pass: the mesh is read as the test meshed it, ``alpha.water``/``U`` are re-seeded per
+scenario, and ``compute_alpha_courant_number`` is called on the resulting state.
 
 The request is ``{"scenarios": {name: {"alpha": [per-cell values],
 "U": [x, y, z]}}}`` — both are spelled out cell by cell in the test so that

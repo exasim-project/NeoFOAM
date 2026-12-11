@@ -4,13 +4,13 @@
 """Run the VoF staged init in the case, then one MULES scenario on it.
 
 Run as ``python _mules_worker.py <scenario>`` in the case directory; emits the scenario's
-result through ``_worker.emit``. A process owns exactly one ``Foam::Time``, so each
-scenario runs in a process of its own on a real initialised case. The pipeline is driven
-as production does it (``create_init(case_dir)`` -> ``runner.argv`` -> ``runner.run()``),
-then ``alpha_advection`` is called directly with the context's own fields and models (the
-``@mules.operation``/``@...FvSchemes.add``/``@...FvSolution.add`` decorators are identity
-decorators: ``alpha_advection`` is still the plain function). The scenarios differ only
-in what they record; each function's docstring says what and why.
+result through ``_worker.emit``. Each scenario runs in a process of its own on a real
+initialised case. The pipeline is driven as production does it
+(``create_init(case_dir)`` -> ``runner.argv`` -> ``runner.run()``), then
+``alpha_advection`` is called directly with the context's own fields and models (the
+``@mules.operation``/``@...FvSchemes.add``/``@...FvSolution.add`` decorators are
+identity decorators: ``alpha_advection`` is still the plain function). The scenarios
+differ only in what they record; each function's docstring says what and why.
 """
 
 from __future__ import annotations

@@ -39,9 +39,9 @@ Init applies that shift itself (createFields.H), so the worker's ``*_before``
 dumps already carry it and the further corrector-tail call it makes is idempotent.
 
 Both ranks run one ``mpirun`` invocation of
-``_parallel_pressure_reference_worker.py`` (one ``Foam::Time`` per process) and
-each dumps its own JSON; the per-rank slices are put back in global order by
-cell-centre x rather than by trusting decomposePar's numbering.
+``_parallel_pressure_reference_worker.py`` and each dumps its own JSON; the per-rank
+slices are put back in global order by cell-centre x rather than by trusting
+decomposePar's numbering.
 
 Tolerance: as in the serial module, ``rtol = 1e-13`` (~50 ulp at the O(5e3)
 magnitude of the ``rho*gh`` products) for the derived fields, and exact equality

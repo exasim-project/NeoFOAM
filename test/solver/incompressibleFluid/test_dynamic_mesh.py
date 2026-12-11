@@ -36,8 +36,7 @@ the static twin is what makes the moving number attributable to mesh motion:
 the two cases differ in the ``dynamicMeshDict`` alone, so a claim like "the flux
 is relative" is only meaningful next to "and absolute without it".
 
-The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``
-(one ``Foam::Time`` per process).
+The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``.
 """
 
 from __future__ import annotations

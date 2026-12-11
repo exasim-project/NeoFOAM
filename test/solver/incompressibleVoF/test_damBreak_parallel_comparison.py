@@ -53,8 +53,7 @@ sharp, so the near-interface band ``0.01 <= alpha <= 0.99`` is empty and every
 alpha-Courant number is 0). Four solver runs per regime, four regimes, ~22 s in
 total.
 
-Every run is its own process: ``run(...)`` constructs a ``Foam::Time`` and a
-process may own exactly one.
+Every run is its own process.
 """
 
 from __future__ import annotations

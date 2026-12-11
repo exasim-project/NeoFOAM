@@ -47,7 +47,7 @@ iterations. Both backends then take the consistent path (rAtU, the phiHbyA and
 HbyA corrections, the rAtU velocity corrector) instead of plain SIMPLE.
 
 Process hygiene follows the established comparison tests: each solver runs in
-its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
+its own subprocess (NeoN/Kokkos per-process global state), and each
 field is read back in its own subprocess too (``run_solver``).
 
 ``pytest.approx`` takes ``max(rtol * |reference|, atol)`` per cell, which is never

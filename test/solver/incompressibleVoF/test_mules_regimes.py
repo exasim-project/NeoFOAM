@@ -44,8 +44,7 @@ sub-cycle weighting act through the accumulated ``alphaPhi10``/``rhoPhi``, which
 only separate once the interface has moved — and ``alphaApplyPrevCorr`` has no
 cached correction to apply at all until the second pass.
 
-Both solvers run in processes of their own (``run_solver``): a process may
-construct exactly one ``Foam::Time`` and this module runs six regimes.
+Both solvers run in processes of their own (``run_solver``).
 """
 
 from __future__ import annotations

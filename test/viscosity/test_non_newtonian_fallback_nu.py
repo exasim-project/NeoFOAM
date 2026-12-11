@@ -9,8 +9,7 @@ for ``fields.nu``. Every other test of that adapter injects a fake factory, so
 they all passed while pybFoam's ``singlePhaseTransportModel`` exposed no ``nu()``
 binding at all and the fallback died on its first real use (a non-Newtonian
 tutorial, ``AttributeError: … has no attribute 'nu'``). This test therefore uses
-the *real* pybFoam transport, in a subprocess (one ``Foam::Time`` per process,
-see :mod:`_non_newtonian_nu_worker`).
+the *real* pybFoam transport, in a subprocess (see :mod:`_non_newtonian_nu_worker`).
 
 The case (:data:`NON_NEWTONIAN_CASE`, built from the turbulence tests'
 :data:`~turbulence._parity_case.TURBULENCE_BOX`) is a unit cube of 1 x 1 x 4 uniform

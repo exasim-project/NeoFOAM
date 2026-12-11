@@ -56,9 +56,8 @@ and for the closed case, with ``pRefValue - p[2] = 50 + 3379.97625``:
     p     = (3525.07125, 2400.0475, 50, -1075.02375)
     p_rgh = p - rho*gh = (3529.97625, 3629.97625, 3729.97625, 3829.97625)
 
-A process owns exactly one ``Foam::Time``, so each case is meshed and run
-through ``_pressure_reference_worker.py`` in its own subprocess, once per
-session, and the tests read the worker's JSON dump.
+Each case is meshed and run through ``_pressure_reference_worker.py`` in its own
+subprocess, once per session, and the tests read the worker's JSON dump.
 
 Tolerance: the expected values above are exact decimals, but the runtime path
 computes them through products of order 5e3 (``rho*gh``), so a handful of ulp

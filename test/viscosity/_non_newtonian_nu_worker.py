@@ -4,8 +4,7 @@
 """Builds the OpenFOAM viscosity fallback on a real non-Newtonian case.
 
 Run through ``_helpers.run_worker``, in the case directory; emits its
-result through ``_worker.emit``. A subprocess because one process owns exactly one
-``Foam::Time``, and the fallback needs a live mesh-bound
+result through ``_worker.emit``. The fallback needs a live mesh-bound
 ``singlePhaseTransportModel`` — the object whose ``nu()`` binding is what
 :mod:`test_non_newtonian_fallback_nu` is about.
 

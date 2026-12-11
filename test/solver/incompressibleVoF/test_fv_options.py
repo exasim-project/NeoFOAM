@@ -35,9 +35,9 @@ an outflow to balance (and no pressure reference). ``0/alpha.water`` steps
   after the momentum solve and the one after the pressure corrector overwrites
   ``U``.
 
-Each case is run twice, in two subprocesses (one ``Foam::Time`` per process), so
-both variants start from the pristine ``0/`` state and the difference between the
-two velocities is attributable to the fvOptions hooks alone.
+Each case is run twice, in two subprocesses, so both variants start from the pristine
+``0/`` state and the difference between the two velocities is attributable to the
+fvOptions hooks alone.
 
 Tolerances are ``atol`` only: the quantities are O(1) and ``limitVelocity``
 rescales by ``sqrt(max²/|U|²)``, so a couple of ulp is the whole error budget,

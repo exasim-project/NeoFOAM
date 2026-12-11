@@ -4,9 +4,7 @@
 """Run the VoF staged init once and exercise the pressure-reference helpers.
 
 Run in the case as ``python _pressure_reference_worker.py``; emits its
-result through ``_worker.emit``. A process owns exactly one
-``Foam::Time``, so the closed and the open case each need their own process —
-this worker is the single pass one of them gets.
+result through ``_worker.emit``.
 
 The pipeline is driven exactly as production does it
 (``create_init(case_dir)`` -> ``runner.argv`` -> ``runner.run()``), then

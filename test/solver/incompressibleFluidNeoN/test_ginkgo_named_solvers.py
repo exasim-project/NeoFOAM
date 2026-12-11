@@ -13,7 +13,7 @@ registered here is removed again in its test, as the registry is global.
 The switches are words, as the OpenFOAM conversion delivers them; a declared switch
 reaches NeoN as a bool, which NeoN's Ginkgo parser passes on (NeoN #753).
 
-The runs go through a subprocess (NeoN/Kokkos and OpenFOAM keep per-process state) on
+The runs go through a subprocess (NeoN/Kokkos keep per-process state) on
 ``test/setup_pimple`` with its ``solvers`` replaced. Every entry maps to a different
 pairing, so the residual report shows which entry each solve used; the OpenFOAM-named
 ``pFinal`` shows that both spellings run side by side.
