@@ -10,17 +10,11 @@ namespace NeoFOAM
 {
 
 
-std::string dictKey(const Foam::entry& entry)
-{
-    const Foam::keyType& keyword = entry.keyword();
-    return keyword.isPattern() ? "\"" + std::string(keyword) + "\"" : std::string(keyword);
-}
-
 static bool insertStream(NeoN::Dictionary& neoDict, const Foam::entry& entry)
 {
     if (!entry.isStream()) return false;
     std::any insert = convert(entry.stream());
-    neoDict.insert(dictKey(entry), insert);
+    neoDict.insert(entry.keyword(), insert);
     return true;
 }
 
@@ -31,7 +25,7 @@ static bool insertScalar(NeoN::Dictionary& neoDict, const Foam::entry& entry)
         return false;
     }
     std::any insert = convert(entry.get<Foam::scalar>());
-    neoDict.insert(dictKey(entry), insert);
+    neoDict.insert(entry.keyword(), insert);
     return true;
 }
 
@@ -42,7 +36,7 @@ static bool insertWord(NeoN::Dictionary& neoDict, const Foam::entry& entry)
         return false;
     }
     std::any insert = convert(entry.get<Foam::word>());
-    neoDict.insert(dictKey(entry), insert);
+    neoDict.insert(entry.keyword(), insert);
     return true;
 }
 
@@ -53,7 +47,7 @@ static bool insertLabel(NeoN::Dictionary& neoDict, const Foam::entry& entry)
         return false;
     }
     std::any insert = convert(entry.get<Foam::label>());
-    neoDict.insert(dictKey(entry), insert);
+    neoDict.insert(entry.keyword(), insert);
     return true;
 }
 
@@ -95,12 +89,15 @@ void readFoamDictionary(const Foam::dictionary& dict, NeoN::Dictionary& neoDict)
 {
     for (auto& entry : dict)
     {
+        // NeoN holds literal keys only: a field a regex key covers is filled in under
+        // its own name from the Python configs, which resolve it through OpenFOAM.
+        if (entry.keyword().isPattern()) continue;
         std::string keyword = entry.keyword();
         if (entry.isDict())
         {
             NeoN::Dictionary subDict;
             readFoamDictionary(entry.dict(), subDict);
-            neoDict.insert(dictKey(entry), subDict);
+            neoDict.insert(keyword, subDict);
         }
         else
         {
