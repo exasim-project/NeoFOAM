@@ -19,7 +19,7 @@ from typing import Dict, List, Tuple
 import numpy as np
 from _helpers import run_utility
 
-from neofoam.tooling.casebuild import CaseDir, write
+from neofoam.tooling.casebuild import CaseDir, block_mesh, write
 
 #: Two subdomains so the parallel tests run on a CI runner with only two cores.
 #: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
@@ -100,7 +100,7 @@ def setup_case(
             shutil.rmtree(zero_dir)
         shutil.copytree(orig_dir, zero_dir)
 
-    run_utility("blockMesh", test_case)
+    block_mesh()(CaseDir(test_case))
     if run_setfields:
         run_utility("setFields", test_case)
 

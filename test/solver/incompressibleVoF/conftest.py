@@ -69,7 +69,6 @@ from typing import Any, Union
 import numpy as np
 import pybFoam as pyf
 import pytest
-from _helpers import run_utility
 from _templates.control import CONTROL
 from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
 from _templates.turbulence import LAMINAR
@@ -406,8 +405,11 @@ def _run_pipeline(
     tmp_path_factory: pytest.TempPathFactory, name: str, variant: Pipeline = empty()
 ) -> BuiltCase:
     """Compose :data:`VOF_FOUR_CELL_CHANNEL` with *variant*, mesh it and run the staged init."""
-    case = (VOF_FOUR_CELL_CHANNEL | variant).build_at(tmp_path_factory.mktemp(name) / "case").path
-    run_utility("blockMesh", case)
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | variant | block_mesh())
+        .build_at(tmp_path_factory.mktemp(name) / "case")
+        .path
+    )
     subprocess.run(
         [sys.executable, str(_WORKER), str(case)],
         check=True,

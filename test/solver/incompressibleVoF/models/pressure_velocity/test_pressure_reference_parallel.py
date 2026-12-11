@@ -58,10 +58,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _helpers import run_utility
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 from ...conftest import CLOSED_BOX, VOF_FOUR_CELL_CHANNEL
 from ...parallel_helpers import NPROCS, decompose, run_mpi
@@ -104,11 +103,10 @@ PARALLEL_SAFE_REFERENCE = patch(
 def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
     """Mesh + decompose the case, run the worker on two ranks, return both dumps."""
     case = (
-        (VOF_FOUR_CELL_CHANNEL | CLOSED_BOX | PARALLEL_SAFE_REFERENCE)
+        (VOF_FOUR_CELL_CHANNEL | CLOSED_BOX | PARALLEL_SAFE_REFERENCE | block_mesh())
         .build_at(tmp_path_factory.mktemp("closedRefPoint") / "case")
         .path
     )
-    run_utility("blockMesh", case)
     # The template ships its own system/decomposeParDict — the split is part of what
     # this module asserts on — so nothing is installed over it here.
     decompose(case)

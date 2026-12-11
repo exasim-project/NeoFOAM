@@ -163,8 +163,8 @@ def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str,
 
 def _run_interfoam(case: Path) -> Path:
     """Stage the damBreak tutorial with our controlDict and run it natively."""
-    (from_template(_TUTORIAL) | _INTERFOAM_CONTROL).build_at(case)
-    for tool in ("blockMesh", "setFields", "interFoam"):
+    (from_template(_TUTORIAL) | _INTERFOAM_CONTROL | block_mesh()).build_at(case)
+    for tool in ("setFields", "interFoam"):
         (case / f"log.{tool}").write_text(run_utility(tool, case))
     return case
 

@@ -27,9 +27,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_python, run_utility
+from _helpers import FPE_TRAP_OFF, run_python
 
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import CaseDir, block_mesh
 
 # Disable OpenFOAM's floating-point-exception trap before pybFoam is imported
 # (by the field reader).
@@ -62,7 +62,7 @@ def _prepare_case(source: Path, dest: Path) -> None:
         shutil.rmtree(dest)
     shutil.copytree(source, dest)
     _set_timings(dest)
-    run_utility("blockMesh", dest)
+    block_mesh()(CaseDir(dest))
 
 
 def _final_time_dir(case: Path) -> Path:
