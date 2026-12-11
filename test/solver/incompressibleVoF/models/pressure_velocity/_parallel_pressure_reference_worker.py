@@ -12,10 +12,10 @@ one rank — this one keeps the pipeline identical (``create_init`` ->
 only adds ``-parallel`` and the rank identity, so the two dumps can be compared
 field by field.
 
-The raw ``pRefCell`` is dumped *next to* ``need_reference``: OpenFOAM's
-``setRefCell`` hands a non-negative index only to the rank that owns the
-reference cell, so the two disagreeing is the whole point of the reduction the
-test is there to check.
+The raw ``pRefCell`` is dumped *next to* ``setRefCellInfo``'s needReference
+bool: OpenFOAM's ``setRefCell`` hands a non-negative index only to the rank that
+owns the reference cell, so the two disagreeing is the whole point of the
+reduction the test is there to check.
 """
 
 from __future__ import annotations
@@ -32,8 +32,6 @@ import pybFoam as pyf
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference import (
-    get_ref_cell_value,
-    need_reference,
     update_absolute_pressure,
 )
 
@@ -41,6 +39,12 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_referenc
 def _internal(field: Any) -> Any:
     """Internal field values as plain Python lists."""
     return np.asarray(field.internalField()).tolist()
+
+
+def _need_reference(p: Any, p_rgh: Any) -> bool:
+    """The needReference bool of pybFoam's setRefCellInfo, as the init step calls it."""
+    pimple_dict = pyf.dictionary.read("system/fvSolution").subDict("PIMPLE")
+    return pyf.setRefCellInfo(p, p_rgh, pimple_dict, False)[2]
 
 
 def run(case_dir: Path) -> dict[str, Any]:
@@ -62,11 +66,11 @@ def run(case_dir: Path) -> dict[str, Any]:
         # order without assuming how decomposePar numbered them.
         "cell_centres_x": np.asarray(ctx.mesh.C().internalField())[:, 0].tolist(),
         "pressure_reference": asdict(reference),
-        # ``need_reference`` called straight on setRefCell's own cell index, so
-        # the test pins the helper and not the flag the init step cached.
-        "need_reference": need_reference(reference.cell),
-        "ref_cell_value_of_p_rgh": get_ref_cell_value(p_rgh, reference.cell),
-        "ref_cell_value_without_reference_cell": get_ref_cell_value(p_rgh, -1),
+        # setRefCellInfo's bool, called afresh, so the test pins the binding and
+        # not the flag the init step cached.
+        "need_reference": _need_reference(p, p_rgh),
+        "ref_cell_value_of_p_rgh": pyf.getRefCellValue(p_rgh, reference.cell),
+        "ref_cell_value_without_reference_cell": pyf.getRefCellValue(p_rgh, -1),
         "rho": _internal(rho),
         "gh": _internal(gh),
         "p_before": _internal(p),
@@ -84,7 +88,7 @@ def run(case_dir: Path) -> dict[str, Any]:
 
     result["p_after"] = _internal(p)
     result["p_rgh_after"] = _internal(p_rgh)
-    result["ref_cell_value_of_p_after"] = get_ref_cell_value(p, reference.cell)
+    result["ref_cell_value_of_p_after"] = pyf.getRefCellValue(p, reference.cell)
     return result
 
 

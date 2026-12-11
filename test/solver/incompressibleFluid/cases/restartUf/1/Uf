@@ -1,0 +1,36 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       surfaceVectorField;
+    object      Uf;
+}
+
+// A face velocity fvc::interpolate(U) cannot give, so reading it is observable.
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform (7 0 0);
+
+boundaryField
+{
+    inlet
+    {
+        type            calculated;
+        value           uniform (7 0 0);
+    }
+    outlet
+    {
+        type            calculated;
+        value           uniform (7 0 0);
+    }
+    walls
+    {
+        type            calculated;
+        value           uniform (7 0 0);
+    }
+    frontAndBack
+    {
+        type            empty;
+    }
+}

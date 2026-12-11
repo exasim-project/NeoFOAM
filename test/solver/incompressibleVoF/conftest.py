@@ -25,6 +25,8 @@ overlay directory under ``cases/vofRow4/``, applied with :func:`overlay`:
   gravity) so the mesh *selection* goes through ``dynamicFvMesh::New``
   (``test_dynamic_mesh.py``); :func:`moving` applies it together with the
   ``correctPhi`` switch the moving tests fork on;
+* ``restartUf`` — a stored ``0/Uf``, layered on ``moving``, so the face velocity
+  is read rather than interpolated (``test_dynamic_mesh.py``);
 * ``divergent`` — an inlet that feeds half of what the interior carries, so
   ``createPhi(U)`` is *not* divergence-free and ``initCorrectPhi.H`` has
   something to do (``test_flux_correction.py``);
@@ -241,6 +243,14 @@ def vof_row4_href(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
 def vof_row4_moving(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The moving case (has a ``constant/dynamicMeshDict``), through the pipeline."""
     return _run_pipeline(tmp_path_factory, "vofRow4Moving", moving())
+
+
+@pytest.fixture(scope="session")
+def vof_row4_restart_uf(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+    """The moving case with the ``restartUf`` overlay (a stored ``0/Uf``), through the pipeline."""
+    return _run_pipeline(
+        tmp_path_factory, "vofRow4RestartUf", moving(), overlay(VOF_ROW4 / "restartUf")
+    )
 
 
 @pytest.fixture(scope="session")

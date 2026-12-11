@@ -3,10 +3,9 @@
 
 """The closed-domain pressure reference across MPI ranks.
 
-``pressure_reference.py`` is written for parallel operation — ``need_reference``
-OR-reduces the ``pRefCell >= 0`` sentinel, ``get_ref_cell_value`` picks the
-owning rank's value with a max-reduction over a one-element/empty field — but
-until this module nothing ever ran it on more than one rank, and neither
+The pressure reference is built for parallel operation — ``setRefCellInfo``'s
+needReference bool comes from ``needReference()``, which OR-reduces over the
+ranks, and ``getRefCellValue`` sum-reduces the owning rank's value — but neither
 reduction does anything observable in serial. ``test_pressure_reference.py``
 pins the serial behaviour; this is the same claim set on two ranks.
 
@@ -16,7 +15,7 @@ whose subdomain contains the point; every other rank gets ``refCelli = -1``,
 the same value it uses to mean "no reference needed". Read naively, every rank
 but the owner concludes the domain is open, skips the ``pEqn.H`` level shift,
 and the run silently develops a per-rank pressure level. The OR-reduction is
-what stops that, and the reduction inside ``get_ref_cell_value`` is what lets a
+what stops that, and the reduction inside ``getRefCellValue`` is what lets a
 non-owning rank apply the *same* shift.
 
 **The case.** The closed 4-cell row of ``cases/closed`` with the reference given
@@ -154,7 +153,7 @@ def test_the_reference_cell_is_owned_by_the_non_master_rank(
 
 
 # --------------------------------------------------------------------------- #
-# need_reference: the OR-reduction                                             #
+# setRefCellInfo's needReference: the OR-reduction                             #
 # --------------------------------------------------------------------------- #
 
 
@@ -172,7 +171,7 @@ def test_need_reference_is_true_on_every_rank_of_a_closed_domain(
 
 
 # --------------------------------------------------------------------------- #
-# get_ref_cell_value: the max-reduction over one owner                         #
+# getRefCellValue: the sum-reduction over one owner                            #
 # --------------------------------------------------------------------------- #
 
 
@@ -181,8 +180,7 @@ def test_get_ref_cell_value_carries_the_owning_ranks_value_or_zero_to_every_rank
 ) -> None:
     """Rank 0 does not hold the cell at all, so the number it reports can only
     have come over MPI — and it must be bit-for-bit rank 1's. Every rank passing
-    -1 is OpenFOAM's ``returnReduce(0, sumOp)`` case; the max-over-empty-fields
-    composition must answer 0 and not ``-VGREAT``."""
+    -1 is OpenFOAM's ``returnReduce(0, sumOp)`` case, which must answer 0."""
     assert [rank["ref_cell_value_of_p_rgh"] for rank in ranks] == (
         [_P_RGH_AT_REFERENCE_CELL] * NPROCS
     )

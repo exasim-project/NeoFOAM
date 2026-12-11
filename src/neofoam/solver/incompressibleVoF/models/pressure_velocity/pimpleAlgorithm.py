@@ -74,7 +74,7 @@ from .extension import (
     momentum_extension,
     pressure_extension,
 )
-from .pressure_reference import get_ref_cell_value, need_reference, update_absolute_pressure
+from .pressure_reference import update_absolute_pressure
 
 pimple = Model("Pimple")
 
@@ -186,9 +186,9 @@ def _gravity_ref(mesh: Any, hRef: Any) -> tuple[Any, Any]:
     gh_ref_dims = g.dimensions() * pyf.dimLength
     g_val = g.value()
     mag_g = pyf.mag(g_val)
-    # 1e-15 is OpenFOAM's SMALL, which pybFoam does not expose. ``pyf.vector`` has
-    # no ``cmptMag``/``__truediv__``, hence the component-wise unit vector below.
-    if mag_g > 1e-15:
+    # ``pyf.vector`` has no ``cmptMag``/``__truediv__``, hence the component-wise
+    # unit vector below.
+    if mag_g > pyf.SMALL:
         cmpt_mag_g = pyf.vector(abs(g_val[0]), abs(g_val[1]), abs(g_val[2]))
         unit_g = cmpt_mag_g * (1.0 / mag_g)
         gh_ref_value = (g_val & unit_g) * hRef.value()
@@ -310,13 +310,13 @@ def build(self: object) -> list[object]:  # noqa: C901
 
     def create_Uf(context: dict[str, Any]) -> Optional[surfaceVectorField]:
         """Face velocity ``Uf`` (createUfIfPresent.H); ``None`` selects the static ``ddtCorr``."""
-        # pybFoam has no READ_IF_PRESENT overload, so a restart cannot read
-        # ``<time>/Uf`` and always starts from ``fvc::interpolate(U)``.
         mesh = context["mesh"]
         if not mesh.dynamic():
             return None
         pyf.Info("Constructing face velocity Uf")
-        return surfaceVectorField(pyf.Word("Uf"), fvc.interpolate(context["fields.U"]))
+        return surfaceVectorField.read_field(
+            mesh, "Uf", default=lambda: fvc.interpolate(context["fields.U"])
+        )
 
     def create_pressure_reference(context: dict[str, Any]) -> PressureReference:
         """Set reference cell/value for p_rgh and level p/p_rgh against it."""
@@ -324,11 +324,9 @@ def build(self: object) -> list[object]:  # noqa: C901
         p_rgh = context["fields.p_rgh"]
         fv_solution = pyf.dictionary.read("system/fvSolution")
         algo_dict = fv_solution.subDict("PIMPLE")
-        # Two-field setRefCell(p, p_rgh, dict) overload. The pybFoam binding drops
-        # native's "reference needed" return value, so ``need_reference`` recovers it
-        # from the negative cell index — which holds only for ``forceReference=False``.
-        pRefCell, pRefValue = pyf.setRefCell(p, p_rgh, algo_dict, False)
-        needsRef = need_reference(pRefCell)
+        # Two-field setRefCell(p, p_rgh, dict) overload. Its bool, not the cell index,
+        # says whether a reference is needed: every rank but the owner gets cell -1.
+        pRefCell, pRefValue, needsRef = pyf.setRefCellInfo(p, p_rgh, algo_dict, False)
         if needsRef:
             # as in createFields.H: level both fields right after setRefCell, not
             # only inside the corrector, which a frozen-flow case never runs.
@@ -641,7 +639,7 @@ def continuity(
             pEqn = fvScalarMatrix(fvm.laplacian(rAUf, p_rgh) - fvc.div(phiHbyA))
             # as in pEqn.H: pin the matrix at p_rgh's *current* level. pRefValue is a
             # level for the absolute pressure p and would shift the whole solution.
-            pEqn.setReference(pRefCell, get_ref_cell_value(p_rgh, pRefCell), False)
+            pEqn.setReference(pRefCell, pyf.getRefCellValue(p_rgh, pRefCell), False)
             pEqn.solve(p_rgh.select(pimple_control.finalInnerIter()))
 
             if pimple_control.finalNonOrthogonalIter():

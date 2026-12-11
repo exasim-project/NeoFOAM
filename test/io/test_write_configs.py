@@ -27,14 +27,17 @@ from neofoam.foam import fvSolution
 from neofoam.framework.model import Model
 from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.tools.graph import PreprocessConfig
-from neofoam.io import write_configs
+from neofoam.io import DictFile, merged_config, write_configs
 from neofoam.io.base import BaseConfig
 from neofoam.io.case_spec import load_case, save_case
 from neofoam.io.decorator import OF, IOStrategy
 from neofoam.io.strategies.openfoam_strategy import _to_python
+from neofoam.solver.incompressibleFluid.configs import TelemetryDictConfig
 from neofoam.solver.incompressibleFluid.incompressibleFluid import (
     incompressibleFluid,
 )
+from neofoam.solver.incompressibleFluid.models.courant import CourantConfig
+from neofoam.tools.block_mesh import BlockMeshDictConfig
 
 
 def _cfgs():
@@ -548,3 +551,47 @@ def test_write_configs_refuses_a_key_that_is_not_one_word(tmp_path: Path, add_ke
         write_configs([loaded], case_dir=case)
 
     assert (case / "system/fvSolution").read_bytes() == before
+
+
+# --- merged_config -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", ["merge_patch_pairs", "mergePatchPairs"])
+def test_merged_config_lays_a_key_spelled_by_name_or_alias_over_the_case(key: str) -> None:
+    merged = merged_config(BlockMeshDictConfig, _CASES / "block_mesh", {key: "( (walls walls) )"})
+
+    assert merged.merge_patch_pairs == "( (walls walls) )"
+    assert merged.blocks[0].cells == (4, 4, 1)
+
+
+@pytest.mark.parametrize(
+    "cls, payload, expected",
+    [
+        # the controlDict holds no maxCo, which CourantConfig requires
+        (CourantConfig, {"maxCo": 0.5}, {"maxCo": 0.5}),
+        # the controlDict holds no telemetry sub-dict
+        (
+            TelemetryDictConfig,
+            {"summary": False},
+            {"enabled": True, "directory": "telemetry", "summary": False},
+        ),
+    ],
+    ids=["missing_required_key", "missing_subdict"],
+)
+def test_merged_config_takes_the_payload_alone_where_the_case_lacks_the_config(
+    cls: type[BaseConfig], payload: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    merged = merged_config(cls, _CASES / "unset_write_controls", payload)
+
+    assert merged.model_dump() == expected
+
+
+def test_merged_config_rejects_an_invalid_config_held_by_the_case(tmp_path: Path) -> None:
+    case = tmp_path / "case"
+    shutil.copytree(_CASES / "unset_write_controls", case)
+    control = DictFile(case / "system" / "controlDict")
+    control.set("maxCo", -1.0)  # CourantConfig requires maxCo > 0
+    control.write()
+
+    with pytest.raises(ValueError, match=r"CourantConfig in .* is invalid"):
+        merged_config(CourantConfig, case, {"maxCo": 0.5})

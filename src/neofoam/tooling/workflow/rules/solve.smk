@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 #
-# Per case: run the solver on the prepared clone. --no-preprocess because the
-# mesh was copied in by setup (and the clone's preprocess.yaml was removed).
+# Per case: run the solver on the prepared clone. --no-preprocess because setup
+# copied the mesh in and already ran the case-level tools.
 # Consumes header globals: SOLVER_CMD.
 rule solve:
     input:

@@ -9,7 +9,7 @@ per-case/per-variant configs at parse time, define the globals the static ``.smk
 files consume) followed by ``include:`` lines referencing the packaged rule library.
 
 The metadata a reader needs to reconstruct the sweep (solver, base case, enabled
-rules) is written separately as a JSON sidecar by
+rules, merge, includes, targets) is written separately as a JSON sidecar by
 :mod:`neofoam.tooling.workflow.sweep._io` — this module only produces the executable
 workflow, never the read-back contract.
 """
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from neofoam.tooling.workflow.rules import (
@@ -27,14 +28,34 @@ from neofoam.tooling.workflow.rules import (
 )
 
 
-def sweep_snakefile(
-    solver_name: str,
-    base_case: str | Path,
-    dims: Sequence[str],
-    *,
-    registry: RuleRegistry | None = None,
-    enabled: Sequence[str] | None = None,
-) -> str:
+@dataclass(frozen=True)
+class SweepWorkflow:
+    """What the generated Snakefile runs per case: solver, base case and rule selection.
+
+    Pass it to :func:`sweep_snakefile` and :func:`~neofoam.tooling.workflow.sweep.export_sweep`;
+    :class:`~neofoam.tooling.workflow.sweep.Sweep` builds one from its own fields, so a
+    caller of the object never needs this. ``registry``/``enabled`` select the packaged
+    rules, ``merge`` makes the setup rules lay each payload over the base's config,
+    ``includes`` are extra rule files (absolute after resolving) included after the
+    packaged ones and ``targets`` extra files ``all`` requires — the included workflow's
+    final outputs. Immutable.
+
+    Example::
+
+        workflow = SweepWorkflow("incompressibleFluid", base, merge=True)
+        text = sweep_snakefile(workflow, ["control", "mesh"])
+    """
+
+    solver_name: str
+    base_case: str | Path
+    registry: RuleRegistry | None = None
+    enabled: Sequence[str] | None = None
+    merge: bool = False
+    includes: Sequence[str | Path] = ()
+    targets: Sequence[str] = ()
+
+
+def sweep_snakefile(workflow: SweepWorkflow, dims: Sequence[str]) -> str:
     """Generate the Snakefile: a thin header + the packaged rule includes.
 
     The header builds the :class:`~neofoam.tooling.workflow.paramspace.YamlParamSpace`,
@@ -42,15 +63,22 @@ def sweep_snakefile(
     (``write_if_changed`` keeps unchanged cases from re-running) and defines
     the plain globals the static ``.smk`` files consume — Snakemake's
     ``include:`` shares the Snakefile's namespace.
+
+    The included files share the Snakefile's namespace. Their contract: ``cases`` (the
+    case names, in ``sweep.csv`` order), the per-case ``cases/{case}/done`` marker the
+    ``solve`` rule writes (and ``cases/{case}/`` itself, the solved case), ``SOLVER``,
+    ``BASE_CASE`` and ``FINAL_PATTERN``.
     """
-    plan = (registry or default_registry()).plan(enabled)
-    base = str(Path(base_case).resolve())
+    plan = (workflow.registry or default_registry()).plan(workflow.enabled)
+    base = str(Path(workflow.base_case).resolve())
     setup_dims = sorted(d for d in dims if d != MESH_DIM)
-    includes = "\n".join(
+    include_lines = [
         f'include: str(rules_dir() / "{spec.smk_file}")'
         for spec in plan.rules
         if spec.smk_file  # `all` is emitted inline below
-    )
+    ]
+    include_lines += [f"include: {json.dumps(str(Path(p).resolve()))}" for p in workflow.includes]
+    include_block = "\n".join(include_lines)
     # MESH_STEM is the mesh mini-case dir used verbatim as the mesh-chain rules'
     # static `output:` (so it stays a literal wildcard path, never a lambda);
     # _mesh_case / _mesh_dir_of compute the concrete dirs for the
@@ -69,14 +97,17 @@ def sweep_snakefile(
 from neofoam.tooling.workflow.paramspace import YamlParamSpace
 from neofoam.tooling.workflow.rules import rules_dir
 
-SOLVER = {json.dumps(solver_name)}
+SOLVER = {json.dumps(workflow.solver_name)}
 # The CLI subcommand (`neofoam solver <cmd>`) — the solver name, lowercased.
-SOLVER_CMD = {json.dumps(solver_name.lower())}
+SOLVER_CMD = {json.dumps(workflow.solver_name.lower())}
 BASE_CASE = {json.dumps(base)}
 SETUP_DIMS = {setup_dims!r}
 MESH_TOOL_INPUT = {plan.mesh_tool_input!r}
 MESH_DONE = "{plan.mesh_done}"
 FINAL_PATTERN = "{plan.final_pattern}"
+MERGE = {workflow.merge!r}
+# Extra files `all` requires: the final outputs of the extra included rule files.
+EXTRA_TARGETS = {list(workflow.targets)!r}
 
 space = YamlParamSpace("sweep.csv", "params.yaml")
 space.materialize({{"setup": SETUP_DIMS}}, out_dir="configs")
@@ -84,12 +115,13 @@ mesh_axis = space.keyed("{MESH_DIM}", out_dir="configs")
 {mesh_stem_block}
 cases = space.cases
 
-{includes}
+{include_block}
 
 
 # The default target lives in the MAIN Snakefile: Snakemake never picks a rule
 # from an include:d file as the implicit default target.
 rule all:
     input:
-        expand(FINAL_PATTERN, case=cases)
+        expand(FINAL_PATTERN, case=cases),
+        EXTRA_TARGETS,
 '''

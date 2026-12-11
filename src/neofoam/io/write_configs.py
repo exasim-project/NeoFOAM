@@ -29,10 +29,11 @@ from __future__ import annotations
 
 import shutil
 from collections import defaultdict
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Iterable, Optional, Union
+from typing import TYPE_CHECKING, Any, Iterable, Optional, Union, get_args, get_origin
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from neofoam.io.dictfile import (
     _declared_removals,
@@ -47,7 +48,10 @@ from neofoam.io.dictfile import (
 from neofoam.io.strategies.openfoam_strategy import OpenFOAMStrategy
 from neofoam.io.strategies.yaml_strategy import YAMLStrategy
 
-__all__ = ["write_configs"]
+if TYPE_CHECKING:
+    from neofoam.io.base import BaseConfig
+
+__all__ = ["merged_config", "write_configs"]
 
 
 def _deep_merge(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
@@ -58,6 +62,100 @@ def _deep_merge(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
         else:
             dst[key] = value
     return dst
+
+
+def _overlay(base: Any, update: Any) -> Any:
+    """``update`` laid over ``base``: mappings merge per key, equal-length lists per item."""
+    # Lists merge item by item only when both have the same length, so ``blocks:
+    # [{cells: …}]`` over a one-block dict keeps that block's vertices and grading; any
+    # other value replaces what was there.
+    if isinstance(base, Mapping) and isinstance(update, Mapping):
+        merged = dict(base)
+        for key, value in update.items():
+            merged[key] = _overlay(base[key], value) if key in base else value
+        return merged
+    if isinstance(base, (list, tuple)) and isinstance(update, (list, tuple)):
+        if len(base) == len(update) and all(isinstance(u, Mapping) for u in update):
+            return [_overlay(b, u) for b, u in zip(base, update)]
+    return update
+
+
+def _spelled_as_aliases(annotation: Any, value: Any) -> Any:
+    """``value`` with each key naming a model field by its Python name spelled as its alias."""
+    # The overlay matches the payload's keys against the base's alias-keyed dump, so a
+    # payload naming ``merge_patch_pairs`` must say ``mergePatchPairs`` or be ignored.
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return _model_keys_as_aliases(annotation, value)
+    args = get_args(annotation)
+    if get_origin(annotation) in (list, tuple) and isinstance(value, (list, tuple)) and args:
+        return [_spelled_as_aliases(args[0], item) for item in value]
+    if get_origin(annotation) is dict and isinstance(value, Mapping) and len(args) == 2:
+        return {key: _spelled_as_aliases(args[1], item) for key, item in value.items()}
+    for arm in args:  # Union / Optional: the first arm whose shape fits the value
+        if _fits(arm, value):
+            return _spelled_as_aliases(arm, value)
+    return value
+
+
+def _fits(annotation: Any, value: Any) -> bool:
+    """Whether ``value`` has the container shape of ``annotation`` (model, list, dict)."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return isinstance(value, Mapping)
+    origin = get_origin(annotation)
+    if origin in (list, tuple):
+        return isinstance(value, (list, tuple))
+    return origin is dict and isinstance(value, Mapping)
+
+
+def _model_keys_as_aliases(model: type[BaseModel], value: Any) -> Any:
+    """``value``'s keys for ``model`` spelled as aliases, nested values likewise."""
+    if not isinstance(value, Mapping):
+        return value
+    fields: dict[str, tuple[str, Any]] = {}
+    for name, info in model.model_fields.items():
+        spelled = (info.alias or name, info.annotation)
+        fields[name] = fields[spelled[0]] = spelled
+    spelled_value: dict[str, Any] = {}
+    for key, item in value.items():
+        alias, annotation = fields.get(key, (key, None))
+        spelled_value[alias] = _spelled_as_aliases(annotation, item)
+    return spelled_value
+
+
+def merged_config(
+    cls: "type[BaseConfig]", case_dir: Union[Path, str], payload: Mapping[str, Any]
+) -> "BaseConfig":
+    """The config ``cls`` holds in ``case_dir`` with ``payload`` laid over it, validated.
+
+    Use it to apply a *partial* payload (only ``executor``, only the blocks' cell
+    counts) without resetting the keys it does not name to their defaults; validate
+    ``payload`` alone (``cls.model_validate``) to replace the config instead. Nested
+    mappings merge per key and equal-length lists of mappings per item; every other
+    value replaces. Payload keys may use a field's name or its alias. A case that does
+    not hold the config (no file, no sub-dict, required keys missing) yields
+    ``payload`` alone; one whose config is invalid raises ``ValueError``. OpenFOAM reads
+    expand ``#include`` and ``$var``, so writing the result stores the expanded values.
+
+    Example::
+
+        write_configs([merged_config(NeoNControlConfig, case, {"executor": "GPU"})], case)
+    """
+    current = _held_config(cls, case_dir)
+    return cls.model_validate(_overlay(current, _spelled_as_aliases(cls, payload)))
+
+
+def _held_config(cls: "type[BaseConfig]", case_dir: Union[Path, str]) -> dict[str, Any]:
+    """The config ``cls`` holds in ``case_dir`` as an alias-keyed dict, ``{}`` if it holds none."""
+    try:
+        loaded = cls.load(case_dir=case_dir)
+    except (FileNotFoundError, KeyError):
+        return {}  # no file, no sub-dict: the payload alone has to make the config
+    except ValidationError as exc:
+        if all(error["type"] == "missing" for error in exc.errors()):
+            return {}  # not its required keys: the case does not hold this config yet
+        msg = f"{cls.__name__} in {case_dir} is invalid, so no payload can be merged over it"
+        raise ValueError(msg) from exc
+    return loaded.model_dump(mode="python", by_alias=True, exclude_none=True)
 
 
 def _under_subdict(payload: dict[str, Any], subdict: Optional[str]) -> dict[str, Any]:
