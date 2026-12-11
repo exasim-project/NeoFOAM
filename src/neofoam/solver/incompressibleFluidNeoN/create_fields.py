@@ -48,33 +48,22 @@ from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.postprocess import postProcess
 from neofoam.solver.neon_runtime import requested_executor
 from neofoam.turbulence.config import TurbulencePropertiesConfig
-from neofoam.turbulence.selection import select_turbulence_model
+from neofoam.turbulence.momentumTransport import momentumTransportModel
+from neofoam.turbulence.selection import model_name, select_turbulence_model
 
 from .configs import ControlDictConfig
 from .models.field_writer import fieldWriter, neon_writer_backend_steps
 from .models.pressure_velocity.base import PressureVelocityAlgorithmNeoN
 from .models.solution_loop import neon_loop_backend_steps, solutionLoop
+from .neon_fv_solution import declared_solvers, fill_fv_solution, fv_solution_slices
 from .solver_spec import incompressibleFluidNeoN
 
-# Solver-solution subdicts mapped from OpenFOAM to NeoN/Ginkgo equivalents. The
-# base solver subdicts AND the *Final subdicts so the final outer-corrector
-# pass selects a converted dict (mirrors the legacy neoPimpleFoam port). The
-# turbulence transport unknowns are included so the pure-Python NeoN closures
-# (kEpsilon / SpalartAllmaras / kOmegaSST) find their converted solver dicts.
-_MAPPED_SOLVER_DICTS = (
-    "p",
-    "U",
-    "pFinal",
-    "UFinal",
-    "k",
-    "kFinal",
-    "epsilon",
-    "epsilonFinal",
-    "nuTilda",
-    "nuTildaFinal",
-    "omega",
-    "omegaFinal",
-)
+
+def _turbulence_specs(case_dir: Path) -> list[Any]:
+    """The spec of the turbulence model the case selects; none for one without a spec."""
+    name = model_name(TurbulencePropertiesConfig.load(case_dir=case_dir))
+    spec = momentumTransportModel.find_spec(name) if name else None
+    return [spec] if spec is not None else []
 
 
 def _optional_models_by_name(optional_models: list[Any]) -> dict[str, Any]:
@@ -152,10 +141,14 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             # Map OpenFOAM dictionaries to NeoN/Ginkgo equivalents once, up
             # front (mirrors the legacy port's setup block).
             rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
+            # NeoN looks a field up by its literal name; the slices of the selected
+            # models resolve OpenFOAM's regex keys, so they fill those names in.
+            slices = fv_solution_slices(
+                [pressure_model, *optional_models, *_turbulence_specs(resolved_case_dir)]
+            )
+            fill_fv_solution(rt.fv_solution_dict, slices, resolved_case_dir)
             solvers = rt.fv_solution_dict.subDict("solvers")
-            # Resolves OpenFOAM regex keys ("(U|k|epsilon)"), skips absent
-            # fields and never converts one entry twice.
-            build_neon_solver_settings(solvers, _MAPPED_SOLVER_DICTS)
+            build_neon_solver_settings(solvers, declared_solvers(slices))
             return rt
 
         def alias_neon_runtime(ctx: dict[str, Any]) -> Any:

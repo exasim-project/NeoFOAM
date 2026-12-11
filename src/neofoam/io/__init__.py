@@ -21,6 +21,7 @@ from neofoam.io.dictread import (
     read_keys,
     read_section,
     read_toplevel,
+    section_keys,
     set_foam_case,
 )
 from neofoam.io.foam_dict import to_foam
@@ -103,6 +104,7 @@ __all__ = [
     "read_keys",
     "read_toplevel",
     "mentions",
+    "section_keys",
     "foam_case",
     "set_foam_case",
 ]

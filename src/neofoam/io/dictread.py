@@ -34,6 +34,7 @@ __all__ = [
     "read_entry",
     "read_keys",
     "read_toplevel",
+    "section_keys",
 ]
 
 #: What ``argList`` sets when a solver starts, and OpenFOAM's path tags expand from.
@@ -210,6 +211,24 @@ def read_toplevel(path: Path, key: str) -> Optional[Leaf]:
     if not root.found(key):
         return None
     return _leaf(lambda: root.get[str](key))
+
+
+def section_keys(path: Path, section: str) -> list[str]:
+    """The keys of ``section`` as the file spells them, a regex key quoted, sorted.
+
+    Use it to name what a section holds in an error, e.g. when no entry covers a
+    field; :func:`mentions` answers whether one does. Empty without the section.
+    Reads the file with pybFoam on each call.
+
+    Example::
+
+        section_keys(case_dir / "system/fvSolution", "solvers")  # ['".*Final"', 'p']
+    """
+    root: Any = pyf.dictionary.read(str(path))  # pybFoam dictionary: dynamic access
+    if not root.isDict(section):
+        return []
+    # pybFoam hands a regex key back as a Pattern; quoting it is how it is written.
+    return sorted(k if isinstance(k, str) else f'"{k}"' for k in root.subDict(section).keys())
 
 
 _KeyPath = tuple[str, ...]
