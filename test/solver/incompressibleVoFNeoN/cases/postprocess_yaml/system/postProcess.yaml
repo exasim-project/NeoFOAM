@@ -1,0 +1,12 @@
+# Two tables over NeoN VoF fields, by their registry names (alpha1, not alpha.water):
+# the water volume and the peak speed.
+tables:
+  - name: volume_alpha1
+    source: {type: internal, field: alpha1}
+    pipeline: [{type: volIntegrate, name: volume_alpha1}]
+
+  - name: max_mag_U
+    source: {type: internal, field: U}
+    pipeline:
+      - {type: mag}
+      - {type: max, name: max_mag_U}

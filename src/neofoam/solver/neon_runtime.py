@@ -20,6 +20,10 @@ import atexit
 import gc
 import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional, Union
 
 import neon._neon as nn  # NeoN Python bindings
 
@@ -125,3 +129,32 @@ def ensure_neon_initialized(argv: list[str]) -> None:
         raise RuntimeError(_gpu_init_report(error)) from error
     _neon_initialized = True
     atexit.register(_finalize_neon)
+
+
+@contextmanager
+def stdout_redirected_to(log_file: Optional[Union[str, os.PathLike[str]]]) -> Iterator[None]:
+    """Redirect fd 1 to ``log_file`` for the block (no redirect for ``None``).
+
+    Use it around a NeoN solver's run: the C++ side (OpenFOAM's ``Info``, NeoN) writes to
+    fd 1 directly, which ``contextlib.redirect_stdout`` would not catch. The file is
+    truncated; fd 1 is restored on exit, so one redirect may be active per process.
+
+    Example::
+
+        with stdout_redirected_to("log.solver"):
+            solver.resolve_operations(ctx).run(ctx)
+    """
+    if log_file is None:
+        yield
+        return
+    sys.stdout.flush()
+    saved_fd = os.dup(1)
+    log_fd = os.open(str(Path(log_file)), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    os.dup2(log_fd, 1)
+    os.close(log_fd)
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved_fd, 1)
+        os.close(saved_fd)

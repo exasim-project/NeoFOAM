@@ -43,6 +43,5 @@ def test_damBreak_matches_the_native_solver(
     run_dambreak_comparison(
         tutorial_name=tutorial_name,
         native_solver=native_solver,
-        case_prefix=case_prefix,
-        work_dir=tmp_path,
+        work_dir=tmp_path / case_prefix,
     )
