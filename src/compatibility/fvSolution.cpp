@@ -146,6 +146,17 @@ namespace
 // MPI being initialised AND sizeRank > 1.
 bool isDistributedRun()
 {
+#ifdef NF_WITH_MPI_SUPPORT
+    // A finalized MPI still reports itself initialised, and constructing the
+    // Environment then aborts in MPI_Comm_rank. An OpenFOAM argList finalizes MPI
+    // when it is destroyed, so a process can map fvSolution after that.
+    int finalized = 0;
+    MPI_Finalized(&finalized);
+    if (finalized != 0)
+    {
+        return false;
+    }
+#endif
     NeoN::mpi::Environment mpiEnv;
     return mpiEnv.isInitialized() && mpiEnv.sizeRank() > 1;
 }
