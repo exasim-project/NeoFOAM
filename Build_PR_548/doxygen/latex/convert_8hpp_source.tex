@@ -27,72 +27,63 @@
 \DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00023}00023\ }
 \DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00024}\mbox{\hyperlink{namespaceNeoFOAM_a75a914fbbb00d2f6a71272c9a1b85b43}{00024}}\ NeoN::Dictionary\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(\textcolor{keyword}{const}\ Foam::dictionary\ dict);}
 \DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00025}00025\ }
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00026}00026\ \textcolor{comment}{/*\ @brief\ The\ NeoN\ dictionary\ key\ for\ an\ OpenFOAM\ entry.}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00027}00027\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00028}00028\ \textcolor{comment}{\ *\ OpenFOAM\ only\ treats\ a\ *quoted*\ keyword\ as\ a\ regular\ expression\ and\ the\ NeoN}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00029}00029\ \textcolor{comment}{\ *\ dictionary\ has\ no\ pattern\ flag,\ so\ a\ regex\ keyword\ keeps\ its\ quotes\ as\ part\ of\ the}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00030}00030\ \textcolor{comment}{\ *\ key.\ The\ regex-\/aware\ lookups\ in\ NeoFOAM/compatibility/fvSolution.hpp\ rely\ on\ that}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00031}00031\ \textcolor{comment}{\ *\ to\ tell\ a\ pattern\ (`"{}(U|k|epsilon)"{}`)\ from\ a\ literal\ keyword.}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00032}00032\ \textcolor{comment}{\ */}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00033}\mbox{\hyperlink{namespaceNeoFOAM_a210b4b23048f0213451b13ac4b7a1873}{00033}}\ std::string\ \mbox{\hyperlink{namespaceNeoFOAM_a210b4b23048f0213451b13ac4b7a1873}{dictKey}}(\textcolor{keyword}{const}\ Foam::entry\&\ entry);}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00034}00034\ }
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00035}00035\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ T>}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00036}\mbox{\hyperlink{namespaceNeoFOAM_a59b79053c26ad967a2ac57d1e4d0b9bb}{00036}}\ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{namespaceNeoFOAM_a59b79053c26ad967a2ac57d1e4d0b9bb}{checkEntryType}}(\textcolor{keyword}{const}\ Foam::entry\&\ entry)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00037}00037\ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00038}00038\ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{true});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00039}00039\ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{true});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00040}00040\ \ \ \ \ \textcolor{keywordflow}{try}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00041}00041\ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00042}00042\ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ NOTE\ since\ get<T>\ this\ can\ cast\ int\ -\/>\ float\ or\ float\ -\/>\ int}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00043}00043\ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ we\ need\ to\ check\ whether\ the\ underlying\ token\ type\ actually\ matches}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00044}00044\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keyword}{constexpr}\ (std::is\_same\_v<T,\ NeoN::scalar>)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00045}00045\ \ \ \ \ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00046}00046\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (entry.stream().tokens().size()\ ==\ 1)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00048}00048\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordtype}{bool}\ isLabel\ =\ entry.stream().tokens()[0].type()\ ==\ Foam::token::tokenType::LABEL;}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00049}00049\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ we\ are\ testing\ whether\ the\ entryType\ is\ a\ scalar\ but\ the\ underlying\ token\ is}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00050}00050\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ a\ label}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00051}00051\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (isLabel)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00052}00052\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00055}00055\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00056}00056\ \ \ \ \ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00057}00057\ \ \ \ \ \ \ \ \ entry.get<T>();}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00058}00058\ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00059}00059\ \ \ \ \ \textcolor{keywordflow}{catch}\ (\textcolor{keyword}{const}\ Foam::IOerror\&\ ioErr)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00060}00060\ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00061}00061\ \ \ \ \ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{false});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00062}00062\ \ \ \ \ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{false});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00064}00064\ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00065}00065\ \ \ \ \ \textcolor{keywordflow}{catch}\ (\textcolor{keyword}{const}\ Foam::error\&\ err)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00066}00066\ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00067}00067\ \ \ \ \ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{false});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00068}00068\ \ \ \ \ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{false});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00070}00070\ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00071}00071\ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{false});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00072}00072\ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{false});}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00073}00073\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{true};}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00074}00074\ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00075}00075\ }
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00076}00076\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ T>}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00077}\mbox{\hyperlink{namespaceNeoFOAM_af3b37c9dbbd37df8a0849a0f383f06d9}{00077}}\ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{namespaceNeoFOAM_af3b37c9dbbd37df8a0849a0f383f06d9}{insert}}(NeoN::Dictionary\&\ neoDict,\ \textcolor{keyword}{const}\ Foam::entry\&\ entry)}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00078}00078\ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00079}00079\ \ \ \ \ \textcolor{keywordflow}{if}\ (checkEntryType<T>(entry))}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00080}00080\ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00081}00081\ \ \ \ \ \ \ \ \ neoDict.insert(\mbox{\hyperlink{namespaceNeoFOAM_a210b4b23048f0213451b13ac4b7a1873}{dictKey}}(entry),\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(entry.get<T>()));}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{true};}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00083}00083\ \ \ \ \ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00084}00084\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00085}00085\ \}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00086}00086\ }
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00087}00087\ NeoN::TokenList\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(\textcolor{keyword}{const}\ Foam::ITstream\&\ stream);}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00088}00088\ }
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00089}00089\ \textcolor{comment}{//\ To\ Foam}}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00090}\mbox{\hyperlink{namespaceNeoFOAM_ae5529700fe31e6531dc129ac14ad3966}{00090}}\ Foam::vector\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(\textcolor{keyword}{const}\ NeoN::Vec3\&\ in);}
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00091}00091\ }
-\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00092}00092\ \};\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00026}00026\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ T>}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00027}\mbox{\hyperlink{namespaceNeoFOAM_a59b79053c26ad967a2ac57d1e4d0b9bb}{00027}}\ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{namespaceNeoFOAM_a59b79053c26ad967a2ac57d1e4d0b9bb}{checkEntryType}}(\textcolor{keyword}{const}\ Foam::entry\&\ entry)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00028}00028\ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00029}00029\ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{true});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00030}00030\ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{true});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00031}00031\ \ \ \ \ \textcolor{keywordflow}{try}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00032}00032\ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00033}00033\ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ NOTE\ since\ get<T>\ this\ can\ cast\ int\ -\/>\ float\ or\ float\ -\/>\ int}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00034}00034\ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ we\ need\ to\ check\ whether\ the\ underlying\ token\ type\ actually\ matches}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00035}00035\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keyword}{constexpr}\ (std::is\_same\_v<T,\ NeoN::scalar>)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00036}00036\ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00037}00037\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (entry.stream().tokens().size()\ ==\ 1)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00038}00038\ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00039}00039\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordtype}{bool}\ isLabel\ =\ entry.stream().tokens()[0].type()\ ==\ Foam::token::tokenType::LABEL;}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00040}00040\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ we\ are\ testing\ whether\ the\ entryType\ is\ a\ scalar\ but\ the\ underlying\ token\ is}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00041}00041\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ a\ label}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00042}00042\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (isLabel)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00043}00043\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00044}00044\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00045}00045\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00046}00046\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00047}00047\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00048}00048\ \ \ \ \ \ \ \ \ entry.get<T>();}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00049}00049\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00050}00050\ \ \ \ \ \textcolor{keywordflow}{catch}\ (\textcolor{keyword}{const}\ Foam::IOerror\&\ ioErr)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00051}00051\ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00052}00052\ \ \ \ \ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{false});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00053}00053\ \ \ \ \ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{false});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00054}00054\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00055}00055\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00056}00056\ \ \ \ \ \textcolor{keywordflow}{catch}\ (\textcolor{keyword}{const}\ Foam::error\&\ err)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00057}00057\ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00058}00058\ \ \ \ \ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{false});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00059}00059\ \ \ \ \ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{false});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00061}00061\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00062}00062\ \ \ \ \ Foam::FatalError.throwExceptions(\textcolor{keyword}{false});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00063}00063\ \ \ \ \ Foam::FatalIOError.throwExceptions(\textcolor{keyword}{false});}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00064}00064\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{true};}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00065}00065\ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00066}00066\ }
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00067}00067\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ T>}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00068}\mbox{\hyperlink{namespaceNeoFOAM_af3b37c9dbbd37df8a0849a0f383f06d9}{00068}}\ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{namespaceNeoFOAM_af3b37c9dbbd37df8a0849a0f383f06d9}{insert}}(NeoN::Dictionary\&\ neoDict,\ \textcolor{keyword}{const}\ Foam::entry\&\ entry)}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00069}00069\ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00070}00070\ \ \ \ \ \textcolor{keywordflow}{if}\ (checkEntryType<T>(entry))}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00071}00071\ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00072}00072\ \ \ \ \ \ \ \ \ neoDict.insert(entry.keyword(),\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(entry.get<T>()));}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00073}00073\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{true};}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00074}00074\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00075}00075\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{false};}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00076}00076\ \}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00078}00078\ NeoN::TokenList\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(\textcolor{keyword}{const}\ Foam::ITstream\&\ stream);}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00079}00079\ }
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00080}00080\ \textcolor{comment}{//\ To\ Foam}}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00081}\mbox{\hyperlink{namespaceNeoFOAM_ae5529700fe31e6531dc129ac14ad3966}{00081}}\ Foam::vector\ \mbox{\hyperlink{namespaceNeoFOAM_af69b228bd9e492814da093da0a51d1ac}{convert}}(\textcolor{keyword}{const}\ NeoN::Vec3\&\ in);}
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00082}00082\ }
+\DoxyCodeLine{\Hypertarget{convert_8hpp_source_l00083}00083\ \};\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
 
 \end{DoxyCode}

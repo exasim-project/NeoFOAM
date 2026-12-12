@@ -117,7 +117,7 @@ works for any solver, because the classes are declared on its spec.
 
  .. code-block:: none
 
-    config classes: ['ControlDictConfig', 'PreprocessConfig', 'BlockMeshDictConfig', 'SnappyHexMeshDictConfig', 'TelemetryDictConfig', 'PostProcessConfig', 'SetFieldsConfig', 'Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'Simple_fvSchemes', 'Simple_fvSolution', 'SimpleAlgorithmConfig', 'TransportPropertiesConfig', 'TurbulencePropertiesConfig', 'KEpsilonCoeffs', 'KOmegaSSTCoeffs', 'SpalartAllmarasCoeffs', 'BoussinesqConfig', 'GravityConfig', 'boussinesq_fvSchemes', 'boussinesq_fvSolution', 'p_rghFieldConfig', 'TFieldConfig', 'alphatFieldConfig', 'CourantConfig', 'MaxDeltaTConfig', 'MRFPropertiesConfig', 'FvOptionsConfig']
+    config classes: ['ControlDictConfig', 'PreprocessConfig', 'BlockMeshDictConfig', 'SnappyHexMeshDictConfig', 'TelemetryDictConfig', 'PostProcessConfig', 'SetFieldsConfig', 'Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'Simple_fvSchemes', 'Simple_fvSolution', 'SimpleAlgorithmConfig', 'TransportPropertiesConfig', 'TurbulencePropertiesConfig', 'KEpsilonCoeffs', 'kEpsilon_fvSchemes', 'kEpsilon_fvSolution', 'KOmegaSSTCoeffs', 'kOmegaSST_fvSchemes', 'kOmegaSST_fvSolution', 'kOmegaSST_wallDist', 'realizableKE_fvSchemes', 'realizableKE_fvSolution', 'SpalartAllmarasCoeffs', 'SpalartAllmaras_fvSchemes', 'SpalartAllmaras_fvSolution', 'SpalartAllmaras_wallDist', 'BoussinesqConfig', 'GravityConfig', 'boussinesq_fvSchemes', 'boussinesq_fvSolution', 'p_rghFieldConfig', 'TFieldConfig', 'alphatFieldConfig', 'CourantConfig', 'MaxDeltaTConfig', 'MRFPropertiesConfig', 'FvOptionsConfig']
     ControlDictConfig            fields: ['application', 'deltaT', 'endTime', 'startTime', 'writeBackend', 'writeControl', 'writeInterval']
     PreprocessConfig             fields: ['tools']
     BlockMeshDictConfig          fields: ['blocks', 'boundary', 'edges', 'merge_patch_pairs', 'scale', 'vertices']
@@ -126,23 +126,33 @@ works for any solver, because the classes are declared on its spec.
     PostProcessConfig            fields: ['tables']
     SetFieldsConfig              fields: ['defaults', 'regions']
     Pimple_fvSchemes             fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'interpolationSchemes', 'laplacianSchemes', 'snGradSchemes']
-    Pimple_fvSolution            fields: ['PIMPLE', 'solvers']
+    Pimple_fvSolution            fields: ['PIMPLE', 'relaxationFactors', 'solvers']
     PimpleAlgorithmConfig        fields: ['finalOnLastPimpleIterOnly', 'momentumPredictor', 'nCorrectors', 'nNonOrthogonalCorrectors', 'nOuterCorrectors', 'turbCorr', 'turbOnFinalIterOnly']
     DynamicMeshControls          fields: ['checkMeshCourantNo', 'correctPhi', 'moveMeshOuterCorrectors']
     UFieldConfig                 fields: ['FoamFile', 'boundaryField', 'dimensions', 'internalField']
     pFieldConfig                 fields: ['FoamFile', 'boundaryField', 'dimensions', 'internalField']
     Simple_fvSchemes             fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'interpolationSchemes', 'laplacianSchemes', 'snGradSchemes']
-    Simple_fvSolution            fields: ['SIMPLE', 'solvers']
+    Simple_fvSolution            fields: ['SIMPLE', 'relaxationFactors', 'solvers']
     SimpleAlgorithmConfig        fields: ['consistent', 'momentumPredictor', 'nNonOrthogonalCorrectors']
     TransportPropertiesConfig    fields: ['nu', 'transportModel']
     TurbulencePropertiesConfig   fields: ['LES', 'RAS', 'simulationType']
     KEpsilonCoeffs               fields: ['C1', 'C2', 'C3', 'Cmu', 'sigmaEps', 'sigmak']
+    kEpsilon_fvSchemes           fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'laplacianSchemes']
+    kEpsilon_fvSolution          fields: ['relaxationFactors', 'solvers']
     KOmegaSSTCoeffs              fields: ['a1', 'alphaK1', 'alphaK2', 'alphaOmega1', 'alphaOmega2', 'b1', 'beta1', 'beta2', 'betaStar', 'c1', 'gamma1', 'gamma2']
+    kOmegaSST_fvSchemes          fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'laplacianSchemes']
+    kOmegaSST_fvSolution         fields: ['relaxationFactors', 'solvers']
+    kOmegaSST_wallDist           fields: ['method']
+    realizableKE_fvSchemes       fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'laplacianSchemes']
+    realizableKE_fvSolution      fields: ['relaxationFactors', 'solvers']
     SpalartAllmarasCoeffs        fields: ['Cb1', 'Cb2', 'Cs', 'Cv1', 'Cw2', 'Cw3', 'kappa', 'sigmaNut']
+    SpalartAllmaras_fvSchemes    fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'laplacianSchemes']
+    SpalartAllmaras_fvSolution   fields: ['relaxationFactors', 'solvers']
+    SpalartAllmaras_wallDist     fields: ['method']
     BoussinesqConfig             fields: ['Pr', 'Prt', 'TRef', 'beta', 'hRef']
     GravityConfig                fields: ['FoamFile', 'dimensions', 'value']
-    boussinesq_fvSchemes         fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'interpolationSchemes', 'laplacianSchemes', 'snGradSchemes']
-    boussinesq_fvSolution        fields: ['solvers']
+    boussinesq_fvSchemes         fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'laplacianSchemes', 'snGradSchemes']
+    boussinesq_fvSolution        fields: ['relaxationFactors', 'solvers']
     p_rghFieldConfig             fields: ['FoamFile', 'boundaryField', 'dimensions', 'internalField']
     TFieldConfig                 fields: ['FoamFile', 'boundaryField', 'dimensions', 'internalField']
     alphatFieldConfig            fields: ['FoamFile', 'boundaryField', 'dimensions', 'internalField']
@@ -185,7 +195,7 @@ carry no ``io_config``.
 
  .. code-block:: none
 
-    dict files: ['constant/MRFProperties', 'constant/fvOptions', 'constant/g', 'constant/transportProperties', 'constant/transportProperties', 'constant/turbulenceProperties', 'system/blockMeshDict', 'system/controlDict', 'system/controlDict', 'system/controlDict', 'system/controlDict', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/postProcess.yaml', 'system/preprocess.yaml', 'system/setFields.yaml', 'system/snappyHexMeshDict']
+    dict files: ['constant/MRFProperties', 'constant/fvOptions', 'constant/g', 'constant/transportProperties', 'constant/transportProperties', 'constant/turbulenceProperties', 'system/blockMeshDict', 'system/controlDict', 'system/controlDict', 'system/controlDict', 'system/controlDict', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSchemes', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/fvSolution', 'system/postProcess.yaml', 'system/preprocess.yaml', 'system/setFields.yaml', 'system/snappyHexMeshDict']
     0/* fields: ['0/T', '0/U', '0/alphat', '0/p', '0/p_rgh']
 
 
@@ -233,7 +243,7 @@ JSON Schema of every class — the form most agent / UI tooling consumes.
  .. code-block:: none
 
     ControlDictConfig fields: ['application', 'deltaT', 'endTime', 'startTime', 'writeBackend', 'writeControl', 'writeInterval']
-    JSON schema keys        : ['ControlDictConfig', 'PreprocessConfig', 'BlockMeshDictConfig', 'SnappyHexMeshDictConfig', 'TelemetryDictConfig', 'PostProcessConfig', 'SetFieldsConfig', 'Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'Simple_fvSchemes', 'Simple_fvSolution', 'SimpleAlgorithmConfig', 'TransportPropertiesConfig', 'TurbulencePropertiesConfig', 'KEpsilonCoeffs', 'KOmegaSSTCoeffs', 'SpalartAllmarasCoeffs', 'BoussinesqConfig', 'GravityConfig', 'boussinesq_fvSchemes', 'boussinesq_fvSolution', 'p_rghFieldConfig', 'TFieldConfig', 'alphatFieldConfig', 'CourantConfig', 'MaxDeltaTConfig', 'MRFPropertiesConfig', 'FvOptionsConfig']
+    JSON schema keys        : ['ControlDictConfig', 'PreprocessConfig', 'BlockMeshDictConfig', 'SnappyHexMeshDictConfig', 'TelemetryDictConfig', 'PostProcessConfig', 'SetFieldsConfig', 'Pimple_fvSchemes', 'Pimple_fvSolution', 'PimpleAlgorithmConfig', 'DynamicMeshControls', 'UFieldConfig', 'pFieldConfig', 'Simple_fvSchemes', 'Simple_fvSolution', 'SimpleAlgorithmConfig', 'TransportPropertiesConfig', 'TurbulencePropertiesConfig', 'KEpsilonCoeffs', 'kEpsilon_fvSchemes', 'kEpsilon_fvSolution', 'KOmegaSSTCoeffs', 'kOmegaSST_fvSchemes', 'kOmegaSST_fvSolution', 'kOmegaSST_wallDist', 'realizableKE_fvSchemes', 'realizableKE_fvSolution', 'SpalartAllmarasCoeffs', 'SpalartAllmaras_fvSchemes', 'SpalartAllmaras_fvSolution', 'SpalartAllmaras_wallDist', 'BoussinesqConfig', 'GravityConfig', 'boussinesq_fvSchemes', 'boussinesq_fvSolution', 'p_rghFieldConfig', 'TFieldConfig', 'alphatFieldConfig', 'CourantConfig', 'MaxDeltaTConfig', 'MRFPropertiesConfig', 'FvOptionsConfig']
 
 
 
@@ -309,14 +319,13 @@ validated content.
       PydanticSerializationUnexpectedValue(Expected `_interpolationSchemes` - serialized value may not be as expected [field_name='interpolationSchemes', input_value={'default': 'linear'}, input_type=dict])
       PydanticSerializationUnexpectedValue(Expected `_snGradSchemes` - serialized value may not be as expected [field_name='snGradSchemes', input_value={'default': 'corrected'}, input_type=dict])
       return self.__pydantic_serializer__.to_python(
-      values : {'ddtSchemes': {'default': 'Euler'}, 'divSchemes': {'div(phi,U)': 'Gauss linearUpwind grad(U)', 'div((nuEff*dev2(T(grad(U)))))': 'Gauss linear', 'default': 'none', 'turbulence': 'Gauss upwind', 'div(phi,k)': 'Gauss upwind', 'div(phi,epsilon)': 'Gauss upwind', 'div(phi,nuTilda)': 'Gauss upwind', 'div(phi,R)': 'Gauss upwind', 'div(R)': 'Gauss linear'}, 'gradSchemes': {'default': 'Gauss linear'}, 'laplacianSchemes': {'laplacian(nuEff,U)': 'Gauss linear corrected', 'laplacian(rAU,p)': 'Gauss linear corrected', 'default': 'Gauss linear corrected', 'laplacian(DkEff,k)': 'Gauss linear corrected', 'laplacian(DepsilonEff,epsilon)': 'Gauss linear corrected', 'laplacian(DnuTildaEff,nuTilda)': 'Gauss linear corrected'}, 'interpolationSchemes': {'default': 'linear'}, 'snGradSchemes': {'default': 'corrected'}, 'FoamFile': {'version': '2', 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSchemes'}}
+      values : {'ddtSchemes': {'default': 'Euler'}, 'divSchemes': {'div(phi,U)': 'Gauss linearUpwind grad(U)', 'div((nuEff*dev2(T(grad(U)))))': 'Gauss linear', 'default': 'none', 'turbulence': 'Gauss upwind', 'div(phi,k)': 'Gauss upwind', 'div(phi,epsilon)': 'Gauss upwind', 'div(phi,nuTilda)': 'Gauss upwind', 'div(phi,R)': 'Gauss upwind', 'div(R)': 'Gauss linear'}, 'gradSchemes': {'default': 'Gauss linear'}, 'laplacianSchemes': {'laplacian(nuEff,U)': 'Gauss linear corrected', 'laplacian(rAU,p)': 'Gauss linear corrected', 'default': 'Gauss linear corrected', 'laplacian(DkEff,k)': 'Gauss linear corrected', 'laplacian(DepsilonEff,epsilon)': 'Gauss linear corrected', 'laplacian(DnuTildaEff,nuTilda)': 'Gauss linear corrected'}, 'interpolationSchemes': {'default': 'linear'}, 'snGradSchemes': {'default': 'corrected'}, 'FoamFile': {'version': 2.0, 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSchemes'}}
 
     Pimple_fvSolution  ->  system/fvSolution
     /home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
-      PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'nNonOrthogonalCorrector...'0', 'nCorrectors': '2'}, input_type=dict])
-      PydanticSerializationUnexpectedValue(Expected `_solvers` - serialized value may not be as expected [field_name='solvers', input_value={'U': {'solver': 'smoothS...her': 'DICGaussSeidel'}}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'nNonOrthogonalCorrectors': 0, 'nCorrectors': 2}, input_type=dict])
       return self.__pydantic_serializer__.to_python(
-      values : {'PIMPLE': {'nNonOrthogonalCorrectors': '0', 'nCorrectors': '2'}, 'solvers': {'U': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': '1e-05', 'relTol': '0.1'}, 'UFinal': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': '1e-05', 'relTol': '0'}, 'p': {'solver': 'GAMG', 'tolerance': '1e-07', 'relTol': '0.01', 'smoother': 'DICGaussSeidel'}, 'pFinal': {'solver': 'GAMG', 'tolerance': '1e-07', 'relTol': '0', 'smoother': 'DICGaussSeidel'}}, 'FoamFile': {'version': '2', 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSolution'}}
+      values : {'solvers': {'p': {'solver': 'GAMG', 'tolerance': 1e-07, 'relTol': 0.01, 'smoother': 'DICGaussSeidel'}, 'pFinal': {'solver': 'GAMG', 'tolerance': 1e-07, 'relTol': 0, 'smoother': 'DICGaussSeidel'}, 'U': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': 1e-05, 'relTol': 0.1}, 'UFinal': {'solver': 'smoothSolver', 'smoother': 'symGaussSeidel', 'tolerance': 1e-05, 'relTol': 0}}, 'relaxationFactors': None, 'PIMPLE': {'nNonOrthogonalCorrectors': 0, 'nCorrectors': 2}, 'FoamFile': {'version': 2.0, 'format': 'ascii', 'class': 'dictionary', 'object': 'fvSolution'}}
 
     PimpleAlgorithmConfig  ->  system/fvSolution
       subdict: PIMPLE
@@ -333,13 +342,13 @@ validated content.
       values : {'writeControl': 'adjustable', 'writeInterval': 0.01, 'startTime': 0.0}
 
     ControlDictConfig  ->  system/controlDict
-      values : {'writeControl': 'adjustable', 'writeInterval': 0.01, 'startTime': 0.0, 'endTime': 0.3, 'deltaT': 0.0001, 'application': 'pimpleFoam', 'writeBackend': 'runtime'}
+      values : {'writeControl': 'adjustable', 'writeInterval': 0.01, 'startTime': 0, 'endTime': 0.3, 'deltaT': 0.0001, 'application': 'pimpleFoam', 'writeBackend': 'runtime'}
 
     TransportPropertiesConfig  ->  constant/transportProperties
       values : {'transportModel': 'Newtonian', 'nu': 1e-05}
 
     CourantConfig  ->  system/controlDict
-      values : {'maxCo': 5.0}
+      values : {'maxCo': 5}
 
 
 
@@ -372,7 +381,7 @@ schema an agent fills to scaffold a case.
  .. code-block:: none
 
     Pimple_fvSchemes             fields: ['ddtSchemes', 'divSchemes', 'gradSchemes', 'interpolationSchemes', 'laplacianSchemes', 'snGradSchemes']
-    Pimple_fvSolution            fields: ['PIMPLE', 'solvers']
+    Pimple_fvSolution            fields: ['PIMPLE', 'relaxationFactors', 'solvers']
     PimpleAlgorithmConfig        fields: ['finalOnLastPimpleIterOnly', 'momentumPredictor', 'nCorrectors', 'nNonOrthogonalCorrectors', 'nOuterCorrectors', 'turbCorr', 'turbOnFinalIterOnly']
     DynamicMeshControls          fields: ['checkMeshCourantNo', 'correctPhi', 'moveMeshOuterCorrectors']
     UFieldConfig                 fields: ['FoamFile', 'boundaryField', 'dimensions', 'internalField']
@@ -504,8 +513,8 @@ transport config. We print its values so nothing is lost.
       PydanticSerializationUnexpectedValue(Expected `_snGradSchemes` - serialized value may not be as expected [field_name='snGradSchemes', input_value={'default': 'uncorrected'}, input_type=dict])
       return self.__pydantic_serializer__.to_python(
     /home/runner/work/_temp/micromamba/envs/neon/lib/python3.12/site-packages/pydantic/main.py:520: UserWarning: Pydantic serializer warnings:
-      PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'pRefCell': 0, 'pRefValu...hogonalCorrectors': '0'}, input_type=dict])
-      PydanticSerializationUnexpectedValue(Expected `_solvers` - serialized value may not be as expected [field_name='solvers', input_value={'U': {'solver': 'PBiCGSt...'1e-08', 'relTol': '0'}}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `RelaxationFactors` - serialized value may not be as expected [field_name='relaxationFactors', input_value={'equations': {'U': 1, 'UFinal': 1}}, input_type=dict])
+      PydanticSerializationUnexpectedValue(Expected `_PIMPLE` - serialized value may not be as expected [field_name='PIMPLE', input_value={'pRefCell': 0, 'pRefValu...rthogonalCorrectors': 0}, input_type=dict])
       return self.__pydantic_serializer__.to_python(
 
 
@@ -649,7 +658,7 @@ See also
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.047 seconds)
+   **Total running time of the script:** (0 minutes 0.110 seconds)
 
 
 .. _sphx_glr_download_auto_how-to_example_collect_and_save_configs.py:

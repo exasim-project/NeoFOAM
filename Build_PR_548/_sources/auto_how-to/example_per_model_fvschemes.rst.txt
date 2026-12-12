@@ -92,7 +92,7 @@ rather than constructing the dictionaries inline.
 
  .. code-block:: none
 
-    case_dir = /tmp/neofoam_fvschemes_x95jtw7c
+    case_dir = /tmp/neofoam_fvschemes_g3ow33dq
 
 
 
@@ -200,7 +200,7 @@ GradScheme, …).
     )
     print(
         "PimpleFvSolution.solvers :",
-        sorted(PimpleFvSolution.model_fields["solvers"].annotation.model_fields),
+        sorted(PimpleFvSolution.required_solvers()),
     )
 
 
@@ -239,7 +239,7 @@ matches its scheme union).
 
     print("schemes.divSchemes.div_phi_U  :", schemes.divSchemes.div_phi_U)
     print("schemes.gradSchemes.grad_U    :", schemes.gradSchemes.grad_U)
-    print("solution.solvers.U            :", solution.solvers.U)
+    print('solution.solvers["U"]         :', solution.solvers["U"])
 
 
 
@@ -252,7 +252,7 @@ matches its scheme union).
 
     schemes.divSchemes.div_phi_U  : type='Gauss' interpolation=Linear(type='linear')
     schemes.gradSchemes.grad_U    : type='Gauss' interpolation=Linear(type='linear')
-    solution.solvers.U            : {'solver': 'PBiCG', 'tolerance': 1e-06}
+    solution.solvers["U"]         : {'solver': 'PBiCG', 'tolerance': 1e-06}
 
 
 
@@ -356,7 +356,7 @@ See also
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.012 seconds)
+   **Total running time of the script:** (0 minutes 0.014 seconds)
 
 
 .. _sphx_glr_download_auto_how-to_example_per_model_fvschemes.py:
