@@ -64,7 +64,7 @@ from neofoam.foam.schemes import (
     SnGradScheme,
     Upwind,
 )
-from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy, Label
 from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
 from neofoam.linear_solvers import SOLVERS, Keyed
 from neofoam.linear_solvers.ginkgo.solvers import check_config_file
@@ -309,8 +309,8 @@ def _canonical_solver(alias: str) -> dict[str, Any]:
 _CONTROLS: dict[str, TypeAdapter[Any]] = {
     "tolerance": TypeAdapter(float),
     "relTol": TypeAdapter(float),
-    "maxIter": TypeAdapter(int),
-    "minIter": TypeAdapter(int),
+    "maxIter": TypeAdapter(Label),
+    "minIter": TypeAdapter(Label),
 }
 
 
@@ -324,7 +324,7 @@ def _as_number(key: str, value: Any) -> Any:
         # A coupled solver sets one control per component, ``(1e-05 1e-05 1e-05)``: kept
         # as read so the file round-trips, yet each component must be a number.
         for component in text[1:-1].split():
-            adapter.validate_python(component)
+            adapter.validate_json(component)  # a token parses as a number: a label refuses 50.0
         return value
     return adapter.validate_python(value)
 
@@ -696,7 +696,9 @@ class fvSolution(BaseConfig):
             out["solvers"] = solvers_out
         for section_name, entries in cls._pending_sections.items():
             # A sub-dict control (``residualControl``) has no runnable scalar to seed.
-            aliases = [alias for _attr, (vt, alias, _opt) in entries.items() if vt in (int, float)]
+            aliases = [
+                alias for _attr, (vt, alias, _opt) in entries.items() if vt in (int, Label, float)
+            ]
             block = _canonical_controls(section_name, aliases)
             if block:
                 out[section_name] = block

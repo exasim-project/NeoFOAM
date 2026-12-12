@@ -62,7 +62,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import mentions
+from neofoam.io import Label, mentions
 from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
 from neofoam.solver.pisoControl import PisoControl
 
@@ -88,11 +88,11 @@ _ResidualControl = create_model("ResidualControl", U=(Optional[Any], None), p=(O
 # open domain doesn't.
 PimpleNeoNFvSolution.add_controls(
     "PIMPLE",
-    nOuterCorrectors=int,
-    nCorrectors=int,
-    nNonOrthogonalCorrectors=int,
+    nOuterCorrectors=Label,
+    nCorrectors=Label,
+    nNonOrthogonalCorrectors=Label,
     residualControl=Annotated[dict[str, Any], DeclaredEntries(_ResidualControl)],
-    pRefCell=int,
+    pRefCell=Label,
     pRefValue=float,
 )
 

@@ -45,7 +45,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import OF, BaseConfig, IOStrategy, mentions
+from neofoam.io import OF, BaseConfig, IOStrategy, Label, mentions
 
 from ..advectionModel import Model, advectionModel
 from ..shared import MixtureProtocol, alpha_sub_cycle, shared_field_build_steps
@@ -65,7 +65,7 @@ class AlphaSubCyclesConfig(BaseConfig):
     Not declared on a model: the per-spec ``fvSolution`` slice round-trips the block.
     """
 
-    nAlphaSubCycles: int = 1
+    nAlphaSubCycles: Label = 1
 
 
 @IOStrategy(OF("constant/porosityProperties"))

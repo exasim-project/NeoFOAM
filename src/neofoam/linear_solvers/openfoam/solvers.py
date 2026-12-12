@@ -13,6 +13,7 @@ from typing import Annotated, Literal, Optional
 from pydantic import Field
 
 from neofoam.core.field_metadata import advanced
+from neofoam.io.label import Label
 from neofoam.linear_solvers.base import OPEN, LinearSolverPlugin, linear_solver
 from neofoam.linear_solvers.openfoam.preconditioners import (
     SMOOTHERS,
@@ -38,8 +39,8 @@ from neofoam.linear_solvers.openfoam.preconditioners import (
 #: ``lduMatrix::solver::readControls`` as hints.
 FoamTolerance = Annotated[Optional[float], Field(None, json_schema_extra={"nfDefaultHint": 1e-06})]
 FoamRelTol = Annotated[Optional[float], Field(None, json_schema_extra={"nfDefaultHint": 0})]
-FoamMaxIter = Annotated[Optional[int], Field(None, json_schema_extra={"nfDefaultHint": 1000})]
-FoamMinIter = Annotated[Optional[int], advanced(None, default_hint=0)]
+FoamMaxIter = Annotated[Optional[Label], Field(None, json_schema_extra={"nfDefaultHint": 1000})]
+FoamMinIter = Annotated[Optional[Label], advanced(None, default_hint=0)]
 
 
 @linear_solver
@@ -145,7 +146,7 @@ class smoothSolver(LinearSolverPlugin):  # noqa: N801
     maxIter: FoamMaxIter
     minIter: FoamMinIter
     smoother: Optional[str] = Field(None, examples=SMOOTHERS)
-    nSweeps: Optional[int] = advanced(None, default_hint=1)
+    nSweeps: Optional[Label] = advanced(None, default_hint=1)
 
 
 @linear_solver

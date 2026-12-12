@@ -126,7 +126,8 @@ class _GravityHeader(BaseModel):
     headerless configs).
     """
 
-    model_config = ConfigDict(extra="allow", populate_by_name=True)
+    # ``version 2.0;`` reads as a scalar; the header keeps it as the word it is.
+    model_config = ConfigDict(extra="allow", populate_by_name=True, coerce_numbers_to_str=True)
 
     version: str = "2.0"
     format: str = "ascii"

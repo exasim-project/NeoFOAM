@@ -21,7 +21,7 @@ import pybFoam.multiphase as multiphase
 from pybFoam import fvc, surfaceScalarField, volScalarField
 
 from neofoam.framework.initialization import field, model
-from neofoam.io import OF, BaseConfig, IOStrategy, Switch
+from neofoam.io import OF, BaseConfig, IOStrategy, Label, Switch
 
 
 class MixtureProtocol(Protocol):
@@ -52,8 +52,8 @@ class AlphaControlsConfig(BaseConfig):
     the per-spec ``fvSolution`` slice already round-trips the block.
     """
 
-    nAlphaCorr: int = 1
-    nAlphaSubCycles: int = 1
+    nAlphaCorr: Label = 1
+    nAlphaSubCycles: Label = 1
     MULESCorr: Switch = False
     alphaApplyPrevCorr: Switch = False
 

@@ -3,8 +3,9 @@
 
 """OpenFOAM dictionary reading and writing strategy via pybFoam.
 
-Read path: convert the pybFoam dictionary to a plain ``dict`` of strings and
-nested dicts, then coerce primitive scalars (``int``, ``float``, ``bool``)
+Read path: convert the pybFoam dictionary to a plain ``dict`` of leaves as
+pybFoam types them (a label, a scalar, a word; a multi-token entry as its text)
+and nested dicts, then coerce the remaining text scalars (``int``, ``float``, ``bool``)
 to the types the Pydantic model declares via :data:`READ_DISPATCH` — so
 callers using ``BaseConfig.load(validate=False)`` see typed values
 (matching the JSON/YAML strategies, which get them for free from their
@@ -104,7 +105,7 @@ def _field_aliases(section: type[BaseModel]) -> list[str]:
 
 
 def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
-    """Convert a dictionary into a plain ``dict`` of strings/sub-dicts.
+    """Convert a dictionary into a plain ``dict`` of typed leaves and sub-dicts.
 
     Only literal entries are taken: a regex entry such as ``"(U|k)"`` is no key of
     the result. A key a field of ``section`` is read from that no literal entry
@@ -127,32 +128,12 @@ def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dic
 
 
 def _entry(foam_dict: Dictionary, key: str, section: Optional[type[BaseModel]]) -> Any:
-    """One leaf as OpenFOAM text, or a sub-dict converted with its declared section model."""
+    """One leaf as pybFoam types it, or a sub-dict converted with its declared section model."""
     value = foam_dict[key]
     if isinstance(value, Dictionary):
         return _to_python(value, _section_model(section, key))
-    if isinstance(value, list) and _is_list_field(section, key):
-        return value  # NeoN / mapping: the typed list (pybFoam gives a list as text)
-    return _as_text(value)
-
-
-def _as_text(value: Any) -> str:
-    """A leaf as OpenFOAM text: config schemas parse text (schemes, dimensioned values)."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, list):
-        return " ".join(_as_text(v) for v in value)
-    return str(value)
-
-
-def _is_list_field(section: Optional[type[BaseModel]], key: str) -> bool:
-    """Whether ``section`` reads ``key`` into a ``list``/``tuple`` field."""
-    if section is None:
-        return False
-    for name, info in section.model_fields.items():
-        if _alias(name, info) == key:
-            return get_origin(info.annotation) in (list, tuple)
-    return False
+    # The field type validates the value: no text round trip, so ``2.0`` reaches an int as 2.0.
+    return value
 
 
 @dataclass(frozen=True)

@@ -42,20 +42,6 @@ def declared_solvers(slices: Iterable[type[fvSolution]]) -> list[str]:
     return list(dict.fromkeys(name for cls in slices for name in cls.declared_solvers()))
 
 
-def _typed(value: Any) -> Any:
-    """A text leaf as the label, scalar or word the OpenFOAM-to-NeoN conversion makes of it."""
-    if isinstance(value, dict):
-        return {key: _typed(item) for key, item in value.items()}
-    if not isinstance(value, str):
-        return value
-    for parse in (int, float):
-        try:
-            return parse(value)
-        except ValueError:
-            continue
-    return value
-
-
 def _require_solvers(cls: type[fvSolution], solvers: dict[str, Any], case_dir: Path) -> None:
     """Raise for the first required entry of ``cls`` no key of the file covers."""
     for name in cls.required_solvers():
@@ -109,8 +95,7 @@ def fv_solution_entries(slices: Iterable[type[fvSolution]], case_dir: Path) -> d
     entries: dict[str, Any] = {}
     for cls in slices:
         _merged(entries, _slice_entries(cls, case_dir))
-    typed: dict[str, Any] = _typed(entries)
-    return typed
+    return entries
 
 
 def _section(target: Any, path: tuple[str, ...]) -> Any:

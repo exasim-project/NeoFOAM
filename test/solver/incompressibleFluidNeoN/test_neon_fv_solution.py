@@ -20,7 +20,9 @@ import neon._neon as nn  # NeoN Python bindings
 import pytest
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.foam import fvSolution
 from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
+from neofoam.framework.model import Model
 from neofoam.io import to_neon
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleNeoNFvSolution,
@@ -116,3 +118,15 @@ def test_regex_residual_control_ends_the_outer_loop_early(case_dir: Path) -> Non
         passes += 1
 
     assert passes == 2
+
+
+def test_fill_writes_an_open_solver_label_as_a_neon_int() -> None:
+    """``nSweeps 2;`` reaches NeoN as the int pybFoam reads, not a guessed-back text."""
+    case = Path(__file__).parent / "cases" / "typedSolverEntries"
+    sub = Model("TypedSolverEntries").config(fvSolution)
+    sub.add("U")
+    fv_solution = nn.Dictionary()
+
+    fill_fv_solution(fv_solution, [sub], case)
+
+    assert fv_solution.subDict("solvers").subDict("U").get_int("nSweeps") == 2

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from neofoam.io import OF, BaseConfig, IOStrategy, Switch
+from neofoam.io import OF, BaseConfig, IOStrategy, Label, Switch
 
 __all__ = [
     "DynamicMeshControls",
@@ -64,9 +64,9 @@ class PimpleAlgorithmConfig(BaseConfig):
     the stateful control — not this schema — decides what to reject.
     """
 
-    nOuterCorrectors: int = 1
-    nCorrectors: int = 1
-    nNonOrthogonalCorrectors: int = 0
+    nOuterCorrectors: Label = 1
+    nCorrectors: Label = 1
+    nNonOrthogonalCorrectors: Label = 0
     momentumPredictor: Switch = True
     turbCorr: Switch = True
     turbOnFinalIterOnly: Switch = True
@@ -92,6 +92,6 @@ class SimpleAlgorithmConfig(BaseConfig):
     still round-trips it.
     """
 
-    nNonOrthogonalCorrectors: int = 0
+    nNonOrthogonalCorrectors: Label = 0
     momentumPredictor: Switch = True
     consistent: Switch = False

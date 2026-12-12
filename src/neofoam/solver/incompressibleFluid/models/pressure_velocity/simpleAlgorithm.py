@@ -60,6 +60,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label
 
 from ..incompressibleFluidModel import Model
 from .control_factory import create_simple_control
@@ -73,7 +74,7 @@ SimpleFvSolution = simple.config(fvSolution)
 
 # Optional SIMPLE control keys read straight from ``system/fvSolution`` by
 # ``setRefCell`` — a closed domain needs a pressure reference.
-SimpleFvSolution.add_controls("SIMPLE", pRefCell=int, pRefValue=float)
+SimpleFvSolution.add_controls("SIMPLE", pRefCell=Label, pRefValue=float)
 
 # Declared so ``configurations(solver)`` and the MCP export the key set.
 # The runtime loads it with the spec's other configs (``PressureVelocityAlgorithm``).

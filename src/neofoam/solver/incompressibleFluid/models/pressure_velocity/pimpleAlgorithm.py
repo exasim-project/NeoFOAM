@@ -64,6 +64,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label
 
 from ..boussinesq import BoussinesqFvSchemes, BoussinesqFvSolution
 from ..incompressibleFluidModel import Model
@@ -85,7 +86,7 @@ PimpleFvSolution = pimple.config(fvSolution)
 # ``setRefCell`` (see ``create_pressure_reference``). A closed domain (no
 # fixed-pressure BC) needs a pressure reference; an open domain doesn't, so
 # these stay optional and only serialise when the case author sets them.
-PimpleFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
+PimpleFvSolution.add_controls("PIMPLE", pRefCell=Label, pRefValue=float)
 
 # Only the ``PIMPLE`` spelling is declared: a declared config is also written.
 # The runtime loads them with the spec's other configs; for a pisoFoam case

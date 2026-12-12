@@ -11,6 +11,7 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
 from neofoam.core.field_metadata import advanced
+from neofoam.io.label import Label
 from neofoam.linear_solvers.base import (
     OPEN,
     PRECONDITIONERS,
@@ -49,22 +50,26 @@ _PRECONDITIONERS = [
 # The options ``GAMGSolver`` and its agglomeration read, with OpenFOAM's defaults; a GAMG
 # solver and a GAMG preconditioner both declare them.
 NCellsInCoarsestLevel = Annotated[
-    Optional[int], advanced(None, group="Agglomeration", default_hint=10)
+    Optional[Label], advanced(None, group="Agglomeration", default_hint=10)
 ]
 Agglomerator = Annotated[
     Optional[str], advanced(None, group="Agglomeration", default_hint="faceAreaPair")
 ]
-MergeLevels = Annotated[Optional[int], advanced(None, group="Agglomeration", default_hint=1)]
+MergeLevels = Annotated[Optional[Label], advanced(None, group="Agglomeration", default_hint=1)]
 CacheAgglomeration = Annotated[
     Optional[str], advanced(None, group="Agglomeration", default_hint="true")
 ]
-NPreSweeps = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=0)]
-PreSweepsLevelMultiplier = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=1)]
-MaxPreSweeps = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=4)]
-NPostSweeps = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=2)]
-PostSweepsLevelMultiplier = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=1)]
-MaxPostSweeps = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=4)]
-NFinestSweeps = Annotated[Optional[int], advanced(None, group="Sweeps", default_hint=2)]
+NPreSweeps = Annotated[Optional[Label], advanced(None, group="Sweeps", default_hint=0)]
+PreSweepsLevelMultiplier = Annotated[
+    Optional[Label], advanced(None, group="Sweeps", default_hint=1)
+]
+MaxPreSweeps = Annotated[Optional[Label], advanced(None, group="Sweeps", default_hint=4)]
+NPostSweeps = Annotated[Optional[Label], advanced(None, group="Sweeps", default_hint=2)]
+PostSweepsLevelMultiplier = Annotated[
+    Optional[Label], advanced(None, group="Sweeps", default_hint=1)
+]
+MaxPostSweeps = Annotated[Optional[Label], advanced(None, group="Sweeps", default_hint=4)]
+NFinestSweeps = Annotated[Optional[Label], advanced(None, group="Sweeps", default_hint=2)]
 InterpolateCorrection = Annotated[
     Optional[str], advanced(None, group="Correction", default_hint="false")
 ]
@@ -103,9 +108,9 @@ class GAMG(PreconditionerPlugin):
     smoother: Optional[str] = advanced(None, group="Smoothing", examples=SMOOTHERS)
     tolerance: Optional[float] = advanced(None, group="Convergence")
     relTol: Optional[float] = advanced(None, group="Convergence")
-    maxIter: Optional[int] = advanced(None, group="Convergence")
-    minIter: Optional[int] = advanced(None, group="Convergence")
-    nVcycles: Optional[int] = advanced(None, group="Convergence", default_hint=2)
+    maxIter: Optional[Label] = advanced(None, group="Convergence")
+    minIter: Optional[Label] = advanced(None, group="Convergence")
+    nVcycles: Optional[Label] = advanced(None, group="Convergence", default_hint=2)
 
 
 #: A Krylov solver's preconditioner: a bare name, or a registered plugin with options.
