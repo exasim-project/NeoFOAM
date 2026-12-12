@@ -125,8 +125,7 @@ class _Backend(Protocol):
     def set(self, key: str, value: object) -> None: ...
     def overwrite(self, mapping: Mapping[str, Any]) -> None: ...
     def remove(self, key: str) -> None: ...
-    def sub_dict(self, key: str) -> "_Backend": ...
-    def sub_dict_or_add(self, key: str) -> "_Backend": ...
+    def sub_dict(self, key: str, *, create: bool = False) -> "_Backend": ...
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]: ...
     def write(self, path: Path) -> None: ...
 
@@ -158,7 +157,7 @@ class _OFBackend(_Backend):
 
     def set(self, key: str, value: object) -> None:
         if isinstance(value, Mapping):
-            self.sub_dict_or_add(key).overwrite(value)
+            self.sub_dict(key, create=True).overwrite(value)
             return
         writer = WRITE_DISPATCH.get(type(value))
         if writer is None:
@@ -175,15 +174,14 @@ class _OFBackend(_Backend):
     def remove(self, key: str) -> None:
         self.node.remove(self._stored(key))  # pybFoam >= 0.5.1; returns False when absent
 
-    def sub_dict(self, key: str) -> "_Backend":
+    def sub_dict(self, key: str, *, create: bool = False) -> "_Backend":
+        if create:
+            return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
         if self.found(key) and not self.has_dict(key):
             raise TypeError(f"Entry '{key}' is not a sub-dictionary")
         if not self.has_dict(key):
             raise KeyError(f"Subdict '{key}' not found")
         return _OFBackend(self.root, self.node.subDict(self._stored(key)), self.path)
-
-    def sub_dict_or_add(self, key: str) -> "_Backend":
-        return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
 
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
         return _read_fields(model_cls, _to_python(Dictionary(self.node), model_cls))
@@ -222,16 +220,13 @@ class _MapBackend(_Backend):
     def remove(self, key: str) -> None:
         self.node.pop(key, None)
 
-    def sub_dict(self, key: str) -> "_Backend":
+    def sub_dict(self, key: str, *, create: bool = False) -> "_Backend":
+        if create and not isinstance(self.node.get(key), dict):
+            self.node[key] = {}
         if self.found(key) and not self.has_dict(key):
             raise TypeError(f"Entry '{key}' is not a sub-dictionary")
         if not self.has_dict(key):
             raise KeyError(f"Subdict '{key}' not found")
-        return _MapBackend(self.root, self.node[key], self.path, self.fmt)
-
-    def sub_dict_or_add(self, key: str) -> "_Backend":
-        if not isinstance(self.node.get(key), dict):
-            self.node[key] = {}
         return _MapBackend(self.root, self.node[key], self.path, self.fmt)
 
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
@@ -561,7 +556,7 @@ class DictFile:
         keys = _as_tuple(key)
         node = self._backend
         for part in keys[:-1]:
-            node = node.sub_dict_or_add(part)
+            node = node.sub_dict(part, create=True)
         node.set(keys[-1], value)
 
     def remove(self, key: Key) -> None:
