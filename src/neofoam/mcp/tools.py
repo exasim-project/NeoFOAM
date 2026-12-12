@@ -15,6 +15,7 @@ the logic here (not in closures) makes it unit-testable without the ``mcp`` extr
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,7 @@ from neofoam.postprocess.config import spec_file as post_spec_file
 from neofoam.preprocess import SetFieldsConfig, resolve_regions
 from neofoam.preprocess.config import spec_file as set_fields_spec_file
 from neofoam.tooling import CaseAccessError, Workspace
+from neofoam.tooling.study import Study
 from neofoam.tooling.workflow.geometry import PatchSet
 from neofoam.tooling.workflow.geometry import build_mesh_inputs as _build
 from neofoam.tools import available_tools
@@ -95,6 +97,7 @@ PREPROCESS_TOOL_NAMES: tuple[str, ...] = ("save_preprocess",)
 VALIDATION_TOOL_NAMES: tuple[str, ...] = ("validate_case",)
 SCAFFOLDING_TOOL_NAMES: tuple[str, ...] = ("read_case", "load_case", "save_case")
 POSTPROCESS_TOOL_NAMES: tuple[str, ...] = ("post_catalog", "save_post")
+STUDY_TOOL_NAMES: tuple[str, ...] = ("study_export",)
 ALL_TOOL_NAMES: tuple[str, ...] = (
     INTROSPECTION_TOOL_NAMES
     + WORKSPACE_TOOL_NAMES
@@ -103,6 +106,7 @@ ALL_TOOL_NAMES: tuple[str, ...] = (
     + VALIDATION_TOOL_NAMES
     + SCAFFOLDING_TOOL_NAMES
     + POSTPROCESS_TOOL_NAMES
+    + STUDY_TOOL_NAMES
 )
 
 # -- introspection (case-free) ------------------------------------------------
@@ -515,3 +519,33 @@ def save_preprocess(
     case.mkdir(parents=True, exist_ok=True)
     report = write_configs(configs, case_dir=str(case))
     return PreprocessSaveDTO(written=sorted(report.keys()), tools=names)
+
+
+# -- parameter studies --------------------------------------------------------
+
+
+def study_export(
+    study: dict[str, Any],
+    workdir: str,
+    *,
+    study_dir: str | None = None,
+    workspace: Workspace | None = None,
+) -> str:
+    """Check a study JSON and every row, then write its Snakefile and ``study.json``.
+
+    Relative paths resolve against ``study_dir`` (else the workspace root, else the
+    current directory). ``workdir``, ``study_dir`` and every path the study reads are
+    confined through ``workspace`` (when given). A bad table or row raises
+    ``ValueError`` naming the table and run. No code runs: the JSON's ``final`` holds
+    the final function's contract. Returns the Snakefile's path; running it
+    (``snakemake --cores N`` in ``workdir``) is the caller's job.
+    """
+    if study_dir:
+        base_dir = _confine_existing(study_dir, workspace, kind="study_dir")
+    else:
+        base_dir = workspace.root if workspace else Path.cwd()
+    loaded = Study.from_json(study, base_dir=base_dir)
+    if workspace is not None:
+        for path in loaded.paths():
+            workspace.resolve(os.path.relpath(path, workspace.root), kind="study path")
+    return str(loaded.export(_confine(workdir, workspace)))

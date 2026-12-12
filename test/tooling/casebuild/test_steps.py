@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``.
+"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``, ``set_fields``,
+``run``, ``take``.
 
 Meshing steps are tested in ``test_meshing``.
 
@@ -20,9 +21,14 @@ an ``#include`` (``controlDict``), the scoped ``$..a``, ``$.a`` and ``$:a``, ``$
 and ``"#?q"``, which OpenFOAM still reads as a variable and a directive. A rewrite through
 pybFoam would expand or abort on each, so ``patch`` refuses them; its ``fvSchemes`` spells
 ``$`` and ``#`` only in comments, quoted regex keys and a quoted value.
+
+A ``run`` with an ``np`` above 1 goes through ``mpirun``; ``fakeMpi`` puts a stand-in
+first on ``PATH`` that records its arguments in ``mpirun.argv`` and runs the program
+once, so the tests need no MPI.
 """
 
 import json
+import os
 import re
 import shutil
 from collections.abc import Callable
@@ -42,21 +48,30 @@ from neofoam.tooling.casebuild import (
     copy,
     from_template,
     patch,
+    run,
     set_fields,
+    take,
     write,
 )
+from neofoam.tools.block_mesh import BlockMeshDictConfig
 
 CAVITY = Path(__file__).parent / "cases" / "cavity"
 DAM_BREAK = Path(__file__).parents[3] / "tutorials" / "damBreak"
 REGEX_KEYS = Path(__file__).parent / "cases" / "regexKeys"
 LITERAL_DOTTED_KEYS = Path(__file__).parent / "cases" / "literalDottedKeys"
 MACROS = Path(__file__).parent / "cases" / "macros"
+FAKE_MPI = Path(__file__).parent / "cases" / "fakeMpi"
 
 
 def _staged(tmp_path: Path, template: Path = CAVITY) -> CaseDir:
     dst = tmp_path / "case"
     shutil.copytree(template, dst)
     return CaseDir(dst)
+
+
+@pytest.fixture
+def fake_mpirun(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", f"{FAKE_MPI}{os.pathsep}{os.environ['PATH']}")
 
 
 def _solvers(case: CaseDir) -> pyf.dictionary:
@@ -317,3 +332,66 @@ def test_set_fields_without_a_set_fields_dict_raises_with_the_log(tmp_path: Path
         RuntimeError, match=r"(?s)setFields failed in .*cannot find file.*setFieldsDict"
     ):
         pipeline.build_at(tmp_path / "c")
+
+
+def test_run_logs_the_program_output_in_the_case(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    run("echo", "meshed")(case)
+    assert (case.path / "log.echo").read_text() == "meshed\n"
+
+
+def test_run_raises_naming_the_failed_command(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    with pytest.raises(RuntimeError, match="false failed"):
+        run("false")(case)
+
+
+def test_run_raises_naming_a_declared_output_it_did_not_write(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    with pytest.raises(RuntimeError, match="did not write"):
+        run("true", outputs=["result.csv"])(case)
+
+
+def test_run_logs_in_the_file_it_is_given(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    run("echo", "meshed", log="log.second")(case)
+    assert (case.path / "log.second").read_text() == "meshed\n"
+
+
+@pytest.mark.usefixtures("fake_mpirun")
+def test_run_fills_its_np_into_threads_in_an_arg(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    run("echo", "cores", "{threads}", np=3)(case)
+    assert (case.path / "log.echo").read_text() == "cores 3\n"
+
+
+@pytest.mark.usefixtures("fake_mpirun")
+def test_run_with_np_above_one_runs_the_program_under_mpirun(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | run("echo", "solved", np=2)).build_at(tmp_path / "c")
+    assert (case.path / "mpirun.argv").read_text().splitlines() == ["-np", "2", "echo", "solved"]
+
+
+@pytest.mark.usefixtures("fake_mpirun")
+def test_run_under_mpirun_logs_under_the_program_name(tmp_path: Path) -> None:
+    case = (from_template(CAVITY) | run("echo", "solved", np=2)).build_at(tmp_path / "c")
+    assert (case.path / "log.echo").read_text() == "solved\n"
+
+
+@pytest.mark.parametrize("launcher", ["mpirun", "/usr/bin/mpiexec"])
+def test_run_with_np_refuses_an_explicit_mpi_launcher(launcher: str) -> None:
+    with pytest.raises(ValueError, match="np= already runs the program under mpirun"):
+        run(launcher, "-np", "4", "icoFoam", np=4)
+
+
+def test_configs_lays_a_payload_over_the_config_the_case_holds(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    configs({BlockMeshDictConfig: {"blocks": [{"cells": [7, 8, 1]}]}})(case)
+    written = BlockMeshDictConfig.load(case_dir=case.path).blocks[0]
+    template = BlockMeshDictConfig.load(case_dir=CAVITY).blocks[0]
+    assert (written.cells, written.vertices) == ((7, 8, 1), template.vertices)
+
+
+def test_take_outside_a_study_raises(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    with pytest.raises(TypeError, match="use it in a study"):
+        take("constant/polyMesh", by="mesh")(case)

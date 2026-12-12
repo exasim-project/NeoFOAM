@@ -3,6 +3,8 @@
 
 """Parameter sweeps: describe a sweep once, export a runnable workflow, read it back.
 
+Deprecated: use :mod:`neofoam.tooling.study`.
+
 The deep entry point is :class:`Sweep` — one value that owns the round-trip::
 
     from neofoam.tooling.workflow.sweep import Sweep

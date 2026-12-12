@@ -10,7 +10,8 @@ from the sub-module that owns your concern, each of which states its own interfa
   (:class:`~neofoam.tooling.workflow.geometry.PatchSet`) and the deterministic
   ``PatchSet`` → mesh-dict mappers (:func:`~neofoam.tooling.workflow.geometry.build_mesh_inputs`).
   The one entry point for going from staged geometry to mesh inputs.
-* :mod:`neofoam.tooling.workflow.sweep` — parameter sweeps over a saved base case:
+* :mod:`neofoam.tooling.workflow.sweep` (deprecated: use :mod:`neofoam.tooling.study`) —
+  parameter sweeps over a saved base case:
   the :class:`~neofoam.tooling.workflow.sweep.Sweep` object owns the round-trip
   (export a runnable Snakemake workflow dir, read it back), plus the wizard's canvas
   node/edge model.

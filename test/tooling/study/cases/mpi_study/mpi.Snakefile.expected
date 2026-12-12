@@ -1,0 +1,38 @@
+# The study mpi_study, written by Study.export: change the study, then export again.
+import sys
+from pathlib import Path
+
+from neofoam.tooling.study.tables import checked_table, files_in, run_path, runs_table
+
+STUDY_DIR = Path(workflow.basedir, "..").resolve()
+
+MPI = checked_table(STUDY_DIR / "mpi.csv", ["np"])
+
+
+wildcard_constraints:
+    id="[^/]+",
+
+
+rule all:
+    input:
+        expand("runs/mpi/{id}", id=MPI),
+
+
+rule mpi:
+    input:
+        "study.json",
+        files_in(STUDY_DIR / "case"),
+    output:
+        directory("runs/mpi/{id}"),
+    params:
+        np=lambda wc: MPI[wc.id]["np"],
+    threads:
+        lambda wc: int(MPI[wc.id]["np"])
+    shell:
+        """
+        neofoam study setup study.json mpi {wildcards.id:q}
+        cd runs/mpi/{wildcards.id:q}
+        decomposePar > log.decomposePar 2>&1
+        mpirun -np {threads} icoFoam -parallel > log.icoFoam 2>&1
+        reconstructPar -latestTime > log.reconstructPar 2>&1
+        """

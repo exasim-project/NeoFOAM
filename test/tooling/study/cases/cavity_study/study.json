@@ -1,0 +1,85 @@
+{
+  "stages": [
+    [
+      "cavity"
+    ]
+  ],
+  "workflows": {
+    "cavity": {
+      "table": "cavity.csv",
+      "steps": [
+        {
+          "from_template": "template"
+        },
+        {
+          "configs": {
+            "incompressibleFluid:BlockMeshDictConfig": {
+              "blocks": [
+                {
+                  "cells": [
+                    {
+                      "param": "n"
+                    },
+                    {
+                      "param": "n"
+                    },
+                    1
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "patch": {
+            "file": "system/controlDict",
+            "set": {
+              "endTime": {
+                "param": "end"
+              }
+            }
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "blockMesh"
+            ],
+            "outputs": [
+              "constant/polyMesh/"
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "neofoam",
+              "solver",
+              "incompressiblefluidneon"
+            ]
+          }
+        },
+        {
+          "run": {
+            "args": [
+              "python",
+              "{study_dir}/centreline.py"
+            ],
+            "outputs": [
+              "centreline.csv"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "final": {
+    "function": "study:compare",
+    "runs": {
+      "runs": "centreline.csv"
+    },
+    "outputs": {
+      "plot": "compare.png"
+    }
+  }
+}
