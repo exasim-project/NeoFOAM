@@ -26,6 +26,7 @@ from neofoam.io.dictread import (
 )
 from neofoam.io.foam_dict import to_foam
 from neofoam.io.input_validation import validate_models
+from neofoam.io.label import Label
 from neofoam.io.neon_dict import to_neon
 from neofoam.io.pydantic_schema import default_values, rjsf_uischema, slice_schema
 from neofoam.io.scaffold import collect_config_classes, save_configs
@@ -82,6 +83,7 @@ __all__ = [
     "to_foam",
     "to_neon",
     # Config field type for Foam::Switch words
+    "Label",
     "Switch",
     # JSON-schema form helpers
     "default_values",

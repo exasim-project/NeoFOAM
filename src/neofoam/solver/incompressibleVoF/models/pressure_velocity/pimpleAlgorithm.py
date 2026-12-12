@@ -61,6 +61,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label
 
 from ..alpha_advection.shared import MixtureProtocol
 from ..incompressibleVoFModel import Model
@@ -91,7 +92,7 @@ PimpleFvSolution = pimple.config(fvSolution)
 # Optional PIMPLE control keys read straight from ``system/fvSolution`` by
 # ``setRefCell`` (see ``create_pressure_reference``): a closed domain (no
 # fixed-pressure BC) needs a pressure reference, an open one does not.
-PimpleFvSolution.add_controls("PIMPLE", pRefCell=int, pRefValue=float)
+PimpleFvSolution.add_controls("PIMPLE", pRefCell=Label, pRefValue=float)
 
 # Declared so ``configurations(solver)`` and the MCP export the key set.
 # The runtime loads them with the spec's other configs (``PressureVelocityAlgorithm``).

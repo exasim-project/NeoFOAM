@@ -16,7 +16,7 @@ from typing import Any, Optional
 
 from pydantic import field_validator
 
-from neofoam.io import OF, BaseConfig, IOStrategy, to_foam
+from neofoam.io import OF, BaseConfig, IOStrategy, Label, to_foam
 
 __all__ = ["PressureReference", "PressureReferenceConfig"]
 
@@ -36,10 +36,10 @@ class PressureReferenceConfig(BaseConfig):
         cell, value = pyf.setRefCell(p, ref.as_foam_dict())
     """
 
-    pRefCell: Optional[int] = None
+    pRefCell: Optional[Label] = None
     pRefPoint: Optional[list[float]] = None
     pRefValue: Optional[float] = None
-    p_rghRefCell: Optional[int] = None
+    p_rghRefCell: Optional[Label] = None
     p_rghRefPoint: Optional[list[float]] = None
     p_rghRefValue: Optional[float] = None
 

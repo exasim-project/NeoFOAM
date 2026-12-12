@@ -68,6 +68,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
@@ -85,7 +86,9 @@ SimpleFvSchemes = simple.config(fvSchemes)
 SimpleFvSolution = simple.config(fvSolution)
 
 # Optional SIMPLE control keys: the corrector count, and those ``set_ref_cell`` reads.
-SimpleFvSolution.add_controls("SIMPLE", nNonOrthogonalCorrectors=int, pRefCell=int, pRefValue=float)
+SimpleFvSolution.add_controls(
+    "SIMPLE", nNonOrthogonalCorrectors=Label, pRefCell=Label, pRefValue=float
+)
 
 # 0/<name> field declarations (same arm sets as the PIMPLE spec; the actual
 # NeoN reads are emitted by ``@simple.build`` below).

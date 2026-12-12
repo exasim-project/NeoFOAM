@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar, Optional, Type, TypeVar, Union, cast
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from neofoam.io.dictfile import DictFile
 from neofoam.io.dictionary import Dictionary
@@ -26,6 +26,9 @@ class BaseConfig(BaseModel):
     Subclasses decorated with ``@IOStrategy`` get an ``io_config``
     class variable of type :class:`IOMetadata`.
     """
+
+    # pybFoam types a word spelled as a number (``1``) as a number; a str field takes it.
+    model_config = ConfigDict(coerce_numbers_to_str=True)
 
     io_config: ClassVar[Optional[IOMetadata]] = None
 
