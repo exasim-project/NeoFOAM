@@ -8,8 +8,7 @@ Run as ``python _native_alpha_courant_worker.py <case_dir> <time_name>
 <delta_t>``; writes ``<case_dir>/alphaCo.<time_name>.json`` holding
 ``[alphaCoNum, meanAlphaCo]``.
 
-One ``Foam::Time`` per process is a hard OpenFOAM constraint, and the time a
-``Foam::Time`` opens at is a ``system/controlDict`` entry consumed by its
+The time a ``Foam::Time`` opens at is a ``system/controlDict`` entry consumed by its
 constructor — so one process evaluates exactly one time and the caller spawns
 one worker per time. ``startTime`` is set through pybFoam's own ``dictionary``
 reader/writer (the case file is never text-patched); ``alpha.water`` and ``phi``

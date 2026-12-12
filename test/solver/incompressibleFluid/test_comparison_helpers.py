@@ -3,9 +3,7 @@
 
 """Spec for the field-comparison helpers.
 
-The helpers read each case in an isolated subprocess (OpenFOAM's per-process
-global state corrupts a second in-process ``Foam::Time`` read), so two reads
-must reflect their own cases and identical cases must compare equal.
+Two reads must reflect their own cases and identical cases must compare equal.
 """
 
 import shutil

@@ -19,6 +19,7 @@ point of the kernel.
 
 from __future__ import annotations
 
+import neon
 import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
@@ -153,7 +154,6 @@ def test_a_neon_field_is_binned_on_its_executor(
 ) -> None:
     # the positions of a NeoN dataset are a NeoN vector, and the bins have to
     # come back as one — on the same executor, without a host round trip
-    neon = pytest.importorskip("neon")
     executor = neon.SerialExecutor()
     positions = neon.VectorVector(executor, [neon.Vec3(*point) for point in SCATTERED])
     binner = Directional(bins=bins, direction=direction, origin=origin)

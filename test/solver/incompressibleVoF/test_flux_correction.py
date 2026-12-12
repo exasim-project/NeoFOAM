@@ -23,22 +23,23 @@ moving twins are the package conftest's ``moving(correct_phi=False)`` and
 
 The start-up assertion reads the session-scoped staged-init dump from
 ``conftest.py``. The two moving assertions need whole time loops, so they go
-through ``_dynamic_mesh_worker.py`` (one ``Foam::Time`` per process) and count
-``pcorr`` solves in its captured output — every ``fvMatrix::solve`` prints one
-``Solving for pcorr`` line, so the count *is* the number of projections. The
-worker is reused as-is: it runs the solver, which is all that is needed here.
+through ``_dynamic_mesh_worker.py`` and count ``pcorr`` solves in its captured output —
+every ``fvMatrix::solve`` prints one ``Solving for pcorr`` line, so the count *is* the
+number of projections. The worker is reused as-is: it runs the solver, which is all that
+is needed here.
 """
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _helpers import run_python
 
-from .conftest import BuiltCase, build_case, moving
+from neofoam.tooling.casebuild import block_mesh
+
+from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
@@ -50,11 +51,9 @@ _TIME_STEPS = 4
 def _pcorr_solves(correct_phi: bool, tmp_path_factory: pytest.TempPathFactory) -> int:
     """Run the moving case with/without ``correctPhi`` through the solver; count solves."""
     name = "movingCorrectPhi" if correct_phi else "moving"
-    run_dir = build_case(tmp_path_factory.mktemp(name) / "case", moving(correct_phi=correct_phi))
-    subprocess.run(
-        ["blockMesh", "-case", str(run_dir)], check=True, capture_output=True, timeout=300
-    )
-    proc = run_python(_WORKER, run_dir, str(run_dir))
+    pipeline = VOF_FOUR_CELL_CHANNEL | moving(correct_phi=correct_phi) | block_mesh()
+    run_dir = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
+    proc = run_python(_WORKER, run_dir)
     return proc.stdout.count("Solving for pcorr")
 
 

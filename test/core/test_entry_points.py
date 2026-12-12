@@ -21,20 +21,15 @@ from neofoam.core.plugin_system import PluginSystem
 PLUGIN_MODULES = Path(__file__).parent / "cases" / "plugin_modules"
 
 
+pytestmark = pytest.mark.usefixtures("restore_plugins")
+
+
 @pytest.fixture(autouse=True)
-def restore_plugin_state() -> Iterator[None]:
-    """Forget the imported test plugins and what they registered, so each test starts clean."""
-    before = {family: list(plugins) for family, plugins in PluginSystem.list_plugins().items()}
+def forget_plugin_modules() -> Iterator[None]:
+    """Forget the imported test plugins, so each test imports them afresh."""
     yield
     for module in PLUGIN_MODULES.glob("*.py"):
         sys.modules.pop(module.stem, None)
-    # Dropped whole: remove_plugin_model cannot rebuild a family left with no plugins.
-    for family in set(PluginSystem.list_plugins()) - set(before):
-        del PluginSystem._registry[family]
-    for family, plugins in PluginSystem.list_plugins().items():
-        for plugin_cls in list(plugins):
-            if plugin_cls not in before[family]:
-                PluginSystem.remove_plugin_model(family, plugin_cls)
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, *installed: metadata.EntryPoint) -> None:

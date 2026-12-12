@@ -44,20 +44,17 @@ import subprocess
 import sys
 from pathlib import Path
 
+import neon._neon as nn
 import pytest
 from _cases.cpp import CASES
 
-pytest.importorskip("neon._neon")  # skip when the NeoN bindings are not built
-
-import neon._neon as nn  # noqa: E402
-
-from neofoam.solver import neon_runtime  # noqa: E402
-from neofoam.solver.neon_runtime import (  # noqa: E402
+from neofoam.solver import neon_runtime
+from neofoam.solver.neon_runtime import (
     _gpu_init_report,
     ensure_neon_initialized,
     requested_executor,
 )
-from neofoam.tooling.casebuild import patch  # noqa: E402
+from neofoam.tooling.casebuild import patch
 
 # An ordinal no machine exposes: Kokkos selects it, the CUDA runtime rejects it,
 # and the healthy device is never touched.

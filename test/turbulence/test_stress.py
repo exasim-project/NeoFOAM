@@ -12,7 +12,7 @@ Pure-Python: which stress a model *uses* is the model's own decision, and the
 ``test_laminar_model`` / the fallback). Here we test the stress objects
 themselves — the OpenFOAM delegation and that ``update`` is a no-op for the
 fallback. The numerical assembly (``LinearViscousStress.divDevReff``) needs a mesh
-and is covered end-to-end by ``test_laminar_comparison`` / ``test_pitzDaily_comparison``.
+and is covered end-to-end by ``test_pimpleFoam_comparison``.
 """
 
 from typing import Any

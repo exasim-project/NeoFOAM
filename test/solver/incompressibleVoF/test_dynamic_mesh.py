@@ -26,7 +26,7 @@ of interFoam, and 9 of the 17 moving tutorials switch it off too.
 
 The staged-init assertions read the session-scoped pipeline dumps from
 ``conftest.py``; the run assertion needs a whole time loop and goes through
-``_dynamic_mesh_worker.py`` (one ``Foam::Time`` per process).
+``_dynamic_mesh_worker.py``.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from _helpers import run_worker
 
 from neofoam.tooling.casebuild import block_mesh
 
-from .conftest import BuiltCase, build_case, moving
+from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
@@ -102,10 +102,12 @@ def test_correct_phi_defaults_to_mesh_dynamic_and_the_case_dict_overrides_it(
 @pytest.fixture(scope="module")
 def moved_mesh(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Run the whole time loop on the moving case; return the final mesh state."""
-    case = build_case(
-        tmp_path_factory.mktemp("vofFourCellChannelMoved") / "case", moving(), block_mesh()
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | moving() | block_mesh())
+        .build_at(tmp_path_factory.mktemp("vofFourCellChannelMoved") / "case")
+        .path
     )
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 def test_the_time_loop_moves_the_mesh_and_rebuilds_the_buoyancy_head(

@@ -14,7 +14,7 @@ operations vs the inline while loops) — so on this fixed-step case the two
 must be essentially identical (in practice bitwise-equal). This is the port's
 acceptance gate.
 
-Each solver runs in its own subprocess (NeoN/Kokkos + OpenFOAM per-process
+Each solver runs in its own subprocess (NeoN/Kokkos per-process
 global state); each case is read back with ``CaseDir.read_field``.
 """
 
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +29,7 @@ import pytest
 from _cases.cpp import CASES
 from _helpers import FPE_TRAP_OFF, run_python
 
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import CaseDir, block_mesh
 
 # Disable OpenFOAM's floating-point-exception trap before pybFoam is imported
 # (by the field reader).
@@ -63,10 +62,7 @@ def _prepare_case(source: Path, dest: Path) -> None:
         shutil.rmtree(dest)
     shutil.copytree(source, dest)
     _set_timings(dest)
-    result = subprocess.run(
-        ["blockMesh", "-case", str(dest)], capture_output=True, text=True, timeout=120
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
+    block_mesh()(CaseDir(dest))
 
 
 def _final_time_dir(case: Path) -> Path:

@@ -11,6 +11,8 @@ Demonstrates:
 - FileNotFoundError on missing file
 """
 
+from pathlib import Path
+
 import pytest
 from pydantic import Field, ValidationError
 
@@ -21,6 +23,8 @@ from neofoam.io import (
     BaseConfig,
     IOStrategy,
 )
+
+CONFIGS = Path(__file__).parent / "configs"
 
 
 @IOStrategy(YAML("simple.yaml"))
@@ -55,9 +59,9 @@ class SimpleOpenFOAMConfig(BaseConfig):
         SimpleOpenFOAMConfig,
     ],
 )
-def test_load_simple(io_fixtures, config_class):
+def test_load_simple(config_class):
     """Test loading simple config from fixture (YAML, JSON and OpenFOAM)."""
-    loaded = config_class.load(case_dir=io_fixtures)
+    loaded = config_class.load(case_dir=CONFIGS)
 
     assert loaded.identifier == "test_config"
     assert loaded.count == 42
@@ -99,13 +103,13 @@ def test_write_simple(tmp_path, config_class, filename):
         (SimpleOpenFOAMConfig, "simple.of"),
     ],
 )
-def test_write_and_reload_identical(io_fixtures, tmp_path, config_class, filename):
+def test_write_and_reload_identical(tmp_path, config_class, filename):
     """Test that writing a loaded config to a new file produces identical data.
 
     Loads from the fixture, writes to a new file, reloads from the new file,
     and asserts both instances carry the same data.
     """
-    original = config_class.load(case_dir=io_fixtures)
+    original = config_class.load(case_dir=CONFIGS)
     original.save(case_dir=tmp_path, file=filename)
 
     reloaded = config_class.load(case_dir=tmp_path, file=filename)
@@ -119,7 +123,7 @@ def test_write_and_reload_identical(io_fixtures, tmp_path, config_class, filenam
         (SimpleJSONConfig, "invalid_simple.json"),
     ],
 )
-def test_validation_error_wrong_type(io_fixtures, config_class, invalid_file):
+def test_validation_error_wrong_type(config_class, invalid_file):
     """Test that validation correctly identifies wrong field types and validator violations.
 
     The invalid configs have 'count' as a string instead of int,
@@ -128,7 +132,7 @@ def test_validation_error_wrong_type(io_fixtures, config_class, invalid_file):
     load(validate=True) raises ValidationError with all errors.
     """
     # Load without validation - all data is available for inspection
-    loaded_data = config_class.load(case_dir=io_fixtures, validate=False, file=invalid_file)
+    loaded_data = config_class.load(case_dir=CONFIGS, validate=False, file=invalid_file)
     assert loaded_data.identifier == "test_config"
     assert loaded_data.count == "not_an_integer"  # Wrong type loaded
     assert loaded_data.active is True
@@ -136,7 +140,7 @@ def test_validation_error_wrong_type(io_fixtures, config_class, invalid_file):
 
     # Load with validation - raises ValidationError with all errors
     with pytest.raises(ValidationError) as exc_info:
-        config_class.load(case_dir=io_fixtures, validate=True, file=invalid_file)
+        config_class.load(case_dir=CONFIGS, validate=True, file=invalid_file)
 
     # Verify the error details
     errors = exc_info.value.errors()
@@ -155,7 +159,7 @@ def test_validation_error_wrong_type(io_fixtures, config_class, invalid_file):
     assert le_errors[0]["ctx"]["le"] == 100
 
 
-def test_openfoam_validation_error_wrong_type(io_fixtures):
+def test_openfoam_validation_error_wrong_type():
     """Test that OpenFOAM typed dispatch raises ValueError on type mismatch.
 
     Unlike YAML/JSON where raw values pass through, the OpenFOAM strategy
@@ -163,10 +167,10 @@ def test_openfoam_validation_error_wrong_type(io_fixtures):
     value cannot be converted (e.g. 'not_an_integer' as int).
     """
     with pytest.raises(ValueError, match="not_an_integer"):
-        SimpleOpenFOAMConfig.load(case_dir=io_fixtures, validate=False, file="invalid_simple.of")
+        SimpleOpenFOAMConfig.load(case_dir=CONFIGS, validate=False, file="invalid_simple.of")
 
     with pytest.raises(ValueError, match="not_an_integer"):
-        SimpleOpenFOAMConfig.load(case_dir=io_fixtures, validate=True, file="invalid_simple.of")
+        SimpleOpenFOAMConfig.load(case_dir=CONFIGS, validate=True, file="invalid_simple.of")
 
 
 @pytest.mark.parametrize(

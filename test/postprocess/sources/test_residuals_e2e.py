@@ -9,7 +9,7 @@ that ``p`` is a scalar solve repeated once per pressure corrector and ``U`` a
 single vector solve reported per component. Building and solving the case is
 :func:`solver.incompressibleFluid.solved_case.solved_cavity`, the same cavity
 ``test/solver/incompressibleFluid/test_post_process.py`` runs, in a fresh
-interpreter for the same reason (one ``Foam::Time`` per process).
+interpreter.
 
 **No numeric expectation.** A residual is solver- and machine-dependent, so the
 assertions are the ones that hold for every run: the header, non-negativity, and

@@ -32,10 +32,11 @@ import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_worker
 
-from neofoam.tooling.casebuild import block_mesh, from_template
+from neofoam.tooling.casebuild import block_mesh
+
+from ._mrf_rotor_box import MRF_ROTOR_BOX
 
 _HERE = Path(__file__).parent
-_CASE = _HERE / "cases" / "mrf_rotor_box"
 _WORKER = _HERE / "mrf_worker.py"
 
 #: The mesh's patches in polyMesh order — the order both backends flatten their
@@ -70,14 +71,14 @@ ROTOR_ACCELERATION = (-10.0, 5.0, 0.0)
 
 
 def _run(case: Path, backend: str) -> dict[str, np.ndarray]:
-    result = run_worker(_WORKER, case, str(case), backend, *PATCHES, env=FPE_TRAP_OFF)
+    result = run_worker(_WORKER, case, backend, *PATCHES, env=FPE_TRAP_OFF)
     return {name: np.asarray(values) for name, values in result.items()}
 
 
 @pytest.fixture(scope="module")
 def mrf(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, np.ndarray]]:
     """``{backend: {quantity: array}}`` for one meshed copy of ``cases/mrf_rotor_box``."""
-    case = (from_template(_CASE) | block_mesh()).build_at(
+    case = (MRF_ROTOR_BOX | block_mesh()).build_at(
         tmp_path_factory.mktemp("mrf_rotor_box") / "case"
     )
 

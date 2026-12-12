@@ -14,8 +14,8 @@ that the number in the CSV is the volume integral of the field as it was written
 cavity ``test_cavity_run.py`` runs: 20x20x1 uniform cells in a 0.1 m box, so
 every cell carries the same volume. Three steps of 0.005 s with
 ``writeInterval 1`` so the last time directory and the last CSV row describe the
-same state. NeoN/Kokkos and OpenFOAM keep per-process global state, so the
-solver runs in a fresh interpreter.
+same state. NeoN/Kokkos keep per-process global state, so the solver runs in a fresh
+interpreter.
 
 **Tolerance.** The reference value is recomputed from the *written* time
 directory, so its error budget is the ASCII round-trip of those files — the case
@@ -50,8 +50,8 @@ from solver.incompressibleFluid.solved_case import read_table
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``test/_templates/lid_driven_cavity_20x20/system/blockMeshDict``: 20x20x1 cells, ``scale 0.1``
-#: on a unit box, so every cell is (0.1/20) x (0.1/20) x 0.1 m.
+#: ``CAVITY_20X20`` in ``test/_templates/meshes.py``: 20x20x1 cells in a 0.1 m box, so
+#: every cell is (0.1/20) x (0.1/20) x 0.1 m.
 _CELL_VOLUME = 0.1 / 20 * 0.1 / 20 * 0.1
 
 #: Three steps of the case's ``deltaT 0.005``.

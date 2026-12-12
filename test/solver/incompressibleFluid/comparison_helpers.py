@@ -8,18 +8,17 @@ port. Provides case setup, field loading via pybFoam, and field-level numerical
 comparison. OpenFOAM/pybFoam are treated as always available.
 
 Field reads go through ``CaseDir.read_field``, which stages each case's time
-folder and reads it on a ``Foam::Time`` of its own, so a read never sees the
-previous case's fields.
+folder and reads it on a ``Foam::Time`` of its own.
 """
 
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
+from _helpers import run_utility
 
-from neofoam.tooling.casebuild import CaseDir, write
+from neofoam.tooling.casebuild import CaseDir, block_mesh, write
 
 #: Two subdomains so the parallel tests run on a CI runner with only two cores.
 #: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
@@ -100,22 +99,9 @@ def setup_case(
             shutil.rmtree(zero_dir)
         shutil.copytree(orig_dir, zero_dir)
 
-    result = subprocess.run(
-        ["blockMesh", "-case", str(test_case)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
-
+    block_mesh()(CaseDir(test_case))
     if run_setfields:
-        result = subprocess.run(
-            ["setFields", "-case", str(test_case)],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        assert result.returncode == 0, f"setFields failed: {result.stderr}"
+        run_utility("setFields", test_case)
 
     control_dict = test_case / "system" / "controlDict"
     lines = control_dict.read_text().split("\n")

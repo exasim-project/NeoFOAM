@@ -37,7 +37,7 @@ def test_neoPimpleFoam_SA_DDES_runs_and_develops_turbulence(tmp_path: Path) -> N
     """The SA-DDES turbulence path runs end-to-end and nut grows from its seed."""
     case = (PITZ_DAILY | block_mesh()).build_at(tmp_path / "sa_ddes")
 
-    # Run in an isolated subprocess: NeoN/Kokkos + OpenFOAM hold per-process global
+    # Run in an isolated subprocess: NeoN/Kokkos hold per-process global
     # state that does not survive a second in-process solver run. FOAM_SIGFPE is
     # disabled so the signal handler does not abort the wild early SA transient.
     run_python(

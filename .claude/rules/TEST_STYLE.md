@@ -24,11 +24,11 @@ paths:
 8. **Deterministic and independent** — seeded RNG, no reliance on test order or leftover state.
 9. **Docstring carries the design rationale** (why no walls, why subprocess-per-run, why this tolerance) — once, at module level. SPDX header on every file.
 10. **Adding coverage is data, not code** — new case directory or `parametrize` entry, no new test body.
+11. **Case setup goes through casebuild** — any test that writes a case (dicts, fields, meshes) builds it with casebuild instead of writing files by hand. API and docs: [`src/neofoam/tooling/casebuild/`](../../src/neofoam/tooling/casebuild/) (overview in [`__init__.py`](../../src/neofoam/tooling/casebuild/__init__.py)); shared templates: [`test/_templates/`](../../test/_templates/).
 
 ## Hard constraints
 
 - pybFoam/OpenFOAM are hard deps: no skip-if-missing, no `try/except` imports. Only optional extras (telemetry, agent, MCP) use `pytest.importorskip`.
-- One `Foam::Time` per process — multiple runs (reference vs subject) go through subprocess workers that write `.npy` artifacts.
 - Non-editable install: source changes need `pip install .[all] -v` before pytest sees them.
 - Never delete or weaken an existing test to get green.
 

@@ -15,9 +15,9 @@ a ``0/`` directory (``damBreak_mules`` holds *nothing but*
 there is itself the proof that every step is deferred: an eager step would
 abort on the missing mesh.
 
-**BUILD's steps are executed once**, in a worker subprocess (one ``Foam::Time``
-per process), on ``cases/vof_four_cell_channel/common`` — see ``conftest.py`` for the fixture and
-the case. The expected values are hand-derived from that case:
+**BUILD's steps are executed once**, in a worker subprocess, on
+``cases/vof_four_cell_channel/common`` — see ``conftest.py`` for the fixture and the
+case. The expected values are hand-derived from that case:
 
 * the row is a unit cube cut into 4 cells along x, so cell volume is 0.25,
   every x-face area is 1 and every cell centre sits at y = 0.5;

@@ -3,20 +3,15 @@
 
 """Run ``incompressibleVoF`` on a moving-mesh case and dump the mesh state it ended on.
 
-One ``Foam::Time`` per process, so the run happens here and the test reads what
-it emits. What it dumps is what the mesh-motion step is supposed to have produced:
-whether the mesh moved at all, where its cell centres ended up, and the buoyancy
-head ``gh`` that must have been rebuilt on those centres.
+The run happens here and the test reads what it emits. What it dumps is what the
+mesh-motion step is supposed to have produced: whether the mesh moved at all, where its
+cell centres ended up, and the buoyancy head ``gh`` that must have been rebuilt on those
+centres.
 
-Usage: ``python _dynamic_mesh_worker.py <case-dir>``; writes
-``<case-dir>/dynamic_mesh.json``.
+Usage: ``python _dynamic_mesh_worker.py``, in the case; emits through ``_worker.emit``.
 """
 
 from __future__ import annotations
-
-import os
-import sys
-from pathlib import Path
 
 import numpy as np
 from _worker import emit
@@ -24,8 +19,6 @@ from _worker import emit
 from neofoam.solver.incompressibleVoF import run
 
 if __name__ == "__main__":
-    case_dir = Path(sys.argv[1]).resolve()
-    os.chdir(case_dir)
     ctx = run(["incompressibleVoF"])
     mesh = ctx.mesh
     emit(

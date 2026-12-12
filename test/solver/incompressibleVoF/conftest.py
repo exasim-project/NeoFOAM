@@ -10,13 +10,14 @@ exact, hand-derivable value:
 
 * :data:`VOF_FOUR_CELL_CHANNEL` (``cases/vof_four_cell_channel/common``) — a closed unit cube cut
   into 4 cells along x (cell volume 0.25, x-face area 1). Most VoF tests run on it,
-  through :func:`build_case`. Its ``system/decomposeParDict`` is read only by
+  composing their variant onto it with ``|``. Its ``system/decomposeParDict`` is read only by
   the parallel pressure-reference test;
-* :data:`VOF_FOUR_CELL_CHANNEL_DUCT` (``cases/vof_four_cell_channel/duct``) — the same row re-cut
-  as an open duct (an ``outlet`` with a fixed pressure, so no pressure reference) whose
-  first two cells form the ``source`` cellZone (``test_fv_options.py``);
-* :data:`DAM_BREAK_BOX` (``cases/damBreakBox``) — a closed 4x4x1 box holding a
-  water column in its two left-hand columns (``test_post_process.py``).
+* :data:`VOF_FOUR_CELL_CHANNEL_DUCT` (its mesh: ``cases/vof_four_cell_channel/duct``) — the
+  same row re-cut as an open duct (an ``outlet`` with a fixed pressure, so no pressure
+  reference) whose first two cells form the ``source`` cellZone (``test_fv_options.py``);
+* :data:`DAM_BREAK_BOX` — the four-cell channel's dictionaries on a closed, meshed
+  4x4x1 :func:`~neofoam.tooling.casebuild.box` holding a water column in its two
+  left-hand columns (``test_post_process.py``).
 
 A variant is a :data:`~neofoam.tooling.casebuild.Step`, or an ``empty() | …``
 pipeline of them, composed onto a template:
@@ -31,12 +32,14 @@ pipeline of them, composed onto a template:
 * :data:`DIVERGENT` — an inlet that feeds half of what the interior carries, so
   ``createPhi(U)`` is *not* divergence-free and ``initCorrectPhi.H`` has
   something to do (``test_flux_correction.py``);
-* :data:`POROUS` — ``constant/porosityProperties`` + ``0/porosity``, so
+* :data:`POROUS` — ``constant/porosityProperties`` + ``0/porosity`` (it meshes the
+  case: the porosity is one value per cell), so
   ``Foam::isoAdvection`` finds a porosity field in the registry
   (``models/alpha_advection/models/test_iso_advector.py``); combined with
   :func:`iso_advector`, the only scheme that reads it;
 * :data:`OPEN_DOMAIN` and :data:`CLOSED_BOX` — the open and closed rows of the
-  pressure-reference tests (``models/pressure_velocity``);
+  pressure-reference tests (``models/pressure_velocity``), meshed, since their
+  ``p_rgh`` holds one value per cell;
 * :func:`alpha_controls` and :func:`iso_advector` — entries of the alpha solver
   dicts.
 
@@ -45,11 +48,9 @@ carrying nothing but a ``PIMPLE`` dict, which the control-factory and
 turbulence-schedule tests read by chdir'ing into a variant of it
 (:func:`pimple_case`).
 
-**The pipeline.** ``create_init(...).run()`` needs a ``Foam::Time`` and a mesh,
-and a process may own exactly one of each — so the pipeline runs once, in
-``_create_fields_worker.py``, and dumps everything the tests assert on to JSON.
-Both ``test_create_fields.py`` and ``models/alpha_advection/test_shared.py``
-read that single dump.
+**The pipeline.** ``create_init(...).run()`` runs once, in ``_create_fields_worker.py``,
+and dumps everything the tests assert on to JSON. Both ``test_create_fields.py`` and
+``models/alpha_advection/test_shared.py`` read that single dump.
 """
 
 from __future__ import annotations
@@ -63,25 +64,146 @@ from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import Any, Union
 
+import numpy as np
 import pybFoam as pyf
 import pytest
+from _templates.control import CONTROL
+from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
+from _templates.turbulence import LAMINAR
 
-from neofoam.io import DictFile
-from neofoam.tooling.casebuild import CaseDir, Pipeline, Step, empty, from_template, patch, write
-from neofoam.tooling.casebuild.pipeline import pipe
+from neofoam.fields.bc import (
+    FixedFluxPressureBC,
+    FixedValueBC,
+    GenericBC,
+    InletOutletBC,
+    NoSlipBC,
+    PressureInletOutletVelocityBC,
+    ZeroGradientBC,
+)
+from neofoam.postprocess import Box
+from neofoam.tooling.casebuild import (
+    ALL_PATCHES,
+    Dim,
+    Patch,
+    Pipeline,
+    Step,
+    block_mesh,
+    box,
+    copy,
+    empty,
+    field,
+    from_template,
+    patch,
+    set_regions,
+    write,
+)
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases"
 _WORKER = _HERE / "_create_fields_worker.py"
 
-#: The closed 4-cell row (see the module docstring).
-VOF_FOUR_CELL_CHANNEL = from_template(_CASES / "vof_four_cell_channel" / "common")
+#: The 4-cell row's mesh: a unit cube cut into 4 cells along x, ``inlet`` at x = 0.
+VOF_ROW = box(
+    n=(4, 1, 1),
+    dims=(1.0, 1.0, 1.0),
+    patches={
+        "inlet": Patch("xMin"),
+        "walls": Patch("zMin", "zMax", "yMax", "xMax", "yMin", type="wall"),
+    },
+)
+
+#: The closed row the alphaCourant and setTimeStep tests run on: the unit cube in 4 cells
+#: along x, one ``walls`` patch.
+ROW4 = box(n=(4, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
+
+#: The closed 4-cell row (see the module docstring): water enters at ``inlet`` and the
+#: alpha ramp (0, 0.25, 0.75, 1) is one value per cell, written before the case is meshed.
+VOF_FOUR_CELL_CHANNEL = (
+    from_template(_CASES / "vof_four_cell_channel" / "common")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "interFoam",
+            "endTime": 1,
+            "deltaT": 0.25,
+            "writeInterval": 1,
+            "writePrecision": 17,
+            "timePrecision": 16,
+            "adjustTimeStep": False,
+        },
+    )
+    | LAMINAR
+    | write("system/blockMeshDict", VOF_ROW)
+    | field(
+        "alpha.water",
+        dimensions=Dim.NONE,
+        internal=np.array([0.0, 0.25, 0.75, 1.0]),
+        bc={"inlet": InletOutletBC(inletValue=1.0, value=1.0), "walls": ZeroGradientBC()},
+    )
+    | field(
+        "p_rgh",
+        dimensions=Dim(mass=1, length=-1, time=-2),
+        internal=100.0,
+        bc={"inlet": ZeroGradientBC(), "walls": ZeroGradientBC()},
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(2.0, 0.0, 0.0),
+        bc={"inlet": FixedValueBC(value=(2.0, 0.0, 0.0)), "walls": ZeroGradientBC()},
+    )
+)
 
 #: The 4-cell row as an open duct with a ``source`` cellZone on its first two cells.
-VOF_FOUR_CELL_CHANNEL_DUCT = from_template(_CASES / "vof_four_cell_channel" / "duct")
+VOF_FOUR_CELL_CHANNEL_DUCT = (
+    VOF_FOUR_CELL_CHANNEL
+    | copy(_CASES / "vof_four_cell_channel" / "duct" / "blockMeshDict", "system/blockMeshDict")
+    # The fixed-pressure outlet sets the pressure level: no reference cell.
+    | patch("system/fvSolution", remove=["PIMPLE.pRefCell", "PIMPLE.pRefValue"])
+    | field("U", bc={"outlet": ZeroGradientBC()})
+    | field("alpha.water", bc={"outlet": ZeroGradientBC()})
+    | field("p_rgh", bc={"outlet": FixedValueBC(value=0.0)})
+)
 
-#: The closed 4x4x1 box with a water column in its two left-hand columns.
-DAM_BREAK_BOX = from_template(_CASES / "damBreakBox")
+#: The two left-hand cell columns of the 4x4x1 unit box, over its full height.
+_WATER_COLUMN = Box(min=(0.0, 0.0, -1.0), max=(0.5, 1.0, 1.0))
+
+#: The closed 4x4x1 box with a water column in its two left-hand columns, meshed.
+DAM_BREAK_BOX = (
+    VOF_FOUR_CELL_CHANNEL
+    | block_mesh(UNIT_SQUARE_4X4)
+    | field(
+        "alpha.water",
+        internal=set_regions(0.0, (_WATER_COLUMN, 1.0)),
+        bc={ALL_PATCHES: ZeroGradientBC()},
+    )
+    | field("U", internal=(0.0, 0.0, 0.0), bc={ALL_PATCHES: NoSlipBC()})
+    | field("p_rgh", internal=0.0, bc={ALL_PATCHES: FixedFluxPressureBC(value=0.0)})
+)
+
+#: ``cases/alphaCourant/common`` (no mesh) with placeholder ``alpha.water`` / ``U``, which the
+#: alphaCourant and setTimeStep workers seed per scenario.
+ALPHA_COURANT_COMMON = (
+    from_template(_CASES / "alphaCourant" / "common")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "none",
+            "endTime": 1,
+            # deltaT enters the alpha-Courant number linearly; 0.25 makes the hand
+            # computed expectations on the row4 mesh come out at exactly 1.0 / 0.5.
+            "deltaT": 0.25,
+            "writeControl": "runTime",
+            "writeInterval": 1,
+            "writePrecision": 17,
+            "timePrecision": 16,
+        },
+    )
+    | field("alpha.water", dimensions=Dim.NONE, internal=0.0, bc={"walls": ZeroGradientBC()})
+    | field("U", dimensions=Dim.VELOCITY, internal=(0.0, 0.0, 0.0), bc={"walls": ZeroGradientBC()})
+)
 
 #: The bare PIMPLE-dict case the control-factory tests fork (see :func:`pimple_case`).
 PIMPLE_CASE = empty() | write(
@@ -101,27 +223,22 @@ PIMPLE_CASE = empty() | write(
 _ALPHA_DICTS = ("alpha.water", "alpha.waterFinal")
 
 #: ``0/p_rgh``'s internal field in the pressure-reference rows: one value per cell.
-_P_RGH_RAMP = "nonuniform List<scalar> 4(100 200 300 400)"
+_P_RGH_RAMP = np.array([100.0, 200.0, 300.0, 400.0])
 
 #: The ``fixedFluxPressure`` wall both pressure-reference rows share.
-_FIXED_FLUX_WALLS = {"type": "fixedFluxPressure", "value": "uniform 0"}
+_FIXED_FLUX_WALL = FixedFluxPressureBC(value=0.0)
 
 
-def _set_alpha_controls(dict_file: DictFile, entries: dict[str, object]) -> None:
-    for solver in _ALPHA_DICTS:
-        for key, value in entries.items():
-            dict_file.set(("solvers", solver, key), value)
+def _alpha_entries(entries: dict[str, object]) -> dict[Union[str, tuple[str, ...]], object]:
+    """*entries* addressed in each alpha solver dict (literal keys: they hold a dot)."""
+    return {
+        ("solvers", solver, key): value for solver in _ALPHA_DICTS for key, value in entries.items()
+    }
 
 
 def alpha_controls(**entries: object) -> Step:
     """Set entries of ``system/fvSolution``'s ``alpha.water`` and ``alpha.waterFinal`` dicts."""
-
-    def step(case: CaseDir) -> None:
-        dict_file = DictFile(case.path / "system" / "fvSolution")
-        _set_alpha_controls(dict_file, entries)
-        dict_file.write()
-
-    return step
+    return patch("system/fvSolution", _alpha_entries(entries))
 
 
 def iso_advector(*, n_alpha_sub_cycles: int = 1) -> Step:
@@ -142,13 +259,9 @@ def iso_advector(*, n_alpha_sub_cycles: int = 1) -> Step:
         "nAlphaSubCycles": n_alpha_sub_cycles,
     }
 
-    def step(case: CaseDir) -> None:
-        dict_file = DictFile(case.path / "system" / "fvSolution")
-        dict_file.set("advectionScheme", "isoAdvector")
-        _set_alpha_controls(dict_file, controls)
-        dict_file.write()
-
-    return step
+    return patch(
+        "system/fvSolution", {"advectionScheme": "isoAdvector", **_alpha_entries(controls)}
+    )
 
 
 def moving(*, correct_phi: bool = False) -> Pipeline:
@@ -163,11 +276,7 @@ def moving(*, correct_phi: bool = False) -> Pipeline:
         # Starts at rest: the mesh motion and gravity are what drive the flow, and a
         # zero initial flux keeps the start-up flux projection of initCorrectPhi.H a
         # no-op, as it is in the moving tutorials.
-        | patch(
-            "0/U",
-            internalField="uniform (0 0 0)",
-            **{"boundaryField.inlet.value": "uniform (0 0 0)"},
-        )
+        | field("U", internal=(0.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(0.0, 0.0, 0.0))})
         # The whole mesh oscillates along gravity: the cheapest motion that makes the
         # buoyancy head gh, the mesh flux meshPhi and the face velocity Uf all
         # non-trivial. omega is a quarter period at the endTime of 1 s, so the mesh
@@ -184,7 +293,7 @@ def moving(*, correct_phi: bool = False) -> Pipeline:
         # interFoam's readTimeControls.H/alphaCourantNo.H look these up
         # unconditionally; with adjustTimeStep off they never change deltaT.
         | patch("system/controlDict", maxCo=1, maxAlphaCo=1, maxDeltaT=1)
-        | patch("system/fvSolution", **{"PIMPLE.correctPhi": correct_phi})
+        | patch("system/fvSolution", {"PIMPLE.correctPhi": correct_phi})
     )
 
 
@@ -206,28 +315,18 @@ HREF = write(
 #: The inlet supplies half of what the interior carries, so the flux createPhi(U)
 #: builds does not close cell-wise: div(phi) is 4 1/s in the first cell and the
 #: row carries twice the mass it is fed. This is what initCorrectPhi.H exists to fix.
-DIVERGENT = patch("0/U", **{"boundaryField.inlet.value": "uniform (1 0 0)"})
+DIVERGENT = field("U", bc={"inlet": FixedValueBC(value=(1.0, 0.0, 0.0))})
 
 #: A per-cell porosity, all within (0, 1] (isoAdvection's constructor rejects a
 #: porosity outside that range), switched on by ``porosityEnabled``.
 POROUS = (
     empty()
-    | write(
-        "0/porosity",
-        {
-            "FoamFile": {
-                "version": "2.0",
-                "format": "ascii",
-                "class": "volScalarField",
-                "object": "porosity",
-            },
-            "dimensions": "[0 0 0 0 0 0 0]",
-            "internalField": "nonuniform List<scalar> 4(1 0.75 0.5 0.25)",
-            "boundaryField": {
-                "inlet": {"type": "zeroGradient"},
-                "walls": {"type": "zeroGradient"},
-            },
-        },
+    | block_mesh()
+    | field(
+        "porosity",
+        dimensions=Dim.NONE,
+        internal=np.array([1.0, 0.75, 0.5, 0.25]),
+        bc={ALL_PATCHES: ZeroGradientBC()},
     )
     | write("constant/porosityProperties", {"porosityEnabled": True})
 )
@@ -236,25 +335,17 @@ POROUS = (
 #: ``totalPressure`` patch fixes the pressure level, so the domain is open.
 OPEN_DOMAIN = (
     empty()
-    | patch(
-        "0/U",
-        internalField="uniform (0 0 0)",
-        boundaryField={
-            "inlet": {"type": "pressureInletOutletVelocity", "value": "uniform (0 0 0)"},
-            "walls": {"type": "noSlip"},
-        },
+    | block_mesh()
+    | field(
+        "U",
+        internal=(0.0, 0.0, 0.0),
+        bc={"inlet": PressureInletOutletVelocityBC(value=[0.0, 0.0, 0.0]), "walls": NoSlipBC()},
     )
-    | patch(
-        "0/alpha.water",
-        **{"boundaryField.inlet.inletValue": "uniform 0", "boundaryField.inlet.value": "uniform 0"},
-    )
-    | patch(
-        "0/p_rgh",
-        internalField=_P_RGH_RAMP,
-        boundaryField={
-            "inlet": {"type": "totalPressure", "p0": "uniform 0"},
-            "walls": _FIXED_FLUX_WALLS,
-        },
+    | field("alpha.water", bc={"inlet": InletOutletBC(inletValue=0.0, value=0.0)})
+    | field(
+        "p_rgh",
+        internal=_P_RGH_RAMP,
+        bc={"inlet": GenericBC(type="totalPressure", p0=0.0), "walls": _FIXED_FLUX_WALL},
     )
 )
 
@@ -262,28 +353,17 @@ OPEN_DOMAIN = (
 #: fixes a gradient only, so the domain is closed.
 CLOSED_BOX = (
     empty()
-    | patch("0/U", internalField="uniform (0 0 0)", boundaryField={"walls": {"type": "noSlip"}})
-    | patch("0/alpha.water", boundaryField={"walls": {"type": "zeroGradient"}})
-    | patch("0/p_rgh", internalField=_P_RGH_RAMP, boundaryField={"walls": _FIXED_FLUX_WALLS})
-    | patch(
-        "system/blockMeshDict",
-        boundary=(
-            "( walls { type wall; faces ( (0 4 7 3) (0 3 2 1) (4 5 6 7) (3 7 6 2) (2 6 5 1)"
-            " (1 5 4 0) ); } )"
-        ),
+    | block_mesh(
+        box(
+            n=(4, 1, 1),
+            dims=(1.0, 1.0, 1.0),
+            patches={"walls": Patch("xMin", "zMin", "zMax", "yMax", "xMax", "yMin", type="wall")},
+        )
     )
+    | field("U", internal=(0.0, 0.0, 0.0), bc={"walls": NoSlipBC()})
+    | field("alpha.water", bc={"walls": ZeroGradientBC()})
+    | field("p_rgh", internal=_P_RGH_RAMP, bc={"walls": _FIXED_FLUX_WALL})
 )
-
-
-def build_case(dest: Path, *steps: Union[Step, Pipeline]) -> Path:
-    """Materialize :data:`VOF_FOUR_CELL_CHANNEL` plus *steps* at *dest*.
-
-    Use it instead of ``shutil.copytree`` of the checked-in case (TEST_STYLE
-    rule 4: never mutate the checked-in files)::
-
-        case = build_case(tmp_path / "case", moving(), alpha_controls(cAlpha=0))
-    """
-    return pipe(VOF_FOUR_CELL_CHANNEL, *steps).build_at(dest).path
 
 
 @dataclass
@@ -320,16 +400,13 @@ class BuiltCase:
 
 
 def _run_pipeline(
-    tmp_path_factory: pytest.TempPathFactory, name: str, *steps: Union[Step, Pipeline]
+    tmp_path_factory: pytest.TempPathFactory, name: str, variant: Pipeline = empty()
 ) -> BuiltCase:
-    """Compose :data:`VOF_FOUR_CELL_CHANNEL` (+ *steps*), mesh it and run the staged init."""
-    case = build_case(tmp_path_factory.mktemp(name) / "case", *steps)
-    subprocess.run(
-        ["blockMesh", "-case", str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
+    """Compose :data:`VOF_FOUR_CELL_CHANNEL` with *variant*, mesh it and run the staged init."""
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | variant | block_mesh())
+        .build_at(tmp_path_factory.mktemp(name) / "case")
+        .path
     )
     subprocess.run(
         [sys.executable, str(_WORKER), str(case)],
@@ -350,7 +427,7 @@ def vof_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase
 @pytest.fixture(scope="session")
 def vof_four_cell_channel_href(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The :data:`HREF` variant (``constant/hRef`` = 0.3), through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofFourCellChannelHref", HREF)
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelHref", empty() | HREF)
 
 
 @pytest.fixture(scope="session")
@@ -362,13 +439,13 @@ def vof_four_cell_channel_moving(tmp_path_factory: pytest.TempPathFactory) -> Bu
 @pytest.fixture(scope="session")
 def vof_four_cell_channel_porous(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The :data:`POROUS` variant under isoAdvector, through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofFourCellChannelPorous", POROUS, iso_advector())
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelPorous", POROUS | iso_advector())
 
 
 @pytest.fixture(scope="session")
 def vof_four_cell_channel_divergent(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The :data:`DIVERGENT` variant (non-solenoidal ``0/U``), through the pipeline."""
-    return _run_pipeline(tmp_path_factory, "vofFourCellChannelDivergent", DIVERGENT)
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelDivergent", empty() | DIVERGENT)
 
 
 #: The PIMPLE dicts the control-factory / turbulence-schedule tests read, each a

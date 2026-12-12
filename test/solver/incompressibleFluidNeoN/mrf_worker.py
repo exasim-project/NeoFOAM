@@ -3,15 +3,15 @@
 
 """The MRF frame operations of one case, on one backend, emitted as JSON.
 
-Run as ``python mrf_worker.py <case> {openfoam|neon} <patch>...`` through
-``_helpers.run_worker``; the answer maps quantity name to a nested list.
+Run as ``python mrf_worker.py {openfoam|neon} <patch>...`` through
+``_helpers.run_worker``, in the case directory; the answer maps quantity name to a nested list.
 
-A subprocess and not a helper the test imports: ``Foam::Time`` and the Kokkos
-runtime are per-process singletons, and the NeoN runtime's ``MeshAdapter``
-occupies the same ``region0`` registry slot a pybFoam ``fvMesh`` would, so the
-two backends cannot be built in one interpreter. The values come back as JSON
-rather than as ``.npy`` artifacts because this probe case is 128 cells — the
-``.npy`` convention elsewhere in this suite is for whole-case field dumps.
+A subprocess and not a helper the test imports: the Kokkos runtime is a per-process
+singleton, and the NeoN runtime's ``MeshAdapter`` occupies the same ``region0`` registry
+slot a pybFoam ``fvMesh`` would, so the two backends cannot be built in one interpreter.
+The values come back as JSON rather than as ``.npy`` artifacts because this probe case
+is 128 cells — the ``.npy`` convention elsewhere in this suite is for whole-case field
+dumps.
 
 The two branches are deliberately adjacent: they are the same six operations,
 and a reader should be able to see that the comparison is like-for-like.
@@ -118,10 +118,8 @@ def neon(case: Path, patches: list[str]) -> dict[str, Any]:
 
 
 def main() -> None:
-    case, backend = Path(sys.argv[1]), sys.argv[2]
-    patches = sys.argv[3:]
-    os.chdir(case)
-    quantities = {"openfoam": openfoam, "neon": neon}[backend](case, patches)
+    backend, patches = sys.argv[1], sys.argv[2:]
+    quantities = {"openfoam": openfoam, "neon": neon}[backend](Path.cwd(), patches)
     emit({k: v.tolist() for k, v in quantities.items()})
     # The answer is complete; leave without running interpreter teardown, which
     # tears the Foam registry (and the Kokkos runtime) down in an order neither

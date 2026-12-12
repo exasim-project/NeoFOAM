@@ -3,52 +3,93 @@
 
 """Case construction shared by the turbulence tests.
 
-Exactly **one** complete case is committed: ``turbulence_box/`` (:data:`TURBULENCE_BOX`),
-a wall-free box carrying the solver settings (``controlDict`` / ``fvSchemes`` /
-``fvSolution``), the transport properties and the uniform ``0/`` fields every case here
-shares, each boundary written out per patch. The walled cases start from it and
-``patch`` what differs: their mesh's block and patch types (:func:`box_mesh`) and the
-``0/`` fields. Only the seeded nonuniform ``0/`` fields of the wall-function case stay
-committed (``wall_function_base/0``), laid over the base with
-:func:`~neofoam.tooling.casebuild.copy`. The six-face box cases of other test areas
-(``fields``, ``viscosity``, the NeoN solver comparison) start from the same base.
+Exactly **one** complete case is committed: ``turbulence_box/``, the dictionaries of a
+wall-free box (its mesh is ``TURBULENCE_CUBE`` of ``_templates/meshes.py``) carrying the
+solver settings (``controlDict`` / ``fvSchemes`` / ``fvSolution``). :data:`TURBULENCE_BOX`
+adds a Newtonian ``nu`` of 1e-05 and the uniform ``0/`` fields every case here shares
+with :func:`~neofoam.tooling.casebuild.field`, each boundary written out per patch. The
+walled cases start from it and write their own mesh (:func:`box_mesh`, or
+:func:`~neofoam.tooling.casebuild.box`) and ``patch`` the ``0/`` fields. The six-face box
+cases of other test areas (``fields``, ``viscosity``, the NeoN solver comparison) start from the
+same base.
 
 No ``constant/turbulenceProperties`` is committed at all: :func:`turbulence_properties`
 writes one from :data:`COEFFS`, so every coefficient appears exactly once, in Python,
 next to the tests that assert it — and the dictionary both backends run *is* the one
 those assertions are written against.
 
-Nothing here constructs a ``Foam::Time`` (only dictionary reads/writes): a process may
-own exactly one, so meshing and every model build happen in :data:`PARITY_WORKER`, run
-per role with ``_helpers.run_python``.
+The seeded random ``0/`` fields of the solver comparisons are not committed either:
+:data:`SEEDED_TURBULENCE` writes them with
+:func:`~neofoam.tooling.casebuild.field`, after ``block_mesh()``. Building such a case
+reads the mesh in this process; every model build still happens in
+:data:`PARITY_WORKER`, run per role with ``_helpers.run_python``.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
+import numpy as np
+import pybFoam as pyf
+from _templates.control import CONTROL
+from _templates.meshes import TURBULENCE_CUBE, unit_cube
+
+from neofoam.fields.bc import CalculatedBC, NoSlipBC, WallFunctionBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (
+    SIDES,
+    Dim,
+    Patch,
     Pipeline,
     Step,
+    block_mesh,
+    box,
     configs,
-    copy,
+    empty,
+    field,
     from_template,
     patch,
+    write,
 )
 from neofoam.turbulence.config import RASProperties, TurbulencePropertiesConfig
+from neofoam.viscosity.config import TransportPropertiesConfig
 
 _HERE = Path(__file__).parent
 
 #: The worker the tests run once per role, with the trap on: ``run_python(PARITY_WORKER,
-#: case, role, str(case))``. It writes its result as ``.npy`` files in the case.
+#: case, role)``. It writes its result as ``.npy`` files in the case.
 PARITY_WORKER = _HERE / "_parity_worker.py"
 
-#: The one complete case; every other case starts from it.
-TURBULENCE_BOX = _HERE / "turbulence_box"
+#: Every side of the box zeroGradient.
+_ZERO_GRADIENT = dict.fromkeys(SIDES, ZeroGradientBC())
 
-#: The seeded nonuniform ``0/`` fields of :func:`wall_function_case`, whose boundaries
-#: are wall functions on the four x/z faces. Not runnable on their own.
-WALL_FUNCTION_FIELDS = _HERE / "wall_function_base" / "0"
+#: The one complete case; every other case starts from it.
+TURBULENCE_BOX = (
+    from_template(_HERE / "turbulence_box")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "pimpleFoam",
+            "endTime": 5e-05,
+            "deltaT": 5e-05,
+            "writeInterval": 1,
+            "writePrecision": 12,
+        },
+    )
+    | configs(TransportPropertiesConfig(nu=1e-05))
+    | field("epsilon", dimensions=Dim(length=2, time=-3), internal=14.855, bc=_ZERO_GRADIENT)
+    | field("k", dimensions=Dim(length=2, time=-2), internal=0.375, bc=_ZERO_GRADIENT)
+    | field(
+        "nut",
+        dimensions=Dim(length=2, time=-1),
+        internal=0.0,
+        bc=dict.fromkeys(SIDES, CalculatedBC(value=0.0)),
+    )
+    | field("nuTilda", dimensions=Dim(length=2, time=-1), internal=5e-05, bc=_ZERO_GRADIENT)
+    | field("omega", dimensions=Dim(time=-1), internal=100.0, bc=_ZERO_GRADIENT)
+    | field("U", dimensions=Dim.VELOCITY, internal=(1.0, 0.6, 0.35), bc=_ZERO_GRADIENT)
+)
 
 #: The base's ``fvSchemes`` entries that only the turbulence closures use, for the cases
 #: that solve no turbulence and drop them.
@@ -69,28 +110,47 @@ TURBULENCE_SOLVERS = [
 ]
 
 
-def _boundary(walls: tuple[str, ...]) -> str:
-    """The unit cube's six patches as a ``blockMeshDict`` ``boundary`` list; *walls* are walls."""
-    faces = {
-        "xMin": "(0 4 7 3)",
-        "xMax": "(1 2 6 5)",
-        "yMin": "(0 1 5 4)",
-        "yMax": "(3 7 6 2)",
-        "zMin": "(0 3 2 1)",
-        "zMax": "(4 5 6 7)",
-    }
-    patches = " ".join(
-        f"{name} {{ type {'wall' if name in walls else 'patch'}; faces ( {face} ); }}"
-        for name, face in faces.items()
+#: The seed of :data:`SEEDED_TURBULENCE`: the same random fields on every run.
+SEED = 20260711
+
+
+def _seeded_turbulence(seed: int, cells: int) -> Pipeline:
+    """Random ``U`` / ``k`` / ``epsilon`` / ``nuTilda`` / ``omega`` on the base's *cells* cells.
+
+    ``U = (a y + b z, c x + d z, e x + f y)`` is analytically divergence-free (each
+    component is independent of its own coordinate) yet has a full off-diagonal
+    ``grad U``, so turbulent production is genuinely exercised while ``createPhi(U)``
+    stays divergence-free: the ``div U`` dilatation terms OpenFOAM's kEpsilon adds then
+    vanish on both backends, rather than being dropped only on the NeoN side. The
+    values are written at ``writePrecision 17``, exact doubles, so that stays true on disk.
+    """
+    rng = np.random.default_rng(seed)
+    a, b, c, d, e, f = rng.uniform(-2.0, 2.0, 6)
+
+    def velocity(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
+        x, y, z = np.asarray(mesh.C().internalField()).T
+        return np.stack([a * y + b * z, c * x + d * z, e * x + f * y], axis=1)
+
+    # Positive, physically plausible spreads about the base's uniform values.
+    return (
+        empty()
+        | patch("system/controlDict", writePrecision=17)
+        | field("U", internal=velocity)
+        | field("k", internal=rng.uniform(0.2, 0.6, cells))
+        | field("epsilon", internal=rng.uniform(8.0, 20.0, cells))
+        | field("nuTilda", internal=rng.uniform(1.0e-4, 2.0e-3, cells))  # chi ~ 10..200
+        | field("omega", internal=rng.uniform(50.0, 500.0, cells))  # ~ epsilon/(betaStar k)
     )
-    return f"( {patches} )"
+
+
+#: The seeded random ``0/`` fields of the base's 8 x 8 x 8 mesh, keeping the base's
+#: boundaries; compose after ``block_mesh()``.
+SEEDED_TURBULENCE = _seeded_turbulence(SEED, cells=8**3)
 
 
 def box_mesh(cells: tuple[int, int, int], walls: tuple[str, ...]) -> Step:
-    """Mesh the base's unit cube with *cells* uniform cells; the patches *walls* are walls."""
-    nx, ny, nz = cells
-    blocks = f"( hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1) )"
-    return patch("system/blockMeshDict", blocks=blocks, boundary=_boundary(walls))
+    """Write the base's unit cube with *cells* uniform cells; the patches *walls* are walls."""
+    return write("system/blockMeshDict", unit_cube(cells, walls))
 
 
 # --------------------------------------------------------------------------- #
@@ -176,12 +236,17 @@ def turbulence_properties(name: str) -> Step:
 
 
 def parity_case(model: str) -> Pipeline:
-    """The wall-free box the NeoN-vs-pybFoam comparison runs, carrying *model*.
+    """The wall-free box the NeoN-vs-pybFoam comparison runs, meshed and seeded, carrying *model*.
 
     No walls means no wall functions (whose near-wall cell overrides the pure-Python
     model does not replicate); those are :func:`wall_function_case`'s subject.
     """
-    return from_template(TURBULENCE_BOX) | turbulence_properties(model)
+    return (
+        TURBULENCE_BOX
+        | turbulence_properties(model)
+        | block_mesh(TURBULENCE_CUBE)
+        | SEEDED_TURBULENCE
+    )
 
 
 def walled_case() -> Pipeline:
@@ -202,7 +267,7 @@ def walled_case() -> Pipeline:
     with its absence (see ``test_near_wall_dist``).
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | box_mesh((4, 4, 4), ("zMin", "zMax"))
         | patch("0/U", internalField="uniform (1 0 0)")
         | patch("system/fvSchemes", remove=["wallDist"])
@@ -215,8 +280,9 @@ def wall_function_case(model: str) -> Pipeline:
 
     4 x 4 x 4 uniform cells, so the 16 cells along the four x/z edges each carry two
     wall faces: that exercises the corner weight (1/nWallFaces) of the epsilon / omega
-    wall functions, which a single-wall case never reaches. The ``0/`` fields are
-    committed seeded data (:data:`WALL_FUNCTION_FIELDS`).
+    wall functions, which a single-wall case never reaches. ``k`` / ``epsilon`` /
+    ``omega`` are seeded random, written as exact doubles; ``U`` is
+    :func:`_wall_parallel_velocity`.
 
     ``nu = 2e-3`` is chosen so the wall-face
     ``y+ = Cmu^0.25 y sqrt(k) / nu = 34.2 sqrt(k)`` straddles ``yPlusLam = 11.53`` over
@@ -224,10 +290,40 @@ def wall_function_case(model: str) -> Pipeline:
     STEPWISE ``nutkWallFunction``, ``k`` above it in the log branch — so both branches
     are taken within one run.
     """
+    rng = np.random.default_rng(SEED)
+    walls = ("xMin", "xMax", "zMin", "zMax")
+    patches = {side: Patch(side, type="wall" if side in walls else "patch") for side in SIDES}
+
+    def wall_function(kind: str, value: float) -> dict[str, WallFunctionBC]:
+        return {wall: WallFunctionBC(type=kind, value=value) for wall in walls}
+
     return (
-        from_template(TURBULENCE_BOX)
-        | box_mesh((4, 4, 4), ("xMin", "xMax", "zMin", "zMax"))
-        | copy(WALL_FUNCTION_FIELDS, "0")
+        TURBULENCE_BOX
+        | block_mesh(box(n=(4, 4, 4), dims=(1.0, 1.0, 1.0), patches=patches))
+        | patch("system/controlDict", writePrecision=17)
+        | field("U", internal=_wall_parallel_velocity, bc=dict.fromkeys(walls, NoSlipBC()))
+        | field("k", internal=rng.uniform(0.02, 0.25, 64), bc=wall_function("kqRWallFunction", 0.1))
+        | field(
+            "epsilon",
+            internal=rng.uniform(8.0, 20.0, 64),
+            bc=wall_function("epsilonWallFunction", 14.855),
+        )
+        | field(
+            "omega",
+            internal=rng.uniform(50.0, 500.0, 64),
+            bc=wall_function("omegaWallFunction", 100.0),
+        )
+        | field("nut", bc=wall_function("nutkWallFunction", 0.0))
         | patch("constant/transportProperties", nu=2.0e-3)
         | turbulence_properties(model)
     )
+
+
+def _wall_parallel_velocity(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
+    """``U = (0, 2x + 1.5z, 0)``: divergence-free, with no component normal to an x/z wall.
+
+    So ``createPhi(U)`` is conservative to round-off and the dilatation terms OpenFOAM's
+    kEpsilon / kOmegaSST carry vanish identically on both backends.
+    """
+    x, _, z = np.asarray(mesh.C().internalField()).T
+    return np.stack([np.zeros_like(x), 2.0 * x + 1.5 * z, np.zeros_like(x)], axis=1)

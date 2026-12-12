@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Batch ``set_time_step`` evaluator for one staged case (one ``Foam::Time``).
+"""Batch ``set_time_step`` evaluator for one staged case.
 
-Run as ``python _set_time_step_worker.py <case_dir> <request.json>``; emits its
-result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
-mesh (the ``row4`` mesh from ``cases/alphaCourant``, reused as-is): U/alpha1 are
-re-seeded per scenario (uniform fields, see ``test_set_time_step.py`` for why
-that makes both Courant numbers exact linear functions of ``u_x``/``dt0``),
-``system/controlDict`` is rewritten from a pristine template via pybFoam's own
-``dictionary``/``set``/``write`` (never text-patched), and ``set_time_step`` is
-called directly on the live fields/runtime.
+Run in the case as ``python _set_time_step_worker.py <request.json>``; emits its
+result through ``_worker.emit``. One mesh serves every scenario (the conftest's ``ROW4``
+mesh, reused as-is): U/alpha1 are re-seeded per scenario (uniform fields, see
+``test_set_time_step.py`` for why that makes both Courant numbers exact linear functions
+of ``u_x``/``dt0``), ``system/controlDict`` is rewritten from a pristine template via
+pybFoam's own ``dictionary``/``set``/``write`` (never text-patched), and
+``set_time_step`` is called directly on the live fields/runtime.
 
 A ``_SpyRuntime`` wraps the real ``Foam::Time`` passed as the ``runtime``
 argument so ``setDeltaT`` calls can be counted (proves the early-return path
@@ -26,9 +25,7 @@ that must be *absent* (to exercise a default) is simply left out.
 
 from __future__ import annotations
 
-import gc
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -40,14 +37,6 @@ from pybFoam import fvc, volScalarField, volVectorField
 
 from neofoam.framework.context import Context
 from neofoam.solver.incompressibleVoF.incompressibleVoF import set_time_step
-
-
-def _generate_mesh(case_dir: Path, runtime: Any) -> None:
-    """Generate constant/polyMesh from system/blockMeshDict, in process."""
-    block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
-    generated = pyf.meshing.generate_blockmesh(runtime, block_dict)
-    del generated  # drop the registered region0 mesh before reading it back
-    gc.collect()
 
 
 class _SpyRuntime:
@@ -73,7 +62,6 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Evaluate every scenario on the row4 mesh; keep the frame alive."""
     arg_list = pyf.argList(["setTimeStepWorker"])
     runtime = pyf.Time(arg_list)
-    _generate_mesh(case_dir, runtime)
     mesh = pyf.fvMesh(runtime)
 
     u = volVectorField.read_field(mesh, "U")
@@ -121,10 +109,8 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def main() -> None:
-    case_dir = Path(sys.argv[1]).resolve()
-    request = json.loads(Path(sys.argv[2]).read_text())
-    os.chdir(case_dir)
-    emit(run(case_dir, request))
+    request = json.loads(Path(sys.argv[1]).read_text())
+    emit(run(Path.cwd(), request))
 
 
 if __name__ == "__main__":

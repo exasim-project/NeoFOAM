@@ -5,12 +5,11 @@
 
 Serially every reduction is the identity, which is what makes the aggregators
 testable without OpenFOAM at all. The parallel branch cannot be exercised for
-real here (one ``Foam::Time`` per process, and no MPI in a unit test), so
-``pybFoam.Pstream.parRun`` — exactly what ``_is_parallel_run`` reads — and the
-pybFoam collective behind the reduction are both patched, and what is asserted
-is the *delegation*: one collective per element of the flattened array, the
-caller's array untouched, the shape restored. The values themselves are pinned
-by the decomposed end-to-end run in
+real here (no MPI in a unit test), so ``pybFoam.Pstream.parRun`` — exactly what
+``_is_parallel_run`` reads — and the pybFoam collective behind the reduction are both
+patched, and what is asserted is the *delegation*: one collective per element of the
+flattened array, the caller's array untouched, the shape restored. The values themselves
+are pinned by the decomposed end-to-end run in
 ``test/solver/incompressibleFluid/test_post_process_parallel.py``.
 """
 

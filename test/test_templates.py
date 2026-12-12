@@ -29,18 +29,12 @@ TEMPLATES = sorted(
     for path in (
         "_cases/setup_operator",
         "solver/incompressibleFluid/cases/four_cell_channel/common",
-        "solver/incompressibleFluid/cases/lid_driven_cavity_3x3",
         "solver/incompressibleFluid/cases/moving_four_cell_channel",
         "solver/incompressibleFluid/preprocess_case",
         "solver/incompressibleFluidNeoN/cases/mrf_rotor_box",
-        "solver/incompressibleFluidNeoN/cases/turbulentBox",
         "solver/incompressibleVoF/cases/alphaCourant/common",
-        "solver/incompressibleVoF/cases/alphaCourant/row4",
-        "solver/incompressibleVoF/cases/damBreakBox",
         "solver/incompressibleVoF/cases/vof_four_cell_channel/common",
-        "solver/incompressibleVoF/cases/vof_four_cell_channel/duct",
         "turbulence/turbulence_box",
-        "turbulence/wall_function_base",
     )
 ]
 

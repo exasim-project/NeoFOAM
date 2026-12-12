@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Run a solver, a Python snippet or a worker in a process of its own, for tests.
+"""Run a solver, an OpenFOAM utility, a Python snippet or a worker in a process of its own.
 
-OpenFOAM allows one ``Foam::Time`` per process, so every solver run, every worker and
-every field read gets a fresh interpreter. Each runner fails the test with the tail of
-the log when the process exits non-zero or times out; every other check stays in the test
+Each run gets a process of its own so an OpenFOAM fatal error, which ends the process,
+fails one test instead of the whole run. Each runner fails the test with the tail of the
+log when the process exits non-zero or times out; every other check stays in the test
 body::
 
     pimpleFoam = run_solver("pimpleFoam", case)
@@ -29,7 +29,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Union
@@ -38,7 +39,7 @@ import numpy as np
 import pytest
 from _worker import RESULT
 
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import CaseDir, Pipeline
 
 #: The directory that holds this module; workers import ``_worker`` from it.
 _TEST_DIR = Path(__file__).resolve().parent
@@ -52,6 +53,28 @@ FPE_TRAP_ON: Mapping[str, str] = {"FOAM_SIGFPE": "true"}
 
 #: The trap off, for a run that raises an FPE on purpose (NumPy, NeoN kernels).
 FPE_TRAP_OFF: Mapping[str, str] = {"FOAM_SIGFPE": "false"}
+
+
+@contextmanager
+def prepare_case(pipeline: Pipeline, path: Path, *, keep: bool = False) -> Iterator[CaseDir]:
+    """Build *pipeline* at *path* for the ``with`` block, then delete it.
+
+    The case stays on disk, to open and debug, when the block raises (a failed assert) or
+    when *keep* is set. A case left by an earlier run is replaced.
+    """
+    shutil.rmtree(path, ignore_errors=True)
+    case = pipeline.build_at(path)
+    try:
+        yield case
+    except BaseException:
+        print(f"\nkept case: {path}")
+        raise
+    if keep:
+        print(f"\nkept case: {path}")
+    else:
+        shutil.rmtree(path)
+        if not any(path.parent.iterdir()):
+            path.parent.rmdir()  # the empty .cases folder
 
 
 def _environment(env: Mapping[str, str]) -> dict[str, str]:
@@ -130,6 +153,21 @@ def run_python(
     if check:
         _check(result, label, _path(case))
     return result
+
+
+def run_utility(utility: str, case: Case, *args: str, timeout: float = 600) -> str:
+    """Run the OpenFOAM *utility* with *args* in place on *case* and return its log.
+
+    Use it for a utility that has no casebuild step (``setFields``, ``decomposePar``);
+    mesh through the ``block_mesh()`` step instead. Fails the test with the log tail on
+    a non-zero exit::
+
+        run_utility("setFields", case)
+    """
+    path = _path(case)
+    result = _run([utility, "-case", str(path), *args], path, utility, FPE_TRAP_ON, timeout)
+    _check(result, utility, path)
+    return result.stdout
 
 
 def run_worker(
@@ -255,3 +293,26 @@ def run_solver(
         result.returncode,
         max(written or initial),
     )
+
+
+def assert_fields_match(
+    run: Run,
+    reference: Run,
+    names: Iterable[str],
+    *,
+    rel: float,
+    abs: float = 0.0,  # noqa: A002  # pytest.approx's name for it
+    label: str = "",
+) -> None:
+    """Assert each field *names* of *run* equals *reference*'s, at the same written time.
+
+    Use it to compare two solvers on one case; the fields compare per cell with
+    ``pytest.approx(rel=rel, abs=abs)``, and a failure names *label* and the field::
+
+        assert_fields_match(neofoam, interFoam, ("alpha.water", "U"), rel=1e-10, abs=1e-10)
+    """
+    assert run.time == reference.time > 0, f"{label}: times {run.time} vs {reference.time}"
+    for name in names:
+        assert getattr(run, name) == pytest.approx(getattr(reference, name), rel=rel, abs=abs), (
+            f"{label}: {name}"
+        )

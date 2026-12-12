@@ -5,7 +5,7 @@
 
 Builds the lid-driven-cavity case (``CASES["setup_pimple"]``) with the ``casebuild``
 pipeline — short-transient ``controlDict`` timings + ``blockMesh`` — then runs the
-framework solver in an isolated subprocess (NeoN/Kokkos + OpenFOAM keep per-process
+framework solver in an isolated subprocess (NeoN/Kokkos keep per-process
 global state that does not survive a second in-process run), and asserts the run
 completed with finite ``p`` / ``U`` output fields.
 """

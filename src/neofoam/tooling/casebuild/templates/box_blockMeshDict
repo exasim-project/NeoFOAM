@@ -1,0 +1,26 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      blockMeshDict;
+}
+
+scale 1;
+
+vertices
+(
+    (0 0 0) ($lx 0 0) ($lx $ly 0) (0 $ly 0)
+    (0 0 $lz) ($lx 0 $lz) ($lx $ly $lz) (0 $ly $lz)
+);
+
+blocks ( hex (0 1 2 3 4 5 6 7) ($nx $ny $nz) simpleGrading (1 1 1) );
+
+edges ();
+
+boundary
+(
+$boundary
+);
+
+mergePatchPairs ();

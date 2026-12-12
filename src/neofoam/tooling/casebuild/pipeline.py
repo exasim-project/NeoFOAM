@@ -5,7 +5,7 @@
 
 A case is described as a :class:`Pipeline` — a *start* (``empty()`` or
 ``from_template()``) composed with ordered *steps* via ``|`` — and nothing touches
-disk until :meth:`Pipeline.at` runs the start then each step in order. A
+disk until :meth:`Pipeline.build_at` runs the start then each step in order. A
 :class:`Pipeline` is a plain value: materialize it any number of times to get
 independent directories.
 
@@ -14,7 +14,7 @@ independent directories.
 *new* pipeline whose start copies that case — so ``base | step`` forks, and you pick
 the destination with ``.build_at()``:
 
-    base = (from_template(src) | mesh()).build_at(tmp / "base")
+    base = (from_template(src) | block_mesh()).build_at(tmp / "base")
     variant = (base | patch("system/controlDict", endTime=0.1)).build_at(tmp / "variant")
 
 A reusable set of modifications is a pipeline of steps started from :func:`empty`;
@@ -53,7 +53,9 @@ class CaseDir:
         """Fork: a new pipeline that copies this case, then applies *step*."""
         return Pipeline(_copy_from(self.path)) | step
 
-    def read_field(self, name: str, *, time: str = "latest") -> "np.ndarray[Any, Any]":
+    def read_field(
+        self, name: str, *, time: Union[float, str] = "latest"
+    ) -> "np.ndarray[Any, Any]":
         """Read field *name*'s internal field back as a numpy array.
 
         A one-field :func:`neofoam.tooling.casebuild.open_fields`, read in this
@@ -72,7 +74,7 @@ Step = Callable[[CaseDir], None]
 
 @dataclass(frozen=True)
 class Pipeline:
-    """A start state plus ordered steps; immutable until :meth:`at`."""
+    """A start state plus ordered steps; immutable, materialized by :meth:`build_at`."""
 
     start: Start
     steps: tuple[Step, ...] = ()
@@ -132,11 +134,3 @@ def from_template(src: Union[Path, str]) -> Pipeline:
             shutil.copytree(orig, zero)
 
     return Pipeline(start)
-
-
-def pipe(head: Union[Pipeline, CaseDir], *steps: Step) -> Pipeline:
-    """Compose *steps* onto *head* (a pipeline, or a case to fork). ``|`` without operators."""
-    base = head if isinstance(head, Pipeline) else Pipeline(_copy_from(head.path))
-    for step in steps:
-        base = base | step
-    return base

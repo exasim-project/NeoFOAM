@@ -9,7 +9,7 @@ own boundary values on the patch's own face areas, and that a probe lands its
 points where the spec put them. ``cases/sources/system/postProcess.yaml``
 declares one table per source shape and the solver evaluates them all in one run.
 
-**The mesh.** ``cases/lid_driven_cavity_3x3/system/blockMeshDict`` (reused from
+**The mesh.** ``CAVITY_3X3`` (``test/_templates/meshes.py``, shared with
 ``test/solver/incompressibleFluid``) is 3x3x1 uniform cells in a
 0.1 x 0.1 x 0.01 m box, with the lid on ``movingWall``. blockMesh numbers cells
 with ``x`` fastest, so cells 6..8 are the row under the lid, and ``p`` is

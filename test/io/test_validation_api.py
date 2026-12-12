@@ -14,6 +14,8 @@ Covers:
 - validate_models() batch aggregation
 """
 
+from pathlib import Path
+
 import pytest
 from pydantic import Field
 
@@ -25,6 +27,8 @@ from neofoam.io import (
     ValidationErrors,
     validate_models,
 )
+
+CONFIGS = Path(__file__).parent / "configs"
 
 
 @IOStrategy(YAML("simple.yaml"))
@@ -78,9 +82,9 @@ class ServiceBJSONValidation(BaseConfig):
     "config_class",
     [SimpleYAMLValidation, SimpleJSONValidation],
 )
-def test_valid_file_returns_empty(io_fixtures, config_class):
+def test_valid_file_returns_empty(config_class):
     """collect_errors() returns [] for a valid file."""
-    errors = config_class.collect_errors(case_dir=io_fixtures)
+    errors = config_class.collect_errors(case_dir=CONFIGS)
     assert errors == []
 
 
@@ -88,9 +92,9 @@ def test_valid_file_returns_empty(io_fixtures, config_class):
     "config_class",
     [MetadataYAMLValidation, MetadataJSONValidation],
 )
-def test_valid_subdict_returns_empty(io_fixtures, config_class):
+def test_valid_subdict_returns_empty(config_class):
     """collect_errors() returns [] for a valid file with subdict."""
-    errors = config_class.collect_errors(case_dir=io_fixtures)
+    errors = config_class.collect_errors(case_dir=CONFIGS)
     assert errors == []
 
 
@@ -101,9 +105,9 @@ def test_valid_subdict_returns_empty(io_fixtures, config_class):
         (SimpleJSONValidation, "invalid_simple.json"),
     ],
 )
-def test_invalid_file_returns_errors(io_fixtures, config_class, invalid_file):
+def test_invalid_file_returns_errors(config_class, invalid_file):
     """collect_errors() returns structured errors for invalid data."""
-    errors = config_class.collect_errors(case_dir=io_fixtures, file=invalid_file)
+    errors = config_class.collect_errors(case_dir=CONFIGS, file=invalid_file)
 
     assert len(errors) == 2
     assert all(isinstance(e, ValidationErrors) for e in errors)
@@ -126,9 +130,9 @@ def test_invalid_file_returns_errors(io_fixtures, config_class, invalid_file):
         (MetadataJSONValidation, "invalid_nested.json"),
     ],
 )
-def test_invalid_subdict_returns_errors(io_fixtures, config_class, invalid_file):
+def test_invalid_subdict_returns_errors(config_class, invalid_file):
     """collect_errors() returns errors for invalid data inside a subdict."""
-    errors = config_class.collect_errors(case_dir=io_fixtures, file=invalid_file)
+    errors = config_class.collect_errors(case_dir=CONFIGS, file=invalid_file)
 
     assert len(errors) == 2
 
@@ -166,32 +170,32 @@ def test_missing_file_returns_error(tmp_path, config_class, missing_file):
         (MetadataJSONValidation, "simple.json"),
     ],
 )
-def test_missing_subdict_returns_error(io_fixtures, config_class, wrong_file):
+def test_missing_subdict_returns_error(config_class, wrong_file):
     """collect_errors() returns KeyError for wrong subdict path."""
-    errors = config_class.collect_errors(case_dir=io_fixtures, file=wrong_file)
+    errors = config_class.collect_errors(case_dir=CONFIGS, file=wrong_file)
 
     assert len(errors) == 1
     assert errors[0].error_type == "KeyError"
 
 
-def test_file_name_context_uses_override(io_fixtures):
+def test_file_name_context_uses_override():
     """When file= is passed, errors report that filename, not the default."""
-    errors = SimpleYAMLValidation.collect_errors(case_dir=io_fixtures, file="invalid_simple.yaml")
+    errors = SimpleYAMLValidation.collect_errors(case_dir=CONFIGS, file="invalid_simple.yaml")
     assert all(e.file_name == "invalid_simple.yaml" for e in errors)
 
 
-def test_file_name_context_uses_default(io_fixtures):
+def test_file_name_context_uses_default():
     """When no file= is passed, errors report the registered filename."""
-    errors = MetadataYAMLValidation.collect_errors(case_dir=io_fixtures)
+    errors = MetadataYAMLValidation.collect_errors(case_dir=CONFIGS)
     assert errors == []  # valid file → no errors to check filename on
     # Trigger with invalid to check filename
     # Use the default file but with a config that would fail on a different file
     # Not applicable here — default is valid. Tested via invalid_file tests.
 
 
-def test_subdict_context_included(io_fixtures):
+def test_subdict_context_included():
     """Errors from a subdict config include the subdict path."""
-    errors = MetadataYAMLValidation.collect_errors(case_dir=io_fixtures, file="invalid_nested.yaml")
+    errors = MetadataYAMLValidation.collect_errors(case_dir=CONFIGS, file="invalid_nested.yaml")
     assert all(e.subdict == "metadata" for e in errors)
 
 
@@ -202,9 +206,9 @@ def test_subdict_context_included(io_fixtures):
     "config_class",
     [SimpleYAMLValidation, SimpleJSONValidation],
 )
-def test_valid_instance_returns_empty(io_fixtures, config_class):
+def test_valid_instance_returns_empty(config_class):
     """check_validation() returns [] for a correctly loaded instance."""
-    instance = config_class.load(case_dir=io_fixtures)
+    instance = config_class.load(case_dir=CONFIGS)
     assert instance.check_validation() == []
 
 
@@ -215,9 +219,9 @@ def test_valid_instance_returns_empty(io_fixtures, config_class):
         (SimpleJSONValidation, "invalid_simple.json"),
     ],
 )
-def test_invalid_instance_returns_errors(io_fixtures, config_class, invalid_file):
+def test_invalid_instance_returns_errors(config_class, invalid_file):
     """check_validation() returns errors for an instance loaded with validate=False."""
-    instance = config_class.load(case_dir=io_fixtures, validate=False, file=invalid_file)
+    instance = config_class.load(case_dir=CONFIGS, validate=False, file=invalid_file)
     errors = instance.check_validation()
 
     assert len(errors) == 2
@@ -235,9 +239,9 @@ def test_invalid_instance_returns_errors(io_fixtures, config_class, invalid_file
         (MetadataJSONValidation, "invalid_nested.json"),
     ],
 )
-def test_invalid_subdict_instance_returns_errors(io_fixtures, config_class, invalid_file):
+def test_invalid_subdict_instance_returns_errors(config_class, invalid_file):
     """check_validation() returns errors for a subdict instance with bad data."""
-    instance = config_class.load(case_dir=io_fixtures, validate=False, file=invalid_file)
+    instance = config_class.load(case_dir=CONFIGS, validate=False, file=invalid_file)
     errors = instance.check_validation()
 
     assert len(errors) == 2
@@ -246,9 +250,9 @@ def test_invalid_subdict_instance_returns_errors(io_fixtures, config_class, inva
     assert all(e.subdict == "metadata" for e in errors)
 
 
-def test_mutated_instance_catches_new_errors(io_fixtures):
+def test_mutated_instance_catches_new_errors():
     """check_validation() catches errors introduced by mutation after load."""
-    instance = SimpleYAMLValidation.load(case_dir=io_fixtures)
+    instance = SimpleYAMLValidation.load(case_dir=CONFIGS)
     assert instance.check_validation() == []
 
     # Mutate to invalid state
@@ -262,20 +266,20 @@ def test_mutated_instance_catches_new_errors(io_fixtures):
 # -- validate_models() batch function -----------------------------------------
 
 
-def test_all_valid_returns_empty(io_fixtures):
+def test_all_valid_returns_empty():
     """validate_models() returns [] when all models are valid."""
     models = [
-        SimpleYAMLValidation.load(case_dir=io_fixtures),
-        MetadataYAMLValidation.load(case_dir=io_fixtures),
+        SimpleYAMLValidation.load(case_dir=CONFIGS),
+        MetadataYAMLValidation.load(case_dir=CONFIGS),
     ]
     assert validate_models(models) == []
 
 
-def test_mixed_valid_invalid(io_fixtures):
+def test_mixed_valid_invalid():
     """validate_models() aggregates errors from multiple models."""
-    valid = SimpleYAMLValidation.load(case_dir=io_fixtures)
+    valid = SimpleYAMLValidation.load(case_dir=CONFIGS)
     invalid = SimpleJSONValidation.load(
-        case_dir=io_fixtures, validate=False, file="invalid_simple.json"
+        case_dir=CONFIGS, validate=False, file="invalid_simple.json"
     )
 
     errors = validate_models([valid, invalid])
@@ -285,13 +289,13 @@ def test_mixed_valid_invalid(io_fixtures):
     assert all(isinstance(e, ValidationErrors) for e in errors)
 
 
-def test_multiple_invalid(io_fixtures):
+def test_multiple_invalid():
     """validate_models() collects errors from all invalid models."""
     invalid_simple = SimpleYAMLValidation.load(
-        case_dir=io_fixtures, validate=False, file="invalid_simple.yaml"
+        case_dir=CONFIGS, validate=False, file="invalid_simple.yaml"
     )
     invalid_nested = MetadataYAMLValidation.load(
-        case_dir=io_fixtures, validate=False, file="invalid_nested.yaml"
+        case_dir=CONFIGS, validate=False, file="invalid_nested.yaml"
     )
 
     errors = validate_models([invalid_simple, invalid_nested])

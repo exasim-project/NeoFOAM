@@ -43,21 +43,22 @@ Discriminating power for the repair: swapping it for the old hard floor
 the seeded cells and ``nut`` by a factor of ~1e4 — four orders outside that
 scenario's tolerance.
 
-One ``Foam::Time`` per process, so the roles run as subprocesses of
-:mod:`_parity_worker` (see :mod:`_parity_case`) and hand their fields over as
-``.npy``. The three roles are driven **once per scenario** by the module-scoped
-:func:`stepped_cases` fixture, not once per compared field.
+The roles run as subprocesses of :mod:`_parity_worker` (see :mod:`_parity_case`) and
+hand their fields over as ``.npy``. The three roles are driven **once per scenario** by
+the module-scoped :func:`stepped_cases` fixture, not once per compared field.
 """
 
 from __future__ import annotations
 
+import operator
+from functools import reduce
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _helpers import run_python
 
-from neofoam.tooling.casebuild import Step, patch
+from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, empty, field
 from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: The closure's floors (``models.kEpsilon.kMin`` / ``epsilonMin``).
@@ -97,24 +98,25 @@ SUB_FLOOR_SEEDS = {
 }
 
 
-def seeded(field: str, negatives: dict[int, float]) -> Step:
-    """Rewrite ``0/<field>``'s internal field: the background, with *negatives* punched in.
+def seeded(name: str, negatives: dict[int, float]) -> Step:
+    """Rewrite ``0/<name>``'s internal field: the background, with *negatives* punched in.
 
     The boundary conditions the case ships (the wall functions) are left untouched —
     only the internal field is replaced, so the scenarios differ from the base case in
     exactly the cell values named here.
     """
-    values = np.full(N_CELLS, BACKGROUND[field])
+    values = np.full(N_CELLS, BACKGROUND[name])
     for cell, value in negatives.items():
         values[cell] = value
-    body = " ".join(f"{v:.16e}" for v in values)
-    return patch(f"0/{field}", internalField=f"nonuniform List<scalar> {N_CELLS} ( {body} )")
+    return field(name, internal=values)
 
 
 #: ``scenario -> the 0/ rewrites that turn the walled case into it``.
-SEEDING: dict[str, tuple[Step, ...]] = {
-    "near_zero_k": (patch("0/k", internalField=f"uniform {BACKGROUND['k']:g}"),),
-    "sub_floor_k": tuple(seeded(field, cells) for field, cells in SUB_FLOOR_SEEDS.items()),
+SEEDING: dict[str, Pipeline] = {
+    "near_zero_k": empty() | field("k", internal=BACKGROUND["k"]),
+    "sub_floor_k": reduce(
+        operator.or_, (seeded(name, cells) for name, cells in SUB_FLOOR_SEEDS.items()), empty()
+    ),
 }
 
 
@@ -123,15 +125,12 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """Take the one ``correct`` step per scenario, once, on both backends."""
     cases = {}
     for scenario in SCENARIOS:
-        pipeline = walled_case()
-        for step in SEEDING[scenario]:
-            pipeline = pipeline | step
+        pipeline = walled_case() | block_mesh() | SEEDING[scenario]
         case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
-        run_python(PARITY_WORKER, case, "mesh", str(case))
         # OpenFOAM's kEpsilon, same files
-        run_python(PARITY_WORKER, case, "reference", str(case))
+        run_python(PARITY_WORKER, case, "reference")
         # the NeoN closure
-        run_python(PARITY_WORKER, case, "subject", str(case))
+        run_python(PARITY_WORKER, case, "subject")
         cases[scenario] = case
     return cases
 

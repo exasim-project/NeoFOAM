@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for the test runners in ``_helpers``: ``run_solver``, ``run_python``, ``run_worker``.
+"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_utility``,
+``run_worker``, ``prepare_case`` and ``assert_fields_match``.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
 every one of its two time steps, so a run takes about a second. (``incompressibleFluid``
@@ -12,25 +13,48 @@ package (``incompressibleFluid``), whose ``run`` the helper calls. The runners s
 the opposite value.
 """
 
+import shutil
 from pathlib import Path
 
+import _helpers
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_worker
+from _helpers import (
+    FPE_TRAP_OFF,
+    assert_fields_match,
+    run_python,
+    run_solver,
+    run_utility,
+    run_worker,
+)
 from _templates import LAMINAR_BOX
 from _worker import RESULT
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, patch
+from neofoam.fields.bc import FixedValueBC
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Pipeline,
+    block_mesh,
+    copy,
+    empty,
+    field,
+    patch,
+    write,
+)
 
 #: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
 #: preprocess.yaml.
 CAVITY = LAMINAR_BOX | copy(
     Path(__file__).parent / "solver" / "incompressibleFluid" / "preprocess_case", "."
 )
-INITIAL_FIELDS = Path(__file__).parent / "_templates" / "laminar_box" / "0"
 ECHO_WORKER = Path(__file__).parent / "_echo_worker.py"
 MUTE_WORKER = Path(__file__).parent / "_worker.py"  # defines emit, never calls it
 
 END_TIME = 0.0002
+
+
+def _copy_initial_fields_to_time_one(case: CaseDir) -> None:
+    """Give the case a ``1/`` that holds its ``0/`` fields."""
+    shutil.copytree(case.path / "0", case.path / "1")
 
 
 @pytest.fixture
@@ -64,7 +88,7 @@ def test_run_solver_time_ignores_a_later_time_the_case_held(tmp_path: Path) -> N
         CAVITY
         | block_mesh()
         | patch("system/controlDict", writeInterval=1)
-        | copy(INITIAL_FIELDS, "1")
+        | _copy_initial_fields_to_time_one
     )
     case = pipeline.build_at(tmp_path / "case")
 
@@ -138,6 +162,21 @@ def test_run_python_fails_with_the_log_tail_on_a_timeout(tmp_path: Path) -> None
         run_python("import time; print('started', flush=True); time.sleep(60)", tmp_path, timeout=1)
 
 
+def test_run_utility_returns_the_utility_log(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    log = run_utility("foamDictionary", case, "system/controlDict", "-entry", "endTime", "-value")
+
+    assert log.strip() == "1"
+
+
+def test_run_utility_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
+    unmeshed = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    with pytest.raises(pytest.fail.Exception, match=r"(?s)checkMesh failed .*FOAM FATAL"):
+        run_utility("checkMesh", unmeshed)
+
+
 def test_run_worker_returns_what_the_worker_emitted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -163,3 +202,68 @@ def test_run_worker_fails_when_the_worker_emits_nothing(tmp_path: Path) -> None:
 
     with pytest.raises(pytest.fail.Exception, match="_worker.py exited 0 without emitting"):
         run_worker(MUTE_WORKER, tmp_path)
+
+
+#: The smallest case: a controlDict, nothing to mesh or run.
+CONTROL_ONLY = empty() | write("system/controlDict", {"application": "pimpleFoam", "endTime": 1})
+
+
+def test_prepare_case_builds_next_to_the_test_and_deletes_it_after_the_block(
+    prepare_case, request: pytest.FixtureRequest
+) -> None:
+    expected = Path(__file__).parent / ".cases" / request.node.name
+    with prepare_case(CONTROL_ONLY) as case:
+        assert case.path == expected
+        assert (case.path / "system" / "controlDict").is_file()
+    assert not expected.exists()
+
+
+def test_prepare_case_keeps_the_case_of_a_failed_block(tmp_path: Path) -> None:
+    path = tmp_path / "case"
+    with pytest.raises(AssertionError, match="boom"):
+        with _helpers.prepare_case(CONTROL_ONLY, path):
+            raise AssertionError("boom")
+    assert (path / "system" / "controlDict").is_file()
+
+
+def test_prepare_case_keeps_the_case_with_keep(tmp_path: Path) -> None:
+    path = tmp_path / "case"
+    with _helpers.prepare_case(CONTROL_ONLY, path, keep=True):
+        pass
+    assert (path / "system" / "controlDict").is_file()
+
+
+def test_prepare_case_replaces_a_case_an_earlier_run_kept(tmp_path: Path) -> None:
+    path = tmp_path / "case"
+    (path / "constant").mkdir(parents=True)
+    (path / "constant" / "stale").write_text("left by an earlier run")
+    with _helpers.prepare_case(CONTROL_ONLY, path, keep=True):
+        pass
+    assert not (path / "constant" / "stale").exists()
+
+
+def test_assert_fields_match_passes_for_two_runs_of_one_case(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
+    reference = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "b"))
+
+    assert_fields_match(run, reference, ("U", "p"), rel=0.0, label="cavity")
+
+
+def test_assert_fields_match_fails_naming_the_field_that_differs(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
+    faster_inflow = field("U", bc={"inlet": FixedValueBC(value=(2.0, 0.0, 0.0))})
+    reference = run_solver("pimpleFoam", (pipeline | faster_inflow).build_at(tmp_path / "b"))
+
+    with pytest.raises(AssertionError, match="cavity: U"):
+        assert_fields_match(run, reference, ("U", "p"), rel=1e-10, label="cavity")
+
+
+def test_assert_fields_match_fails_on_different_written_times(case: CaseDir) -> None:
+    run = run_solver("pimpleFoam", case)
+
+    with pytest.raises(AssertionError, match="cavity: times"):
+        assert_fields_match(run, run.at(0.0001), ("U",), rel=1e-10, label="cavity")

@@ -34,8 +34,7 @@ with ``deltaT = 0.25`` the expectations ``0.5*max(sumPhi/V)*deltaT`` and
 ``0.5*(sum(sumPhi)/sum(V))*deltaT`` are exact decimals; the 1e-12 tolerance only
 covers OpenFOAM's geometric cell-volume computation.
 
-Every scenario runs in a worker subprocess: one ``Foam::Time`` (and one mesh)
-per process is a hard OpenFOAM constraint. ``_alpha_courant_worker.py`` takes
+Every scenario runs in a worker subprocess. ``_alpha_courant_worker.py`` takes
 one synthetic mesh and evaluates all its scenarios in one pass;
 ``_native_alpha_courant_worker.py`` takes one time directory of the interFoam
 case (the start time is itself a ``controlDict`` entry, so it cannot be varied
@@ -57,13 +56,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _helpers import run_worker
+from _helpers import run_utility, run_worker
+from _templates.meshes import ONE_WALL
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import copy, empty, from_template, patch, write
+from neofoam.tooling.casebuild import block_mesh, box, empty, from_template, write
+
+from .conftest import ALPHA_COURANT_COMMON, ROW4
 
 _HERE = Path(__file__).parent
-_CASES = _HERE / "cases" / "alphaCourant"
 _TUTORIAL = _HERE.parents[2] / "tutorials" / "damBreak"
 _WORKER = _HERE / "_alpha_courant_worker.py"
 _NATIVE_WORKER = _HERE / "_native_alpha_courant_worker.py"
@@ -99,17 +100,14 @@ _INTERFACE_COURANT = re.compile(r"^Interface Courant Number mean: (\S+)\s+max: (
 
 
 # The meshes laid over cases/alphaCourant/common, by name.
-_ROW4 = copy(_CASES / "row4", ".")
+_ROW4 = write("system/blockMeshDict", ROW4)
 _MESHES = {
     "row4": _ROW4,
     # One single cell: 6 boundary faces, nInternalFaces() == 0. Exercises the
     # early return of compute_alpha_courant_number -- a surfaceSum over the
     # boundary faces alone would be non-zero here.
     "single_cell": empty()
-    | _ROW4
-    | patch(
-        "system/blockMeshDict", blocks="( hex (0 1 2 3 4 5 6 7) (1 1 1) simpleGrading (1 1 1) )"
-    ),
+    | write("system/blockMeshDict", box(n=(1, 1, 1), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)),
 }
 
 # Run control for the native-interFoam oracle: it replaces the tutorial's
@@ -149,8 +147,9 @@ _INTERFOAM_CONTROL = write(
 
 
 def _stage(mesh: str, dest: Path) -> Path:
-    """Compose the checked-in case inputs for ``mesh``; the worker meshes on top."""
-    return (from_template(_CASES / "common") | _MESHES[mesh]).build_at(dest).path
+    """Compose the checked-in case inputs for ``mesh`` and mesh them."""
+    pipeline = ALPHA_COURANT_COMMON | _MESHES[mesh] | block_mesh()
+    return pipeline.build_at(dest).path
 
 
 def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
@@ -158,21 +157,14 @@ def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str,
     case = _stage(mesh, tmp_path / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": scenarios}))
-    return run_worker(_WORKER, case, str(case), str(request))
+    return run_worker(_WORKER, case, str(request))
 
 
 def _run_interfoam(case: Path) -> Path:
     """Stage the damBreak tutorial with our controlDict and run it natively."""
-    (from_template(_TUTORIAL) | _INTERFOAM_CONTROL).build_at(case)
-    for tool in ("blockMesh", "setFields", "interFoam"):
-        completed = subprocess.run(
-            [tool, "-case", str(case)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        (case / f"log.{tool}").write_text(completed.stdout)
+    (from_template(_TUTORIAL) | _INTERFOAM_CONTROL | block_mesh()).build_at(case)
+    for tool in ("setFields", "interFoam"):
+        (case / f"log.{tool}").write_text(run_utility(tool, case))
     return case
 
 

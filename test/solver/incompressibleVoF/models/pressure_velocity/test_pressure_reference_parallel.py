@@ -39,9 +39,9 @@ Init applies that shift itself (createFields.H), so the worker's ``*_before``
 dumps already carry it and the further corrector-tail call it makes is idempotent.
 
 Both ranks run one ``mpirun`` invocation of
-``_parallel_pressure_reference_worker.py`` (one ``Foam::Time`` per process) and
-each dumps its own JSON; the per-rank slices are put back in global order by
-cell-centre x rather than by trusting decomposePar's numbering.
+``_parallel_pressure_reference_worker.py`` and each dumps its own JSON; the per-rank
+slices are put back in global order by cell-centre x rather than by trusting
+decomposePar's numbering.
 
 Tolerance: as in the serial module, ``rtol = 1e-13`` (~50 ulp at the O(5e3)
 magnitude of the ``rho*gh`` products) for the derived fields, and exact equality
@@ -53,7 +53,6 @@ rank.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -61,9 +60,9 @@ from typing import Any
 import pytest
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
-from ...conftest import CLOSED_BOX, build_case
+from ...conftest import CLOSED_BOX, VOF_FOUR_CELL_CHANNEL
 from ...parallel_helpers import NPROCS, decompose, run_mpi
 
 _HERE = Path(__file__).parent
@@ -95,7 +94,7 @@ _EXPECTED_REF_CELLS = [-1, 0]
 #: hand-derived expectations carry over unchanged.
 PARALLEL_SAFE_REFERENCE = patch(
     "system/fvSolution",
-    **{"PIMPLE.pRefPoint": "(0.625 0.5 0.5)", "PIMPLE.pRefValue": 50},
+    {"PIMPLE.pRefPoint": "(0.625 0.5 0.5)", "PIMPLE.pRefValue": 50},
     remove=["PIMPLE.pRefCell"],
 )
 
@@ -103,17 +102,10 @@ PARALLEL_SAFE_REFERENCE = patch(
 @pytest.fixture(scope="module")
 def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
     """Mesh + decompose the case, run the worker on two ranks, return both dumps."""
-    case = build_case(
-        tmp_path_factory.mktemp("closedRefPoint") / "case",
-        CLOSED_BOX,
-        PARALLEL_SAFE_REFERENCE,
-    )
-    subprocess.run(
-        ["blockMesh", "-case", str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | CLOSED_BOX | PARALLEL_SAFE_REFERENCE | block_mesh())
+        .build_at(tmp_path_factory.mktemp("closedRefPoint") / "case")
+        .path
     )
     # The template ships its own system/decomposeParDict — the split is part of what
     # this module asserts on — so nothing is installed over it here.

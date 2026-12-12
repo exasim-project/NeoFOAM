@@ -14,7 +14,6 @@ import pybFoam as pyf
 import pytest
 
 from neofoam.tooling.casebuild import block_mesh, empty, from_template, patch
-from neofoam.tooling.casebuild.pipeline import pipe
 
 CAVITY = Path(__file__).parent / "cases" / "cavity"
 
@@ -46,13 +45,21 @@ def test_pipe_operator_applies_steps_in_order(tmp_path: Path) -> None:
     assert _end_time(case.path) == pytest.approx(2.0)  # later step wins
 
 
-def test_pipe_function_equals_operator(tmp_path: Path) -> None:
-    op = (from_template(CAVITY) | patch("system/controlDict", endTime=3.0)).build_at(tmp_path / "a")
-    fn = pipe(from_template(CAVITY), patch("system/controlDict", endTime=3.0)).build_at(
-        tmp_path / "b"
+def test_steps_bundled_from_empty_equal_the_steps_one_by_one(tmp_path: Path) -> None:
+    bundle = (
+        empty()
+        | patch("system/controlDict", endTime=1.0)
+        | patch("system/controlDict", endTime=3.0)
     )
-    assert _end_time(op.path) == pytest.approx(3.0)
-    assert _end_time(fn.path) == pytest.approx(3.0)
+    one_by_one = (
+        from_template(CAVITY)
+        | patch("system/controlDict", endTime=1.0)
+        | patch("system/controlDict", endTime=3.0)
+    ).build_at(tmp_path / "a")
+    bundled = (from_template(CAVITY) | bundle).build_at(tmp_path / "b")
+    control_dict = Path("system") / "controlDict"
+    assert (bundled.path / control_dict).read_text() == (one_by_one.path / control_dict).read_text()
+    assert _end_time(bundled.path) == pytest.approx(3.0)
 
 
 def test_pipeline_is_reusable_value(tmp_path: Path) -> None:

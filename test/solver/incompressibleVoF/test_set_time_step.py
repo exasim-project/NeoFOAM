@@ -4,8 +4,7 @@
 """Spec for ``set_time_step`` — interFoam's ``setInitialDeltaT.H`` +``setDeltaT.H``
 dual Courant/alpha-Courant adaptive time step, transcribed in ``incompressibleVoF.py``.
 
-Every scenario runs in ``_set_time_step_worker.py``: one ``Foam::Time`` (and one
-mesh) per process is a hard OpenFOAM constraint, so all scenarios share the one
+Every scenario runs in ``_set_time_step_worker.py``: all scenarios share the one
 ``row4`` mesh already used by ``test_alpha_courant.py`` (four cells, each volume
 exactly 0.25, x-face area exactly 1) and are evaluated in a single worker pass.
 
@@ -42,23 +41,24 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import copy, from_template
+from neofoam.tooling.casebuild import block_mesh
+
+from .conftest import ALPHA_COURANT_COMMON, ROW4
 
 _HERE = Path(__file__).parent
-_CASES = _HERE / "cases" / "alphaCourant"
 _WORKER = _HERE / "_set_time_step_worker.py"
 
 # Every scenario shares the row4 mesh, a uniform U=(u_x,0,0) and a uniform
 # alpha=0.5 (all four cells inside the interface band) -> CoNum = alphaCoNum
 # = 4*|u_x|*dt0 exactly. "control_dict" carries only the keys that must be
 # *present*; an omitted key exercises the "absent from controlDict" default.
+_ROW4: dict[str, Any] = {"u_x": 1.0, "alpha": 0.5, "dt0": 0.25}
+
 SCENARIOS: dict[str, dict[str, Any]] = {
     # 1. adjustTimeStep no / absent -> early return, dt unchanged, setDeltaT
     # never called. maxCo/maxAlphaCo/maxDeltaT are irrelevant (short-circuit).
     "adjust_no": {
-        "u_x": 1.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
+        **_ROW4,
         "control_dict": {
             "adjustTimeStep": False,
             "maxCo": 0.1,
@@ -67,9 +67,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         },
     },
     "adjust_absent": {
-        "u_x": 1.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
+        **_ROW4,
         "control_dict": {},  # no adjustTimeStep key at all
     },
     # 2a. Flow Courant is the limiter: maxCo tight, maxAlphaCo loose.
@@ -78,9 +76,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # deltaTFact = min(min(0.1, 1+0.1*0.1=1.01), 1.2) = 0.1.
     # newDeltaT = min(0.1*0.25, 1.0) = 0.025.
     "flow_limits": {
-        "u_x": 1.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
+        **_ROW4,
         "control_dict": {
             "adjustTimeStep": True,
             "maxCo": 0.1,
@@ -94,9 +90,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # deltaTFact = min(min(0.2, 1+0.1*0.2=1.02), 1.2) = 0.2.
     # newDeltaT = min(0.2*0.25, 1.0) = 0.05.
     "alpha_limits": {
-        "u_x": 1.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
+        **_ROW4,
         "control_dict": {
             "adjustTimeStep": True,
             "maxCo": 10.0,
@@ -112,8 +106,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # deltaTFact = min(min(250000, 1+0.1*250000=25001), 1.2) = 1.2.
     # newDeltaT = min(1.2*1e-6, 1.0) = 1.2e-6.
     "ramp_cap": {
-        "u_x": 1.0,
-        "alpha": 0.5,
+        **_ROW4,
         "dt0": 1e-6,
         "control_dict": {
             "adjustTimeStep": True,
@@ -130,8 +123,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # Courant-limited -> without the clamp this would give 1.2*1.0 = 1.2).
     # newDeltaT = min(1.2*1.0, 0.05) = 0.05 (the maxDeltaT clamp binds).
     "max_delta_t_clamp": {
+        **_ROW4,
         "u_x": 0.01,
-        "alpha": 0.5,
         "dt0": 1.0,
         "control_dict": {
             "adjustTimeStep": True,
@@ -147,9 +140,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # deltaTFact = min(min(0.5, 1+0.1*0.5=1.05), 1.2) = 0.5.
     # newDeltaT = min(0.5*0.25, 1.0) = 0.125.
     "defaults_co": {
+        **_ROW4,
         "u_x": 2.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
         "control_dict": {"adjustTimeStep": True, "maxDeltaT": 1.0},
     },
     # 5b. maxCo/maxAlphaCo/maxDeltaT all absent -> defaults 1.0/1.0/1.0. Chosen
@@ -161,8 +153,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # newDeltaT = min(1.2*1.0, 1.0) = 1.0 (the 1.0 maxDeltaT default clamps it;
     # without the clamp this would be 1.2).
     "default_max_delta_t": {
+        **_ROW4,
         "u_x": 0.01,
-        "alpha": 0.5,
         "dt0": 1.0,
         "control_dict": {"adjustTimeStep": True},
     },
@@ -176,9 +168,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # pass then sees CoNum = 0.2 and grows nothing: newDeltaT = 0.05
     # (2a's 0.025 is what a cached maxCo=0.1 would still produce).
     "flow_limits_reread": {
-        "u_x": 1.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
+        **_ROW4,
         "control_dict": {
             "adjustTimeStep": True,
             "maxCo": 0.2,
@@ -191,9 +181,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     # what differs is that setInitialDeltaT.H is gated off and setDeltaT is called
     # once instead of twice. MUST stay last: the increment is not undone.
     "flow_limits_mid_run": {
-        "u_x": 1.0,
-        "alpha": 0.5,
-        "dt0": 0.25,
+        **_ROW4,
         "advance": True,
         "control_dict": {
             "adjustTimeStep": True,
@@ -206,8 +194,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
 
 
 def _stage(dest: Path) -> Path:
-    """Compose the checked-in row4 case inputs; the worker meshes on top."""
-    (from_template(_CASES / "common") | copy(_CASES / "row4", ".")).build_at(dest)
+    """Compose the row4 case and mesh it."""
+    (ALPHA_COURANT_COMMON | block_mesh(ROW4)).build_at(dest)
     # Pristine copy of the base controlDict: the worker rewrites
     # system/controlDict from this template every scenario, so no scenario's
     # keys leak into the next one.
@@ -221,7 +209,7 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     case = _stage(tmp_path_factory.mktemp("row4") / "case")
     request = case / "request.json"
     request.write_text(json.dumps({"scenarios": SCENARIOS}))
-    return run_worker(_WORKER, case, str(case), str(request))
+    return run_worker(_WORKER, case, str(request))
 
 
 # --- 1. adjustTimeStep no / absent: early return -----------------------------

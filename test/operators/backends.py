@@ -3,8 +3,6 @@
 
 """The ``pyb`` / ``nb`` backend singletons the tests call operators on.
 
-Both backends hold per-process global state (one ``Foam::Time``, one Kokkos
-runtime), so the test process cannot evaluate them directly on three meshes.
 Every backend method forwards the call to a persistent worker subprocess
 bound to the staged case of the field's ``case``/``executor`` (tests obtain
 fields from ``case_setup.simulation(...)``), executes the real operator
@@ -69,7 +67,7 @@ class Worker:
         env = os.environ.copy()
         env["FOAM_SIGFPE"] = "false"
         self._proc = subprocess.Popen(
-            [sys.executable, str(script), str(case_dir), *argv],
+            [sys.executable, str(script), *argv],
             cwd=case_dir,
             env=env,
             stdin=subprocess.PIPE,

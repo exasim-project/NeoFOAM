@@ -34,10 +34,9 @@ x, the first two in a ``modelZone`` cellZone (see ``four_cell_channel_cases.py``
   velocity the solve produced — and were the correction called before the solve
   instead of after it, the solve would simply overwrite the clamp.
 
-Each case is run twice, in two subprocesses (one ``Foam::Time`` per process), so
-both variants start from the pristine ``0/`` state: same matrix, same
-linear-solver initial guess, and the difference between the two velocities is
-attributable to the fvOptions hooks alone.
+Each case is run twice, in two subprocesses, so both variants start from the pristine
+``0/`` state: same matrix, same linear-solver initial guess, and the difference between
+the two velocities is attributable to the fvOptions hooks alone.
 
 Tolerances are ``atol`` only where a tolerance is needed at all: the source shift
 is a difference of two O(1) matrix sources, so a few ulp is the whole error
@@ -84,9 +83,7 @@ def _run_case(
         .build_at(tmp_path_factory.mktemp(name) / "case")
         .path
     )
-    return {
-        variant: run_worker(_WORKER, case, str(case), variant) for variant in ("with", "without")
-    }
+    return {variant: run_worker(_WORKER, case, variant) for variant in ("with", "without")}
 
 
 @pytest.fixture(

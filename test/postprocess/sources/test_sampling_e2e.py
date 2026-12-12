@@ -15,9 +15,8 @@ tolerance around a solver result — the ``p == 0.05`` iso-surface *is* the plan
 ``x = 0.05``, whose area is the 0.1 x 0.01 m cross-section of the cavity, and a
 ``cell``-scheme sample of ``U`` on that plane is the value of each cut cell.
 
-**Subprocess.** One ``Foam::Time`` per process, and the fixture already spends
-this process's on ``blockMesh``, so the pipelines run in
-``_sampling_driver.py`` and only their numbers come back as JSON.
+**Subprocess.** The pipelines run in ``_sampling_driver.py`` and only their numbers come
+back as JSON.
 
 **Tolerances.** ``_AREA_RTOL`` is the plan's 2 % budget for a cut area (OpenFOAM
 in fact returns it to round-off). ``_SPEED_RTOL`` is looser than round-off
@@ -39,14 +38,14 @@ from pathlib import Path
 
 import pytest
 from _helpers import FPE_TRAP_OFF, run_python
+from _templates.meshes import CAVITY_3X3
 from solver.incompressibleFluid.case_presets import lid_driven_cavity
-from solver.incompressibleFluid.solved_case import CAVITY_TEMPLATE
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, from_template
+from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, empty
 
 _DRIVER = Path(__file__).parent / "_sampling_driver.py"
 
-#: ``cases/lid_driven_cavity_3x3``: a 0.1 x 0.1 x 0.01 m box of 3 x 3 x 1 cells, so a cut
+#: ``CAVITY_3X3``: a 0.1 x 0.1 x 0.01 m box of 3 x 3 x 1 cells, so a cut
 #: normal to x has this area and the cell centres sit at these y.
 _CROSS_SECTION = 0.1 * 0.01
 _CELL_CENTRES_Y = (1 / 60, 3 / 60, 5 / 60)
@@ -63,9 +62,9 @@ _SPEED_RTOL = 1e-8
 @pytest.fixture(scope="module")
 def sampled(tmp_path_factory: pytest.TempPathFactory) -> dict[str, float]:
     """Every pipeline of ``_sampling_driver`` evaluated once on a meshed cavity."""
-    case: CaseDir = (
-        from_template(CAVITY_TEMPLATE) | configs(*lid_driven_cavity()) | block_mesh()
-    ).build_at(tmp_path_factory.mktemp("sampling") / "cavity")
+    case: CaseDir = (empty() | configs(*lid_driven_cavity()) | block_mesh(CAVITY_3X3)).build_at(
+        tmp_path_factory.mktemp("sampling") / "cavity"
+    )
     out = case.path / "sampled.json"
 
     run_python(_DRIVER, case, str(case.path), str(out), env=FPE_TRAP_OFF)
