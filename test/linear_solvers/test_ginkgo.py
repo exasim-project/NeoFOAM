@@ -107,8 +107,8 @@ def test_named_block_is_saved_as_it_was_read(name: str, _plugin: str, tmp_path: 
         ("GmresKrylov", False, "ortho_method", "cgs2"),
         ("IrRelaxed", False, "relaxation_factor", 0.8),
         ("IrRelaxed", False, "preconditioner.max_block_size", 1),
-        ("UnknownKeys", False, "notModelled", "3"),
-        ("UnknownKeys", False, "preconditioner.notAKey", "1"),
+        ("UnknownKeys", False, "notModelled", 3),
+        ("UnknownKeys", False, "preconditioner.notAKey", 1),
     ],
 )
 def test_option_lands_at_its_ginkgo_key(

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Annotated, Any, Optional, Union
 
-from pybFoam import Info, dictionary
+from pybFoam import Info
 
 from neofoam import telemetry
 from neofoam.framework.context import Context
@@ -30,6 +30,7 @@ from neofoam.framework.operations import (
 )
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import mentions
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
 from neofoam.telemetry import TelemetrySettings
@@ -60,7 +61,7 @@ def maybe_configure_telemetry(case_dir: Union[Path, str] = ".") -> bool:
     control_dict = Path(case_dir) / "system" / "controlDict"
     if not control_dict.is_file():
         return False
-    if not dictionary.read(str(control_dict)).found("telemetry"):
+    if not mentions(control_dict, {("telemetry",)}):
         return False
 
     config = TelemetryDictConfig.load(case_dir=case_dir)

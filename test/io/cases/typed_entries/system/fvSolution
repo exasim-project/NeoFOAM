@@ -1,0 +1,36 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+
+// Leaves as pybFoam types them: labels, scalars and words. Two overlapping regex
+// keys both match UFinal; OpenFOAM takes the later one.
+
+solvers
+{
+    "(U|k).*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        nSweeps         2;
+        tolerance       1;
+        relTol          0;
+    }
+    "(U|k)Final"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        nSweeps         3;
+        tolerance       1e-06;
+        relTol          0;
+    }
+}
+
+PIMPLE
+{
+    nCorrectors         2;
+    momentumPredictor   off;
+}

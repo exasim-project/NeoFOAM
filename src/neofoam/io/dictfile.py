@@ -31,6 +31,7 @@ import pybFoam as pyf
 import yaml
 from pydantic import BaseModel
 
+from neofoam.io.dictionary import Dictionary
 from neofoam.io.strategies.openfoam_strategy import (
     WRITE_DISPATCH,
     OpenFOAMStrategy,
@@ -124,8 +125,7 @@ class _Backend(Protocol):
     def set(self, key: str, value: object) -> None: ...
     def overwrite(self, mapping: Mapping[str, Any]) -> None: ...
     def remove(self, key: str) -> None: ...
-    def child(self, key: str) -> "_Backend": ...
-    def child_or_add(self, key: str) -> "_Backend": ...
+    def sub_dict(self, key: str, *, create: bool = False) -> "_Backend": ...
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]: ...
     def write(self, path: Path) -> None: ...
 
@@ -157,7 +157,7 @@ class _OFBackend(_Backend):
 
     def set(self, key: str, value: object) -> None:
         if isinstance(value, Mapping):
-            self.child_or_add(key).overwrite(value)
+            self.sub_dict(key, create=True).overwrite(value)
             return
         writer = WRITE_DISPATCH.get(type(value))
         if writer is None:
@@ -174,16 +174,17 @@ class _OFBackend(_Backend):
     def remove(self, key: str) -> None:
         self.node.remove(self._stored(key))  # pybFoam >= 0.5.1; returns False when absent
 
-    def child(self, key: str) -> "_Backend":
+    def sub_dict(self, key: str, *, create: bool = False) -> "_Backend":
+        if create:
+            return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
+        if self.found(key) and not self.has_dict(key):
+            raise TypeError(f"Entry '{key}' is not a sub-dictionary")
         if not self.has_dict(key):
             raise KeyError(f"Subdict '{key}' not found")
         return _OFBackend(self.root, self.node.subDict(self._stored(key)), self.path)
 
-    def child_or_add(self, key: str) -> "_Backend":
-        return _OFBackend(self.root, self.node.subDictOrAdd(self._stored(key)), self.path)
-
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
-        return _read_fields(model_cls, _to_python(self.node, model_cls))
+        return _read_fields(model_cls, _to_python(Dictionary(self.node), model_cls))
 
     def write(self, path: Path) -> None:
         self.root.write(str(path))
@@ -219,14 +220,13 @@ class _MapBackend(_Backend):
     def remove(self, key: str) -> None:
         self.node.pop(key, None)
 
-    def child(self, key: str) -> "_Backend":
+    def sub_dict(self, key: str, *, create: bool = False) -> "_Backend":
+        if create and not isinstance(self.node.get(key), dict):
+            self.node[key] = {}
+        if self.found(key) and not self.has_dict(key):
+            raise TypeError(f"Entry '{key}' is not a sub-dictionary")
         if not self.has_dict(key):
             raise KeyError(f"Subdict '{key}' not found")
-        return _MapBackend(self.root, self.node[key], self.path, self.fmt)
-
-    def child_or_add(self, key: str) -> "_Backend":
-        if not isinstance(self.node.get(key), dict):
-            self.node[key] = {}
         return _MapBackend(self.root, self.node[key], self.path, self.fmt)
 
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
@@ -531,7 +531,7 @@ class DictFile:
         keys = _as_tuple(key)
         node = self._backend
         for part in keys[:-1]:
-            node = node.child(part)
+            node = node.sub_dict(part)
         return node.get(keys[-1], typ)
 
     def found(self, key: Key) -> bool:
@@ -540,13 +540,13 @@ class DictFile:
         for part in keys[:-1]:
             if not node.has_dict(part):
                 return False
-            node = node.child(part)
+            node = node.sub_dict(part)
         return node.found(keys[-1])
 
     def subDict(self, key: Key) -> "DictFile":
         node = self._backend
         for part in _as_tuple(key):
-            node = node.child(part)
+            node = node.sub_dict(part)
         return DictFile._wrap(node)
 
     # -- write: set / remove / write -----------------------------------------
@@ -556,7 +556,7 @@ class DictFile:
         keys = _as_tuple(key)
         node = self._backend
         for part in keys[:-1]:
-            node = node.child_or_add(part)
+            node = node.sub_dict(part, create=True)
         node.set(keys[-1], value)
 
     def remove(self, key: Key) -> None:
@@ -565,7 +565,7 @@ class DictFile:
         for part in keys[:-1]:
             if not node.has_dict(part):
                 return  # a missing parent means the entry is already absent
-            node = node.child(part)
+            node = node.sub_dict(part)
         node.remove(keys[-1])
 
     def write(self, path: Optional[Union[str, Path]] = None) -> None:
@@ -573,15 +573,22 @@ class DictFile:
 
     # -- pydantic bridge -----------------------------------------------------
 
-    def fill(self, model_cls: type[TModel], *, validate: bool = True) -> TModel:
+    def fill(
+        self,
+        model_cls: type[TModel],
+        *,
+        validate: bool = True,
+        subdict: Optional[tuple[str, ...]] = None,
+    ) -> TModel:
         """Read a config out of the file (dict -> validated model).
 
-        The sub-dict is the model's declared ``subdict`` (the model's *file* is
-        ignored -- this ``DictFile`` owns the file). With ``validate=False`` the
-        data is coerced but not validated (``model_construct``), mirroring
-        :meth:`BaseConfig.load`.
+        The sub-dict is ``subdict`` when given, else the model's declared ``subdict``
+        (the model's *file* is ignored -- this ``DictFile`` owns the file). Each level
+        is found as OpenFOAM finds it, so ``("solvers", "alpha.water")`` reaches a
+        ``"alpha.water.*"`` block. With ``validate=False`` the data is coerced but not
+        validated (``model_construct``), mirroring :meth:`BaseConfig.load`.
         """
-        scope = self._scope(self._model_key(model_cls))
+        scope = self._scope(subdict if subdict is not None else self._model_key(model_cls))
         data = scope._backend.read_fields(model_cls)
         if validate:
             return model_cls.model_validate(data)

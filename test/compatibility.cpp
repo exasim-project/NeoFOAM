@@ -158,91 +158,27 @@ TEST_CASE("fvSolution")
     }
 }
 
-TEST_CASE("fvSolution keyMatches")
-{
-    SECTION("exact literal key")
-    {
-        REQUIRE(NeoFOAM::keyMatches("U", "U"));
-        REQUIRE_FALSE(NeoFOAM::keyMatches("U", "p"));
-    }
-
-    SECTION("quoted key is a regular expression")
-    {
-        REQUIRE(NeoFOAM::keyMatches("\"(U|k)\"", "U"));
-        REQUIRE(NeoFOAM::keyMatches("\"(U|k)\"", "k"));
-        REQUIRE_FALSE(NeoFOAM::keyMatches("\"(U|k)\"", "p"));
-    }
-
-    SECTION("unquoted pattern is not a regular expression")
-    {
-        REQUIRE_FALSE(NeoFOAM::keyMatches("(U|k)", "U"));
-        // ... it is only ever an identical keyword
-        REQUIRE(NeoFOAM::keyMatches("(U|k)", "(U|k)"));
-    }
-
-    SECTION("the pattern must match the whole name")
-    {
-        REQUIRE_FALSE(NeoFOAM::keyMatches("\"(U|k)\"", "UFinal"));
-        REQUIRE_FALSE(NeoFOAM::keyMatches("\"U\"", "Uy"));
-        REQUIRE(NeoFOAM::keyMatches("\"(U|k).*\"", "UFinal"));
-    }
-}
-
-TEST_CASE("fvSolution matchKey")
-{
-    SECTION("an exact key wins over a regex key that also matches")
-    {
-        NeoN::Dictionary dict(
-            {{std::string("U"), std::string("exact")},
-             {std::string("\"(U|k)\""), std::string("pattern")}}
-        );
-        const auto key = NeoFOAM::matchKey(dict, "U");
-        REQUIRE(key.has_value());
-        REQUIRE(*key == "U");
-    }
-
-    SECTION("a regex key selects a field without its own entry")
-    {
-        NeoN::Dictionary dict({{std::string("\"(U|k)\""), std::string("pattern")}});
-        const auto key = NeoFOAM::matchKey(dict, "k");
-        REQUIRE(key.has_value());
-        REQUIRE(*key == "\"(U|k)\"");
-    }
-
-    SECTION("nothing matches")
-    {
-        NeoN::Dictionary dict({{std::string("\"(U|k)\""), std::string("pattern")}});
-        REQUIRE_FALSE(NeoFOAM::matchKey(dict, "p").has_value());
-    }
-
-    SECTION("two regex keys matching the same field are ambiguous")
-    {
-        NeoN::Dictionary dict(
-            {{std::string("\"(U|k)\""), std::string("first")},
-             {std::string("\"(U|epsilon)\""), std::string("second")}}
-        );
-        REQUIRE_THROWS_MATCHES(
-            NeoFOAM::matchKey(dict, "U"),
-            std::runtime_error,
-            Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring(
-                "Several fvSolution keys match the field 'U': \"(U|epsilon)\", \"(U|k)\""
-            ))
-        );
-    }
-}
-
 TEST_CASE("fvSolution solverSettings")
 {
     NeoN::Dictionary solvers(
         {{std::string("p"), NeoN::Dictionary({{std::string("solver"), std::string("PCG")}})},
-         {std::string("\"(U|k|epsilon)\""),
-          NeoN::Dictionary({{std::string("solver"), std::string("PBiCGStab")}})}}
+         {std::string("k"), NeoN::Dictionary({{std::string("solver"), std::string("PBiCGStab")}})}}
     );
 
-    SECTION("resolves through a regex key")
+    SECTION("resolves a field filled in under its own name")
     {
         REQUIRE(NeoFOAM::hasSolverSettings(solvers, "k"));
         REQUIRE(NeoFOAM::solverSettings(solvers, "k").get<std::string>("solver") == "PBiCGStab");
+    }
+
+    SECTION("a quoted key is no pattern")
+    {
+        NeoN::Dictionary quoted(
+            {{std::string("\"(U|k)\""),
+              NeoN::Dictionary({{std::string("solver"), std::string("PBiCGStab")}})}}
+        );
+        REQUIRE_FALSE(NeoFOAM::hasSolverSettings(quoted, "k"));
+        REQUIRE_THROWS_AS(NeoFOAM::solverSettings(quoted, "k"), NeoFOAM::FvSolutionKeyNotFound);
     }
 
     SECTION("resolves an exact key")
@@ -264,7 +200,7 @@ TEST_CASE("fvSolution solverSettings")
             NeoFOAM::solverSettings(solvers, "T"),
             NeoFOAM::FvSolutionKeyNotFound,
             Catch::Matchers::Message("No entry for field 'T' in system/fvSolution/solvers; "
-                                     "available keys: \"(U|k|epsilon)\", p")
+                                     "available keys: k, p")
         );
     }
 
@@ -280,8 +216,7 @@ TEST_CASE("fvSolution solverSettings")
             REQUIRE(e.field() == "T");
             REQUIRE(e.dictName() == "system/fvSolution/solvers");
             REQUIRE(
-                e.availableKeys()
-                == std::vector<std::string> {"\"(U|k|epsilon)\"", std::string("p")}
+                e.availableKeys() == std::vector<std::string> {std::string("k"), std::string("p")}
             );
         }
     }
@@ -345,7 +280,21 @@ TEST_CASE("fvSolution relaxation lookup")
         REQUIRE(NeoFOAM::lookupFieldRelaxation(fvSolution, "p", true) == NeoN::scalar(1));
     }
 
-    SECTION("a regex key resolves both the base and the Final name")
+    SECTION("the base name covers the Final iteration without a Final entry")
+    {
+        NeoN::Dictionary fvSolution(
+            {{std::string("relaxationFactors"),
+              NeoN::Dictionary(
+                  {{std::string("equations"),
+                    NeoN::Dictionary({{std::string("epsilon"), NeoN::scalar(0.7)}})}}
+              )}}
+        );
+        REQUIRE(NeoFOAM::lookupEqnRelaxation(fvSolution, "epsilon", false) == NeoN::scalar(0.7));
+        REQUIRE(NeoFOAM::lookupEqnRelaxation(fvSolution, "epsilon", true) == NeoN::scalar(0.7));
+        REQUIRE_FALSE(NeoFOAM::lookupEqnRelaxation(fvSolution, "U", true).has_value());
+    }
+
+    SECTION("a quoted key is no pattern")
     {
         NeoN::Dictionary fvSolution(
             {{std::string("relaxationFactors"),
@@ -355,9 +304,7 @@ TEST_CASE("fvSolution relaxation lookup")
                   }
               )}}
         );
-        REQUIRE(NeoFOAM::lookupEqnRelaxation(fvSolution, "epsilon", false) == NeoN::scalar(0.7));
-        REQUIRE(NeoFOAM::lookupEqnRelaxation(fvSolution, "epsilon", true) == NeoN::scalar(0.7));
-        REQUIRE_FALSE(NeoFOAM::lookupEqnRelaxation(fvSolution, "U", true).has_value());
+        REQUIRE_FALSE(NeoFOAM::lookupEqnRelaxation(fvSolution, "epsilon", false).has_value());
     }
 
     SECTION("no relaxationFactors entry")

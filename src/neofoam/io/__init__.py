@@ -11,17 +11,23 @@ from neofoam.io.decorator import (
     IOStrategy,
 )
 from neofoam.io.dictfile import DictFile
+from neofoam.io.dictionary import Dictionary
 from neofoam.io.dictread import (
     Unreadable,
     Value,
     foam_case,
+    mentions,
     read_entry,
     read_keys,
     read_section,
     read_toplevel,
+    section_keys,
     set_foam_case,
 )
+from neofoam.io.foam_dict import to_foam
 from neofoam.io.input_validation import validate_models
+from neofoam.io.label import Label
+from neofoam.io.neon_dict import to_neon
 from neofoam.io.pydantic_schema import default_values, rjsf_uischema, slice_schema
 from neofoam.io.scaffold import collect_config_classes, save_configs
 from neofoam.io.schema import (
@@ -39,6 +45,7 @@ from neofoam.io.strategies import (
     OpenFOAMStrategy,
     YAMLStrategy,
 )
+from neofoam.io.switch import Switch
 from neofoam.io.validation_types import (
     IOMetadata,
     ValidationErrors,
@@ -70,6 +77,14 @@ __all__ = [
     "write_configs",
     # Format-agnostic dictionary-file handle (OpenFOAM-style interface)
     "DictFile",
+    # Read-only view over pybFoam / NeoN / plain dictionaries
+    "Dictionary",
+    # Build in-memory pybFoam / NeoN dictionaries from plain values
+    "to_foam",
+    "to_neon",
+    # Config field type for Foam::Switch words
+    "Label",
+    "Switch",
     # JSON-schema form helpers
     "default_values",
     "rjsf_uischema",
@@ -90,6 +105,8 @@ __all__ = [
     "read_entry",
     "read_keys",
     "read_toplevel",
+    "mentions",
+    "section_keys",
     "foam_case",
     "set_foam_case",
 ]

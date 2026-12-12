@@ -55,6 +55,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.algorithm_configs import SimpleAlgorithmConfig
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import BoundExtension
@@ -65,6 +66,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label
 from neofoam.solver.pisoControl import PisoControl
 
 from ..incompressibleFluidNeoNModel import Model
@@ -79,7 +81,7 @@ SimpleNeoNFvSolution = simpleNeoN.config(fvSolution)
 
 # Optional SIMPLE control keys: the corrector count, and those ``set_ref_cell`` reads.
 SimpleNeoNFvSolution.add_controls(
-    "SIMPLE", nNonOrthogonalCorrectors=int, pRefCell=int, pRefValue=float
+    "SIMPLE", nNonOrthogonalCorrectors=Label, pRefCell=Label, pRefValue=float
 )
 
 # 0/<name> field declarations (same arm sets as the PIMPLE spec; the actual
@@ -122,22 +124,6 @@ simpleNeoN.field(
 )
 
 
-def _read_int(d: Any, key: str, default: int) -> int:
-    return int(d.get_int(key)) if d.contains(key) else default
-
-
-def _read_switch(d: Any, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch from a converted NeoN dictionary.
-
-    The OpenFOAM→NeoN dict conversion stores switch words (``yes``/``no``)
-    as strings; a wrong-typed ``get_*`` is fatal in NeoN (no catchable
-    exception), so this must read the string directly.
-    """
-    if not d.contains(key):
-        return default
-    return d.get_string(key).strip().lower() in ("yes", "true", "on", "1")
-
-
 def _reduce_u(stats: Any) -> tuple[float, float]:
     """Max-component reduction: Ux/Uy/Uz entries -> one {init, final} pair."""
     mi = 0.0
@@ -166,15 +152,14 @@ class SimpleNeoNState:
         self.outer_open: bool = True
 
 
-def _build_simple_state(fv_solution: Any) -> SimpleNeoNState:
-    """Read the SIMPLE loop state from the case's ``SIMPLE`` control block."""
-    simple_dict = fv_solution.subDict("SIMPLE")
+def _build_simple_state(controls: SimpleAlgorithmConfig) -> SimpleNeoNState:
+    """The SIMPLE loop state of the case's ``SIMPLE`` control block."""
     piso = PisoControl(
         n_correctors=1,
-        n_non_orthogonal_correctors=_read_int(simple_dict, "nNonOrthogonalCorrectors", 0),
-        momentum_predictor=_read_switch(simple_dict, "momentumPredictor", True),
+        n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
+        momentum_predictor=controls.momentumPredictor,
     )
-    return SimpleNeoNState(piso, _read_switch(simple_dict, "consistent", False))
+    return SimpleNeoNState(piso, controls.consistent)
 
 
 @simpleNeoN.build
@@ -191,7 +176,7 @@ def build(self: Any) -> list[Any]:
         return nfb.create_phi(context["_neon_runtime"], "U")
 
     def create_simple_state(context: dict[str, Any]) -> SimpleNeoNState:
-        return _build_simple_state(context["_neon_runtime"].fv_solution_dict)
+        return _build_simple_state(SimpleAlgorithmConfig.load())
 
     def create_pressure_reference(context: dict[str, Any]) -> PressureReference:
         rt = context["_neon_runtime"]

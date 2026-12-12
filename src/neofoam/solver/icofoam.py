@@ -12,6 +12,8 @@ from pybFoam import (
     volVectorField,
 )
 
+from neofoam.algorithms.pressure_reference import PressureReferenceConfig
+
 
 def create_fields(
     mesh: pyf.fvMesh,
@@ -37,9 +39,8 @@ class IcoFoam:
 
         p, U, phi, nu = create_fields(mesh)
 
-        fvSolution = pyf.dictionary.read("system/fvSolution")
-
-        pRefCell, pRefValue = pyf.setRefCell(p, fvSolution.subDict("PISO"))
+        reference = PressureReferenceConfig.load(subdict=("PISO",))
+        pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict())
 
         mesh.setFluxRequired(pyf.Word("p"))
 

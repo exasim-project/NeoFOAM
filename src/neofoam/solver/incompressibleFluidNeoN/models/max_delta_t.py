@@ -10,9 +10,9 @@ registers with differs.
 
 import os
 
-from pybFoam import dictionary
 from pydantic import Field
 
+from neofoam.algorithms.solution_loop.config import AdjustTimeStepConfig
 from neofoam.algorithms.solution_loop.interfaces import maxTimeStep
 from neofoam.io import OF, BaseConfig, IOStrategy
 
@@ -39,9 +39,8 @@ def detect_model() -> bool:
     """Active iff ``system/controlDict`` enables adaptive stepping with a ``maxDeltaT``."""
     if not os.path.isfile("system/controlDict"):
         return False
-    cd = dictionary.read("system/controlDict")
-    adaptive = cd.found("adjustTimeStep") and cd.get[bool]("adjustTimeStep")
-    return bool(adaptive and cd.found("maxDeltaT"))
+    step = AdjustTimeStepConfig.load()
+    return step.adjustTimeStep and step.maxDeltaT is not None
 
 
 @maxDeltaT.contributes(maxTimeStep)

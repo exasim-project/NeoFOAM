@@ -52,6 +52,7 @@ so only double round-off is in play.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -61,9 +62,9 @@ import numpy as np
 import pytest
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
+from neofoam.solver.incompressibleVoF.models.alpha_advection.advectionModel import advectionModel
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector import (
     PorosityPropertiesConfig,
-    _porosity_enabled,
     read_n_alpha_sub_cycles,
 )
 from neofoam.tooling.casebuild import Step
@@ -110,13 +111,13 @@ def test_build_reads_porosity_when_the_case_enables_it(
 def test_porosity_is_off_and_unread_when_the_case_has_no_porosity_properties(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The dictionary is optional, so the read is guarded: an absent file is the
-    # same answer as ``porosityEnabled no``, not a FileNotFoundError — and BUILD
-    # then emits no read step at all.
+    # The dictionary is optional, so the runtime loads the default: an absent file
+    # is the same answer as ``porosityEnabled no``, not a FileNotFoundError — and
+    # BUILD then emits no read step at all.
     case = _ADVECTION_CASES / "damBreak_isoAdvector"
     assert not (case / "constant" / "porosityProperties").exists()
     monkeypatch.chdir(case)
-    assert _porosity_enabled() is False
+    assert advectionModel.detect_and_create().config.porosityEnabled is False
     assert "fields.porosity" not in _build_steps(case, monkeypatch)
 
 
@@ -270,3 +271,20 @@ def test_a_static_mesh_hands_the_advector_the_velocity_untouched(
     run = iso_advector_runs["porous"]
     assert run["moving"] is False
     assert run["sub_steps"][0]["U"] == run["U_before"]
+
+
+def test_n_alpha_sub_cycles_ignores_mules_only_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # isoAdvector reads nAlphaSubCycles only; a MULES-only entry it never uses
+    # (here not even a valid Switch) must not stop the run.
+    case = Path(__file__).parent.parent / "cases" / "damBreak_isoAdvector"
+    shutil.copytree(case, tmp_path, dirs_exist_ok=True)
+    fv_solution_path = tmp_path / "system" / "fvSolution"
+    text = fv_solution_path.read_text()
+    fv_solution_path.write_text(
+        text.replace("nAlphaSubCycles 1;", "nAlphaSubCycles 2;\n        MULESCorr auto;")
+    )
+
+    monkeypatch.chdir(tmp_path)
+    assert read_n_alpha_sub_cycles("alpha.water") == 2

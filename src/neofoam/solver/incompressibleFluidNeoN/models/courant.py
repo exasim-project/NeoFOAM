@@ -24,9 +24,9 @@ import os
 from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
-from pybFoam import dictionary
 from pydantic import Field
 
+from neofoam.algorithms.solution_loop.config import AdjustTimeStepConfig
 from neofoam.algorithms.solution_loop.interfaces import (
     VGREAT,
     initialTimeStepConstraint,
@@ -63,9 +63,8 @@ def detect_model() -> bool:
     """
     if not os.path.isfile("system/controlDict"):
         return False
-    cd = dictionary.read("system/controlDict")
-    adaptive = cd.found("adjustTimeStep") and cd.get[bool]("adjustTimeStep")
-    return bool(adaptive and cd.found("maxCo"))
+    step = AdjustTimeStepConfig.load()
+    return step.adjustTimeStep and step.maxCo is not None
 
 
 @courant.contributes(timeStepConstraint)

@@ -15,6 +15,10 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from neofoam.fields.synthesis import synthesize_init_step
+from neofoam.framework.config_injection import (
+    _discover_configs_from_signature,
+    _find_config_by_type,
+)
 from neofoam.framework.dependency_resolver import DependencyResolver
 from neofoam.io import BaseConfig
 
@@ -59,21 +63,7 @@ class ModelRuntime:
         synthesize: computed or intermediate fields, control objects,
         and side-effect-only steps that other declarations depend on.
         """
-        if self.spec._build_func is None:
-            user_steps: list["InitStep"] = []
-        else:
-            # Both parameters are opt-in, by name: ``self`` is this runtime — the
-            # place a ``@build`` stashes the handle its contributions read off
-            # ``self`` — and the other parameter, whatever it is called, is the
-            # loaded config.
-            parameters = list(inspect.signature(self.spec._build_func).parameters)
-            build_kwargs: dict[str, Any] = {}
-            if "self" in parameters:
-                build_kwargs["self"] = self
-            config_params = [name for name in parameters if name != "self"]
-            if config_params:
-                build_kwargs[config_params[0]] = self.config
-            user_steps = self.spec._build_func(**build_kwargs)
+        user_steps = self.run_build_func()
 
         field_decls = getattr(self.spec, "_field_decls", None) or []
         if not field_decls:
@@ -81,6 +71,34 @@ class ModelRuntime:
 
         auto_steps = [synthesize_init_step(decl) for decl in field_decls]
         return auto_steps + user_steps
+
+    def run_build_func(self) -> list["InitStep"]:
+        """The steps ``@spec.build`` returns, without the field synthesis.
+
+        For solvers that read or create a model's declared fields themselves;
+        :meth:`run_build` adds the synthesized field steps in front. Every
+        parameter is opt-in: ``self`` is this runtime (where a ``@build``
+        stashes the handle its contributions read), a ``BaseConfig``-typed one
+        is the matching config of ``self.config``, and the first remaining one,
+        whatever it is called, is the whole loaded config.
+        """
+        build = self.spec._build_func
+        if build is None:
+            return []
+        configs = {
+            meta["param_name"]: _find_config_by_type(self.config, meta["config_type"])
+            for meta in _discover_configs_from_signature(build)
+        }
+        build_kwargs: dict[str, Any] = {}
+        rest = [name for name in inspect.signature(build).parameters if name != "self"]
+        if len(rest) != len(inspect.signature(build).parameters):
+            build_kwargs["self"] = self
+        build_kwargs.update(configs)
+        whole_config = [name for name in rest if name not in configs]
+        if whole_config:
+            build_kwargs[whole_config[0]] = self.config
+        result: list["InitStep"] = build(**build_kwargs)
+        return result
 
     @property
     def operations(self) -> list["Operation"]:

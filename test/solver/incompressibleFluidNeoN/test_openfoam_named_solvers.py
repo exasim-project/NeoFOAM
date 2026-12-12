@@ -14,7 +14,6 @@ function of a ``NeoN::Dictionary``, and the single-process run is not distribute
 """
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -23,17 +22,23 @@ import pybFoam as pyf
 import pytest
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.io import to_neon
 from neofoam.io.strategies.openfoam_strategy import _to_python
 from neofoam.linear_solvers.ginkgo.neon import (
     _read_block,
-    _to_neon,
     build_neon_solver_settings,
 )
-from neofoam.solver.incompressibleFluidNeoN.create_fields import _MAPPED_SOLVER_DICTS
 
 _ROOT = Path(__file__).parents[3]
 _SYSTEM = _ROOT / "test" / "foam" / "cases" / "neonLinearSolvers" / "system"
 _TUTORIALS = sorted((_ROOT / "tutorials").glob("**/system/fvSolution"))
+
+# The fields a NeoN run solves for: pressure-velocity and the turbulence closures.
+_FIELDS = tuple(
+    name
+    for field in ("p", "U", "k", "epsilon", "nuTilda", "omega")
+    for name in (field, f"{field}Final")
+)
 
 
 def _token(value: Any) -> Any:
@@ -55,19 +60,22 @@ def _read(path: Path) -> dict[str, Any]:
 
 def _fixture_solvers(file: str, name: str) -> Any:
     """A NeoN ``solvers`` dictionary holding one fixture block as ``p``."""
-    return _to_neon({"p": _read(_SYSTEM / file)[name]}, nn.Dictionary())
+    return to_neon({"p": _read(_SYSTEM / file)[name]}, nn.Dictionary())
 
 
 def _tutorial_solvers(path: Path) -> Any:
-    """The ``solvers`` dictionary of an ``fvSolution`` file as NeoN reads it.
+    """The ``solvers`` blocks of ``_FIELDS`` in an ``fvSolution`` file, as a NeoN run holds them.
 
-    The parser drops a pattern key's quotes; NeoN keeps them, which makes it a pattern.
+    Each field is looked up as OpenFOAM looks it up, a pattern key included, and the
+    block it finds is stored under the field's own name: NeoN holds literal keys only.
     """
-    solvers = _read(path)["solvers"]
-    quoted = {
-        key if re.fullmatch(r"[\w.]+", key) else f'"{key}"': block for key, block in solvers.items()
+    solvers = pyf.dictionary.read(str(path)).subDict("solvers")
+    blocks = {
+        field: _token(_to_python(solvers.subDict(field)))
+        for field in _FIELDS
+        if solvers.found(field)
     }
-    return _to_neon(quoted, nn.Dictionary())
+    return to_neon(blocks, nn.Dictionary())
 
 
 def _mapped(solvers: Any) -> str:
@@ -111,7 +119,7 @@ def test_openfoam_block_gives_the_settings_the_mapper_builds(file: str, name: st
     "path", _TUTORIALS, ids=lambda path: str(path.parents[1].relative_to(_ROOT / "tutorials"))
 )
 def test_tutorial_gives_the_settings_the_mapper_builds(path: Path) -> None:
-    expected = _mapped(_by_mapper(_tutorial_solvers(path), _MAPPED_SOLVER_DICTS))
+    expected = _mapped(_by_mapper(_tutorial_solvers(path), _FIELDS))
     solvers = _tutorial_solvers(path)
-    build_neon_solver_settings(solvers, _MAPPED_SOLVER_DICTS)
+    build_neon_solver_settings(solvers, _FIELDS)
     assert _mapped(solvers) == expected
