@@ -580,6 +580,7 @@ def momentum_boussinesq(
     snGrad=["snGrad(rhok)", "snGrad(p_rgh)"],
 )
 @BoussinesqFvSolution.add("p_rgh")
+@PimpleFvSolution.relax("p_rgh", kind="fields")
 def continuity_boussinesq(
     U: nn.VectorVolumeField,
     p: nn.ScalarVolumeField,
@@ -589,7 +590,8 @@ def continuity_boussinesq(
     gh: nn.ScalarVolumeField,
     ghf: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p_rgh: nn.ScalarVector,
+    prev_p_rgh: nfb.ScalarFieldRelaxationSnapshot,
+    field_relaxation: Model[RelaxationFactors],
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
     mag_sf: Model[nn.ScalarSurfaceField],
@@ -630,12 +632,11 @@ def continuity_boussinesq(
 
             if state.piso.final_non_orthogonal_iter():
                 phi[:] = phiHbyA - nfb.flux(pEqn)
-                nfb.apply_field_relaxation(
+                nfb.relax(
                     p_rgh,
                     prev_p_rgh,
-                    nfb.lookup_field_relaxation(rt.fv_solution_dict, p_rgh.name, final_iter),
+                    field_relaxation.field_factor(p_rgh.name, final_iter),
                 )
-                p_rgh.correct_boundary_conditions()
                 # as pEqn.H: the momentum corrector takes the flux of the relaxed p_rgh
                 nfb.update_velocity_buoyant(hByA, rAU, phig - nfb.flux(pEqn), rAUf, U)
                 U.correct_boundary_conditions()
