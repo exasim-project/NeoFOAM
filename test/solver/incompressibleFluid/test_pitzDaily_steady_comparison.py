@@ -29,15 +29,15 @@ as a real 1e-6 change to the algorithm. At five it is at most 1.5e-11, while a
 
 incompressibleFluidNeoN solves ``p`` with :data:`NEON_PRESSURE_AMG` (the GAMG mapping
 stalls at its iteration cap), so every linear solve of both runs is converged (``relTol 0``)
-to end at the same iterate. It then meets the same bound, at 4e-11 or less. That needs
-NeoN's gradient to be bitwise OpenFOAM's: the case starts from uniform ``k``/``epsilon``,
-where ``limitedLinear`` picks central or upwind from the sign of the gradient's round-off.
+to end at the same iterate. It then meets the same bound, at 2e-11 or less. Every run
+convects ``k``/``epsilon`` with ``linearUpwind`` instead of the tutorial's ``limitedLinear``:
+the case starts from uniform fields, where that limiter depends on the gradient's round-off.
 
 The case is set up once and every solver, simpleFoam included, runs once per module on
 its own copy; the NeoN-vs-incompressibleFluid comparison reuses those two runs. It keeps
 the ``1e-9`` bound, tighter than the ``2e-9`` the two vs-simpleFoam comparisons imply by
 the triangle inequality: incompressibleFluid matches simpleFoam bitwise, so NeoN differs
-from it as from simpleFoam, by 4.4e-11 or less.
+from it as from simpleFoam, by 2e-11 or less.
 """
 
 import functools
@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Callable
 
 import pytest
+from foamlib import FoamFile
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
@@ -111,6 +112,10 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
     prepared = tmp_path_factory.mktemp("pitzDaily_steady") / "prepared"
     setup_case(_SOURCE_CASE, prepared, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
     converge_linear_solves(prepared)
+    fv_schemes = FoamFile(prepared / "system" / "fvSchemes")
+    for name in ("k", "epsilon"):
+        scheme = ("bounded", "Gauss", "linearUpwind", f"grad({name})")
+        fv_schemes["divSchemes", f"div(phi,{name})"] = scheme
 
     @functools.cache
     def run(solver: str) -> Path:
