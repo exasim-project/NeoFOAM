@@ -70,6 +70,12 @@ void registerPDESolver(nb::module_& m)
             "Assemble the linear system"
         )
         .def(
+            "linear_system",
+            [](nf::PDE<NeoN::scalar>& self) -> auto& { return self.linearSystem(); },
+            nb::rv_policy::reference_internal,
+            "The assembled linear system (a reference into this solver), e.g. for relax()"
+        )
+        .def(
             "set_reference",
             &nf::PDE<NeoN::scalar>::setReference,
             "ref_cell"_a,
@@ -134,6 +140,12 @@ void registerPDESolver(nb::module_& m)
             "assemble",
             [](nf::PDE<NeoN::Vec3>& self) -> void { self.assemble(); },
             "Assemble the linear system"
+        )
+        .def(
+            "linear_system",
+            [](nf::PDE<NeoN::Vec3>& self) -> auto& { return self.linearSystem(); },
+            nb::rv_policy::reference_internal,
+            "The assembled linear system (a reference into this solver), e.g. for relax()"
         )
         .def(
             "assemble_and_relax",

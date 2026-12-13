@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 NeoFOAM authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Explicit field under-relaxation used by the Python PIMPLE/SIMPLE loop: snapshot
+// Under-relaxation used by the Python PIMPLE/SIMPLE loop: relax an assembled system, snapshot
 // a field, blend solution = previous + alpha*(solution - previous) in place, and
 // look up the per-field relaxation factor from fvSolution.
 
@@ -17,6 +17,7 @@
 
 // NeoFOAM headers
 #include "NeoFOAM/compatibility/fvSolution.hpp"
+#include "NeoFOAM/relaxation.hpp"
 
 #include "bindings.hpp"
 
@@ -29,8 +30,34 @@ namespace nf = NeoFOAM;
 namespace NeoFOAM::bindings
 {
 
-void registerFieldRelaxation(nb::module_& m)
+namespace
 {
+
+template<typename MatrixValueType, typename RHSValueType>
+void defRelaxSystem(nb::module_& m)
+{
+    m.def(
+        "relax",
+        [](NeoN::la::LinearSystem<MatrixValueType, RHSValueType>& system,
+           const fvcc::VolumeField<RHSValueType>& psi,
+           double alpha) { nf::relax(system, psi, alpha); },
+        "system"_a,
+        "psi"_a,
+        "alpha"_a,
+        "Equation under-relaxation of an assembled system in place, as fvMatrix::relax(alpha); "
+        "psi's internal field is the previous iterate. alpha <= 0 is a no-op, alpha == 1 only "
+        "applies the diagonal-dominance clamp"
+    );
+}
+
+} // namespace
+
+void registerRelaxation(nb::module_& m)
+{
+    // The systems PDESolverScalar/PDESolverVec3.linear_system() return.
+    defRelaxSystem<NeoN::scalar, NeoN::scalar>(m);
+    defRelaxSystem<NeoN::scalar, NeoN::Vec3>(m);
+
     m.def(
         "field_relaxation_snapshot",
         [](const fvcc::VolumeField<NeoN::scalar>& field)
