@@ -303,7 +303,7 @@ void registerFieldFactories(nb::module_& m)
             Foam::IStringStream is(os.str());
             const Foam::dictionary entries(is);
             std::vector<NeoN::Dictionary> dicts;
-            for (const auto& patch : rt.nfMesh.boundaryMesh().patchNames())
+            for (const auto& patch : nf::computePatchNames(rt.mesh))
             {
                 dicts.push_back(patchDict(entries.subDict(patch)));
             }

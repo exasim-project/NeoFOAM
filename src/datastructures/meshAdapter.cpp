@@ -52,7 +52,6 @@ FieldT flatBCField(const Foam::fvMesh& mesh, std::function<FieldT(const Foam::fv
 
 defineTypeNameAndDebug(MeshAdapter, 0);
 
-// The patch names in the order of computeOffset: regular patches first, then processor patches.
 std::vector<std::string> computePatchNames(const Foam::fvMesh& mesh)
 {
     std::vector<std::string> regular;
@@ -246,7 +245,6 @@ readOpenFOAMMesh(const NeoN::Executor exec, const Foam::fvMesh& mesh, bool fullM
         nProcPatches,
         neighbRank
     );
-    bMesh.setPatchNames(computePatchNames(mesh));
 
     NeoN::UnstructuredMesh uMesh(
         exec,
