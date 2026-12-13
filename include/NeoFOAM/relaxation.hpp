@@ -4,6 +4,7 @@
 #pragma once
 
 #include "NeoN/core/primitives/scalar.hpp"
+#include "NeoN/core/vector/vector.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 #include "NeoN/linearAlgebra/linearSystem.hpp"
 
@@ -38,6 +39,58 @@ template<typename MatrixValueType, typename RHSValueType>
 void relax(
     NeoN::la::LinearSystem<MatrixValueType, RHSValueType>& ls,
     const NeoN::finiteVolume::cellCentred::VolumeField<RHSValueType>& psi,
+    NeoN::scalar alpha
+);
+
+/**
+ * @brief The previous iterate of a field: its internal and boundary values.
+ *
+ * What OpenFOAM's storePrevIter() keeps for GeometricField::relax(alpha). Take it with
+ * fieldRelaxationSnapshot() before the field is solved for; both vectors live on the field's
+ * executor.
+ */
+template<typename ValueType>
+struct FieldRelaxationSnapshot
+{
+    NeoN::Vector<ValueType> internal;
+    NeoN::Vector<ValueType> boundary;
+};
+
+/**
+ * @brief Copy psi's internal and boundary values, on its executor, as the previous iterate.
+ *
+ * @code
+ * auto prev = NeoFOAM::fieldRelaxationSnapshot(p); // before solving
+ * @endcode
+ */
+template<typename ValueType>
+FieldRelaxationSnapshot<ValueType>
+fieldRelaxationSnapshot(const NeoN::finiteVolume::cellCentred::VolumeField<ValueType>& psi);
+
+/**
+ * @brief Field under-relaxation, as OpenFOAM's GeometricField::relax(alpha).
+ *
+ * Blends the internal and the boundary values toward the previous iterate:
+ * psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as
+ * OpenFOAM's operator== does, so do not call psi.correctBoundaryConditions() afterwards.
+ * alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged
+ * (prev + 1 * (psi - prev) need not round-trip to psi), so an unset factor is an exact no-op.
+ * alpha < 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.
+ *
+ * @code
+ * auto prev = NeoFOAM::fieldRelaxationSnapshot(p); // before solving
+ * // ... solve p, p.correctBoundaryConditions() ...
+ * NeoFOAM::relax(p, prev, 0.3);
+ * @endcode
+ *
+ * @param psi   the field, blended in place
+ * @param prev  the previous iterate of psi
+ * @param alpha the relaxation factor, 0 <= alpha <= 1
+ */
+template<typename ValueType>
+void relax(
+    NeoN::finiteVolume::cellCentred::VolumeField<ValueType>& psi,
+    const FieldRelaxationSnapshot<ValueType>& prev,
     NeoN::scalar alpha
 );
 

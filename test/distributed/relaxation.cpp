@@ -232,4 +232,54 @@ TEMPLATE_TEST_CASE(
     );
 }
 
+// GeometricField::relax() blends the boundary values with the cells, and a processor face holds
+// the neighbour rank's cell. The blend must give that face the neighbour's relaxed cell value
+// without a halo exchange, so the partitioned relax must equal the serial relax, partitioned.
+TEMPLATE_TEST_CASE(
+    "Distributed field relaxation gives processor faces the neighbour's relaxed cell",
+    "",
+    scalar,
+    Vec3
+)
+{
+    using ValueType = TestType;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+    const scalar alpha = GENERATE(0.0, 0.3);
+    NeoN::mpi::Environment mpiEnviron;
+    REQUIRE(mpiEnviron.sizeRank() > 1);
+
+    const localIdx nCells = 12;
+    auto mesh = create1DUniformMesh(exec, nCells);
+    auto ramp = [&](scalar offset, scalar slope)
+    {
+        Vector<ValueType> host(SerialExecutor {}, nCells);
+        for (localIdx i = 0; i < nCells; ++i)
+        {
+            host.view()[i] = (offset + slope * static_cast<scalar>(i)) * one<ValueType>();
+        }
+        return host.copyToExecutor(exec);
+    };
+    auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<ValueType>>(mesh);
+    fvcc::VolumeField<ValueType> prev(exec, "prev", mesh, ramp(0.0, 1.0), bcs);
+    fvcc::VolumeField<ValueType> psi(exec, "psi", mesh, ramp(100.0, 3.0), bcs);
+    fill(prev.boundaryData().value(), -1.0 * one<ValueType>());
+    fill(psi.boundaryData().value(), 5.0 * one<ValueType>());
+
+    auto meshPart = create1DUniformMeshPart(exec, nCells / mpiEnviron.sizeRank());
+    REQUIRE(meshPart.nProcBoundaryFaces() > 0);
+    auto prevPart = oneDPartitionField(prev, meshPart, mpiEnviron);
+    auto psiPart = oneDPartitionField(psi, meshPart, mpiEnviron);
+
+    NeoFOAM::relax(psiPart, NeoFOAM::fieldRelaxationSnapshot(prevPart), alpha);
+    NeoFOAM::relax(psi, NeoFOAM::fieldRelaxationSnapshot(prev), alpha);
+    auto expected = oneDPartitionField(psi, meshPart, mpiEnviron);
+
+    INFO("rank " << mpiEnviron.rank() << " alpha " << alpha);
+    REQUIRE_THAT(psiPart.internalVector(), Equals(expected.internalVector(), Approx {1e-12}));
+    REQUIRE_THAT(
+        psiPart.boundaryData().value(),
+        Equals(expected.boundaryData().value(), Approx {1e-12})
+    );
+}
+
 } // namespace NeoN

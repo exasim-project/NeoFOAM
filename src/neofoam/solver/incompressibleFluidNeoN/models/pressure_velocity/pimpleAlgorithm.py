@@ -360,7 +360,7 @@ def continuity(
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p: nn.ScalarVector,
+    prev_p: nfb.ScalarFieldRelaxationSnapshot,
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
     pressure_reference: Model[PressureReference],
@@ -415,12 +415,11 @@ def continuity(
             if state.piso.final_non_orthogonal_iter():
                 phi[:] = phiHbyA - nfb.flux(pEqn)
 
-        nfb.apply_field_relaxation(
+        nfb.relax(
             p,
             prev_p,
             nfb.lookup_field_relaxation(rt.fv_solution_dict, p.name, final_iter),
         )
-        p.correct_boundary_conditions()
 
         sum_local, global_err = nfb.compute_continuity_error(phi, rt)
         state.cumulative_cont_err += global_err

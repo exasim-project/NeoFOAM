@@ -309,7 +309,7 @@ def continuity(
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p: nn.ScalarVector,
+    prev_p: nfb.ScalarFieldRelaxationSnapshot,
     simple_state: Model[SimpleState],
     schemes: Model[nn.Dictionary],
     pressure_reference: Model[PressureReference],
@@ -380,12 +380,11 @@ def continuity(
 
     # Explicit pressure under-relaxation (relaxationFactors.fields), then the
     # velocity correction — the simpleFoam ordering.
-    nfb.apply_field_relaxation(
+    nfb.relax(
         p,
         prev_p,
         nfb.lookup_field_relaxation(rt.fv_solution_dict, p.name, False),
     )
-    p.correct_boundary_conditions()
 
     U[:] = hByA - rAtU * nfb.exp.grad(p, schemes)
     U.correct_boundary_conditions()

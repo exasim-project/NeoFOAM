@@ -8,6 +8,7 @@
 
 #include <type_traits>
 
+#include "NeoN/core/error.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/dsl/solver.hpp" // componentMag, componentMax, componentCopySign
@@ -171,6 +172,47 @@ void relax(
     );
 }
 
+template<typename ValueType>
+FieldRelaxationSnapshot<ValueType> fieldRelaxationSnapshot(const fvcc::VolumeField<ValueType>& psi)
+{
+    return {Vector<ValueType>(psi.internalVector()), Vector<ValueType>(psi.boundaryData().value())};
+}
+
+namespace
+{
+
+template<typename ValueType>
+void blend(Vector<ValueType>& current, const Vector<ValueType>& previous, scalar alpha)
+{
+    NF_ASSERT(
+        current.size() == previous.size(),
+        "relax: field and previous iterate differ in size"
+    );
+    auto [cur, prev] = NeoN::views(current, previous);
+    NeoN::parallelFor(
+        current.exec(),
+        {0, current.size()},
+        NEON_LAMBDA(const localIdx i) { cur[i] = prev[i] + alpha * (cur[i] - prev[i]); },
+        "NeoFOAM::relax(VolumeField)"
+    );
+}
+
+} // namespace
+
+template<typename ValueType>
+void relax(
+    fvcc::VolumeField<ValueType>& psi,
+    const FieldRelaxationSnapshot<ValueType>& prev,
+    const scalar alpha
+)
+{
+    NF_ASSERT_THROW(alpha >= 0.0, "relax: negative field relaxation factor " << alpha);
+    if (alpha == 1.0) return;
+
+    blend(psi.internalVector(), prev.internal, alpha);
+    blend(psi.boundaryData().value(), prev.boundary, alpha);
+}
+
 template void relax<scalar, scalar>(
     NeoN::la::LinearSystem<scalar, scalar>&,
     const fvcc::VolumeField<scalar>&,
@@ -180,5 +222,12 @@ template void
 relax<scalar, Vec3>(NeoN::la::LinearSystem<scalar, Vec3>&, const fvcc::VolumeField<Vec3>&, scalar);
 template void
 relax<Vec3, Vec3>(NeoN::la::LinearSystem<Vec3, Vec3>&, const fvcc::VolumeField<Vec3>&, scalar);
+
+template FieldRelaxationSnapshot<scalar> fieldRelaxationSnapshot(const fvcc::VolumeField<scalar>&);
+template FieldRelaxationSnapshot<Vec3> fieldRelaxationSnapshot(const fvcc::VolumeField<Vec3>&);
+
+template void
+relax<scalar>(fvcc::VolumeField<scalar>&, const FieldRelaxationSnapshot<scalar>&, scalar);
+template void relax<Vec3>(fvcc::VolumeField<Vec3>&, const FieldRelaxationSnapshot<Vec3>&, scalar);
 
 } // namespace NeoFOAM

@@ -674,3 +674,182 @@ TEMPLATE_TEST_CASE(
     }
 #endif // NF_WITH_GINKGO
 }
+
+// ---------------------------------------------------------------------------
+// Field (explicit) under-relaxation: NeoFOAM::relax(psi, prev, alpha) with the previous iterate
+// from NeoFOAM::fieldRelaxationSnapshot(psi).
+//
+// As GeometricField::relax(alpha): internal AND boundary values blend toward the previous
+// iterate, psi = prev + alpha*(psi - prev), without re-evaluating the boundary. alpha == 0
+// restores prev, alpha == 1 is a bitwise no-op, alpha < 0 throws. The patches are fixedGradient,
+// so their values follow the internal field when correctBoundaryConditions() runs between
+// snapshot and relax, as after a pressure solve. TEMPLATE on scalar+Vec3, GENERATE over all
+// executors, NeoN::fence before every host read, the host recompute as the oracle.
+// ---------------------------------------------------------------------------
+namespace
+{
+
+template<typename ValueType>
+std::vector<ValueType> hostValues(const Vector<ValueType>& vector)
+{
+    auto host = vector.copyToHost();
+    auto view = host.view();
+    return std::vector<ValueType>(view.begin(), view.end());
+}
+
+template<typename ValueType>
+void requireBitwiseEqual(
+    const std::vector<ValueType>& actual,
+    const std::vector<ValueType>& expected
+)
+{
+    REQUIRE(actual.size() == expected.size());
+    for (sizeType i = 0; i < actual.size(); ++i)
+    {
+        INFO("entry " << i);
+        if constexpr (std::is_same_v<ValueType, scalar>)
+        {
+            REQUIRE(actual[i] == expected[i]);
+        }
+        else
+        {
+            REQUIRE(actual[i][0] == expected[i][0]);
+            REQUIRE(actual[i][1] == expected[i][1]);
+            REQUIRE(actual[i][2] == expected[i][2]);
+        }
+    }
+}
+
+// expected = prev + alpha*(cur - prev), recomputed on the host.
+template<typename ValueType>
+void requireBlend(
+    const std::vector<ValueType>& actual,
+    const std::vector<ValueType>& prev,
+    const std::vector<ValueType>& cur,
+    scalar alpha
+)
+{
+    REQUIRE(actual.size() == prev.size());
+    for (sizeType i = 0; i < actual.size(); ++i)
+    {
+        const ValueType expected = prev[i] + alpha * (cur[i] - prev[i]);
+        INFO("entry " << i << " alpha " << alpha);
+        if constexpr (std::is_same_v<ValueType, scalar>)
+        {
+            REQUIRE(actual[i] == Catch::Approx(expected).margin(1e-12));
+        }
+        else
+        {
+            REQUIRE(actual[i][0] == Catch::Approx(expected[0]).margin(1e-12));
+            REQUIRE(actual[i][1] == Catch::Approx(expected[1]).margin(1e-12));
+            REQUIRE(actual[i][2] == Catch::Approx(expected[2]).margin(1e-12));
+        }
+    }
+}
+
+} // namespace
+
+TEMPLATE_TEST_CASE(
+    "field relaxation",
+    "[relaxation][fieldrelax][snapshot][noop]",
+    NeoN::scalar,
+    NeoN::Vec3
+)
+{
+    using ValueType = TestType;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+
+    const localIdx nCells = 3;
+    auto mesh = NeoN::create1DUniformMesh(exec, nCells);
+
+    std::vector<fvcc::VolumeBoundary<ValueType>> bcs {};
+    for (localIdx patchi = 0; patchi < toLocalIdx(mesh.nBoundaries()); ++patchi)
+    {
+        NeoN::Dictionary dict;
+        dict.insert("type", std::string("fixedGradient"));
+        dict.insert("fixedGradient", sampleValue<ValueType>(2.0));
+        bcs.push_back(fvcc::VolumeBoundary<ValueType>(mesh, dict, patchi));
+    }
+
+    auto setInternal = [&](fvcc::VolumeField<ValueType>& field, std::vector<scalar> base)
+    {
+        auto host = field.internalVector().copyToHost();
+        for (localIdx c = 0; c < nCells; ++c)
+        {
+            host.view()[c] = sampleValue<ValueType>(base[static_cast<sizeType>(c)]);
+        }
+        field.internalVector() = host.copyToExecutor(exec);
+        field.correctBoundaryConditions();
+        NeoN::fence(exec);
+    };
+
+    fvcc::VolumeField<ValueType> solution(exec, "psi", mesh, bcs);
+    setInternal(solution, {0.7, -0.3, 0.5});
+
+    SECTION("blends internal and boundary values toward the previous iterate on " + execName)
+    {
+        const scalar alpha = 0.5;
+        auto prev = NeoFOAM::fieldRelaxationSnapshot(solution);
+        const auto prevInternal = hostValues(solution.internalVector());
+        const auto prevBoundary = hostValues(solution.boundaryData().value());
+
+        setInternal(solution, {1.7, 1.7, -1.0}); // the "solved" state, its patches re-evaluated
+        const auto curInternal = hostValues(solution.internalVector());
+        const auto curBoundary = hostValues(solution.boundaryData().value());
+
+        NeoFOAM::relax(solution, prev, alpha);
+        NeoN::fence(exec);
+
+        requireBlend(hostValues(solution.internalVector()), prevInternal, curInternal, alpha);
+        requireBlend(hostValues(solution.boundaryData().value()), prevBoundary, curBoundary, alpha);
+    }
+
+    SECTION("alpha == 0 restores the previous iterate on " + execName)
+    {
+        auto prev = NeoFOAM::fieldRelaxationSnapshot(solution);
+        const auto prevInternal = hostValues(solution.internalVector());
+        const auto prevBoundary = hostValues(solution.boundaryData().value());
+        setInternal(solution, {1.7, 1.7, -1.0});
+
+        NeoFOAM::relax(solution, prev, 0.0);
+        NeoN::fence(exec);
+
+        requireBitwiseEqual(hostValues(solution.internalVector()), prevInternal);
+        requireBitwiseEqual(hostValues(solution.boundaryData().value()), prevBoundary);
+    }
+
+    SECTION("the snapshot is an independent deep copy on " + execName)
+    {
+        auto prev = NeoFOAM::fieldRelaxationSnapshot(solution);
+        const auto internal = hostValues(solution.internalVector());
+        const auto boundary = hostValues(solution.boundaryData().value());
+
+        setInternal(solution, {-9.0, -18.0, -27.0});
+
+        requireBitwiseEqual(hostValues(prev.internal), internal);
+        requireBitwiseEqual(hostValues(prev.boundary), boundary);
+    }
+
+    SECTION("alpha == 1 is a bitwise no-op and alpha < 0 throws on " + execName)
+    {
+        // prev != current: prev + 1*(cur - prev) need not round-trip to cur bitwise.
+        auto prev = NeoFOAM::fieldRelaxationSnapshot(solution);
+        setInternal(solution, {0.123456789, -0.3, 0.987654321});
+        const auto internal = hostValues(solution.internalVector());
+        const auto boundary = hostValues(solution.boundaryData().value());
+
+        const scalar alpha = GENERATE(1.0, -0.5);
+        if (alpha < 0.0)
+        {
+            REQUIRE_THROWS_AS(NeoFOAM::relax(solution, prev, alpha), NeoN::NeoNException);
+        }
+        else
+        {
+            NeoFOAM::relax(solution, prev, alpha);
+        }
+        NeoN::fence(exec);
+
+        requireBitwiseEqual(hostValues(solution.internalVector()), internal);
+        requireBitwiseEqual(hostValues(solution.boundaryData().value()), boundary);
+    }
+}
