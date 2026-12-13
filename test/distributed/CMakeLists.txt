@@ -14,6 +14,8 @@ if(${NEOFOAM_WITH_MPI})
                     residual.cpp)
   neofoam_unit_test(distributedSnGrad setup_snGrad MPI_SIZE 3 SOURCE snGrad.cpp)
   neofoam_unit_test(distributedBound setup_pressureVelocityCoupling MPI_SIZE 3 SOURCE bound.cpp)
+  neofoam_unit_test(distributedRelaxation setup_pressureVelocityCoupling MPI_SIZE 3 SOURCE
+                    relaxation.cpp)
 else()
   message(WARNING "Test skip building MPI based tests")
 endif()

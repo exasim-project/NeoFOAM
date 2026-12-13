@@ -31,6 +31,7 @@
 #include "NeoFOAM/datastructures/runTime.hpp"
 #include "NeoFOAM/compatibility/fvSolution.hpp"
 #include "NeoFOAM/compatibility/fvSchemes.hpp"
+#include "NeoFOAM/relaxation.hpp"
 
 namespace dsl = NeoN::dsl;
 
@@ -549,7 +550,7 @@ public:
 
     // Relax the owned ls_ in place. Shared by solve(rhs) and assembleAndRelax() so both
     // paths use the same alpha lookup. Must run before SetReference (see solveImpl).
-    // Only calls the free function applyMatrixRelaxation — no NEON_LAMBDA in this body.
+    // Only calls the free function NeoFOAM::relax — no NEON_LAMBDA in this body.
     void relaxOwnedLs() { applyRelaxation(*ls_, *psi_, *runTime_); }
 
     // The single place equation relaxation is applied. Relaxation is a no-op unless relax() was
@@ -562,7 +563,7 @@ public:
             // fvMatrix::relax() relaxes only when an entry matches; a factor of 1 still
             // makes the matrix diagonally dominant
             const auto alpha = lookupEqnRelaxation(rt.fvSolutionDict, psi.name, finalIter_);
-            if (alpha) NeoN::dsl::applyMatrixRelaxation(ls, psi, *alpha);
+            if (alpha) NeoFOAM::relax(ls, psi, *alpha);
         }
         if (postRelaxConstraint_) postRelaxConstraint_(ls);
     }
