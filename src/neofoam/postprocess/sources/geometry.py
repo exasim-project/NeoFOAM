@@ -11,7 +11,7 @@ Every adapter satisfies the protocol its dataset declares —
 also satisfy :class:`~neofoam.postprocess.node.SamplingGeometry` — they can
 interpolate a *registered field name* onto their elements, so a node never
 learns which one it is working on. :class:`CellGeometry` and
-:class:`NeonCellGeometry` need nothing but an fvMesh-shaped object, and differ
+:class:`NeoNCellGeometry` need nothing but an fvMesh-shaped object, and differ
 only in where they put the numbers (host, or a NeoN executor); the others build
 a pybFoam ``sampledSurface`` or ``sampledSet``, which are host-only.
 """
@@ -89,7 +89,7 @@ class CellGeometry:
         return np.asarray(self._mesh.V())
 
 
-class NeonCellGeometry:
+class NeoNCellGeometry:
     """Cell centres and volumes as NeoN vectors on one executor.
 
     The geometry a NeoN volume field is post-processed on: a kernel call needs
@@ -123,7 +123,7 @@ class NeonCellGeometry:
 #: not per write step; a mesh that moved would need this dropped. The mesh is
 #: kept beside its geometry: the key is the mesh's address, which another object
 #: could take over once the mesh is collected.
-_NEON_CELL_GEOMETRIES: dict[tuple[int, str], tuple[Any, NeonCellGeometry]] = {}
+_NEON_CELL_GEOMETRIES: dict[tuple[int, str], tuple[Any, NeoNCellGeometry]] = {}
 
 
 #: Whether the cache is already set to empty itself at exit (see below).
@@ -142,7 +142,7 @@ def _ensure_kokkos() -> None:
     ensure_neon_initialized(["neofoam-postprocess"])
 
 
-def neon_cell_geometry(mesh: Any, executor: Any) -> NeonCellGeometry:
+def neon_cell_geometry(mesh: Any, executor: Any) -> NeoNCellGeometry:
     """The cells of *mesh* on *executor*, built on first use and kept afterwards."""
     key = (id(mesh), repr(executor))
     cached = _NEON_CELL_GEOMETRIES.get(key)
@@ -151,7 +151,7 @@ def neon_cell_geometry(mesh: Any, executor: Any) -> NeonCellGeometry:
         # finalize, registered on initialization, has to come first to run last.
         _ensure_kokkos()
         _release_the_cache_before_kokkos_finalizes()
-        cached = (mesh, NeonCellGeometry(mesh, executor))
+        cached = (mesh, NeoNCellGeometry(mesh, executor))
         _NEON_CELL_GEOMETRIES[key] = cached
     return cached[1]
 

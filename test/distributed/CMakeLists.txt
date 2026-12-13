@@ -6,6 +6,8 @@ if(${NEOFOAM_WITH_MPI})
                     unstructuredMesh.cpp)
   neofoam_unit_test(distributedPressureVelocityCoupling setup_pressureVelocityCoupling MPI_SIZE 3
                     SOURCE pressureVelocityCoupling.cpp)
+  neofoam_unit_test(distributedEquationFlux setup_pressureVelocityCoupling MPI_SIZE 3 SOURCE
+                    equationFlux.cpp)
   neofoam_unit_test(distributedMomentum setup_pressureVelocityCoupling MPI_SIZE 3 SOURCE
                     momentum.cpp)
   neofoam_unit_test(distributedResidual setup_pressureVelocityCoupling MPI_SIZE 3 SOURCE

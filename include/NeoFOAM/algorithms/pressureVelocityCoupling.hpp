@@ -117,4 +117,12 @@ void updateVelocity(
  */
 nnfvcc::SurfaceField<scalar> flux(const nnfvcc::VolumeField<Vec3>& volField);
 
+/* @brief Face flux of an assembled scalar equation, OpenFOAM's fvMatrix::flux().
+ *
+ * The matrix-coefficient flux of the solved field plus the non-orthogonal face flux
+ * correction stashed in the linear system (when the system kept it), on internal,
+ * boundary and processor faces. The pressure corrector writes phi = phiHbyA - flux(pEqn).
+ */
+nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr);
+
 }

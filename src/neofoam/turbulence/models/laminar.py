@@ -29,8 +29,6 @@ This is the template for a pure-Python closure with a transport equation
 
 from typing import Annotated, Any
 
-import neon._neon as nn  # NeoN surface interpolation
-
 from neofoam import neofoam_bindings as nfb
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import InitStep
@@ -59,9 +57,7 @@ def build(config: TurbulencePropertiesConfig) -> list[InitStep]:
         return nfb.create_uniform_volume_field(ctx["models.neon_runtime"], "nut", 0.0)
 
     def create_nu_eff(ctx: dict[str, Any]) -> Any:
-        rt = ctx["models.neon_runtime"]
-        surf = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
-        return _interpolate_as(surf, ctx["models.nu_vol"], "nuEff")  # nuEff = surf(nu), nut = 0
+        return _interpolate_as(ctx["models.nu_vol"], "nuEff")  # nuEff = surf(nu), nut = 0
 
     return [
         init_field("nut", create_nut, depends_on=["models.neon_runtime"]),

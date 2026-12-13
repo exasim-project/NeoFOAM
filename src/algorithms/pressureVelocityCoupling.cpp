@@ -343,17 +343,19 @@ void subtractConsistentHbyA(
 }
 
 
-void updateFaceVelocity(
-    const nnfvcc::SurfaceField<scalar>& predictedPhi,
-    const PDE<scalar>& expr,
-    nnfvcc::SurfaceField<scalar>& phi
-)
+nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
 {
-    const auto& mesh = phi.mesh();
     const auto& p = expr.getField();
+    const auto& mesh = p.mesh();
     const auto nInternalFaces = mesh.nInternalFaces();
     const auto nBoundaryFaces = mesh.nBoundaryFaces();
-    const auto exec = phi.exec();
+    const auto exec = p.exec();
+    auto pFlux = nnfvcc::SurfaceField<scalar>(
+        exec,
+        "flux(" + p.name + ")",
+        mesh,
+        nnfvcc::createCalculatedBCs<nnfvcc::SurfaceBoundary<scalar>>(mesh)
+    );
     const auto [owner, neighbour, internalP] =
         views(mesh.faceOwners(), mesh.faceNeighbors(), p.internalVector());
 
@@ -362,7 +364,7 @@ void updateFaceVelocity(
     const auto neiOffs = ls.faceToMatrixAddress()->neighbourOffset().view();
     const auto ownOffs = ls.faceToMatrixAddress()->ownerOffset().view();
     auto values = ls.matrix().values().view();
-    auto [iPhi, iPredPhi] = views(phi.internalVector(), predictedPhi.internalVector());
+    auto iFlux = pFlux.internalVector().view();
 
     // Deferred non-orthogonal correction flux (OpenFOAM fvMatrix::faceFluxCorrectionPtr_).
     // The Laplacian assembly stashed the exact per-face correction it deferred to the RHS — using
@@ -387,20 +389,18 @@ void updateFaceVelocity(
             auto rowNeiStart = rowPtrs[nei];
             auto rowOwnStart = rowPtrs[own];
 
-            auto upper = values[rowNeiStart + neiOffs[facei]];
-            auto lower = values[rowOwnStart + ownOffs[facei]];
+            // OpenFOAM's faceH: upper*psi[nei] - lower*psi[own], with upper = A[own, nei] and
+            // lower = A[nei, own]; they differ for a convection term
+            auto upper = values[rowOwnStart + ownOffs[facei]];
+            auto lower = values[rowNeiStart + neiOffs[facei]];
 
             scalar corrFlux = hasCorrection ? ffc[facei] : scalar(0);
-            iPhi[facei] =
-                iPredPhi[facei] - (upper * internalP[nei] - lower * internalP[own]) - corrFlux;
+            iFlux[facei] = (upper * internalP[nei] - lower * internalP[own]) + corrFlux;
         }
     );
 
-    auto [bvalue, bPredValue, faceCells] = views(
-        phi.boundaryData().value(),
-        predictedPhi.boundaryData().value(),
-        mesh.boundaryMesh().faceOwners()
-    );
+    auto [bvalue, faceCells] =
+        views(pFlux.boundaryData().value(), mesh.boundaryMesh().faceOwners());
 
     const auto [mValue, rhsValue] = views(ls.boundaryMatrix(), ls.boundaryRhs());
 
@@ -408,9 +408,8 @@ void updateFaceVelocity(
         exec,
         {0, static_cast<NeoN::sizeType>(mesh.nBoundaryFaces())},
         NEON_LAMBDA(const NeoN::sizeType bfacei) {
-            scalar bflux =
+            bvalue[bfacei] =
                 (rhsValue[bfacei] - mValue.values[bfacei] * internalP[faceCells[bfacei]]);
-            bvalue[bfacei] = bPredValue[bfacei] - bflux;
         }
     );
 
@@ -430,13 +429,28 @@ void updateFaceVelocity(
             NEON_LAMBDA(const NeoN::sizeType procFacei) {
                 auto bfacei = nBoundaryFaces + procFacei;
                 auto own = static_cast<std::size_t>(faceCells[bfacei]);
+                // the owner's own coefficient is recorded in the boundary matrix; it equals the
+                // coupling only for a symmetric (laplacian) term
                 auto coupling = nlValues[rowOrderV[procFacei]];
                 auto pGhost = pBoundV[bfacei];
-                scalar pflux = coupling * (pGhost - internalP[own]);
-                bvalue[bfacei] = bPredValue[bfacei] - pflux;
+                bvalue[bfacei] = coupling * pGhost - mValue.values[bfacei] * internalP[own];
             }
         );
     }
+    return pFlux;
+}
+
+void updateFaceVelocity(
+    const nnfvcc::SurfaceField<scalar>& predictedPhi,
+    const PDE<scalar>& expr,
+    nnfvcc::SurfaceField<scalar>& phi
+)
+{
+    const auto pFlux = flux(expr);
+    phi.internalVector() = predictedPhi.internalVector();
+    phi.internalVector() -= pFlux.internalVector();
+    phi.boundaryData().value() = predictedPhi.boundaryData().value();
+    phi.boundaryData().value() -= pFlux.boundaryData().value();
 }
 
 void updateVelocity(

@@ -12,7 +12,7 @@ absolute-frame correction into the rotating zone; NeoN has no
 would behave as ``zeroGradient``; and the frame quantities are probed out of the
 zone list once at construction, with no mesh-change hook to rebuild them, so on a
 moving mesh they would go on describing the mesh at ``t=0``. Each gives
-wrong-but-plausible fields with nothing raised, so ``@mrfNeoN.build`` rejects them
+wrong-but-plausible fields with nothing raised, so ``@mrf.build`` rejects them
 up front — which is what these tests pin.
 
 The BUILD stage alone is the subject: it raises before any InitStep runs, so no
@@ -39,7 +39,7 @@ from typing import Any, Optional
 
 import pytest
 
-from neofoam.solver.incompressibleFluidNeoN.models.mrf import mrfNeoN
+from neofoam.solver.incompressibleFluidNeoN.models.mrf import mrf
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases"
@@ -59,7 +59,7 @@ def staged(delta: Optional[str], tmp_path: Path) -> Path:
 
 def build_mrf(case: Path) -> list[Any]:
     """The MRF model's BUILD stage for *case*, as the solver's init graph runs it."""
-    return mrfNeoN.instantiate(case_dir=case).run_build()
+    return mrf.instantiate(case_dir=case).run_build()
 
 
 def test_the_steady_case_builds_the_rotating_frame_handle(

@@ -3,6 +3,10 @@
 
 """Cross-backend parity of the explicit gradient (pybFoam fvc vs neon).
 
+``test_grad_T`` covers both scalar forms: the ``nn.exp.grad`` DSL operator and
+``nfb.exp.grad(T, schemes)``, the field the velocity corrector subtracts
+(``U = HbyA - rAU*grad(p)``), resolved from the case's ``grad(T)`` entry.
+
 ``test_grad_U_cell_limited`` covers the runtime-selected gradient operator
 (``nfb.GradScheme``, the one the momentum equation and the turbulence closures
 build from ``gradSchemes``) under the two ``cellLimited`` variants, comparing
@@ -31,10 +35,13 @@ from backends import nb, pyb
 from case_setup import simulation
 from conftest import EXECUTORS, MESH_NAMES
 
+GRAD_FORMS = ["operator", "schemes"]
+
 
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
-def test_grad_T(mesh: str, executor: str) -> None:
+@pytest.mark.parametrize("form", GRAD_FORMS)
+def test_grad_T(mesh: str, executor: str, form: str) -> None:
     sim = simulation(mesh, executor)
     x, y, z = sim.mesh.cell_centres.T
 
@@ -42,16 +49,21 @@ def test_grad_T(mesh: str, executor: str) -> None:
     T[:] = 2.0 + np.sin(np.pi * x) * np.cos(np.pi * y) + 0.3 * z
 
     pyb_res = pyb.fvc.grad(T)
-    nb_res = nb.exp.grad(T)
+    grad = nb.exp.grad if form == "operator" else nb.exp.grad_from_schemes
+    nb_res = grad(T)
 
     rtol = 1e-12 if executor == "Serial" else 1e-8
     np.testing.assert_allclose(nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max())
 
 
+GRAD_TENSOR_FORMS = ["runtime", "schemes"]
+
+
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
 @pytest.mark.parametrize("scheme", ["cellLimited", "cellLimitedOff"])
-def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str) -> None:
+@pytest.mark.parametrize("form", GRAD_TENSOR_FORMS)
+def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str, form: str) -> None:
     sim = simulation(mesh, executor)
     x, y, z = sim.mesh.cell_centres.T
 
@@ -66,7 +78,8 @@ def test_grad_U_cell_limited(mesh: str, scheme: str, executor: str) -> None:
     # assumed — comparing the two untransposed is off by 1.975 against a peak of
     # 3.119, transposed they agree to 8.9e-15.
     pyb_res = pyb.fvc.grad_tensor(U, scheme).reshape(-1, 3, 3).transpose(0, 2, 1)
-    nb_res = nb.exp.grad_tensor(U, scheme).reshape(-1, 3, 3)
+    grad_tensor = nb.exp.grad_tensor if form == "runtime" else nb.exp.grad_tensor_from_schemes
+    nb_res = grad_tensor(U, scheme).reshape(-1, 3, 3)
 
     rtol = 1e-12 if executor == "Serial" else 1e-8
     np.testing.assert_allclose(nb_res, pyb_res, rtol=rtol, atol=1e-12 * np.abs(pyb_res).max())

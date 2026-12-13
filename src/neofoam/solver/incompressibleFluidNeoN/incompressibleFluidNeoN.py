@@ -8,14 +8,14 @@ solver): the same SolverSpec / ModelSpec / StagedInit composition as
 ``incompressibleFluid``, with the NeoN bindings as the backend. The main
 iteration loop is owned by the framework ``solution_loop`` engine; the legacy
 ``sync_run_times`` is decomposed into the ``timeStepConstraint`` fold
-(courant / maxDeltaT contribution models) plus the ``NeoNTimeSync`` loop
+(courant / maxDeltaT contribution models) plus the ``RunTimeSync`` loop
 backend (see ``models.solution_loop``).
 """
 
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, Any, Optional
+from typing import Annotated, Optional, Union
 
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
@@ -26,6 +26,7 @@ from neofoam.framework.operations import (
     Operations,
     StepBuilder,
 )
+from neofoam.framework.solver import SolverRuntime, SolverState
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
@@ -40,12 +41,12 @@ from neofoam.viscosity.config import TransportPropertiesConfig
 from .configs import ControlDictConfig
 from .create_fields import create_init
 from .models.incompressibleFluidNeoNModel import incompressibleFluidNeoNModel
-from .models.pressure_velocity.base import PressureVelocityAlgorithmNeoN
+from .models.pressure_velocity.base import PressureVelocityAlgorithm
 from .models.solution_loop import SolutionLoopPredicate
 from .solver_spec import incompressibleFluidNeoN as incompressibleFluidNeoN
 
 
-def _core_model(state: Any, spec_name: str) -> Any:
+def _core_model(state: SolverState, spec_name: str) -> ModelRuntime:
     """Find an instantiated core model by its spec name."""
     return next(
         m for m in state.core_models if isinstance(m, ModelRuntime) and m.spec.name == spec_name
@@ -79,7 +80,7 @@ incompressibleFluidNeoN.config(SetFieldsConfig)  # region initialisation (system
 incompressibleFluidNeoN.config(TransportPropertiesConfig)  # molecular nu
 incompressibleFluidNeoN.config(TurbulencePropertiesConfig)  # simulationType
 
-incompressibleFluidNeoN.models(PressureVelocityAlgorithmNeoN, required=True)  # pick ONE
+incompressibleFluidNeoN.models(PressureVelocityAlgorithm, required=True)  # pick ONE
 # The single turbulence family, shared with incompressibleFluid: binding it makes
 # every registered turbulence model discoverable via the MCP model_catalog for the
 # NeoN solver too (create_fields selects the native member with fallback=False).
@@ -88,14 +89,16 @@ incompressibleFluidNeoN.models(incompressibleFluidNeoNModel)  # optional: zero o
 
 
 @incompressibleFluidNeoN.initializer
-def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)]) -> Context:
+def initialize(
+    self: SolverRuntime, init: Annotated[StagedInitRunner, Depends(create_init)]
+) -> Context:
     """Initialize using the create_init factory with dependency injection."""
     return init.run()
 
 
 @incompressibleFluidNeoN.execution_graph_step
 def execution_graph(
-    self: Any,
+    self: SolverRuntime,
     ctx: Context,
     domain_name: Optional[str] = None,
 ) -> tuple[StepBuilder, Operations]:
@@ -103,7 +106,7 @@ def execution_graph(
 
     One time step mirrors the legacy ``neoPimpleFoam`` body::
 
-        set_time_step        # folds courant/maxDeltaT; NeoNTimeSync syncs rt.dt
+        set_time_step        # folds courant/maxDeltaT; RunTimeSync syncs rt.dt
         increment_time       # "Time = ..." print; advance; sync rt.t / rt.dt
         rotate_and_report    # rotate old times, Courant print, reset residuals
         [inner PIMPLE loop]  # momentum + continuity while control.loop(residuals)
@@ -115,7 +118,7 @@ def execution_graph(
 
     builder = StepBuilder()
 
-    # The pressure-velocity algorithm (pimpleNeoN) is the first core model.
+    # The pressure-velocity algorithm (pimple) is the first core model.
     algo_ops = Operations(self.state.core_models[0].operations)
 
     loop_ops = Operations(_core_model(self.state, "solutionLoop").operations)
@@ -153,7 +156,7 @@ def execution_graph(
 
 def run(
     argv: Optional[list[str]] = None,
-    log_file: Optional[Any] = None,
+    log_file: Optional[Union[str, os.PathLike[str]]] = None,
 ) -> Context:
     """Run one full simulation and return the final Context.
 

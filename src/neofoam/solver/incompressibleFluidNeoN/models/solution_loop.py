@@ -11,7 +11,7 @@ engine, and the loop-body operations plus the outer predicate — lives in the
 framework and is re-exported here so the solver entrypoint and
 ``create_fields`` keep importing the same names.
 
-This module adds only the NeoN-specific touch-point: :class:`NeoNTimeSync`, a
+This module adds only the NeoN-specific touch-point: :class:`RunTimeSync`, a
 composite ``LoopBackend`` replacing the legacy ``nfb.sync_run_times``. That C++
 helper did two things per step: (a) the CFL ``setDeltaT`` adjust — now owned by
 the ``timeStepConstraint`` fold (the ``courant`` / ``maxDeltaT`` contribution
@@ -23,11 +23,15 @@ models) — and (b) mirroring ``dt`` / ``t`` onto the NeoN ``RunTime``, whose
 advanced state onto the adapter on every ``update()``.
 """
 
-from typing import Any
+from typing import Callable, cast
 
+import pybFoam as pyf
+
+import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms.solution_loop.foam_time import FoamTime
 from neofoam.algorithms.solution_loop.loop_state import LoopState
 from neofoam.algorithms.solution_loop.solution_loop import (  # re-exported for the solver
+    SolutionLoop,
     SolutionLoopPredicate,
     build,
     increment_time,
@@ -46,12 +50,12 @@ __all__ = [
     "increment_time",
     "make_loop_state",
     "make_solution_loop",
-    "NeoNTimeSync",
-    "neon_loop_backend_steps",
+    "RunTimeSync",
+    "loop_backend_steps",
 ]
 
 
-class NeoNTimeSync:
+class RunTimeSync:
     """LoopBackend: mirror the LoopState onto ``Foam::Time`` AND the NeoN RunTime.
 
     Holds the pybFoam ``argList`` + ``Time`` references for the whole run —
@@ -60,7 +64,9 @@ class NeoNTimeSync:
     ``MeshAdapter`` inside the NeoN ``RunTime`` must never outlive either.
     """
 
-    def __init__(self, foam_time: Any, neon_runtime: Any, arg_list: Any) -> None:
+    def __init__(
+        self, foam_time: pyf.Time, neon_runtime: nfb.RunTime, arg_list: pyf.argList
+    ) -> None:
         self._arg_list = arg_list
         self._foam_time = foam_time
         self._foam = FoamTime(foam_time)
@@ -72,22 +78,26 @@ class NeoNTimeSync:
         self._rt.t = state.value
 
 
-def neon_loop_backend_steps() -> list[InitStep]:
+def loop_backend_steps() -> list[InitStep]:
     """Init steps wiring the NeoN backend into the framework ``solutionLoop``.
 
-    * injects the :class:`NeoNTimeSync` backend into the framework-built engine
+    * injects the :class:`RunTimeSync` backend into the framework-built engine
       (which defaults to a no-op ``NullLoopBackend``); ``set_backend``
       immediately mirrors the initial state, seeding ``rt.dt`` / ``rt.t``;
     * registers ``loop_logger`` — plain ``print``, matching the legacy port's
       Python-side time announcement.
     """
 
-    def inject_backend(ctx: dict[str, Any]) -> NeoNTimeSync:
-        backend = NeoNTimeSync(ctx["_foam_time"], ctx["_neon_runtime"], ctx["_arg_list"])
-        ctx["models.solution_loop"].set_backend(backend)
+    def inject_backend(ctx: dict[str, object]) -> RunTimeSync:
+        backend = RunTimeSync(
+            cast(pyf.Time, ctx["_foam_time"]),
+            cast(nfb.RunTime, ctx["_neon_runtime"]),
+            cast(pyf.argList, ctx["_arg_list"]),
+        )
+        cast(SolutionLoop, ctx["models.solution_loop"]).set_backend(backend)
         return backend
 
-    def make_logger(ctx: dict[str, Any]) -> Any:
+    def make_logger(ctx: dict[str, object]) -> Callable[[str], None]:
         return print
 
     return [

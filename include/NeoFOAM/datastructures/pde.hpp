@@ -559,9 +559,10 @@ public:
     {
         if (relax_)
         {
-            const auto alpha =
-                lookupEqnRelaxation(rt.fvSolutionDict, psi.name, finalIter_).value_or(1.0);
-            NeoN::dsl::applyMatrixRelaxation(ls, psi, alpha);
+            // fvMatrix::relax() relaxes only when an entry matches; a factor of 1 still
+            // makes the matrix diagonally dominant
+            const auto alpha = lookupEqnRelaxation(rt.fvSolutionDict, psi.name, finalIter_);
+            if (alpha) NeoN::dsl::applyMatrixRelaxation(ls, psi, *alpha);
         }
         if (postRelaxConstraint_) postRelaxConstraint_(ls);
     }

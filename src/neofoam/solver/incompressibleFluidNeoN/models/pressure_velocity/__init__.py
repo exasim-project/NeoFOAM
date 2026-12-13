@@ -7,6 +7,6 @@ PIMPLE (transient) and SIMPLE (steady state) are wired up; PISO falls back to PI
 """
 
 from . import pimpleAlgorithm as _pimple  # noqa: F401
-from .base import PressureVelocityAlgorithmNeoN
+from .base import PressureVelocityAlgorithm
 
-__all__ = ["PressureVelocityAlgorithmNeoN"]
+__all__ = ["PressureVelocityAlgorithm"]
