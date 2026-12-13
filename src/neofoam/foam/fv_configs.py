@@ -27,6 +27,7 @@ from __future__ import annotations
 import functools
 import warnings
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any, Callable, ClassVar, Iterable, Literal, Optional, Union
 
 from pydantic import (
@@ -465,8 +466,9 @@ class RelaxationFactors(BaseModel):
     """``relaxationFactors`` of ``system/fvSolution``: a factor per field name.
 
     A regex entry such as ``"(U|k|epsilon)"`` is no key of it and stays in the file on
-    save. Entries in OpenFOAM's older flat layout stay in the model as read. Plain data,
-    thread-safe.
+    save. Relaxation is optional: a field relaxes only by its own entry. A ``default``
+    entry and the entries of OpenFOAM's older flat layout stay in the model as read but
+    relax nothing, unlike in OpenFOAM. Plain data, thread-safe.
 
     Example::
 
@@ -477,6 +479,23 @@ class RelaxationFactors(BaseModel):
 
     fields: Optional[dict[str, float]] = None
     equations: Optional[dict[str, float]] = None
+
+    def field_factor(self, name: str, final_iter: bool) -> float:
+        """The ``fields`` factor of ``name``, 1.0 (no relaxation) without one.
+
+        Use it for a field's explicit relaxation (``psi = prev + alpha * (psi - prev)``).
+        Relaxation is optional: only an explicit entry counts. On the final iteration only
+        ``<name>Final`` does, with no fallback to ``name``, as OpenFOAM's
+        ``GeometricField::relax()``. Unlike OpenFOAM, a ``default`` entry and the flat
+        layout without a ``fields`` sub-dict are ignored. ``equations`` factors never count:
+        they relax the matrix.
+
+        Example::
+
+            RelaxationFactors(fields={"p": 0.3}).field_factor("p", True)  # 1.0
+        """
+        key = f"{name}Final" if final_iter else name
+        return (self.fields or {}).get(key, 1.0)
 
 
 #: The ``relaxationFactors`` sub-dicts: explicit field and implicit equation relaxation.
@@ -629,6 +648,26 @@ class fvSolution(BaseConfig):
                     stacklevel=2,
                 )
         return self
+
+    @classmethod
+    def load_relaxation_factors(cls, case_dir: Union[Path, str] = ".") -> RelaxationFactors:
+        """The case's ``relaxationFactors``, validated as this slice declares them.
+
+        Use it where a solver reads its factors at run time without loading the whole
+        slice. Only this section is validated, so a ``solvers`` block the slice would
+        reject does not stop a run. Without the section, or with one that is no
+        dictionary, every factor is 1.0.
+
+        Example::
+
+            PimpleFvSolution.load_relaxation_factors().field_factor("p", final_iter)
+        """
+        raw = cls.load(case_dir=case_dir, validate=False).relaxationFactors
+        if raw is not None and not isinstance(raw, dict):
+            return RelaxationFactors()  # OpenFOAM ignores a relaxationFactors that is no dictionary
+        annotation: Any = cls.model_fields["relaxationFactors"].annotation
+        factors = TypeAdapter(annotation).validate_python(raw)
+        return factors if factors is not None else RelaxationFactors()
 
     @classmethod
     def required_solvers(cls) -> list[str]:

@@ -1,0 +1,32 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvSolution;
+}
+
+// p has its own Final entry, T has none, p_rgh and p_rghFinal share a regex key, and k
+// has no entry but the default.
+
+relaxationFactors
+{
+    fields
+    {
+        p           0.3;
+        pFinal      0.9;
+        T           0.7;
+        "p_rgh.*"   0.5;
+        default     0.2;
+    }
+}
+
+// ************************************************************************* //
