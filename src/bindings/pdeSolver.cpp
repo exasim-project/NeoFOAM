@@ -4,6 +4,7 @@
 #include <nanobind/nanobind.h>
 
 // NeoN headers
+#include "NeoN/linearAlgebra/utilities.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/dsl/expression.hpp"
 #include "NeoN/dsl/solver.hpp"
@@ -70,6 +71,21 @@ void registerPDESolver(nb::module_& m)
             "Assemble the linear system"
         )
         .def(
+            "residual",
+            [](nf::PDE<NeoN::scalar>& self, NeoN::Vector<NeoN::scalar>& result)
+            {
+                const auto& ls = self.linearSystem();
+                NeoN::la::computeResidual(
+                    ls.matrix(),
+                    ls.rhs(),
+                    self.getField().internalVector(),
+                    result
+                );
+            },
+            "result"_a,
+            "A·psi − b of the assembled linear system (volume-integrated)"
+        )
+        .def(
             "set_reference",
             &nf::PDE<NeoN::scalar>::setReference,
             "ref_cell"_a,
@@ -126,6 +142,21 @@ void registerPDESolver(nb::module_& m)
             "assemble",
             [](nf::PDE<NeoN::Vec3>& self) -> void { self.assemble(); },
             "Assemble the linear system"
+        )
+        .def(
+            "residual",
+            [](nf::PDE<NeoN::Vec3>& self, NeoN::Vector<NeoN::Vec3>& result)
+            {
+                const auto& ls = self.linearSystem();
+                NeoN::la::computeResidual(
+                    ls.matrix(),
+                    ls.rhs(),
+                    self.getField().internalVector(),
+                    result
+                );
+            },
+            "result"_a,
+            "A·psi − b of the assembled linear system (volume-integrated)"
         )
         .def(
             "assemble_and_relax",

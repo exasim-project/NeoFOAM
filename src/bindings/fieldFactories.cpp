@@ -276,6 +276,29 @@ void registerFieldFactories(nb::module_& m)
         "values"_a,
         "Overwrite a scalar field's internal values from a host array; corrects BCs"
     );
+    m.def(
+        "copy_from_host",
+        [](fvcc::VolumeField<NeoN::Vec3>& field,
+           nb::ndarray<const NeoN::scalar, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu> values)
+        {
+            const auto n = field.internalVector().size();
+            if (static_cast<std::size_t>(values.shape(0)) != static_cast<std::size_t>(n))
+            {
+                throw std::runtime_error("copy_from_host: array size != field size");
+            }
+            static_assert(sizeof(NeoN::Vec3) == 3 * sizeof(NeoN::scalar));
+            field.internalVector() = NeoN::Vector<NeoN::Vec3>(
+                field.exec(),
+                reinterpret_cast<const NeoN::Vec3*>(values.data()),
+                n,
+                NeoN::SerialExecutor()
+            );
+            field.correctBoundaryConditions();
+        },
+        "field"_a,
+        "values"_a,
+        "Overwrite a vector field's internal values from a host (n, 3) array; corrects BCs"
+    );
 
     // NeoN binds `boundary_data_value` on its scalar VolumeField only, so the boundary
     // values a vector field's boundary conditions produced — what the patch-type

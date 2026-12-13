@@ -31,6 +31,7 @@
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/dsl/coeff.hpp"
 #include "NeoN/dsl/explicit.hpp"
+#include "NeoN/dsl/expression.hpp"
 #include "NeoN/dsl/implicit.hpp"
 #include "NeoN/dsl/spatialOperator.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
@@ -123,6 +124,12 @@ public:
         ))
     {}
 
+    /* @brief The gradient grad(phi) of a scalar field, e.g. grad(T). */
+    fvcc::VolumeField<NeoN::Vec3> grad(const fvcc::VolumeField<NeoN::scalar>& phi) const
+    {
+        return grad_->grad(phi, NeoN::dsl::Coeff {});
+    }
+
     /* @brief The tensor gradient grad(u) of a vector field, e.g. grad(U). */
     fvcc::VolumeField<NeoN::Tensor> gradTensor(const fvcc::VolumeField<NeoN::Vec3>& u) const
     {
@@ -170,6 +177,22 @@ void evaluateExplicit(
     NeoN::fill(result, NeoN::zero<ValueType>());
     op.read(NeoN::Input {schemes});
     op.explicitOperation(result);
+}
+
+template<typename ValueType>
+void evaluateExplicitExpression(
+    NeoN::dsl::Expression<ValueType>& expr,
+    const NeoN::Dictionary& schemes,
+    NeoN::Vector<ValueType>& result
+)
+{
+    NeoN::fill(result, NeoN::zero<ValueType>());
+    expr.read(schemes);
+    // Not expr.explicitOperation(result): it returns a copy of the whole vector.
+    for (const auto& op : expr.spatialOperators())
+    {
+        op.explicitOperation(result);
+    }
 }
 
 template<typename ValueType, typename SchemeType>
@@ -251,6 +274,23 @@ void registerExplicitOperators(nb::module_& m)
         "Evaluate an explicit vector operator with raw scheme tokens"
     );
 
+    m.def(
+        "evaluate_explicit",
+        &evaluateExplicitExpression<NeoN::scalar>,
+        "expr"_a,
+        "schemes"_a,
+        "result"_a,
+        "Evaluate a sum of explicit scalar operators; schemes looked up in the fvSchemes dict"
+    );
+    m.def(
+        "evaluate_explicit",
+        &evaluateExplicitExpression<NeoN::Vec3>,
+        "expr"_a,
+        "schemes"_a,
+        "result"_a,
+        "Evaluate a sum of explicit vector operators; schemes looked up in the fvSchemes dict"
+    );
+
     // -------------------------------------------------------------------
     // Evaluate an implicit spatial operator as a matrix-vector product:
     // assemble A and b into a fresh linear system, then result = A·psi − b.
@@ -307,6 +347,7 @@ void registerExplicitOperators(nb::module_& m)
             nb::keep_alive<1, 2>(), // the mesh reference must outlive the operator
             "Construct the gradient operator the case's gradSchemes selects for grad(<field>)"
         )
+        .def("grad", &GradScheme::grad, "phi"_a, "Compute the gradient field grad(phi)")
         .def(
             "grad_tensor",
             &GradScheme::gradTensor,
