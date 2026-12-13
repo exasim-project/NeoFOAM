@@ -214,12 +214,16 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
     std::map<std::string, std::function<void(NeoN::Dictionary&)>>
         patchInserter {
             {"fixedGradient",
-             [](auto& dict)
+             [&](auto& dict)
              {
                  dict.insert("type", std::string("fixedGradient"));
-                 NeoN::TokenList tokenList = dict.template get<NeoN::TokenList>("value");
-                 type_primitive_t fixedGradient = tokenList.get<type_primitive_t>(1);
-                 dict.insert("fixedGradient", fixedGradient);
+                 detail::insertUniformValue<type_primitive_t>(
+                     dict,
+                     "gradient",
+                     "fixedGradient",
+                     activePatchName,
+                     activeFoamPatch
+                 );
              }},
             {"zeroGradient",
              [&](auto& dict)

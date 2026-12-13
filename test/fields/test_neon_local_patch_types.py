@@ -251,3 +251,38 @@ def test_untranslated_patch_type_still_fails_naming_the_type_and_patch(tmp_path:
     output = result.stdout + result.stderr
     assert "Unsupported boundary condition type 'pressureInletVelocity' on patch 'yMax'" in output
     assert "Supported types:" in output
+
+
+def test_fixed_gradient_reads_its_gradient_entry(tmp_path: Path) -> None:
+    """``fixedGradient`` takes its gradient from the ``gradient`` entry, not ``value``.
+
+    A cell centre lies 0.25 from its boundary face, so the face holds the internal
+    value plus a quarter of the gradient: p = 5 + 20/4 and U = (1 2 3) + (4 8 -4)/4.
+    """
+    case = (
+        from_template(_CASE)
+        | patch(
+            "0/p",
+            **{
+                "boundaryField.yMin.type": "fixedGradient",
+                "boundaryField.yMin.gradient": "uniform 20",
+            },
+        )
+        | patch(
+            "0/U",
+            **{
+                "boundaryField.xMax.type": "fixedGradient",
+                "boundaryField.xMax.gradient": "uniform (4 8 -4)",
+            },
+        )
+    ).build_at(tmp_path / "fixedGradient")
+
+    result = _read_fields(case.path)
+
+    assert result.returncode == 0, f"field read failed:\n{result.stdout}\n{result.stderr}"
+    pressure = np.load(case.path / "p_boundary.npz")["yMin"]
+    np.testing.assert_allclose(pressure, 10.0, rtol=TOLERANCE, atol=TOLERANCE)
+    velocity = np.load(case.path / "U_boundary.npz")["xMax"]
+    np.testing.assert_allclose(
+        velocity, np.broadcast_to((2.0, 4.0, 2.0), velocity.shape), rtol=TOLERANCE, atol=TOLERANCE
+    )
