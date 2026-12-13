@@ -675,6 +675,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -1115,8 +1116,9 @@
 <span class="w">    </span><span class="sd">"""``relaxationFactors`` of ``system/fvSolution``: a factor per field name.</span>
 
 <span class="sd">    A regex entry such as ``"(U|k|epsilon)"`` is no key of it and stays in the file on</span>
-<span class="sd">    save. Entries in OpenFOAM's older flat layout stay in the model as read. Plain data,</span>
-<span class="sd">    thread-safe.</span>
+<span class="sd">    save. Relaxation is optional: a field relaxes only by its own entry. A ``default``</span>
+<span class="sd">    entry and the entries of OpenFOAM's older flat layout stay in the model as read but</span>
+<span class="sd">    relax nothing, unlike in OpenFOAM. Plain data, thread-safe.</span>
 
 <span class="sd">    Example::</span>
 
@@ -1126,7 +1128,27 @@
     <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">extra</span><span class="o">=</span><span class="s2">"allow"</span><span class="p">)</span>
 
     <span class="n">fields</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">equations</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">equations</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
+
+<div class="viewcode-block" id="RelaxationFactors.field_factor">
+<a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.RelaxationFactors.field_factor">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">field_factor</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">final_iter</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The ``fields`` factor of ``name``, 1.0 (no relaxation) without one.</span>
+
+<span class="sd">        Use it for a field's explicit relaxation (``psi = prev + alpha * (psi - prev)``).</span>
+<span class="sd">        Relaxation is optional: only an explicit entry counts. On the final iteration only</span>
+<span class="sd">        ``&lt;name&gt;Final`` does, with no fallback to ``name``, as OpenFOAM's</span>
+<span class="sd">        ``GeometricField::relax()``. Unlike OpenFOAM, a ``default`` entry and the flat</span>
+<span class="sd">        layout without a ``fields`` sub-dict are ignored. ``equations`` factors never count:</span>
+<span class="sd">        they relax the matrix.</span>
+
+<span class="sd">        Example::</span>
+
+<span class="sd">            RelaxationFactors(fields={"p": 0.3}).field_factor("p", True)  # 1.0</span>
+<span class="sd">        """</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">Final"</span> <span class="k">if</span> <span class="n">final_iter</span> <span class="k">else</span> <span class="n">name</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">fields</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span></div>
+</div>
 
 
 
@@ -1291,6 +1313,29 @@
                     <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
                 <span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
+
+<div class="viewcode-block" id="fvSolution.load_relaxation_factors">
+<a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.load_relaxation_factors">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">load_relaxation_factors</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"."</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RelaxationFactors</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The case's ``relaxationFactors``, validated as this slice declares them.</span>
+
+<span class="sd">        Use it where a solver reads its factors at run time without loading the whole</span>
+<span class="sd">        slice. Only this section is validated, so a ``solvers`` block the slice would</span>
+<span class="sd">        reject does not stop a run. Without the section, or with one that is no</span>
+<span class="sd">        dictionary, every factor is 1.0.</span>
+
+<span class="sd">        Example::</span>
+
+<span class="sd">            PimpleFvSolution.load_relaxation_factors().field_factor("p", final_iter)</span>
+<span class="sd">        """</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">relaxationFactors</span>
+        <span class="k">if</span> <span class="n">raw</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">RelaxationFactors</span><span class="p">()</span>  <span class="c1"># OpenFOAM ignores a relaxationFactors that is no dictionary</span>
+        <span class="n">annotation</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_fields</span><span class="p">[</span><span class="s2">"relaxationFactors"</span><span class="p">]</span><span class="o">.</span><span class="n">annotation</span>
+        <span class="n">factors</span> <span class="o">=</span> <span class="n">TypeAdapter</span><span class="p">(</span><span class="n">annotation</span><span class="p">)</span><span class="o">.</span><span class="n">validate_python</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">factors</span> <span class="k">if</span> <span class="n">factors</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">RelaxationFactors</span><span class="p">()</span></div>
+
 
 <div class="viewcode-block" id="fvSolution.required_solvers">
 <a class="viewcode-back" href="../../../reference/api/neofoam.foam.fv_configs.html#neofoam.foam.fv_configs.fvSolution.required_solvers">[docs]</a>

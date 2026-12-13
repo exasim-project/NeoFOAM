@@ -16,6 +16,8 @@ class \mbox{\hyperlink{classNeoFOAM_1_1CreateFromFoamField}{Create\+From\+Foam\+
 \begin{DoxyCompactList}\small\item\em Creates a Vector\+Document from an existing Foam Field. \end{DoxyCompactList}\item 
 class \mbox{\hyperlink{classNeoFOAM_1_1DatabaseWrapper}{Database\+Wrapper}}
 \begin{DoxyCompactList}\small\item\em Registers a {\ttfamily Neo\+N\+::\+Database} in the {\ttfamily Foam\+::\+Time} object\+Registry. \end{DoxyCompactList}\item 
+struct \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}
+\begin{DoxyCompactList}\small\item\em The previous iterate of a field\+: its internal and boundary values. \end{DoxyCompactList}\item 
 class \mbox{\hyperlink{classNeoFOAM_1_1FvSolutionKeyNotFound}{Fv\+Solution\+Key\+Not\+Found}}
 \item 
 class \mbox{\hyperlink{classNeoFOAM_1_1KEpsilon}{KEpsilon}}
@@ -230,6 +232,12 @@ const fvcc\+::\+Grad\+Operator\+Factory$<$ Neo\+N\+::\+Vec3 $>$ \& \mbox{\hyperl
 \begin{DoxyCompactList}\small\item\em As grad\+Scheme\+Ptr, for call sites that do not need to share ownership. \end{DoxyCompactList}\item 
 {\footnotesize template$<$typename Registered\+Type , typename Initializer\+Type $>$ }\\Registered\+Type \& \mbox{\hyperlink{namespaceNeoFOAM_ae3448b9356abfd01a14f812c7acffc7c}{read\+Or\+Create}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&run\+Time, std\+::string name, Initializer\+Type init)
 \begin{DoxyCompactList}\small\item\em convenience function to avoid recreating objects by storing them in the runtime db \end{DoxyCompactList}\item 
+{\footnotesize template$<$typename Matrix\+Value\+Type , typename RHSValue\+Type $>$ }\\void \mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{relax}} (Neo\+N\+::la\+::\+Linear\+System$<$ Matrix\+Value\+Type, RHSValue\+Type $>$ \&ls, const Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ RHSValue\+Type $>$ \&psi, Neo\+N\+::scalar alpha)
+\begin{DoxyCompactList}\small\item\em Equation under-\/relaxation of an assembled system, as Open\+FOAM\textquotesingle{}s fv\+Matrix\+::relax(alpha). \end{DoxyCompactList}\item 
+{\footnotesize template$<$typename Value\+Type $>$ }\\\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}$<$ Value\+Type $>$ \mbox{\hyperlink{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}{field\+Relaxation\+Snapshot}} (const Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ \&psi)
+\begin{DoxyCompactList}\small\item\em Copy psi\textquotesingle{}s internal and boundary values, on its executor, as the previous iterate. \end{DoxyCompactList}\item 
+{\footnotesize template$<$typename Value\+Type $>$ }\\void \mbox{\hyperlink{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e}{relax}} (Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ \&psi, const \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}$<$ Value\+Type $>$ \&prev, Neo\+N\+::scalar alpha)
+\begin{DoxyCompactList}\small\item\em Field under-\/relaxation, as Open\+FOAM\textquotesingle{}s Geometric\+Field\+::relax(alpha). \end{DoxyCompactList}\item 
 Foam\+::vol\+Scalar\+Field \mbox{\hyperlink{namespaceNeoFOAM_a1a2fba24aaf7709eec716fe2497e6062}{make\+Near\+Wall\+Dist\+Field}} (\mbox{\hyperlink{classNeoFOAM_1_1MeshAdapter}{Mesh\+Adapter}} \&mesh)
 \begin{DoxyCompactList}\small\item\em Neo\+FOAM-\/level wrapper for the standard k-\/ε turbulence model (Launder \& Spalding 1974). \end{DoxyCompactList}\item 
 std\+::unique\+\_\+ptr$<$ \mbox{\hyperlink{classNeoFOAM_1_1TurbulenceModel}{Turbulence\+Model}} $>$ \mbox{\hyperlink{namespaceNeoFOAM_a1ee57676af58d586e18ecd6f150686b6}{create\+Turbulence\+Model}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&nu)
@@ -256,7 +264,7 @@ using \mbox{\hyperlink{namespaceNeoFOAM_ae698f2a4b5a7e67bfd294b0e09b1e303}{Neo\+
 
 
 
-Definition at line \mbox{\hyperlink{pde_8hpp_source_l00687}{687}} of file \mbox{\hyperlink{pde_8hpp_source}{pde.\+hpp}}.
+Definition at line \mbox{\hyperlink{pde_8hpp_source_l00688}{688}} of file \mbox{\hyperlink{pde_8hpp_source}{pde.\+hpp}}.
 
 \Hypertarget{namespaceNeoFOAM_ad7da788dc1fc4af69c98dea808d84073}\label{namespaceNeoFOAM_ad7da788dc1fc4af69c98dea808d84073} 
 \index{NeoFOAM@{NeoFOAM}!ResidualMap@{ResidualMap}}
@@ -286,7 +294,7 @@ Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ 
 
 
 
-Definition at line \mbox{\hyperlink{pde_8hpp_source_l00690}{690}} of file \mbox{\hyperlink{pde_8hpp_source}{pde.\+hpp}}.
+Definition at line \mbox{\hyperlink{pde_8hpp_source_l00691}{691}} of file \mbox{\hyperlink{pde_8hpp_source}{pde.\+hpp}}.
 
 \Hypertarget{namespaceNeoFOAM_a6e6b831af8b12c7823794018471346a6}\label{namespaceNeoFOAM_a6e6b831af8b12c7823794018471346a6} 
 \index{NeoFOAM@{NeoFOAM}!bound@{bound}}
@@ -610,7 +618,23 @@ A copy of schemes\+Dict with all missing specific keys pre-\/populated from "{}d
 
 Definition at line \mbox{\hyperlink{fvSchemes_8hpp_source_l00063}{63}} of file \mbox{\hyperlink{fvSchemes_8hpp_source}{fv\+Schemes.\+hpp}}.
 
-\Hypertarget{namespaceNeoFOAM_a01c08e9d79fe780ebcdbc7f82a70b1e1}\label{namespaceNeoFOAM_a01c08e9d79fe780ebcdbc7f82a70b1e1} 
+\Hypertarget{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}\label{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88} 
+\index{NeoFOAM@{NeoFOAM}!fieldRelaxationSnapshot@{fieldRelaxationSnapshot}}
+\index{fieldRelaxationSnapshot@{fieldRelaxationSnapshot}!NeoFOAM@{NeoFOAM}}
+\doxysubsubsection{\texorpdfstring{fieldRelaxationSnapshot()}{fieldRelaxationSnapshot()}}
+{\footnotesize\ttfamily template$<$typename Value\+Type $>$ \\
+\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}$<$ Value\+Type $>$ Neo\+FOAM\+::field\+Relaxation\+Snapshot (\begin{DoxyParamCaption}\item[{const Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ \&}]{psi }\end{DoxyParamCaption})}
+
+
+
+Copy psi\textquotesingle{}s internal and boundary values, on its executor, as the previous iterate. 
+
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\textcolor{keyword}{auto}\ prev\ =\ \mbox{\hyperlink{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}{NeoFOAM::fieldRelaxationSnapshot}}(p);\ \textcolor{comment}{//\ before\ solving}}
+
+\end{DoxyCode}
+ \Hypertarget{namespaceNeoFOAM_a01c08e9d79fe780ebcdbc7f82a70b1e1}\label{namespaceNeoFOAM_a01c08e9d79fe780ebcdbc7f82a70b1e1} 
 \index{NeoFOAM@{NeoFOAM}!flatBCField@{flatBCField}}
 \index{flatBCField@{flatBCField}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{flatBCField()}{flatBCField()}}
@@ -785,7 +809,7 @@ Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ 
 
 
 
-Definition at line \mbox{\hyperlink{pde_8hpp_source_l00709}{709}} of file \mbox{\hyperlink{pde_8hpp_source}{pde.\+hpp}}.
+Definition at line \mbox{\hyperlink{pde_8hpp_source_l00710}{710}} of file \mbox{\hyperlink{pde_8hpp_source}{pde.\+hpp}}.
 
 \Hypertarget{namespaceNeoFOAM_aa63d77fd599301dc114f8358d866b805}\label{namespaceNeoFOAM_aa63d77fd599301dc114f8358d866b805} 
 \index{NeoFOAM@{NeoFOAM}!operator==@{operator==}}
@@ -864,6 +888,68 @@ auto Neo\+FOAM\+::read\+Vol\+Boundary\+Conditions (\begin{DoxyParamCaption}\item
 
 Definition at line \mbox{\hyperlink{readers_8hpp_source_l00195}{195}} of file \mbox{\hyperlink{readers_8hpp_source}{readers.\+hpp}}.
 
+\Hypertarget{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e}\label{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e} 
+\index{NeoFOAM@{NeoFOAM}!relax@{relax}}
+\index{relax@{relax}!NeoFOAM@{NeoFOAM}}
+\doxysubsubsection{\texorpdfstring{relax()}{relax()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
+{\footnotesize\ttfamily template$<$typename Value\+Type $>$ \\
+void Neo\+FOAM\+::relax (\begin{DoxyParamCaption}\item[{Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ \&}]{psi,  }\item[{const \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}$<$ Value\+Type $>$ \&}]{prev,  }\item[{Neo\+N\+::scalar}]{alpha }\end{DoxyParamCaption})}
+
+
+
+Field under-\/relaxation, as Open\+FOAM\textquotesingle{}s Geometric\+Field\+::relax(alpha). 
+
+Blends the internal and the boundary values toward the previous iterate\+: psi = prev + alpha \texorpdfstring{$\ast$}{*} (psi -\/ prev). The boundary values are blended, not re-\/evaluated, as Open\+FOAM\textquotesingle{}s operator== does, so do not call psi.\+correct\+Boundary\+Conditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged (prev + 1 \texorpdfstring{$\ast$}{*} (psi -\/ prev) need not round-\/trip to psi), so an unset factor is an exact no-\/op. alpha \texorpdfstring{$<$}{<} 0 throws\+: Open\+FOAM reads no negative factor, so one is an error of the caller.
+
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\textcolor{keyword}{auto}\ prev\ =\ \mbox{\hyperlink{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}{NeoFOAM::fieldRelaxationSnapshot}}(p);\ \textcolor{comment}{//\ before\ solving}}
+\DoxyCodeLine{\textcolor{comment}{//\ ...\ solve\ p,\ p.correctBoundaryConditions()\ ...}}
+\DoxyCodeLine{\mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{NeoFOAM::relax}}(p,\ prev,\ 0.3);}
+
+\end{DoxyCode}
+
+
+
+\begin{DoxyParams}{Parameters}
+{\em psi} & the field, blended in place \\
+\hline
+{\em prev} & the previous iterate of psi \\
+\hline
+{\em alpha} & the relaxation factor, 0 \texorpdfstring{$<$}{<}= alpha \texorpdfstring{$<$}{<}= 1 \\
+\hline
+\end{DoxyParams}
+\Hypertarget{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}\label{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3} 
+\index{NeoFOAM@{NeoFOAM}!relax@{relax}}
+\index{relax@{relax}!NeoFOAM@{NeoFOAM}}
+\doxysubsubsection{\texorpdfstring{relax()}{relax()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
+{\footnotesize\ttfamily template$<$typename Matrix\+Value\+Type , typename RHSValue\+Type $>$ \\
+void Neo\+FOAM\+::relax (\begin{DoxyParamCaption}\item[{Neo\+N\+::la\+::\+Linear\+System$<$ Matrix\+Value\+Type, RHSValue\+Type $>$ \&}]{ls,  }\item[{const Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ RHSValue\+Type $>$ \&}]{psi,  }\item[{Neo\+N\+::scalar}]{alpha }\end{DoxyParamCaption})}
+
+
+
+Equation under-\/relaxation of an assembled system, as Open\+FOAM\textquotesingle{}s fv\+Matrix\+::relax(alpha). 
+
+Per row, with D the assembled diagonal (boundary contributions included)\+: D\+\_\+dom = max(\texorpdfstring{$\vert$}{|}D + excess\texorpdfstring{$\vert$}{|}, sum\+Off) D\+\_\+relaxed = sign \texorpdfstring{$\ast$}{*} D\+\_\+dom / alpha rhs += (D\+\_\+relaxed -\/ D) \texorpdfstring{$\ast$}{*} psi sum\+Off sums the magnitudes of the local and off-\/process off-\/diagonal coefficients. excess is 2\texorpdfstring{$\vert$}{|}i\+C\texorpdfstring{$\vert$}{|} summed over the row\textquotesingle{}s physical boundary faces with a negative internal coefficient iC\+: fv\+Matrix\+::relax() adds iC to the diagonal by magnitude before the clamp. sign is the sign of the diagonal summed over all ranks, so a row of the opposite sign is relaxed like the rest. The rhs correction keeps the fixed point of the unrelaxed system.
+
+Use it after assembly and before set\+Reference; \doxylink{classNeoFOAM_1_1PDE_a3f3d060625b54e55b1877b210e9b1f23}{PDE\+::relax()} selects alpha from fv\+Solution.
+
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{NeoFOAM::relax}}(ueqn.linearSystem(),\ U,\ 0.7);}
+
+\end{DoxyCode}
+
+
+
+\begin{DoxyParams}{Parameters}
+{\em ls} & the assembled system, relaxed in place \\
+\hline
+{\em psi} & the solved-\/for field; its internal vector is the previous iterate \\
+\hline
+{\em alpha} & the relaxation factor\+: alpha \texorpdfstring{$<$}{<}= 0 leaves ls bitwise unchanged, alpha == 1 applies only the dominance clamp \\
+\hline
+\end{DoxyParams}
 \Hypertarget{namespaceNeoFOAM_a216c99c971b9acb00fbd8ff36d9f2ee9}\label{namespaceNeoFOAM_a216c99c971b9acb00fbd8ff36d9f2ee9} 
 \index{NeoFOAM@{NeoFOAM}!reportContinuityError@{reportContinuityError}}
 \index{reportContinuityError@{reportContinuityError}!NeoFOAM@{NeoFOAM}}

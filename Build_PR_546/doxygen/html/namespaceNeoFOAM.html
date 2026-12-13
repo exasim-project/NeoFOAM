@@ -97,6 +97,9 @@ Classes</h2></td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classNeoFOAM_1_1DatabaseWrapper.html">DatabaseWrapper</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Registers a <code>NeoN::Database</code> in the <code>Foam::Time</code> objectRegistry.  <a href="classNeoFOAM_1_1DatabaseWrapper.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNeoFOAM_1_1FieldRelaxationSnapshot.html">FieldRelaxationSnapshot</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The previous iterate of a field: its internal and boundary values.  <a href="structNeoFOAM_1_1FieldRelaxationSnapshot.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classNeoFOAM_1_1FvSolutionKeyNotFound.html">FvSolutionKeyNotFound</a></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classNeoFOAM_1_1KEpsilon.html">KEpsilon</a></td></tr>
@@ -348,6 +351,18 @@ Functions</h2></td></tr>
 <tr class="memitem:ae3448b9356abfd01a14f812c7acffc7c"><td class="memTemplItemLeft" align="right" valign="top">RegisteredType &amp;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="namespaceNeoFOAM.html#ae3448b9356abfd01a14f812c7acffc7c">readOrCreate</a> (<a class="el" href="structNeoFOAM_1_1RunTime.html">RunTime</a> &amp;runTime, std::string name, InitializerType init)</td></tr>
 <tr class="memdesc:ae3448b9356abfd01a14f812c7acffc7c"><td class="mdescLeft">&#160;</td><td class="mdescRight">convenience function to avoid recreating objects by storing them in the runtime db  <br /></td></tr>
 <tr class="separator:ae3448b9356abfd01a14f812c7acffc7c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a9075b6af349e52f641b6be4ef32f76c3" id="r_a9075b6af349e52f641b6be4ef32f76c3"><td class="memTemplParams" colspan="2">template&lt;typename MatrixValueType , typename RHSValueType &gt; </td></tr>
+<tr class="memitem:a9075b6af349e52f641b6be4ef32f76c3"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="namespaceNeoFOAM.html#a9075b6af349e52f641b6be4ef32f76c3">relax</a> (NeoN::la::LinearSystem&lt; MatrixValueType, RHSValueType &gt; &amp;ls, const NeoN::finiteVolume::cellCentred::VolumeField&lt; RHSValueType &gt; &amp;psi, NeoN::scalar alpha)</td></tr>
+<tr class="memdesc:a9075b6af349e52f641b6be4ef32f76c3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Equation under-relaxation of an assembled system, as OpenFOAM's fvMatrix::relax(alpha).  <br /></td></tr>
+<tr class="separator:a9075b6af349e52f641b6be4ef32f76c3"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a93023b6eafdf8a9e5d9d3dcd61e45e88" id="r_a93023b6eafdf8a9e5d9d3dcd61e45e88"><td class="memTemplParams" colspan="2">template&lt;typename ValueType &gt; </td></tr>
+<tr class="memitem:a93023b6eafdf8a9e5d9d3dcd61e45e88"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="structNeoFOAM_1_1FieldRelaxationSnapshot.html">FieldRelaxationSnapshot</a>&lt; ValueType &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="namespaceNeoFOAM.html#a93023b6eafdf8a9e5d9d3dcd61e45e88">fieldRelaxationSnapshot</a> (const NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;psi)</td></tr>
+<tr class="memdesc:a93023b6eafdf8a9e5d9d3dcd61e45e88"><td class="mdescLeft">&#160;</td><td class="mdescRight">Copy psi's internal and boundary values, on its executor, as the previous iterate.  <br /></td></tr>
+<tr class="separator:a93023b6eafdf8a9e5d9d3dcd61e45e88"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ada98b330b31c6f27b6e5b54e1fd5289e" id="r_ada98b330b31c6f27b6e5b54e1fd5289e"><td class="memTemplParams" colspan="2">template&lt;typename ValueType &gt; </td></tr>
+<tr class="memitem:ada98b330b31c6f27b6e5b54e1fd5289e"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="namespaceNeoFOAM.html#ada98b330b31c6f27b6e5b54e1fd5289e">relax</a> (NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;psi, const <a class="el" href="structNeoFOAM_1_1FieldRelaxationSnapshot.html">FieldRelaxationSnapshot</a>&lt; ValueType &gt; &amp;prev, NeoN::scalar alpha)</td></tr>
+<tr class="memdesc:ada98b330b31c6f27b6e5b54e1fd5289e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Field under-relaxation, as OpenFOAM's GeometricField::relax(alpha).  <br /></td></tr>
+<tr class="separator:ada98b330b31c6f27b6e5b54e1fd5289e"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a1a2fba24aaf7709eec716fe2497e6062" id="r_a1a2fba24aaf7709eec716fe2497e6062"><td class="memItemLeft" align="right" valign="top">Foam::volScalarField&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceNeoFOAM.html#a1a2fba24aaf7709eec716fe2497e6062">makeNearWallDistField</a> (<a class="el" href="classNeoFOAM_1_1MeshAdapter.html">MeshAdapter</a> &amp;mesh)</td></tr>
 <tr class="memdesc:a1a2fba24aaf7709eec716fe2497e6062"><td class="mdescLeft">&#160;</td><td class="mdescRight">NeoFOAM-level wrapper for the standard k-ε turbulence model (Launder &amp; Spalding 1974).  <br /></td></tr>
 <tr class="separator:a1a2fba24aaf7709eec716fe2497e6062"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -386,7 +401,7 @@ template&lt;typename ValueType &gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00687">687</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00688">688</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
 
 </div>
 </div>
@@ -481,7 +496,7 @@ template&lt;typename ValueType , typename IndexType  = NeoN::localIdx&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00690">690</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00691">691</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
 
 </div>
 </div>
@@ -1402,6 +1417,30 @@ template&lt;typename ValueType &gt; </div>
 
 </div>
 </div>
+<a id="a93023b6eafdf8a9e5d9d3dcd61e45e88" name="a93023b6eafdf8a9e5d9d3dcd61e45e88"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a93023b6eafdf8a9e5d9d3dcd61e45e88">&#9670;&#160;</a></span>fieldRelaxationSnapshot()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename ValueType &gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structNeoFOAM_1_1FieldRelaxationSnapshot.html">FieldRelaxationSnapshot</a>&lt; ValueType &gt; NeoFOAM::fieldRelaxationSnapshot </td>
+          <td>(</td>
+          <td class="paramtype">const NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;&#160;</td>
+          <td class="paramname"><em>psi</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Copy psi's internal and boundary values, on its executor, as the previous iterate. </p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span> prev = <a class="code hl_function" href="namespaceNeoFOAM.html#a93023b6eafdf8a9e5d9d3dcd61e45e88">NeoFOAM::fieldRelaxationSnapshot</a>(p); <span class="comment">// before solving</span></div>
+<div class="ttc" id="anamespaceNeoFOAM_html_a93023b6eafdf8a9e5d9d3dcd61e45e88"><div class="ttname"><a href="namespaceNeoFOAM.html#a93023b6eafdf8a9e5d9d3dcd61e45e88">NeoFOAM::fieldRelaxationSnapshot</a></div><div class="ttdeci">FieldRelaxationSnapshot&lt; ValueType &gt; fieldRelaxationSnapshot(const NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;psi)</div><div class="ttdoc">Copy psi's internal and boundary values, on its executor, as the previous iterate.</div></div>
+</div><!-- fragment --> 
+</div>
+</div>
 <a id="a01c08e9d79fe780ebcdbc7f82a70b1e1" name="a01c08e9d79fe780ebcdbc7f82a70b1e1"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a01c08e9d79fe780ebcdbc7f82a70b1e1">&#9670;&#160;</a></span>flatBCField()</h2>
 
@@ -1938,7 +1977,7 @@ template&lt;typename ValueType &gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00709">709</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="pde_8hpp_source.html#l00710">710</a> of file <a class="el" href="pde_8hpp_source.html">pde.hpp</a>.</p>
 
 </div>
 </div>
@@ -2177,6 +2216,106 @@ template&lt;typename FoamType &gt; </div>
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="readers_8hpp_source.html#l00195">195</a> of file <a class="el" href="readers_8hpp_source.html">readers.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ada98b330b31c6f27b6e5b54e1fd5289e" name="ada98b330b31c6f27b6e5b54e1fd5289e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ada98b330b31c6f27b6e5b54e1fd5289e">&#9670;&#160;</a></span>relax() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename ValueType &gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">void NeoFOAM::relax </td>
+          <td>(</td>
+          <td class="paramtype">NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;&#160;</td>
+          <td class="paramname"><em>psi</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structNeoFOAM_1_1FieldRelaxationSnapshot.html">FieldRelaxationSnapshot</a>&lt; ValueType &gt; &amp;&#160;</td>
+          <td class="paramname"><em>prev</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">NeoN::scalar&#160;</td>
+          <td class="paramname"><em>alpha</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Field under-relaxation, as OpenFOAM's GeometricField::relax(alpha). </p>
+<p>Blends the internal and the boundary values toward the previous iterate: psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as OpenFOAM's operator== does, so do not call psi.correctBoundaryConditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged (prev + 1 * (psi - prev) need not round-trip to psi), so an unset factor is an exact no-op. alpha &lt; 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.</p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span> prev = <a class="code hl_function" href="namespaceNeoFOAM.html#a93023b6eafdf8a9e5d9d3dcd61e45e88">NeoFOAM::fieldRelaxationSnapshot</a>(p); <span class="comment">// before solving</span></div>
+<div class="line"><span class="comment">// ... solve p, p.correctBoundaryConditions() ...</span></div>
+<div class="line"><a class="code hl_function" href="namespaceNeoFOAM.html#a9075b6af349e52f641b6be4ef32f76c3">NeoFOAM::relax</a>(p, prev, 0.3);</div>
+<div class="ttc" id="anamespaceNeoFOAM_html_a9075b6af349e52f641b6be4ef32f76c3"><div class="ttname"><a href="namespaceNeoFOAM.html#a9075b6af349e52f641b6be4ef32f76c3">NeoFOAM::relax</a></div><div class="ttdeci">void relax(NeoN::la::LinearSystem&lt; MatrixValueType, RHSValueType &gt; &amp;ls, const NeoN::finiteVolume::cellCentred::VolumeField&lt; RHSValueType &gt; &amp;psi, NeoN::scalar alpha)</div><div class="ttdoc">Equation under-relaxation of an assembled system, as OpenFOAM's fvMatrix::relax(alpha).</div></div>
+</div><!-- fragment --><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">psi</td><td>the field, blended in place </td></tr>
+    <tr><td class="paramname">prev</td><td>the previous iterate of psi </td></tr>
+    <tr><td class="paramname">alpha</td><td>the relaxation factor, 0 &lt;= alpha &lt;= 1 </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="a9075b6af349e52f641b6be4ef32f76c3" name="a9075b6af349e52f641b6be4ef32f76c3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9075b6af349e52f641b6be4ef32f76c3">&#9670;&#160;</a></span>relax() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename MatrixValueType , typename RHSValueType &gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">void NeoFOAM::relax </td>
+          <td>(</td>
+          <td class="paramtype">NeoN::la::LinearSystem&lt; MatrixValueType, RHSValueType &gt; &amp;&#160;</td>
+          <td class="paramname"><em>ls</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const NeoN::finiteVolume::cellCentred::VolumeField&lt; RHSValueType &gt; &amp;&#160;</td>
+          <td class="paramname"><em>psi</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">NeoN::scalar&#160;</td>
+          <td class="paramname"><em>alpha</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Equation under-relaxation of an assembled system, as OpenFOAM's fvMatrix::relax(alpha). </p>
+<p>Per row, with D the assembled diagonal (boundary contributions included): D_dom = max(|D + excess|, sumOff) D_relaxed = sign * D_dom / alpha rhs += (D_relaxed - D) * psi sumOff sums the magnitudes of the local and off-process off-diagonal coefficients. excess is 2|iC| summed over the row's physical boundary faces with a negative internal coefficient iC: fvMatrix::relax() adds iC to the diagonal by magnitude before the clamp. sign is the sign of the diagonal summed over all ranks, so a row of the opposite sign is relaxed like the rest. The rhs correction keeps the fixed point of the unrelaxed system.</p>
+<p>Use it after assembly and before setReference; <a class="el" href="classNeoFOAM_1_1PDE.html#a3f3d060625b54e55b1877b210e9b1f23" title="Request relaxationFactors.equations under-relaxation of this matrix.">PDE::relax()</a> selects alpha from fvSolution.</p>
+<div class="fragment"><div class="line"><a class="code hl_function" href="namespaceNeoFOAM.html#a9075b6af349e52f641b6be4ef32f76c3">NeoFOAM::relax</a>(ueqn.linearSystem(), U, 0.7);</div>
+</div><!-- fragment --><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">ls</td><td>the assembled system, relaxed in place </td></tr>
+    <tr><td class="paramname">psi</td><td>the solved-for field; its internal vector is the previous iterate </td></tr>
+    <tr><td class="paramname">alpha</td><td>the relaxation factor: alpha &lt;= 0 leaves ls bitwise unchanged, alpha == 1 applies only the dominance clamp </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>
