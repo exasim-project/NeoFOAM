@@ -5,7 +5,7 @@ var searchData=
   ['finaliter_2',['finalIter',['../classNeoFOAM_1_1PimpleControl.html#ac660bdfb39e8b40006e90747c3344340',1,'NeoFOAM::PimpleControl']]],
   ['firstiter_3',['firstIter',['../classNeoFOAM_1_1PimpleControl.html#a677d00c48cd57069d5be20311c63b985',1,'NeoFOAM::PimpleControl']]],
   ['flatbcfield_4',['flatBCField',['../namespaceNeoFOAM.html#a01c08e9d79fe780ebcdbc7f82a70b1e1',1,'NeoFOAM']]],
-  ['flux_5',['flux',['../namespaceNeoFOAM.html#a0d9937816ddfe9d997066890d86705a3',1,'NeoFOAM']]],
+  ['flux_5',['flux',['../namespaceNeoFOAM.html#a0d9937816ddfe9d997066890d86705a3',1,'NeoFOAM::flux(const nnfvcc::VolumeField&lt; Vec3 &gt; &amp;volField)'],['../namespaceNeoFOAM.html#aa79f91bdbe9a82eff267f5169d03c81e',1,'NeoFOAM::flux(const PDE&lt; scalar &gt; &amp;expr)']]],
   ['fromfoamfield_6',['fromFoamField',['../namespaceNeoFOAM.html#a1dfe753898e56c3e2e7b5c6f00bd2a4f',1,'NeoFOAM']]],
   ['fvsolutionkeynotfound_7',['FvSolutionKeyNotFound',['../classNeoFOAM_1_1FvSolutionKeyNotFound.html#a2c035d8ee4e513ece7bc35a091e210eb',1,'NeoFOAM::FvSolutionKeyNotFound']]]
 ];
