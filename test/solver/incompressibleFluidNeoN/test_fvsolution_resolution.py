@@ -18,6 +18,8 @@ behaviour ``test_regex_fvsolution_keys`` covers with a real run.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
@@ -244,3 +246,39 @@ def test_field_relaxation_with_a_malformed_relaxationfactors_is_a_no_op() -> Non
     fv_solution.insert_string("relaxationFactors", "0.3")
 
     assert nfb.lookup_field_relaxation(fv_solution, "p", False) == 1.0
+
+
+# Finalizes MPI the way a destroyed OpenFOAM argList does, then maps a GAMG entry,
+# whose conversion asks whether the run is distributed.
+_MAP_AFTER_MPI_FINALIZE = """
+from mpi4py import MPI
+import neon._neon as nn
+from neofoam import neofoam_bindings as nfb
+
+MPI.Finalize()
+entry = nn.Dictionary()
+entry.insert_string("solver", "GAMG")
+entry.insert_string("smoother", "GaussSeidel")
+solvers = nn.Dictionary()
+solvers.insert_dict("p", entry)
+nfb.map_solver_settings(solvers, "p")
+print("reportName", solvers.subDict("p").get_string("reportName"))
+"""
+
+
+def test_gamg_maps_after_mpi_is_finalized() -> None:
+    """A finalized MPI makes the run serial instead of aborting in MPI_Comm_rank.
+
+    Runs in a subprocess: finalizing MPI cannot be undone in the test process.
+    """
+    pytest.importorskip("mpi4py")
+
+    mapped = subprocess.run(
+        [sys.executable, "-c", _MAP_AFTER_MPI_FINALIZE],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert mapped.returncode == 0, mapped.stderr
+    assert "reportName Multigrid+Cg" in mapped.stdout.splitlines()
