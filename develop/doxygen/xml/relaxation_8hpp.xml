@@ -1,0 +1,121 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.15.0" xml:lang="en-US">
+  <compounddef id="relaxation_8hpp" kind="file" language="C++">
+    <compoundname>relaxation.hpp</compoundname>
+    <includes local="yes">NeoN/core/primitives/scalar.hpp</includes>
+    <includes local="yes">NeoN/core/vector/vector.hpp</includes>
+    <includes local="yes">NeoN/finiteVolume/cellCentred/fields/volumeField.hpp</includes>
+    <includes local="yes">NeoN/linearAlgebra/linearSystem.hpp</includes>
+    <includedby refid="pde_8hpp" local="yes">/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp</includedby>
+    <incdepgraph>
+      <node id="1">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp</label>
+        <link refid="relaxation_8hpp"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+        <childnode refid="3" relation="include">
+        </childnode>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>NeoN/core/primitives/scalar.hpp</label>
+      </node>
+      <node id="3">
+        <label>NeoN/core/vector/vector.hpp</label>
+      </node>
+      <node id="4">
+        <label>NeoN/finiteVolume/cellCentred/fields/volumeField.hpp</label>
+      </node>
+      <node id="5">
+        <label>NeoN/linearAlgebra/linearSystem.hpp</label>
+      </node>
+    </incdepgraph>
+    <invincdepgraph>
+      <node id="3">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp</label>
+        <link refid="pressureVelocityCoupling_8hpp"/>
+      </node>
+      <node id="2">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp</label>
+        <link refid="pde_8hpp"/>
+        <childnode refid="3" relation="include">
+        </childnode>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+        <childnode refid="6" relation="include">
+        </childnode>
+      </node>
+      <node id="1">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp</label>
+        <link refid="relaxation_8hpp"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+      </node>
+      <node id="4">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/turbulenceModels/kEpsilon.hpp</label>
+        <link refid="kEpsilon_8hpp"/>
+      </node>
+      <node id="5">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/turbulenceModels/kOmegaSST.hpp</label>
+        <link refid="kOmegaSST_8hpp"/>
+      </node>
+      <node id="6">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/turbulenceModels/spalartAllmarasDDES.hpp</label>
+        <link refid="spalartAllmarasDDES_8hpp"/>
+      </node>
+    </invincdepgraph>
+    <innerclass refid="structNeoFOAM_1_1FieldRelaxationSnapshot" prot="public">NeoFOAM::FieldRelaxationSnapshot</innerclass>
+    <innernamespace refid="namespaceNeoFOAM">NeoFOAM</innernamespace>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <programlisting>
+<codeline lineno="1"><highlight class="comment">//<sp/>SPDX-License-Identifier:<sp/>GPL-3.0-or-later</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="2"><highlight class="normal"></highlight><highlight class="comment">//<sp/>SPDX-FileCopyrightText:<sp/>2026<sp/>NeoFOAM<sp/>authors</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="3"><highlight class="normal"></highlight></codeline>
+<codeline lineno="4"><highlight class="normal"></highlight><highlight class="preprocessor">#pragma<sp/>once</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="5"><highlight class="normal"></highlight></codeline>
+<codeline lineno="6"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;NeoN/core/primitives/scalar.hpp&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="7"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;NeoN/core/vector/vector.hpp&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="8"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;NeoN/finiteVolume/cellCentred/fields/volumeField.hpp&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="9"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;NeoN/linearAlgebra/linearSystem.hpp&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="10"><highlight class="normal"></highlight></codeline>
+<codeline lineno="11"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespaceNeoFOAM" kindref="compound">NeoFOAM</ref></highlight></codeline>
+<codeline lineno="12"><highlight class="normal">{</highlight></codeline>
+<codeline lineno="13"><highlight class="normal"></highlight></codeline>
+<codeline lineno="38"><highlight class="normal"></highlight><highlight class="keyword">template</highlight><highlight class="normal">&lt;</highlight><highlight class="keyword">typename</highlight><highlight class="normal"><sp/>MatrixValueType,<sp/></highlight><highlight class="keyword">typename</highlight><highlight class="normal"><sp/>RHSValueType&gt;</highlight></codeline>
+<codeline lineno="39" refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" kindref="member">relax</ref>(</highlight></codeline>
+<codeline lineno="40"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::la::LinearSystem&lt;MatrixValueType,<sp/>RHSValueType&gt;&amp;<sp/>ls,</highlight></codeline>
+<codeline lineno="41"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::finiteVolume::cellCentred::VolumeField&lt;RHSValueType&gt;&amp;<sp/>psi,</highlight></codeline>
+<codeline lineno="42"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>alpha</highlight></codeline>
+<codeline lineno="43"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="44"><highlight class="normal"></highlight></codeline>
+<codeline lineno="52"><highlight class="normal"></highlight><highlight class="keyword">template</highlight><highlight class="normal">&lt;</highlight><highlight class="keyword">typename</highlight><highlight class="normal"><sp/>ValueType&gt;</highlight></codeline>
+<codeline lineno="53" refid="structNeoFOAM_1_1FieldRelaxationSnapshot" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot" kindref="compound">FieldRelaxationSnapshot</ref></highlight></codeline>
+<codeline lineno="54"><highlight class="normal">{</highlight></codeline>
+<codeline lineno="55" refid="structNeoFOAM_1_1FieldRelaxationSnapshot_1ab4cb5b10f0563fc1029aabf0d09fc2f4" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::Vector&lt;ValueType&gt;<sp/><ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot_1ab4cb5b10f0563fc1029aabf0d09fc2f4" kindref="member">internal</ref>;</highlight></codeline>
+<codeline lineno="56" refid="structNeoFOAM_1_1FieldRelaxationSnapshot_1a234a8cb3399c7b9dee3828a4ee051e28" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::Vector&lt;ValueType&gt;<sp/><ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot_1a234a8cb3399c7b9dee3828a4ee051e28" kindref="member">boundary</ref>;</highlight></codeline>
+<codeline lineno="57"><highlight class="normal">};</highlight></codeline>
+<codeline lineno="58"><highlight class="normal"></highlight></codeline>
+<codeline lineno="66"><highlight class="normal"></highlight><highlight class="keyword">template</highlight><highlight class="normal">&lt;</highlight><highlight class="keyword">typename</highlight><highlight class="normal"><sp/>ValueType&gt;</highlight></codeline>
+<codeline lineno="67"><highlight class="normal"><ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot" kindref="compound">FieldRelaxationSnapshot&lt;ValueType&gt;</ref></highlight></codeline>
+<codeline lineno="68" refid="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" refkind="member"><highlight class="normal"><ref refid="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" kindref="member">fieldRelaxationSnapshot</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::finiteVolume::cellCentred::VolumeField&lt;ValueType&gt;&amp;<sp/>psi);</highlight></codeline>
+<codeline lineno="69"><highlight class="normal"></highlight></codeline>
+<codeline lineno="90"><highlight class="normal"></highlight><highlight class="keyword">template</highlight><highlight class="normal">&lt;</highlight><highlight class="keyword">typename</highlight><highlight class="normal"><sp/>ValueType&gt;</highlight></codeline>
+<codeline lineno="91" refid="namespaceNeoFOAM_1ada98b330b31c6f27b6e5b54e1fd5289e" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" kindref="member">relax</ref>(</highlight></codeline>
+<codeline lineno="92"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::finiteVolume::cellCentred::VolumeField&lt;ValueType&gt;&amp;<sp/>psi,</highlight></codeline>
+<codeline lineno="93"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot" kindref="compound">FieldRelaxationSnapshot&lt;ValueType&gt;</ref>&amp;<sp/>prev,</highlight></codeline>
+<codeline lineno="94"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>alpha</highlight></codeline>
+<codeline lineno="95"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="96"><highlight class="normal"></highlight></codeline>
+<codeline lineno="97"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
+    </programlisting>
+    <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp"/>
+  </compounddef>
+</doxygen>

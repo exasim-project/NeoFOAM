@@ -675,12 +675,29 @@ is per-subclass and per-section.</p>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">BaseModel</span></code></p>
 <p><code class="docutils literal notranslate"><span class="pre">relaxationFactors</span></code> of <code class="docutils literal notranslate"><span class="pre">system/fvSolution</span></code>: a factor per field name.</p>
 <p>A regex entry such as <code class="docutils literal notranslate"><span class="pre">&quot;(U|k|epsilon)&quot;</span></code> is no key of it and stays in the file on
-save. Entries in OpenFOAM’s older flat layout stay in the model as read. Plain data,
-thread-safe.</p>
+save. Relaxation is optional: a field relaxes only by its own entry. A <code class="docutils literal notranslate"><span class="pre">default</span></code>
+entry and the entries of OpenFOAM’s older flat layout stay in the model as read but
+relax nothing, unlike in OpenFOAM. Plain data, thread-safe.</p>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">RelaxationFactors</span><span class="p">(</span><span class="n">fields</span><span class="o">=</span><span class="p">{</span><span class="s2">"p"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">},</span> <span class="n">equations</span><span class="o">=</span><span class="p">{</span><span class="s2">"U"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">})</span>
 </pre></div>
 </div>
+<dl class="py method">
+<dt class="sig sig-object py" id="neofoam.foam.fv_configs.RelaxationFactors.field_factor">
+<span class="sig-name descname"><span class="pre">field_factor</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">final_iter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="reference internal" href="../../_modules/neofoam/foam/fv_configs.html#RelaxationFactors.field_factor"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.foam.fv_configs.RelaxationFactors.field_factor" title="Link to this definition">¶</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">fields</span></code> factor of <code class="docutils literal notranslate"><span class="pre">name</span></code>, 1.0 (no relaxation) without one.</p>
+<p>Use it for a field’s explicit relaxation (<code class="docutils literal notranslate"><span class="pre">psi</span> <span class="pre">=</span> <span class="pre">prev</span> <span class="pre">+</span> <span class="pre">alpha</span> <span class="pre">*</span> <span class="pre">(psi</span> <span class="pre">-</span> <span class="pre">prev)</span></code>).
+Relaxation is optional: only an explicit entry counts. On the final iteration only
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;Final</span></code> does, with no fallback to <code class="docutils literal notranslate"><span class="pre">name</span></code>, as OpenFOAM’s
+<code class="docutils literal notranslate"><span class="pre">GeometricField::relax()</span></code>. Unlike OpenFOAM, a <code class="docutils literal notranslate"><span class="pre">default</span></code> entry and the flat
+layout without a <code class="docutils literal notranslate"><span class="pre">fields</span></code> sub-dict are ignored. <code class="docutils literal notranslate"><span class="pre">equations</span></code> factors never count:
+they relax the matrix.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">RelaxationFactors</span><span class="p">(</span><span class="n">fields</span><span class="o">=</span><span class="p">{</span><span class="s2">"p"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">})</span><span class="o">.</span><span class="n">field_factor</span><span class="p">(</span><span class="s2">"p"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>  <span class="c1"># 1.0</span>
+</pre></div>
+</div>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="neofoam.foam.fv_configs.RelaxationFactors.model_config">
 <span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'extra':</span> <span class="pre">'allow'}</span></span><a class="headerlink" href="#neofoam.foam.fv_configs.RelaxationFactors.model_config" title="Link to this definition">¶</a></dt>
@@ -812,6 +829,20 @@ block (<code class="xref py py-func docutils literal notranslate"><span class="p
 each declared control section (<code class="docutils literal notranslate"><span class="pre">PIMPLE</span></code> / <code class="docutils literal notranslate"><span class="pre">PISO</span></code> / <code class="docutils literal notranslate"><span class="pre">SIMPLE</span></code> —
 <code class="xref py py-func docutils literal notranslate"><span class="pre">_canonical_controls()</span></code>) so the case actually runs: the solver reads e.g.
 <code class="docutils literal notranslate"><span class="pre">PIMPLE</span></code> at run time even though the schema treats it as optional/extra.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="neofoam.foam.fv_configs.fvSolution.load_relaxation_factors">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">load_relaxation_factors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">case_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#neofoam.foam.fv_configs.RelaxationFactors" title="neofoam.foam.fv_configs.RelaxationFactors"><span class="pre">RelaxationFactors</span></a></span></span><a class="reference internal" href="../../_modules/neofoam/foam/fv_configs.html#fvSolution.load_relaxation_factors"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.foam.fv_configs.fvSolution.load_relaxation_factors" title="Link to this definition">¶</a></dt>
+<dd><p>The case’s <code class="docutils literal notranslate"><span class="pre">relaxationFactors</span></code>, validated as this slice declares them.</p>
+<p>Use it where a solver reads its factors at run time without loading the whole
+slice. Only this section is validated, so a <code class="docutils literal notranslate"><span class="pre">solvers</span></code> block the slice would
+reject does not stop a run. Without the section, or with one that is no
+dictionary, every factor is 1.0.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">PimpleFvSolution</span><span class="o">.</span><span class="n">load_relaxation_factors</span><span class="p">()</span><span class="o">.</span><span class="n">field_factor</span><span class="p">(</span><span class="s2">"p"</span><span class="p">,</span> <span class="n">final_iter</span><span class="p">)</span>
+</pre></div>
+</div>
 </dd></dl>
 
 <dl class="py attribute">
@@ -949,6 +980,7 @@ a transient run needs and a steady one ignores. Other slices keep <a class="refe
             <ul>
 <li><a class="reference internal" href="#">neofoam.foam.fv_configs</a><ul>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.RelaxationFactors"><code class="docutils literal notranslate"><span class="pre">RelaxationFactors</span></code></a><ul>
+<li><a class="reference internal" href="#neofoam.foam.fv_configs.RelaxationFactors.field_factor"><code class="docutils literal notranslate"><span class="pre">RelaxationFactors.field_factor()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.RelaxationFactors.model_config"><code class="docutils literal notranslate"><span class="pre">RelaxationFactors.model_config</span></code></a></li>
 </ul>
 </li>
@@ -965,6 +997,7 @@ a transient run needs and a steady one ignores. Other slices keep <a class="refe
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.config_name"><code class="docutils literal notranslate"><span class="pre">fvSolution.config_name</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.declared_solvers"><code class="docutils literal notranslate"><span class="pre">fvSolution.declared_solvers()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.form_defaults"><code class="docutils literal notranslate"><span class="pre">fvSolution.form_defaults()</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.load_relaxation_factors"><code class="docutils literal notranslate"><span class="pre">fvSolution.load_relaxation_factors()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.model_config"><code class="docutils literal notranslate"><span class="pre">fvSolution.model_config</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.relax"><code class="docutils literal notranslate"><span class="pre">fvSolution.relax()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.foam.fv_configs.fvSolution.required_solvers"><code class="docutils literal notranslate"><span class="pre">fvSolution.required_solvers()</span></code></a></li>

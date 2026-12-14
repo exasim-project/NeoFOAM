@@ -5,11 +5,12 @@ var searchData=
   ['insert_2',['insert',['../namespaceNeoFOAM.html#af3b37c9dbbd37df8a0849a0f383f06d9',1,'NeoFOAM']]],
   ['insertfrozentotalpressure_3',['insertFrozenTotalPressure',['../namespaceNeoFOAM_1_1detail.html#aee7cc4a29790d7f04bec4428d964a0b2',1,'NeoFOAM::detail']]],
   ['insertuniformvalue_4',['insertUniformValue',['../namespaceNeoFOAM_1_1detail.html#ab6d4fad0fbdff64ba988634993e84733',1,'NeoFOAM::detail']]],
-  ['issurfacefield_5',['IsSurfaceField',['../structNeoFOAM_1_1detail_1_1IsSurfaceField.html',1,'NeoFOAM::detail']]],
-  ['issurfacefield_6',['isSurfaceField',['../namespaceNeoFOAM_1_1detail.html#ab279b37af86eb68b39242b6bf49e208d',1,'NeoFOAM::detail']]],
-  ['issurfacefield_3c_20fvcc_3a_3asurfacefield_3c_20valuetype_20_3e_20_3e_7',['IsSurfaceField&lt; fvcc::SurfaceField&lt; ValueType &gt; &gt;',['../structNeoFOAM_1_1detail_1_1IsSurfaceField_3_01fvcc_1_1SurfaceField_3_01ValueType_01_4_01_4.html',1,'NeoFOAM::detail']]],
-  ['isvolumefield_8',['IsVolumeField',['../structNeoFOAM_1_1detail_1_1IsVolumeField.html',1,'NeoFOAM::detail']]],
-  ['isvolumefield_9',['isVolumeField',['../namespaceNeoFOAM_1_1detail.html#a5376cc046ea43727dbdeedf0f7b2614c',1,'NeoFOAM::detail']]],
-  ['isvolumefield_3c_20fvcc_3a_3avolumefield_3c_20valuetype_20_3e_20_3e_10',['IsVolumeField&lt; fvcc::VolumeField&lt; ValueType &gt; &gt;',['../structNeoFOAM_1_1detail_1_1IsVolumeField_3_01fvcc_1_1VolumeField_3_01ValueType_01_4_01_4.html',1,'NeoFOAM::detail']]],
-  ['iterationindex_11',['iterationIndex',['../classNeoFOAM_1_1CreateFromFoamField.html#ae2f5cd13138970d78a2462ae06a4b68f',1,'NeoFOAM::CreateFromFoamField']]]
+  ['internal_5',['internal',['../structNeoFOAM_1_1FieldRelaxationSnapshot.html#ab4cb5b10f0563fc1029aabf0d09fc2f4',1,'NeoFOAM::FieldRelaxationSnapshot']]],
+  ['issurfacefield_6',['IsSurfaceField',['../structNeoFOAM_1_1detail_1_1IsSurfaceField.html',1,'NeoFOAM::detail']]],
+  ['issurfacefield_7',['isSurfaceField',['../namespaceNeoFOAM_1_1detail.html#ab279b37af86eb68b39242b6bf49e208d',1,'NeoFOAM::detail']]],
+  ['issurfacefield_3c_20fvcc_3a_3asurfacefield_3c_20valuetype_20_3e_20_3e_8',['IsSurfaceField&lt; fvcc::SurfaceField&lt; ValueType &gt; &gt;',['../structNeoFOAM_1_1detail_1_1IsSurfaceField_3_01fvcc_1_1SurfaceField_3_01ValueType_01_4_01_4.html',1,'NeoFOAM::detail']]],
+  ['isvolumefield_9',['IsVolumeField',['../structNeoFOAM_1_1detail_1_1IsVolumeField.html',1,'NeoFOAM::detail']]],
+  ['isvolumefield_10',['isVolumeField',['../namespaceNeoFOAM_1_1detail.html#a5376cc046ea43727dbdeedf0f7b2614c',1,'NeoFOAM::detail']]],
+  ['isvolumefield_3c_20fvcc_3a_3avolumefield_3c_20valuetype_20_3e_20_3e_11',['IsVolumeField&lt; fvcc::VolumeField&lt; ValueType &gt; &gt;',['../structNeoFOAM_1_1detail_1_1IsVolumeField_3_01fvcc_1_1VolumeField_3_01ValueType_01_4_01_4.html',1,'NeoFOAM::detail']]],
+  ['iterationindex_12',['iterationIndex',['../classNeoFOAM_1_1CreateFromFoamField.html#ae2f5cd13138970d78a2462ae06a4b68f',1,'NeoFOAM::CreateFromFoamField']]]
 ];
