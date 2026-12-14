@@ -546,8 +546,8 @@ TEST_CASE("PressureVelocityCoupling")
     {
         const auto last = static_cast<NeoN::localIdx>(ofp.size()) - 1;
 
-        REQUIRE(nf::cellValue(nfP, 0) == ofp[0]);
-        REQUIRE(nf::cellValue(nfP, last) == ofp[last]);
+        REQUIRE(nf::cellValue(nfP, 0) == roundOff(ofp[0]));
+        REQUIRE(nf::cellValue(nfP, last) == roundOff(ofp[last]));
         REQUIRE_THROWS_AS(nf::cellValue(nfP, -1), std::out_of_range);
         REQUIRE_THROWS_AS(nf::cellValue(nfP, last + 1), std::out_of_range);
     }
