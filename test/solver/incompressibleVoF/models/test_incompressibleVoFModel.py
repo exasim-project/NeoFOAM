@@ -21,7 +21,7 @@ from neofoam.solver.incompressibleVoF.models.incompressibleVoFModel import (
     incompressibleVoFModel,
 )
 
-_CASES = Path(__file__).parent.parent / "cases"
+_TUTORIAL = Path(__file__).parents[4] / "tutorials" / "damBreak"
 
 
 def test_incompressibleVoFModel_is_registered_in_the_plugin_system() -> None:
@@ -39,7 +39,7 @@ def test_detect_models_returns_empty_list_for_the_real_damBreak_case(
     # dictionary, so both registered members detect themselves out and the
     # case's model set stays empty — whether the case is named or defaulted
     # from the cwd.
-    runtimes: list[ModelRuntime] = incompressibleVoFModel.detect_models(_CASES / "damBreak")
+    runtimes: list[ModelRuntime] = incompressibleVoFModel.detect_models(_TUTORIAL)
     assert runtimes == []
-    monkeypatch.chdir(_CASES / "damBreak")
+    monkeypatch.chdir(_TUTORIAL)
     assert incompressibleVoFModel.detect_models() == []

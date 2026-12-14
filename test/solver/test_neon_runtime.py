@@ -7,7 +7,7 @@
 (:class:`~neofoam.solver.neon_runtime.NeoNControlConfig`) and string formatting,
 tested in-process — so the wording holds on a host-only build too, where the
 subprocess test below has nothing to provoke and skips. Both report tests run
-from ``test/setup_pimple``, because the report names the executor and
+in the ``setup_pimple`` case, because the report names the executor and
 ``requested_executor`` reads it from the case's ``system/controlDict``. The
 other two behaviors are only observable across a whole process life, hence
 subprocess-driven:
@@ -45,6 +45,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _cases.cpp import CASES
 
 pytest.importorskip("neon._neon")  # skip when the NeoN bindings are not built
 
@@ -56,10 +57,7 @@ from neofoam.solver.neon_runtime import (  # noqa: E402
     ensure_neon_initialized,
     requested_executor,
 )
-from neofoam.tooling.casebuild import from_template, patch  # noqa: E402
-
-#: The lid-driven cavity case; its controlDict carries ``executor Serial``.
-SETUP_PIMPLE = Path(__file__).parents[1] / "setup_pimple"
+from neofoam.tooling.casebuild import patch  # noqa: E402
 
 # An ordinal no machine exposes: Kokkos selects it, the CUDA runtime rejects it,
 # and the healthy device is never touched.
@@ -115,7 +113,7 @@ def test_requested_executor_reads_the_controlDict_entry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The ``executor`` entry of system/controlDict names the executor."""
-    case = (from_template(SETUP_PIMPLE) | patch("system/controlDict", executor="GPU")).build_at(
+    case = (CASES["setup_pimple"] | patch("system/controlDict", executor="GPU")).build_at(
         tmp_path / "gpuExecutor"
     )
     monkeypatch.chdir(case.path)
@@ -127,19 +125,19 @@ def test_requested_executor_without_the_entry_defaults_to_serial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A stock case carrying no NeoN keys still runs, on the host executor."""
-    case = (
-        from_template(SETUP_PIMPLE) | patch("system/controlDict", remove=["executor"])
-    ).build_at(tmp_path / "noExecutorEntry")
+    case = (CASES["setup_pimple"] | patch("system/controlDict", remove=["executor"])).build_at(
+        tmp_path / "noExecutorEntry"
+    )
     monkeypatch.chdir(case.path)
 
     assert requested_executor() == "Serial"
 
 
 def test_gpu_init_report_names_the_error_the_executor_and_the_visibility(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The report restates the Kokkos error with the state that explains it."""
-    monkeypatch.chdir(SETUP_PIMPLE)
+    monkeypatch.chdir(CASES["setup_pimple"].build_at(tmp_path / "case").path)
     monkeypatch.setenv("KOKKOS_VISIBLE_DEVICES", "4095")
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
 
@@ -170,12 +168,12 @@ def test_non_cuda_init_failure_is_reraised_unwrapped(monkeypatch: pytest.MonkeyP
     assert raised.value is original
 
 
-def test_failed_gpu_init_reports_the_executor_and_the_ways_out() -> None:
+def test_failed_gpu_init_reports_the_executor_and_the_ways_out(tmp_path: Path) -> None:
     """A real GPU init failure is catchable and carries the diagnostic."""
     env = {**os.environ, "KOKKOS_VISIBLE_DEVICES": _ABSENT_DEVICE_ORDINAL}
     result = subprocess.run(
         [sys.executable, "-c", _FORCED_GPU_INIT_FAILURE],
-        cwd=str(SETUP_PIMPLE),
+        cwd=str(CASES["setup_pimple"].build_at(tmp_path / "case").path),
         capture_output=True,
         text=True,
         timeout=300,

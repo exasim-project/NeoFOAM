@@ -1,37 +1,55 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The regex-keyed case, composed as a one-file delta over ``test/setup_pimple``.
+"""The regex-keyed case, composed as a one-file delta over ``CASES["setup_pimple"]``.
 
 Only ``system/fvSolution`` differs from the laminar lid-driven cavity the other
-runs here use, so only that file is committed (``cases/regexSolverKeys/``) and it
-is laid over the cavity — the layout of ``test/turbulence/_parity_case.py``. It
-has to be a tree overlay, not a ``patch`` pipeline: pybFoam's ``dictionary.set``
-strips the quotes off a keyword, so the regex-keyed *scalar*
-``"(U|k|epsilon)" 0.7;`` under ``relaxationFactors.equations`` cannot be written
-at all (see ``test/tooling/casebuild/test_steps.py``).
+runs here use, so one ``patch`` turns its literal entries into regex-keyed ones.
+Every per-field lookup then goes through an OpenFOAM regex keyword except the
+``p`` solver, which stays literal so a run shows the two are told apart: p is
+solved with PCG+diagonal (Jacobi+Cg) and U with the regex entry's PBiCGStab+DILU
+(Ilu+Bicgstab).
 """
 
 from __future__ import annotations
 
-import shutil
-from pathlib import Path
+from _cases.cpp import CASES
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, from_template
+from neofoam.tooling.casebuild import Pipeline, patch
 
-_HERE = Path(__file__).parent
 
-#: The complete case the delta is laid over.
-SETUP_PIMPLE = _HERE.parents[1] / "setup_pimple"
-
-#: Everything the regex case changes: ``system/fvSolution``. Not runnable alone.
-REGEX_DELTA = _HERE / "cases" / "regexSolverKeys"
+def _solver(solver: str, preconditioner: str, max_iter: int) -> dict[str, object]:
+    """One ``solvers`` entry at the cavity's tight tolerance."""
+    return {
+        "solver": solver,
+        "preconditioner": preconditioner,
+        "tolerance": 1e-13,
+        "relTol": 1e-13,
+        "maxIter": max_iter,
+        "l1ScaledResidual": "true",
+    }
 
 
 def regex_solver_keys_case() -> Pipeline:
-    """``test/setup_pimple`` with the regex-keyed ``system/fvSolution`` laid over it."""
-
-    def overlay(case: CaseDir) -> None:
-        shutil.copytree(REGEX_DELTA, case.path, dirs_exist_ok=True)
-
-    return from_template(SETUP_PIMPLE) | overlay
+    """``lid_driven_cavity_20x20`` with its ``system/fvSolution`` keyed by regex."""
+    return CASES["setup_pimple"] | patch(
+        "system/fvSolution",
+        {
+            "solvers.p": _solver("PCG", "diagonal", 5000),
+            'solvers."(U|k|epsilon)"': _solver("PBiCGStab", "DILU", 1000),
+            'solvers.".*Final"': _solver("PCG", "diagonal", 5000),
+            # whole block, in the order the regex entries come first
+            "relaxationFactors": {
+                "equations": {'"(U|k|epsilon)"': 0.7, "UFinal": 1},
+                "fields": {'"p"': 0.3, "pFinal": 1},
+            },
+            'PIMPLE.residualControl."(p|U)"': {"tolerance": 1e-6, "relTol": 0},
+        },
+        remove=[
+            "solvers.pFinal",
+            "solvers.U",
+            "solvers.UFinal",
+            "PIMPLE.residualControl.p",
+            "PIMPLE.residualControl.U",
+        ],
+    )

@@ -16,10 +16,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _templates import LAMINAR_BOX
 
 from neofoam.framework.tools import ToolRuntime
 from neofoam.io import write_configs
-from neofoam.tooling.casebuild import from_template
+from neofoam.tooling.casebuild import copy
 from neofoam.tools import block_mesh
 from neofoam.tools.block_mesh import (
     Block,
@@ -30,7 +31,9 @@ from neofoam.tools.block_mesh import (
 )
 from neofoam.tools.run import run_preprocess
 
-CASE = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+#: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
+PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 
 
 def test_block_step_depends_on_foam_time() -> None:
@@ -68,8 +71,8 @@ def test_block_propagates_verbose(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.slow
 def test_blockmesh_builds_in_process(tmp_path: Path) -> None:
-    assert not (CASE / "constant" / "polyMesh").exists()
-    case_dir = from_template(CASE).build_at(tmp_path / "case")
+    assert not (PREPROCESS_INPUTS / "constant" / "polyMesh").exists()
+    case_dir = CASE.build_at(tmp_path / "case")
     cwd = Path.cwd()
     os.chdir(case_dir.path)
     try:

@@ -14,17 +14,21 @@ import types
 from pathlib import Path
 
 import pytest
+from _templates import LAMINAR_BOX
 
 import neofoam.tools.run as run_mod
-from neofoam.tooling.casebuild import from_template
+from neofoam.tooling.casebuild import copy, write
 from neofoam.tools import block_mesh, check_mesh, snappy_hex_mesh
 from neofoam.tools.block_mesh import BlockMeshStep
 from neofoam.tools.check_mesh import CheckMeshStep
 from neofoam.tools.run import _case_dir_from_argv, detect_tools, run_preprocess
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshStep
 
-CASE = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
-UNLISTED = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case_unlisted"
+#: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
+PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
+#: The same case with an empty tool list: its blockMeshDict is listed nowhere.
+UNLISTED = LAMINAR_BOX | write("system/preprocess.yaml", "tools: []\n")
 
 
 def test_case_dir_from_argv_reads_case_flag() -> None:
@@ -40,7 +44,7 @@ def test_case_dir_from_argv_defaults_when_flag_dangling() -> None:
 
 
 def test_detect_tools_resolves_listed() -> None:
-    rts = detect_tools(CASE)
+    rts = detect_tools(PREPROCESS_INPUTS)
     assert [rt.name for rt in rts] == [
         "preprocess.blockMesh",
         "preprocess.snappyHexMesh",
@@ -52,11 +56,12 @@ def test_detect_tools_resolves_listed() -> None:
     assert isinstance(check, CheckMeshStep) and check.fail_on_error is True
 
 
-def test_detect_tools_unlisted_dict_runs_nothing() -> None:
+def test_detect_tools_unlisted_dict_runs_nothing(tmp_path: Path) -> None:
     # A real blockMeshDict on disk must NOT trigger preprocessing — only the
     # enable file's list activates a tool.
-    assert (UNLISTED / "system" / "blockMeshDict").is_file()
-    assert detect_tools(UNLISTED) == []
+    unlisted = UNLISTED.build_at(tmp_path / "case").path
+    assert (unlisted / "system" / "blockMeshDict").is_file()
+    assert detect_tools(unlisted) == []
 
 
 def test_detect_tools_absent_file_is_empty(tmp_path: Path) -> None:
@@ -85,13 +90,13 @@ def test_run_preprocess_runs_dag_without_solver(
     monkeypatch.setattr(
         check_mesh, "checkMesh", lambda *a, **k: {"passed": True, "total_errors": 0}
     )
-    ctx = run_preprocess(["preprocess", "-case", str(CASE)])
+    ctx = run_preprocess(["preprocess", "-case", str(PREPROCESS_INPUTS)])
     assert ctx.mesh is block
     assert "U" not in ctx.fields
 
 
 def test_run_preprocess_real(tmp_path: Path) -> None:
-    case_dir = from_template(CASE).build_at(tmp_path / "case")
+    case_dir = CASE.build_at(tmp_path / "case")
     cwd = Path.cwd()
     os.chdir(case_dir.path)
     try:
@@ -106,7 +111,7 @@ def test_run_preprocess_real_from_outside_case(tmp_path: Path) -> None:
     # run_preprocess resolves -case and chdirs into it, so preprocessing a case
     # from an unrelated cwd builds the mesh (the tools read system/blockMeshDict
     # relative to the working dir) and restores the original cwd afterwards.
-    case_dir = from_template(CASE).build_at(tmp_path / "case")
+    case_dir = CASE.build_at(tmp_path / "case")
     outside = tmp_path / "elsewhere"
     outside.mkdir()
     cwd = Path.cwd()

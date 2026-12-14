@@ -5,8 +5,8 @@
 
 ``_build_simple_state`` is everything ``create_simple_state`` does once
 ``SimpleAlgorithmConfig`` has read the case's ``SIMPLE`` block (mirroring
-``cases/pitzDailySteady/solution/simplec``): the SIMPLEC ``consistent`` switch
-that selects the rAtU pressure correction, the non-orthogonal corrector count,
+``test_steady_vs_incompressibleFluid.SIMPLEC_FV_SOLUTION``): the SIMPLEC ``consistent``
+switch that selects the rAtU pressure correction, the non-orthogonal corrector count,
 and momentumPredictor. It is a pure function of that config, hence in-process;
 the config is built from the block's entries as the file spells them.
 

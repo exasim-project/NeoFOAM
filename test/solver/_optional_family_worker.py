@@ -3,15 +3,15 @@
 
 """Bind the example plugin family to one solver, load and run the case in the working directory.
 
-Usage: ``python _optional_family_worker.py <solver>``; writes ``plugin_family.json``.
+Usage: ``python _optional_family_worker.py <solver>``; emits its result through ``_worker.emit``.
 """
 
 import importlib
-import json
 import sys
 from pathlib import Path
 
 from _optional_family_plugin import radiationModel
+from _worker import emit
 
 from neofoam.framework.solver.configurations import model_catalog
 
@@ -29,6 +29,4 @@ if __name__ == "__main__":
 
     log = Path("radiation_steps.log")
     calls = len(log.read_text().splitlines()) if log.exists() else 0
-    Path("plugin_family.json").write_text(
-        json.dumps({"loaded": loaded, "catalog": catalog, "calls": calls})
-    )
+    emit({"loaded": loaded, "catalog": catalog, "calls": calls})

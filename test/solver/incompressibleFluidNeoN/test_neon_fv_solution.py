@@ -5,7 +5,7 @@
 
 NeoN looks a field up by its literal name, so the fill writes every entry the
 selected slices declare under that name, resolved through pybFoam as OpenFOAM
-resolves it. The case is ``cases/regexSolverKeys`` laid over the cavity, where every
+resolves it. The case is ``_regex_case.regex_solver_keys_case``, where every
 entry but the ``p`` solver is regex-keyed; the PIMPLE slice plus the kEpsilon slice
 stand for a turbulent run. The fill and ``nfb.PimpleControl`` are pure functions of
 dictionaries, so everything runs in-process without a mesh.
@@ -32,19 +32,19 @@ from neofoam.solver.incompressibleFluidNeoN.neon_fv_solution import (
     declared_solvers,
     fill_fv_solution,
 )
-from neofoam.tooling.casebuild import from_template, patch
+from neofoam.tooling.casebuild import patch
 from neofoam.turbulence.models.kEpsilon import KEpsilonFvSolution
 from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
+from solver.incompressibleFluidNeoN.hotroom_cases import hotroom
 
 _SLICES = [PimpleFvSolution, KEpsilonFvSolution]
-_HOTROOM = Path(__file__).parents[3] / "tutorials" / "hotRoom"
 _BUOYANT_SLICES = [PimpleFvSolution, BoussinesqFvSolution]
 _UNSOLVED = ("p", "pFinal")
 
 
 @pytest.fixture
 def case_dir(tmp_path: Path) -> Path:
-    """``cases/regexSolverKeys`` over the cavity, copied into ``tmp_path``."""
+    """The regex-keyed cavity, built into ``tmp_path``."""
     return regex_solver_keys_case().build_at(tmp_path / "regexSolverKeys").path
 
 
@@ -140,11 +140,11 @@ def test_fill_writes_an_open_solver_label_as_a_neon_int() -> None:
 
 @pytest.fixture
 def buoyant_case_dir(tmp_path: Path) -> Path:
-    """``tutorials/hotRoom`` with regex keys for the factors and residuals of T and p_rgh.
+    """The laminar hotRoom with regex keys for the factors and residuals of T and p_rgh.
 
     Its ``solvers`` hold ``p_rgh`` and ``"(U|T|k|epsilon|R)"``, and no ``p``.
     """
-    case = from_template(_HOTROOM) | patch(
+    case = hotroom("hotRoomLaminar") | patch(
         "system/fvSolution",
         {
             'relaxationFactors.equations."(U|T|k|epsilon|R)"': 0.9,

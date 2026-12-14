@@ -31,8 +31,16 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_python
 
-from turbulence._parity_case import parity_case, run_worker
+from turbulence._parity_case import PARITY_WORKER, parity_case
+
+#: Relative tolerance per cell: both backends take the same one step from the same
+#: files, so they agree to round-off.
+RTOL = 1e-8
+
+#: Absolute tolerance as a fraction of the field's peak, where a field passes through zero.
+ATOL_SCALE = 1e-10
 
 #: Add a NeoN model by listing it here — :func:`_parity_case.turbulence_config` writes
 #: the dictionary. The ``*Coeffs`` entries select the same closures through a
@@ -66,9 +74,12 @@ def test_neon_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     """After one ``correct`` step, the NeoN model's ``nut`` equals pybFoam's, cell-by-cell."""
     case = parity_case(name).build_at(tmp_path / "case").path
 
-    run_worker("setup", case)  # mesh + identical random U / k / epsilon on disk
-    run_worker("reference", case)  # pybFoam fields → reference_<field>.npy
-    run_worker("subject", case)  # NeoN fields → subject_<field>.npy
+    # mesh + identical random U / k / epsilon on disk
+    run_python(PARITY_WORKER, case, "setup", str(case))
+    # pybFoam fields → reference_<field>.npy
+    run_python(PARITY_WORKER, case, "reference", str(case))
+    # NeoN fields → subject_<field>.npy
+    run_python(PARITY_WORKER, case, "subject", str(case))
 
     # Every field the closure owns is checked, not just the derived viscosity:
     # ``nut`` universally, plus the transport unknowns ``k`` / ``epsilon`` when the
@@ -92,8 +103,8 @@ def test_neon_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
         np.testing.assert_allclose(
             result,
             reference,
-            rtol=1e-8,
-            atol=1e-10 * peak,
+            rtol=RTOL,
+            atol=ATOL_SCALE * peak,
             err_msg=f"{name}: {field} differs on NeoN vs pybFoam after one correct step",
         )
         compared.append(field)
@@ -113,9 +124,12 @@ def test_fallback_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     """
     case = parity_case(name).build_at(tmp_path / "case").path
 
-    run_worker("setup", case)  # mesh + identical random U / k / epsilon on disk
-    run_worker("reference", case)  # pybFoam fields → reference_nut.npy
-    run_worker("subject_fb", case)  # fallback handle + op → subject_fb_nut.npy
+    # mesh + identical random U / k / epsilon on disk
+    run_python(PARITY_WORKER, case, "setup", str(case))
+    # pybFoam fields → reference_nut.npy
+    run_python(PARITY_WORKER, case, "reference", str(case))
+    # fallback handle + op → subject_fb_nut.npy
+    run_python(PARITY_WORKER, case, "subject_fb", str(case))
 
     reference = np.load(case / "reference_nut.npy")
     result = np.load(case / "subject_fb_nut.npy")
@@ -123,7 +137,7 @@ def test_fallback_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
     np.testing.assert_allclose(
         result,
         reference,
-        rtol=1e-8,
-        atol=1e-10 * peak,
+        rtol=RTOL,
+        atol=ATOL_SCALE * peak,
         err_msg=f"{name}: fallback nut differs from the pybFoam reference",
     )

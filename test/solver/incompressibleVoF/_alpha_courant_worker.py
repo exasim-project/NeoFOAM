@@ -3,8 +3,8 @@
 
 """Batch alpha-Courant evaluator for one staged synthetic case (one ``Foam::Time``).
 
-Run as ``python _alpha_courant_worker.py <case_dir> <request.json>``; writes
-``<case_dir>/result.json``. One process owns exactly one ``Foam::Time`` and one
+Run as ``python _alpha_courant_worker.py <case_dir> <request.json>``; emits its
+result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
 mesh, so every scenario of a mesh is evaluated here in a single pass: the mesh
 is generated in-process from ``system/blockMeshDict``, ``alpha.water``/``U`` are
 re-seeded per scenario, and ``compute_alpha_courant_number`` is called on the
@@ -26,6 +26,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _worker import emit
 from pybFoam import fvc, volScalarField, volVectorField
 
 from neofoam.solver.incompressibleVoF.incompressibleVoF import (
@@ -72,7 +73,7 @@ def main() -> None:
     case_dir = Path(sys.argv[1]).resolve()
     request = json.loads(Path(sys.argv[2]).read_text())
     os.chdir(case_dir)
-    (case_dir / "result.json").write_text(json.dumps(run(case_dir, request)))
+    emit(run(case_dir, request))
 
 
 if __name__ == "__main__":

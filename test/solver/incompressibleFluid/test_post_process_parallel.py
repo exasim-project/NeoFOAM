@@ -54,13 +54,13 @@ from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import CaseDir, patch
 
+from .comparison_helpers import DECOMPOSE_IN_TWO
 from .solved_case import built_cavity, solve_serially
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases"
 
 #: Shared with the other parallel tests: ``simple (2 1 1)``, two subdomains.
-_DECOMPOSE_PAR_DICT = _HERE / "_parallel_decomposeParDict"
 _PARALLEL_DRIVER = _HERE / "_parallel_driver.py"
 
 #: See the module docstring: without this the linear solver, not the reduction,
@@ -97,7 +97,7 @@ def _cavity_with_the_parallel_tables(dest: Path) -> CaseDir:
 
 def _run_decomposed(case: CaseDir) -> None:
     """``decomposePar`` then ``mpirun -np 2`` from the case root, as ``Allrun`` does."""
-    shutil.copyfile(_DECOMPOSE_PAR_DICT, case.path / "system" / "decomposeParDict")
+    DECOMPOSE_IN_TWO(case)
     decomposed = subprocess.run(
         ["decomposePar", "-case", str(case.path)],
         capture_output=True,
@@ -161,7 +161,9 @@ def test_a_decomposed_table_equals_the_serial_one(
 
     assert header == expected_header
     assert actual.shape == expected.shape
-    assert_allclose(actual, expected, rtol=_RTOL, err_msg=f"{name}.csv, cavity3x3 on two ranks")
+    assert_allclose(
+        actual, expected, rtol=_RTOL, err_msg=f"{name}.csv, lid_driven_cavity_3x3 on two ranks"
+    )
 
 
 @pytest.mark.skipif(not _mpi_available(), reason="mpirun/decomposePar not available")

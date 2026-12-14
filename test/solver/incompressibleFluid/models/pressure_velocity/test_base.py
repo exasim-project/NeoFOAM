@@ -5,8 +5,8 @@
 
 The runtime also carries the configs its spec declares, read from the case in
 the cwd. A pisoFoam case ships a ``PISO`` block where pimpleFoam ships
-``PIMPLE``; the runtime reads whichever the case has, so the cases under
-``cases/`` pin both spellings.
+``PIMPLE``; the runtime reads whichever the case has, so ``_CASES`` pins both
+spellings.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from neofoam.solver.incompressibleFluid.models.pressure_velocity.base import (
 )
 from neofoam.solver.incompressibleFluid.models.pressure_velocity.pimpleAlgorithm import pimple
 from neofoam.solver.incompressibleFluid.models.pressure_velocity.simpleAlgorithm import simple
+from neofoam.tooling.casebuild import empty, write
 
 
 @pytest.mark.parametrize(
@@ -38,7 +39,11 @@ def test_create_keeps_the_algorithm_type_off_the_spec(
     assert not hasattr(spec, "algorithm_type")
 
 
-_CASES = Path(__file__).parent / "cases"
+_CASES = {
+    "piso_cavity": empty() | write("system/fvSolution", {"PISO": {"nCorrectors": 2}}),
+    "pimple_full": empty()
+    | write("system/fvSolution", {"PIMPLE": {"nOuterCorrectors": 2, "nCorrectors": 3}}),
+}
 
 
 @pytest.mark.parametrize(
@@ -49,13 +54,14 @@ _CASES = Path(__file__).parent / "cases"
     ],
 )
 def test_the_runtime_reads_the_algorithm_block_the_case_ships(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     case_name: str,
     config_type: type,
     n_outer_correctors: int,
     n_correctors: int,
 ) -> None:
-    monkeypatch.chdir(_CASES / case_name)
+    monkeypatch.chdir(_CASES[case_name].build_at(tmp_path / case_name).path)
 
     controls = PressureVelocityAlgorithm.detect_and_create().config.pimple_algorithm_config
 

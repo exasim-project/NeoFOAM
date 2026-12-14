@@ -3,8 +3,8 @@
 
 """Record every ``mixture.correct()`` one alpha advection makes, and when.
 
-Run as ``python _mixture_correct_worker.py <case_dir>``; writes
-``<case_dir>/mixture_correct.json``. A process owns exactly one ``Foam::Time``,
+Run as ``python _mixture_correct_worker.py <case_dir>``; emits
+its result through ``_worker.emit``. A process owns exactly one ``Foam::Time``,
 hence a worker: the dump is about what happens *inside* one live
 ``alpha_advection`` call on a real initialised case.
 
@@ -17,11 +17,12 @@ back to the real time step.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
+
+from _worker import emit
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models import mules
@@ -70,4 +71,4 @@ def run(case_dir: Path) -> dict[str, Any]:
 if __name__ == "__main__":
     case = Path(sys.argv[1]).resolve()
     os.chdir(case)
-    (case / "mixture_correct.json").write_text(json.dumps(run(case), indent=1))
+    emit(run(case))

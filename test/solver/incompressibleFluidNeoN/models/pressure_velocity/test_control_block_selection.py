@@ -25,7 +25,7 @@ The PIMPLE (no-regression) path is already covered end-to-end by
 cavity whose solve necessarily runs both init steps), so it is not duplicated
 here.
 
-The case is ``test/setup_pimple`` — the same laminar lid-driven cavity the PIMPLE
+The case is ``CASES["setup_pimple"]`` — the same laminar lid-driven cavity the PIMPLE
 path runs (no turbulence/wallDist confound), with its ``PIMPLE`` block swapped for
 a ``PISO`` one, so nothing but the control-block selection differs.
 Initialization runs in an isolated subprocess: NeoN/Kokkos + OpenFOAM keep
@@ -38,17 +38,16 @@ alone (no time-stepping) reaches both init steps under test.
 
 from __future__ import annotations
 
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from _cases.cpp import CASES
+from _helpers import FPE_TRAP_OFF, run_python
 
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 #: The laminar lid-driven cavity every case here starts from — it ships ``PIMPLE``.
-_SETUP_PIMPLE = Path(__file__).parents[4] / "setup_pimple"
 
 #: What a pisoFoam case ships instead: the same inner correctors and pressure
 #: reference, without the outer-loop entries only PIMPLE has.
@@ -74,14 +73,7 @@ _INIT_DRIVER = (
 
 def _run_init(case_path: Path) -> subprocess.CompletedProcess[str]:
     """Run the init driver in *case_path* in a subprocess."""
-    return subprocess.run(
-        [sys.executable, "-c", _INIT_DRIVER],
-        cwd=str(case_path),
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    return run_python(_INIT_DRIVER, case_path, check=False, env=FPE_TRAP_OFF)
 
 
 @pytest.mark.slow
@@ -94,7 +86,7 @@ def test_piso_case_initializes(tmp_path: Path) -> None:
     ``Entry 'PIMPLE' not found``).
     """
     case = (
-        from_template(_SETUP_PIMPLE)
+        CASES["setup_pimple"]
         | patch("system/fvSolution", PISO=_PISO_BLOCK, remove=["PIMPLE"])
         | block_mesh()
     ).build_at(tmp_path / "pisoCavity")

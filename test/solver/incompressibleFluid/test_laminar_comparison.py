@@ -14,18 +14,16 @@ laminar`` for both solvers; incompressibleFluid (PIMPLE, native laminar) must
 match native ``pimpleFoam`` (laminar) on U and p to round-off.
 """
 
-import shutil
-import subprocess
 from pathlib import Path
 
-from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+import pytest
+from _helpers import run_solver
 
-from .._run_case import cwd
-from .comparison_helpers import (
-    FieldLimits,
-    assert_fields_match,
-)
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
+
+from .comparison_helpers import FieldLimits, assert_fields_match
+
+PITZDAILY = Path(__file__).parents[3] / "tutorials" / "pitzDaily"
 
 LIMITS: FieldLimits = {"U": {"range": 1e-8}, "p": {"range": 1e-8}}
 
@@ -40,60 +38,29 @@ _LAMINAR_TURBULENCE_PROPERTIES = (
     / "turbulenceProperties"
 )
 
+END_TIME = 0.01
+_CONTROL_DICT = {
+    "endTime": END_TIME,
+    "writeControl": "adjustable",
+    "writeInterval": END_TIME,
+    "writePrecision": 16,
+}
 
-def _make_laminar(case_dir: Path) -> None:
-    shutil.copyfile(_LAMINAR_TURBULENCE_PROPERTIES, case_dir / "constant" / "turbulenceProperties")
 
-
-def test_laminar_solver_comparison(tmp_path: Path) -> None:
-    """Native laminar incompressibleFluid vs native pimpleFoam (laminar)."""
-    repo_root = Path(__file__).parent.parent.parent.parent
-    source_case = repo_root / "tutorials" / "pitzDaily"
-
-    end_time = 0.01
-    write_interval = 0.01
-
-    # Build custom case: copy, mesh, patch timing.
-    custom_case = (
-        from_template(source_case)
+@pytest.fixture
+def pipeline() -> Pipeline:
+    return (
+        from_template(PITZDAILY)
         | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-                "writePrecision": 16,
-            },
-        )
-    ).build_at(tmp_path / "laminar_custom_solver")
-    _make_laminar(custom_case.path)
-
-    # Build native case: copy, mesh, patch timing.
-    native_case = (
-        from_template(source_case)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": end_time,
-                "writeControl": "adjustable",
-                "writeInterval": write_interval,
-                "writePrecision": 16,
-            },
-        )
-    ).build_at(tmp_path / "laminar_native_solver")
-    _make_laminar(native_case.path)
-
-    with cwd(custom_case.path):
-        run(["incompressibleFluid"])
-
-    result = subprocess.run(
-        ["pimpleFoam", "-case", str(native_case.path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
+        | patch("system/controlDict", _CONTROL_DICT)
+        | copy(_LAMINAR_TURBULENCE_PROPERTIES, "constant/turbulenceProperties")
     )
-    assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
 
-    assert_fields_match(custom_case.path, native_case.path, LIMITS)
+
+def test_laminar_solver_comparison(case: CaseDir) -> None:
+    """Native laminar incompressibleFluid vs native pimpleFoam (laminar)."""
+    pimpleFoam = run_solver("pimpleFoam", case)
+    incompressibleFluid = run_solver("incompressibleFluid", case)
+
+    assert incompressibleFluid.time == pimpleFoam.time == END_TIME
+    assert_fields_match(incompressibleFluid.case.path, pimpleFoam.case.path, LIMITS)

@@ -26,10 +26,9 @@ from neofoam.solver.incompressibleFluid.models.max_delta_t import (
     MaxDeltaTConfig,
     maxDeltaT,
 )
-from neofoam.tooling.casebuild import from_template, patch
+from neofoam.tooling.casebuild import patch
 
-_CASES = Path(__file__).parent / "cases"
-_BASE = _CASES / "controldict_base"
+from .case_presets import CONTROL_ONLY
 
 
 def _max_runtime(cap: float = 0.5) -> ModelRuntime:
@@ -115,9 +114,7 @@ def test_fold_raises_when_config_is_absent() -> None:
 def test_config_presence_drives_detection_and_the_contribution(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, overrides: dict, expect_active: bool
 ) -> None:
-    case = (from_template(_BASE) | patch("system/controlDict", overrides)).build_at(
-        tmp_path / "case"
-    )
+    case = (CONTROL_ONLY | patch("system/controlDict", overrides)).build_at(tmp_path / "case")
     monkeypatch.chdir(case.path)
 
     detected = {rt.name: rt for rt in incompressibleFluidModel.detect_models(Path("."))}
@@ -131,8 +128,7 @@ def test_two_runs_in_one_process_flip_participation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     case1 = (
-        from_template(_BASE)
-        | patch("system/controlDict", {"adjustTimeStep": True, "maxDeltaT": 0.5})
+        CONTROL_ONLY | patch("system/controlDict", {"adjustTimeStep": True, "maxDeltaT": 0.5})
     ).build_at(tmp_path / "case1")
     monkeypatch.chdir(case1.path)
 
@@ -140,7 +136,7 @@ def test_two_runs_in_one_process_flip_participation(
     b1 = _bound(maxTimeStep, [m1["maxDeltaT"]], Context(fields={}, models={}))
     assert b1() == pytest.approx(0.5)
 
-    case2 = (from_template(_BASE) | patch("system/controlDict", {"adjustTimeStep": True})).build_at(
+    case2 = (CONTROL_ONLY | patch("system/controlDict", {"adjustTimeStep": True})).build_at(
         tmp_path / "case2"
     )
     monkeypatch.chdir(case2.path)

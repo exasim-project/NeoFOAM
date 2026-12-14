@@ -7,17 +7,15 @@ Ported from ``feat/python_solvers`` to support the minimal incompressibleFluid
 port. Provides case setup, field loading via pybFoam, and field-level numerical
 comparison. OpenFOAM/pybFoam are treated as always available.
 
-Field reads run in an **isolated subprocess** (``pyfoam_field_reader.py``):
-constructing ``Foam::Time`` more than once per process corrupts OpenFOAM's
-global state — an in-process second read silently returns the *previous*
-case's fields, which made every comparison a false pass.
+Field reads go through ``CaseDir.read_field``, which stages each case's time
+folder and reads it on a ``Foam::Time`` of its own, so a read never sees the
+previous case's fields.
 """
 
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Dict, List, Literal, Mapping, Optional
 
@@ -25,10 +23,17 @@ import numpy as np
 from foamlib import FoamFile
 
 from neofoam.solver.incompressibleFluid import run
+from neofoam.tooling.casebuild import CaseDir, write
 
 from .._run_case import cwd
 
-_FIELD_READER = Path(__file__).parent.parent / "pyfoam_field_reader.py"
+#: Two subdomains so the parallel tests run on a CI runner with only two cores.
+#: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
+#: the cavity and hotRoom cases alike.
+DECOMPOSE_IN_TWO = write(
+    "system/decomposeParDict",
+    {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
+)
 
 #: The two incompressible solvers the comparison suites run on the same case.
 SOLVERS = ("incompressibleFluid", "incompressibleFluidNeoN")
@@ -135,29 +140,12 @@ def run_solver(
 def read_internal_fields(
     case_dir: Path, time_dir: Path, field_names: List[str]
 ) -> Dict[str, np.ndarray]:
-    """Read vol*Field internal fields from ``time_dir`` of a case.
+    """Read vol*Field internal fields from ``time_dir``, a time directory of *case_dir*.
 
-    One fresh interpreter per call — exactly one ``Foam::Time`` per process.
+    One ``Foam::Time`` per field, in this process.
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        out_dir = Path(tmp)
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_FIELD_READER),
-                str(case_dir),
-                str(time_dir),
-                str(out_dir),
-                *field_names,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        assert result.returncode == 0, (
-            f"field reader failed for {case_dir}:\n{result.stdout}\n{result.stderr}"
-        )
-        return {name: np.load(out_dir / f"{name}.npy") for name in field_names}
+    case = CaseDir(case_dir)
+    return {name: case.read_field(name, time=time_dir.name) for name in field_names}
 
 
 def relative_l2_error(result: np.ndarray, reference: np.ndarray) -> float:

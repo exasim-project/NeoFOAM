@@ -55,9 +55,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_python
 
 from neofoam.tooling.casebuild import Step, patch
-from turbulence._parity_case import run_worker, walled_case
+from turbulence._parity_case import PARITY_WORKER, walled_case
 
 #: The closure's floors (``models.kEpsilon.kMin`` / ``epsilonMin``).
 FLOOR = 1e-15
@@ -65,7 +66,7 @@ FLOOR = 1e-15
 #: ``scenario -> (rtol, a repaired cell must sit strictly above the floor)``.
 #:
 #: ``near_zero_k``: both solves stop at an absolute residual of 1e-14
-#: (the shared ``parity_base/system/fvSolution``), which for a ``k`` of order 1e-9 is a
+#: (the shared ``turbulence_box/system/fvSolution``), which for a ``k`` of order 1e-9 is a
 #: relative slack of ~1e-5; 1e-4 keeps that headroom without hiding a coefficient-
 #: or term-level disagreement, which would be O(1) here.
 #:
@@ -126,9 +127,11 @@ def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         for step in SEEDING[scenario]:
             pipeline = pipeline | step
         case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
-        run_worker("mesh", case)
-        run_worker("reference", case)  # OpenFOAM's kEpsilon, same files
-        run_worker("subject", case)  # the NeoN closure
+        run_python(PARITY_WORKER, case, "mesh", str(case))
+        # OpenFOAM's kEpsilon, same files
+        run_python(PARITY_WORKER, case, "reference", str(case))
+        # the NeoN closure
+        run_python(PARITY_WORKER, case, "subject", str(case))
         cases[scenario] = case
     return cases
 

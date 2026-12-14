@@ -27,6 +27,7 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.advectionModel impo
 )
 
 _CASES = Path(__file__).parent / "cases"
+_ISO_ADVECTOR = Path(__file__).parents[5] / "tutorials" / "damBreak_isoAdvector"
 
 
 def test_both_bundled_schemes_joined_the_family_as_model_specs() -> None:
@@ -48,16 +49,16 @@ def test_find_spec_returns_none_for_an_unknown_name() -> None:
 
 
 @pytest.mark.parametrize(
-    "case_name, expected",
+    "case, expected",
     [
         # The interFoam damBreak fvSolution has no ``advectionScheme`` key.
-        pytest.param("damBreak_mules", "MULES", id="MULES"),
+        pytest.param(_CASES / "damBreak_mules", "MULES", id="MULES"),
         # The damBreak_isoAdvector one carries ``advectionScheme isoAdvector;``.
-        pytest.param("damBreak_isoAdvector", "isoAdvector", id="isoAdvector"),
+        pytest.param(_ISO_ADVECTOR, "isoAdvector", id="isoAdvector"),
     ],
 )
 def test_detect_and_create_selects_the_scheme_the_real_case_asks_for(
-    monkeypatch: pytest.MonkeyPatch, case_name: str, expected: str
+    monkeypatch: pytest.MonkeyPatch, case: Path, expected: str
 ) -> None:
-    monkeypatch.chdir(_CASES / case_name)
+    monkeypatch.chdir(case)
     assert advectionModel.detect_and_create().name == expected

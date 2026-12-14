@@ -4,7 +4,7 @@
 """Assemble the case's momentum equation with and without the MRF zones.
 
 One ``Foam::Time`` per process, so the staged init runs here and the test reads
-the JSON. Every matrix comes out of the *production* ``momentum`` operation, the
+what it emits. Every matrix comes out of the *production* ``momentum`` operation, the
 only difference being the injected momentum extensions — the ones the
 case's own models resolve to, against the empty seam a case without
 ``MRFProperties`` would get.
@@ -25,13 +25,13 @@ Usage: ``python _mrf_worker.py <case-dir>``; writes ``<case-dir>/mrf.json``.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from _worker import emit
 
 from neofoam.framework.model import BoundExtension
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
@@ -89,19 +89,16 @@ if __name__ == "__main__":
     walls_after = np.asarray(U["walls"]).tolist()
     source_plain_corrected_walls = _assemble(ctx, no_ext)
 
-    (case_dir / "mrf.json").write_text(
-        json.dumps(
-            {
-                "zones": len(mrf_zones),
-                "cell_centres": np.asarray(mesh.C().internalField()).tolist(),
-                "cell_volumes": np.asarray(mesh.V()).tolist(),
-                "walls_face_centres": np.asarray(mesh.Cf()["walls"]).tolist(),
-                "walls_U_before": walls_before,
-                "walls_U_after": walls_after,
-                "source_without_mrf": source_plain,
-                "source_with_mrf": source_mrf,
-                "source_without_mrf_corrected_walls": source_plain_corrected_walls,
-            },
-            indent=1,
-        )
+    emit(
+        {
+            "zones": len(mrf_zones),
+            "cell_centres": np.asarray(mesh.C().internalField()).tolist(),
+            "cell_volumes": np.asarray(mesh.V()).tolist(),
+            "walls_face_centres": np.asarray(mesh.Cf()["walls"]).tolist(),
+            "walls_U_before": walls_before,
+            "walls_U_after": walls_after,
+            "source_without_mrf": source_plain,
+            "source_with_mrf": source_mrf,
+            "source_without_mrf_corrected_walls": source_plain_corrected_walls,
+        }
     )

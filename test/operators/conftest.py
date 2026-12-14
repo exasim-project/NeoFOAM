@@ -24,15 +24,13 @@ except GPU-executor runs on hosts without a GPU device.
 
 from __future__ import annotations
 
-import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
 import backends
 import pytest
+from _helpers import FPE_TRAP_OFF, run_python
 from backends import Worker
 
 if TYPE_CHECKING:
@@ -101,16 +99,12 @@ class WorkerPool:
     def gpu_available(self) -> bool:
         """Whether the neon GPU executor can be constructed on this host."""
         if self._gpu_available is None:
-            env = {**os.environ, "FOAM_SIGFPE": "false"}
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    "-c",
-                    "import neon._neon as nn; nn.initialize(['probe']); "
-                    "nn.GPUExecutor(); nn.finalize()",
-                ],
-                env=env,
-                capture_output=True,
+            proc = run_python(
+                "import neon._neon as nn; nn.initialize(['probe']); "
+                "nn.GPUExecutor(); nn.finalize()",
+                Path.cwd(),
+                check=False,
+                env=FPE_TRAP_OFF,
                 timeout=120.0,
             )
             self._gpu_available = proc.returncode == 0

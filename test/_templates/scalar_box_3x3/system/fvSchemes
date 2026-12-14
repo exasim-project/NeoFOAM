@@ -1,0 +1,48 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSchemes;
+}
+
+ddtSchemes
+{
+    default         none;
+    ddt(T)          Euler;
+    ddt(rho,U)      Euler;
+    ddt(rho,T)      Euler;
+}
+
+gradSchemes
+{
+    //default         none;
+    grad(T)         Gauss linear; //  Gauss linear leastSquares pointCellsLeastSquares
+    grad(U)         Gauss linear;
+}
+
+divSchemes
+{
+    default         none;
+    div(phi,T)      Gauss linear;
+    div(phi,U)      Gauss linear;
+}
+
+laplacianSchemes
+{
+    default         none;
+    laplacian(Gamma,T) Gauss linear uncorrected;
+    laplacian(mu,U) Gauss linear uncorrected;
+}
+
+interpolationSchemes
+{
+    default         none;
+    // default         linear;
+}
+
+snGradSchemes
+{
+    default         none;
+    // default         corrected;
+}

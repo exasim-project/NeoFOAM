@@ -122,6 +122,9 @@ if(TARGET OpenFOAM::OpenFOAM)
   target_compile_definitions(
     OpenFOAM::OpenFOAM INTERFACE WM_LABEL_SIZE=$ENV{WM_LABEL_SIZE} NoRepository
                                  WM_$ENV{WM_PRECISION_OPTION} OPENFOAM=$ENV{FOAM_API})
+  # pybFoam's OpenFOAM::core also links Pstream. Without it, linking pybFoam_core leaves
+  # Foam::UPstream::* undefined: Linux defers that to load time, a macOS bundle refuses to link.
+  target_link_libraries(OpenFOAM::OpenFOAM INTERFACE OpenFOAM::Pstream)
 endif()
 
 if(TARGET OpenFOAM::meshTools)

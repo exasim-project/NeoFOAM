@@ -14,7 +14,7 @@ this module pins both:
 * **inside the outer corrector**, after every ``mesh.update()`` that changed the
   mesh, but only when the case asks for ``correctPhi``.
 
-**Cases.** The ``divergent`` overlay of ``cases/vofRow4`` gives the 4-cell
+**Cases.** The conftest's ``DIVERGENT`` variant of ``VOF_FOUR_CELL_CHANNEL`` gives the 4-cell
 unit-cube row an inlet that supplies 1 m/s into an interior carrying 2 m/s, so
 ``createPhi(U) = fvc::flux(U)`` is *not* solenoidal (see the derivation on the
 test). Its PIMPLE dict never mentions ``correctPhi`` — that is the point. The
@@ -32,11 +32,11 @@ worker is reused as-is: it runs the solver, which is all that is needed here.
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_python
 
 from .conftest import BuiltCase, build_case, moving
 
@@ -54,13 +54,7 @@ def _pcorr_solves(correct_phi: bool, tmp_path_factory: pytest.TempPathFactory) -
     subprocess.run(
         ["blockMesh", "-case", str(run_dir)], check=True, capture_output=True, timeout=300
     )
-    proc = subprocess.run(
-        [sys.executable, str(_WORKER), str(run_dir)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    proc = run_python(_WORKER, run_dir, str(run_dir))
     return proc.stdout.count("Solving for pcorr")
 
 
@@ -68,7 +62,7 @@ def _pcorr_solves(correct_phi: bool, tmp_path_factory: pytest.TempPathFactory) -
 
 
 def test_the_startup_projection_runs_on_a_case_that_never_sets_correct_phi(
-    vof_row4_divergent: BuiltCase,
+    vof_four_cell_channel_divergent: BuiltCase,
 ) -> None:
     """A case with ``correctPhi`` unset still gets its start-up flux projected.
 
@@ -83,9 +77,9 @@ def test_the_startup_projection_runs_on_a_case_that_never_sets_correct_phi(
     ``rtol`` is the ``pcorr`` solver tolerance from ``system/fvSolution``; the
     unprojected value this has to tell apart is 2.
     """
-    assert vof_row4_divergent.result["dynamic_mesh_controls"]["correctPhi"] is False
+    assert vof_four_cell_channel_divergent.result["dynamic_mesh_controls"]["correctPhi"] is False
     np.testing.assert_allclose(
-        vof_row4_divergent.internal("phi"),
+        vof_four_cell_channel_divergent.internal("phi"),
         [1.0, 1.0, 1.0],
         rtol=1e-5,
         atol=0,

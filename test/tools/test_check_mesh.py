@@ -13,16 +13,19 @@ from typing import Any
 
 import pybFoam as pyf
 import pytest
+from _templates import LAMINAR_BOX
 from pybFoam.meshing import checkMesh as real_check
 from pybFoam.meshing import generate_blockmesh
 
 from neofoam.framework.initialization import InitStepExecutionError
 from neofoam.framework.tools import ToolRuntime
-from neofoam.tooling.casebuild import from_template
+from neofoam.tooling.casebuild import copy
 from neofoam.tools import check_mesh
 from neofoam.tools.check_mesh import CheckMeshStep, checkMeshTool
 
-CASE = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+#: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
+PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
+CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 
 
 def _check_step(**cfg_kwargs: Any) -> Any:
@@ -110,8 +113,8 @@ def test_checkmesh_propagates_check_flags(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_checkmesh_passes_on_valid_mesh(tmp_path: Path) -> None:
-    assert not (CASE / "constant" / "polyMesh").exists()
-    case_dir = from_template(CASE).build_at(tmp_path / "case")
+    assert not (PREPROCESS_INPUTS / "constant" / "polyMesh").exists()
+    case_dir = CASE.build_at(tmp_path / "case")
     cwd = Path.cwd()
     os.chdir(case_dir.path)
     try:

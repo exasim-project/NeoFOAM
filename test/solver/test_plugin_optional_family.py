@@ -17,27 +17,23 @@ per time step and outer corrector of the case.
 
 from __future__ import annotations
 
-import json
-import os
 import shutil
-import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _cases.cpp import CASES
+from _helpers import FPE_TRAP_OFF, run_worker
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, patch
 
 from .incompressibleFluid.solved_case import built_cavity
-from .incompressibleVoF.conftest import build_case, overlay
+from .incompressibleVoF.conftest import DAM_BREAK_BOX
 
 _HERE = Path(__file__).parent
 _ENABLE_OVERLAY = _HERE / "cases" / "plugin_optional_family"
-_PIMPLE_TEMPLATE = _HERE.parent / "setup_pimple"
-_VOF_BOX = _HERE / "incompressibleVoF" / "cases" / "damBreakBox"
 
 
 def _cavity(dest: Path) -> Path:
@@ -53,7 +49,7 @@ def _adaptive_cavity(dest: Path) -> Path:
 def _neon_cavity(dest: Path) -> Path:
     # Without residualControl the outer loop cannot stop early: always nOuterCorrectors passes.
     pipeline = (
-        from_template(_PIMPLE_TEMPLATE)
+        CASES["setup_pimple"]
         | patch("system/controlDict", endTime=0.005)
         | patch("system/fvSolution", remove=["PIMPLE.residualControl"])
         | block_mesh()
@@ -62,12 +58,10 @@ def _neon_cavity(dest: Path) -> Path:
 
 
 def _vof_box(dest: Path) -> Path:
-    return build_case(
-        dest,
-        overlay(_VOF_BOX),
-        patch("system/controlDict", endTime=0.005, deltaT=0.005),
-        block_mesh(),
+    pipeline = (
+        DAM_BREAK_BOX | patch("system/controlDict", endTime=0.005, deltaT=0.005) | block_mesh()
     )
+    return pipeline.build_at(dest).path
 
 
 @dataclass(frozen=True)
@@ -101,16 +95,9 @@ def solved(
     if scenario.enabled:
         shutil.copytree(_ENABLE_OVERLAY, case, dirs_exist_ok=True)
 
-    result = subprocess.run(
-        [sys.executable, str(_HERE / "_optional_family_worker.py"), scenario.solver],
-        cwd=case,
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=300,
+    return scenario, run_worker(
+        _HERE / "_optional_family_worker.py", case, scenario.solver, env=FPE_TRAP_OFF
     )
-    assert result.returncode == 0, f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    return scenario, json.loads((CaseDir(case).path / "plugin_family.json").read_text())
 
 
 def test_plugin_family_model_loads_in_family_order(

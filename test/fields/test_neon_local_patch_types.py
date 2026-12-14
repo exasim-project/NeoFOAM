@@ -10,8 +10,9 @@ condition type"). ``slip``, ``surfaceNormalFixedValue``, ``uniformTotalPressure`
 and ``movingWallVelocity`` were missing, which is what stopped 8 of the
 incompressibleFluid tutorials on the NeoN backend before a single time step.
 
-The case (``cases/localPatchTypes``) is a unit cube of 2 x 2 x 2 cells whose six
-axis-aligned patches carry one of those types each, written exactly as the
+The case (``localPatchTypes``, built by :func:`_box` from the turbulence tests'
+:data:`~turbulence._parity_case.TURBULENCE_BOX`) is a unit cube of 2 x 2 x 2 cells
+whose six axis-aligned patches carry one of those types each, written exactly as the
 tutorials write them (``simpleCar``'s ramped intake, ``TJunction``'s ``p0`` time
 table, ``oscillatingInletACMI2D``'s wall ``value``). Axis-aligned patches make the
 face normals the axis unit vectors, so the expected values below are exact, not
@@ -24,7 +25,7 @@ translation must discard — and ``surfaceNormalFixedValue`` ignores the ``ramp`
 Function1, which OpenFOAM evaluates to 0 at t=0. Each must announce itself, so the
 notices are asserted too.
 
-A sibling case (``cases/freestreamPatchTypes``) covers the far-field family that
+A sibling case (``freestreamPatchTypes``) covers the far-field family that
 stopped ``simpleFoam/airFoil2D``: ``freestreamVelocity``, ``freestreamPressure`` and
 scalar ``freestream``. Every one of them carries a ``freestreamValue`` away from its
 internal field, so an expectation of the internal value can only come from the
@@ -46,13 +47,114 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from turbulence._parity_case import (
+    TURBULENCE_BOX,
+    TURBULENCE_SCHEMES,
+    TURBULENCE_SOLVERS,
+    box_mesh,
+)
 
-from neofoam.tooling.casebuild import from_template, patch
+from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch, write
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_local_patch_types_worker.py"
-_CASE = _HERE / "cases" / "localPatchTypes"
-_FREESTREAM_CASE = _HERE / "cases" / "freestreamPatchTypes"
+
+#: The patches of the base's unit cube; the three of :data:`WALLS` are ``wall`` patches.
+PATCHES = ("xMin", "xMax", "yMin", "yMax", "zMin", "zMax")
+WALLS = ("yMax", "zMin", "zMax")
+
+#: Nothing is solved here (the fields are only read), but the runtime reads
+#: ``fvSolution``, so it carries one plain entry per field.
+_FIELD_SOLVERS = {
+    "solvers.p": {"solver": "PCG", "preconditioner": "diagonal", "tolerance": 1e-06, "relTol": 0},
+    "solvers.U": {"solver": "PBiCGStab", "preconditioner": "DILU", "tolerance": 1e-06, "relTol": 0},
+    "PIMPLE.nCorrectors": 1,
+}
+
+
+def _pressure(patches: dict[str, dict[str, object]]) -> Step:
+    """Write ``0/p`` on an internal field of 5: *patches* as given, the rest zeroGradient."""
+    header = {"version": 2.0, "format": "ascii", "class": "volScalarField", "object": "p"}
+    boundary = {name: patches.get(name, {"type": "zeroGradient"}) for name in PATCHES}
+    return write(
+        "0/p",
+        {
+            "FoamFile": header,
+            "dimensions": "[0 2 -2 0 0 0 0]",
+            "internalField": "uniform 5",
+            "boundaryField": boundary,
+        },
+    )
+
+
+def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) -> Pipeline:
+    """The 2 x 2 x 2 unit cube, ``0/U`` (1 2 3) with the *velocity* patches, and ``0/p``.
+
+    Every patch is axis-aligned, so its face normals are exactly the axis unit vectors
+    the expectations below are written against. The base's turbulence schemes and
+    solvers go: nothing here reads them.
+    """
+    return (
+        from_template(TURBULENCE_BOX)
+        | box_mesh((2, 2, 2), WALLS)
+        | patch("0/U", velocity, internalField="uniform (1 2 3)")
+        | _pressure(pressure)
+        | patch("system/fvSchemes", remove=TURBULENCE_SCHEMES)
+        | patch(
+            "system/fvSolution",
+            _FIELD_SOLVERS,
+            remove=[*TURBULENCE_SOLVERS, "PIMPLE.momentumPredictor"],
+        )
+    )
+
+
+#: The four local types on ``0/U``; ``xMax`` keeps the base's zeroGradient.
+#:
+#: * ``xMin``: refValue and ramp as the simpleFoam/simpleCar intake writes them.
+#: * ``yMax``: a non-zero ``value`` the static-mesh translation must discard.
+LOCAL_VELOCITY: dict[str, object] = {
+    "boundaryField.xMin": {
+        "type": "surfaceNormalFixedValue",
+        "refValue": "uniform 1.2",
+        "ramp": "table ((0 0) (10 1))",
+    },
+    "boundaryField.yMin": {"type": "slip"},
+    "boundaryField.yMax": {"type": "movingWallVelocity", "value": "uniform (3 0 0)"},
+    "boundaryField.zMin": {"type": "noSlip"},
+    "boundaryField.zMax": {"type": "noSlip"},
+}
+
+#: ``p0`` as a time table, as pimpleFoam/RAS/TJunction writes it: the start-time entry
+#: (10) is what the patch must hold, not the later one (40) and not the internal field
+#: an extrapolating fallback would give.
+LOCAL_PRESSURE: dict[str, dict[str, object]] = {
+    "xMax": {"type": "uniformTotalPressure", "p0": "table ((0 10) (1 40))"},
+}
+
+#: The far field as simpleFoam/airFoil2D writes it, except that the freestreamValue
+#: differs from the internal field: the expectation then tells the fixedValue
+#: translation apart from a zeroGradient fallback.
+FREESTREAM_VELOCITY: dict[str, object] = {
+    "boundaryField.xMin": {
+        "type": "freestreamVelocity",
+        "freestreamValue": "uniform (25.75 3.62 0)",
+    },
+    **{f"boundaryField.{name}": {"type": "noSlip"} for name in ("yMin", "yMax", "zMin", "zMax")},
+}
+
+#: Both freestream forms carry a freestreamValue away from the internal field, so an
+#: expectation of the internal value can only come from the Neumann behaviour each one
+#: translates to.
+FREESTREAM_PRESSURE: dict[str, dict[str, object]] = {
+    "xMax": {"type": "freestreamPressure", "freestreamValue": "uniform 11"},
+    "yMin": {"type": "freestream", "freestreamValue": "uniform 13"},
+}
+
+#: The two cases, by the name their messages carry.
+PIPELINES = {
+    "localPatchTypes": _box(LOCAL_VELOCITY, LOCAL_PRESSURE),
+    "freestreamPatchTypes": _box(FREESTREAM_VELOCITY, FREESTREAM_PRESSURE),
+}
 
 #: ``0/U`` internal field — every expectation below is derived from it.
 INTERNAL_U = (1.0, 2.0, 3.0)
@@ -84,7 +186,7 @@ EXPECTED_P = {
     "zMax": 5.0,
 }
 
-#: The far-field velocities of ``cases/freestreamPatchTypes``, whose internal field is
+#: The far-field velocities of ``freestreamPatchTypes``, whose internal field is
 #: also :data:`INTERNAL_U`.
 #:
 #: * ``xMin``: freestreamVelocity — exactly its ``freestreamValue``, which the case
@@ -100,7 +202,7 @@ FREESTREAM_EXPECTED_U = {
     "zMax": (0.0, 0.0, 0.0),
 }
 
-#: The far-field pressures of ``cases/freestreamPatchTypes`` on an internal field of 5.
+#: The far-field pressures of ``freestreamPatchTypes`` on an internal field of 5.
 #:
 #: * ``xMax``: freestreamPressure is translated to zeroGradient, so its
 #:   ``freestreamValue`` of 11 must not appear — it holds the internal value.
@@ -137,12 +239,12 @@ FREESTREAM_NOTICES = (
     "freestream on patch 'yMin'",
 )
 
-#: One entry per case: the case directory, its two expectation tables and the notices
+#: One entry per case: the case name, its two expectation tables and the notices
 #: its approximations owe the user.
 CASES = [
-    pytest.param(_CASE, EXPECTED_U, EXPECTED_P, LOCAL_NOTICES, id="localPatchTypes"),
+    pytest.param("localPatchTypes", EXPECTED_U, EXPECTED_P, LOCAL_NOTICES, id="localPatchTypes"),
     pytest.param(
-        _FREESTREAM_CASE,
+        "freestreamPatchTypes",
         FREESTREAM_EXPECTED_U,
         FREESTREAM_EXPECTED_P,
         FREESTREAM_NOTICES,
@@ -178,9 +280,9 @@ def _read_fields(case: Path) -> subprocess.CompletedProcess[str]:
 
 @pytest.fixture
 def staged_case(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
-    """A writable copy of the requested case (never mutate the checked-in one)."""
-    case = Path(request.param)
-    return from_template(case).build_at(tmp_path / case.name).path
+    """The requested case, built in *tmp_path* under its name."""
+    name = request.param
+    return PIPELINES[name].build_at(tmp_path / name).path
 
 
 @pytest.mark.parametrize(
@@ -241,9 +343,8 @@ def test_untranslated_patch_type_still_fails_naming_the_type_and_patch(tmp_path:
     a near-miss for the ``pressureInletOutletVelocity`` it does), so the read gets
     past OpenFOAM's own run-time selection and reaches the translation gate.
     """
-    case = (
-        from_template(_CASE) | patch("0/U", **{"boundaryField.yMax.type": "pressureInletVelocity"})
-    ).build_at(tmp_path / "untranslatedPatchType")
+    velocity = {**LOCAL_VELOCITY, "boundaryField.yMax.type": "pressureInletVelocity"}
+    case = _box(velocity, LOCAL_PRESSURE).build_at(tmp_path / "untranslatedPatchType")
 
     result = _read_fields(case.path)
 

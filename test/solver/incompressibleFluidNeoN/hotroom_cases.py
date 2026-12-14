@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, Step, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, Step, from_template, patch, write
 
 HOTROOM = Path(__file__).parents[3] / "tutorials" / "hotRoom"
 
@@ -22,16 +22,29 @@ _CONVERGED = {
 
 _CONVERGED_ASYMMETRIC = {**_CONVERGED, "solver": "PBiCGStab"}
 
-# The Final entries are set too: the tutorial's ``$p_rgh``/``$U`` copies are expanded on read.
+# fvSolution is written as a whole: patch refuses the tutorial's, which holds ``$p_rgh``/``$U``.
 _BASE: tuple[Step, ...] = (
     patch("system/controlDict", endTime=6, writeInterval=1, writePrecision=17),
-    patch(
+    write(
         "system/fvSolution",
-        **{
-            "solvers.p_rgh": _CONVERGED,
-            "solvers.p_rghFinal": _CONVERGED,
-            'solvers."(U|T|k|epsilon|R)"': _CONVERGED_ASYMMETRIC,
-            'solvers."(U|T|k|epsilon|R)Final"': _CONVERGED_ASYMMETRIC,
+        {
+            "solvers": {
+                "p_rgh": _CONVERGED,
+                "p_rghFinal": _CONVERGED,
+                '"(U|T|k|epsilon|R)"': _CONVERGED_ASYMMETRIC,
+                '"(U|T|k|epsilon|R)Final"': _CONVERGED_ASYMMETRIC,
+            },
+            "PIMPLE": {
+                "momentumPredictor": True,
+                "nOuterCorrectors": 1,
+                "nCorrectors": 2,
+                "nNonOrthogonalCorrectors": 0,
+                "pRefCell": 0,
+                "pRefValue": 0,
+            },
+            "relaxationFactors": {
+                "equations": {'"(U|T|k|epsilon|R)"': 1, '"(U|T|k|epsilon|R)Final"': 1},
+            },
         },
     ),
 )

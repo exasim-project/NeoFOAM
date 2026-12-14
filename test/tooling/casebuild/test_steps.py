@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for the built-in steps: ``patch``, ``configs`` (meshing → ``test_meshing``).
+"""Unit tests for the built-in steps: ``patch``, ``write``, ``copy``, ``configs``.
+
+Meshing steps are tested in ``test_meshing``.
 
 Each step is exercised against a materialized :class:`CaseDir` staged from the
 committed ``cavity`` template. Configs are built the way production does, from
@@ -11,20 +13,32 @@ The ``regexKeys`` template ships an ``fvSolution`` holding double-quoted regex k
 A double-quoted key in a patch address names that regex entry itself (a pybFoam
 ``Pattern``), so patching or removing one lands on the existing entry, for a
 sub-dict and a scalar value alike.
+
+The ``macros`` template holds one file per macro form: a ``$p;`` entry (``fvSolution``),
+an ``#include`` (``controlDict``), the scoped ``$..a``, ``$.a`` and ``$:a``, ``${a}``,
+``$!a``, ``#includeEtc``, a ``#{ ... #}`` verbatim block, and the quoted keys ``"$a"``
+and ``"#?q"``, which OpenFOAM still reads as a variable and a directive. A rewrite through
+pybFoam would expand or abort on each, so ``patch`` refuses them; its ``fvSchemes`` spells
+``$`` and ``#`` only in comments, quoted regex keys and a quoted value.
 """
 
+import json
+import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import pybFoam as pyf
 import pytest
+import yaml
 
 from neofoam.framework.solver.configurations import configurations
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
-from neofoam.tooling.casebuild import CaseDir, configs, patch
+from neofoam.tooling.casebuild import CaseDir, configs, copy, patch, write
 
 CAVITY = Path(__file__).parent / "cases" / "cavity"
 REGEX_KEYS = Path(__file__).parent / "cases" / "regexKeys"
+MACROS = Path(__file__).parent / "cases" / "macros"
 
 
 def _staged(tmp_path: Path, template: Path = CAVITY) -> CaseDir:
@@ -51,7 +65,7 @@ def test_patch_merges_dict_and_kwargs_with_kwargs_winning(tmp_path: Path) -> Non
 
 def test_patch_missing_file_raises(tmp_path: Path) -> None:
     case = _staged(tmp_path)
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FileNotFoundError, match=r"doesNotExist: .*write\(\)"):
         patch("system/doesNotExist", endTime=1.0)(case)
 
 
@@ -136,3 +150,97 @@ def test_patch_sets_a_scalar_under_a_quoted_regex_key(tmp_path: Path) -> None:
     equations = relaxation.subDict("relaxationFactors").subDict("equations")
     assert _keys(equations) == [".*"]  # the regex entry itself, not a second key
     assert equations.get[float](pyf.Pattern(".*")) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "macro"),
+    [
+        ("system/fvSolution", "$p;"),
+        ("system/controlDict", "#include"),
+        ("system/scopedParent", "$..a;"),
+        ("system/scopedLocal", "$.a;"),
+        ("system/scopedRoot", "$:a;"),
+        ("system/braced", "${a};"),
+        ("system/bang", "$!a;"),
+        ("system/includeEtc", "#includeEtc"),
+        ("system/verbatim", "#{"),
+        ("system/quotedVariable", '"$a"'),
+        ("system/quotedDirective", '"#?q"'),
+        ("system/quotedNestedKey", '"$a"'),
+    ],
+)
+def test_patch_rejects_a_file_holding_a_macro(tmp_path: Path, rel_path: str, macro: str) -> None:
+    case = _staged(tmp_path, MACROS)
+    before = (case.path / rel_path).read_text()
+    with pytest.raises(ValueError, match=re.escape(macro)):
+        patch(rel_path, endTime=1.0)(case)
+    assert (case.path / rel_path).read_text() == before  # nothing expanded on disk
+
+
+def test_patch_ignores_macro_text_in_comments_and_quoted_keys(tmp_path: Path) -> None:
+    case = _staged(tmp_path, MACROS)
+    patch("system/fvSchemes", **{"ddtSchemes.default": "CrankNicolson 0.5"})(case)
+    d = pyf.dictionary.read(str(case.path / "system" / "fvSchemes"))
+    assert d.subDict("ddtSchemes").get[str]("default") == "CrankNicolson 0.5"
+
+
+def test_write_text_writes_the_file_as_given(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    text = (REGEX_KEYS / "system" / "fvSolution").read_text()
+    write("system/fvSolution", text)(case)
+    assert (case.path / "system" / "fvSolution").read_text() == text
+
+
+def test_write_mapping_creates_a_dictionary_with_a_header(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    write("constant/dynamicMeshDict", {"dynamicFvMesh": "staticFvMesh"})(case)
+    d = pyf.dictionary.read(str(case.path / "constant" / "dynamicMeshDict"))
+    assert d.get[pyf.Word]("dynamicFvMesh") == "staticFvMesh"
+    assert d.subDict("FoamFile").get[pyf.Word]("object") == "dynamicMeshDict"
+
+
+def test_write_mapping_replaces_an_existing_file(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    write("system/controlDict", {"endTime": 3.0})(case)
+    d = pyf.dictionary.read(str(case.path / "system" / "controlDict"))
+    assert d.get[float]("endTime") == 3.0  # written and read back exactly
+    assert not d.found("deltaT")  # the template's other entries are gone
+
+
+def test_write_mapping_foamfile_entry_replaces_the_header(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    write("constant/g", {"FoamFile": {"class": "uniformDimensionedVectorField"}})(case)
+    header = pyf.dictionary.read(str(case.path / "constant" / "g")).subDict("FoamFile")
+    assert _keys(header) == ["class"]  # replaced, not merged into the default header
+    assert header.get[pyf.Word]("class") == "uniformDimensionedVectorField"
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "load"),
+    [
+        ("constant/settings.json", json.loads),
+        ("constant/settings.yaml", yaml.safe_load),
+        ("constant/settings.yml", yaml.safe_load),
+    ],
+)
+def test_write_mapping_writes_the_format_of_the_suffix(
+    tmp_path: Path, rel_path: str, load: Callable[[str], object]
+) -> None:
+    case = _staged(tmp_path)
+    write(rel_path, {"solver": {"nCorrectors": 2}})(case)
+    assert load((case.path / rel_path).read_text()) == {"solver": {"nCorrectors": 2}}
+
+
+def test_copy_file_replaces_the_case_file(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    source = REGEX_KEYS / "system" / "fvSolution"
+    copy(source, "system/fvSolution")(case)
+    assert (case.path / "system" / "fvSolution").read_bytes() == source.read_bytes()
+
+
+def test_copy_directory_merges_into_the_case(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    copy(REGEX_KEYS, ".")(case)
+    fv_solution = (case.path / "system" / "fvSolution").read_bytes()
+    assert fv_solution == (REGEX_KEYS / "system" / "fvSolution").read_bytes()
+    assert (case.path / "system" / "blockMeshDict").is_file()  # the template's own file stays

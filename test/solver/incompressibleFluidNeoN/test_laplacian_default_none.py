@@ -8,71 +8,54 @@ no fall-through to ``default``. An unnamed surface interpolation is called
 ``interpolated_<source>`` (``interpolated_tmp`` for ``nut + nu``), so a run whose
 diffusivity names drift from the declared ``laplacian(nuEff,U)`` / ``laplacian(DkEff,k)``
 / ... keys dies with ``Key not found``. A ``default`` entry hides that, and tutorials
-carry one. The case (``cases/laplacianDefaultNone``) is ``cases/turbulentBox`` with
-such a ``laplacianSchemes``. Its discretisation is unchanged, and
-``test_turbulence_vs_incompressibleFluid`` already covers the values, so this only
-checks that each model runs to the end.
-
-Each run is a subprocess because NeoN/Kokkos and OpenFOAM keep per-process global
-state.
+carry one. The case is ``turbulent_box`` with such a ``laplacianSchemes``. Its
+discretisation is unchanged, and ``test_turbulence_vs_incompressibleFluid`` already
+covers the values, so this only checks that each model runs to the end.
 """
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver
 
-_HERE = Path(__file__).parent
-_BOX = _HERE / "cases" / "turbulentBox"
-_DELTA = _HERE / "cases" / "laplacianDefaultNone"
+from neofoam.tooling.casebuild import patch
+
+from .turbulent_box_case import turbulent_box
 
 MODELS = ["laminar", "kEpsilon", "kOmegaSST", "SpalartAllmaras"]
 
-#: turbulentBox's endTime (20 steps of 5e-05).
-FINAL_TIME = "0.001"
+#: turbulent_box's endTime (20 steps of 5e-05).
+FINAL_TIME = 0.001
 
-
-def _prepare_case(model: str, dest: Path) -> None:
-    """Copy the box, lay the ``default none`` fvSchemes over it, select the model, mesh it."""
-    shutil.copytree(_BOX, dest, ignore=shutil.ignore_patterns("models"))
-    shutil.copytree(_DELTA, dest, dirs_exist_ok=True)
-    shutil.copyfile(
-        _BOX / "models" / model / "turbulenceProperties",
-        dest / "constant" / "turbulenceProperties",
-    )
-    result = subprocess.run(
-        ["blockMesh", "-case", str(dest)], capture_output=True, text=True, timeout=120
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
+#: Every key the operations declare, so a diffusivity whose field name differs from its
+#: declared key fails the lookup. The turbulence keys cover all four models.
+_DECLARED_KEYS_ONLY = patch(
+    "system/fvSchemes",
+    {
+        "laplacianSchemes.default": "none",
+        **{
+            f"laplacianSchemes.{key}": "Gauss linear uncorrected"
+            for key in (
+                "laplacian(nuEff,U)",
+                "laplacian(rAUf,p)",
+                "laplacian(DkEff,k)",
+                "laplacian(DepsilonEff,epsilon)",
+                "laplacian(DomegaEff,omega)",
+                "laplacian(DnuTildaEff,nuTilda)",
+            )
+        },
+    },
+)
 
 
 @pytest.mark.parametrize("model", MODELS)
 def test_runs_with_only_declared_laplacian_keys(model: str, tmp_path: Path) -> None:
-    case = tmp_path / model
-    _prepare_case(model, case)
+    case = (turbulent_box(model) | _DECLARED_KEYS_ONLY).build_at(tmp_path / model)
 
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
-        ],
-        cwd=str(case),
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    run = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
 
-    assert result.returncode == 0, (
-        f"laplacianDefaultNone ({model}) failed (rc={result.returncode}):\n"
-        f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
-    assert (case / FINAL_TIME / "U").is_file(), f"{model}: no final time {FINAL_TIME} written"
-    assert "nan" not in (case / FINAL_TIME / "U").read_text(), f"{model}: U holds nan"
+    assert run.time == pytest.approx(FINAL_TIME, rel=1e-12)
+    assert np.isfinite(run.U).all()
