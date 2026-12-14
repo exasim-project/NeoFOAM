@@ -31,6 +31,7 @@ from neofoam.solver.incompressibleFluidNeoN.neon_fv_solution import (
     declared_solvers,
     fill_fv_solution,
 )
+from neofoam.tooling.casebuild import patch
 from neofoam.turbulence.models.kEpsilon import KEpsilonFvSolution
 from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 
@@ -131,3 +132,18 @@ def test_fill_writes_an_open_solver_label_as_a_neon_int() -> None:
     fill_fv_solution(fv_solution, [sub], case)
 
     assert fv_solution.subDict("solvers").subDict("U").get_int("nSweeps") == 2
+
+
+def test_fill_ignores_a_relaxationfactors_that_is_no_dictionary(tmp_path: Path) -> None:
+    """``relaxationFactors 0.7;`` relaxes nothing, as in OpenFOAM, and does not stop the run."""
+    case = (
+        regex_solver_keys_case()
+        | patch("system/fvSolution", remove=["relaxationFactors"])
+        | patch("system/fvSolution", relaxationFactors=0.7)
+    )
+    fv_solution = nn.Dictionary()
+
+    fill_fv_solution(fv_solution, _SLICES, case.build_at(tmp_path / "malformed").path)
+
+    assert fv_solution.contains("solvers")
+    assert not fv_solution.contains("relaxationFactors")

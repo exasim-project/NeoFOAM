@@ -108,9 +108,12 @@ def _section(target: Any, path: tuple[str, ...]) -> Any:
 
 
 def _at(values: dict[str, Any], path: tuple[str, ...]) -> dict[str, Any]:
-    """The entries of ``values`` at ``path``; none where it is missing."""
+    """The entries of ``values`` at ``path``; none where it is missing or no dictionary."""
     for key in path:
-        values = values.get(key, {})
+        section = values.get(key)
+        if not isinstance(section, dict):
+            return {}
+        values = section
     return values
 
 
