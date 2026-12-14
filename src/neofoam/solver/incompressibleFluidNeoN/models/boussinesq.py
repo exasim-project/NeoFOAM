@@ -238,12 +238,17 @@ def build(config: BoussinesqConfig) -> list[InitStep]:
     def read(name: str) -> Callable[[dict[str, object]], nn.ScalarVolumeField]:
         def create(ctx: dict[str, object]) -> nn.ScalarVolumeField:
             _load_generic_patch_fields()
-            return nfb.read_scalar_volume_field(ctx["_neon_runtime"], name)
+            return cast(
+                nn.ScalarVolumeField, nfb.read_scalar_volume_field(ctx["_neon_runtime"], name)
+            )
 
         return create
 
     def create_rhok(ctx: dict[str, object]) -> nn.ScalarVolumeField:
-        rhok = nfb.create_uniform_volume_field(ctx["_neon_runtime"], "rhok", 1.0)
+        rhok = cast(
+            nn.ScalarVolumeField,
+            nfb.create_uniform_volume_field(ctx["_neon_runtime"], "rhok", 1.0),
+        )
         _update_rhok_field(rhok, cast(nn.ScalarVolumeField, ctx["fields.T"]), config)
         return rhok
 
@@ -267,7 +272,9 @@ def build(config: BoussinesqConfig) -> list[InitStep]:
     def initialise_p(ctx: dict[str, object]) -> None:
         p = cast(nn.ScalarVolumeField, ctx["fields.p"])
         rhok = cast(nn.ScalarVolumeField, ctx["fields.rhok"])
-        p[:] = cast(nn.ScalarVolumeField, ctx["fields.p_rgh"]) + rhok * ctx["fields.gh"]
+        p[:] = cast(nn.ScalarVolumeField, ctx["fields.p_rgh"]) + rhok * cast(
+            nn.ScalarVolumeField, ctx["fields.gh"]
+        )
         reference = cast(PressureReference, ctx["models.pressure_reference"])
         if reference.needs_ref:
             p += reference.value - nfb.cell_value(p, reference.cell)
