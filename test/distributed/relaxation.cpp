@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2023 - 2026 NeoN authors
 
 // The relaxation cases of NeoN's test/distributed/operator.cpp, ported when relaxation moved from
-// NeoN to NeoFOAM. GENERATE_INPUT, Approx and Equals are copied from NeoN's test helpers.
+// NeoN to NeoFOAM. GENERATE_INPUT, Approx and equals are copied from NeoN's test helpers.
 
 #define CATCH_CONFIG_RUNNER // Define this before including catch.hpp to create
                             // a custom main
@@ -90,7 +90,7 @@ private:
 };
 
 template<typename Expected, typename Predicate>
-auto Equals(Expected expected, Predicate pred)
+auto equals(Expected expected, Predicate pred)
 {
     return EqualsMatcher<Expected, Predicate> {std::move(expected), pred};
 }
@@ -228,7 +228,7 @@ TEMPLATE_TEST_CASE(
     INFO("rank " << mpiEnviron.rank() << " alpha " << alpha);
     REQUIRE_THAT(
         diagonalOf<ValueType>(lsPart),
-        Equals(take(diagonalOf<ValueType>(ls), {first, first + nCellsLocal}), Approx {1e-9})
+        equals(take(diagonalOf<ValueType>(ls), {first, first + nCellsLocal}), Approx {1e-9})
     );
 }
 
@@ -275,10 +275,10 @@ TEMPLATE_TEST_CASE(
     auto expected = oneDPartitionField(psi, meshPart, mpiEnviron);
 
     INFO("rank " << mpiEnviron.rank() << " alpha " << alpha);
-    REQUIRE_THAT(psiPart.internalVector(), Equals(expected.internalVector(), Approx {1e-12}));
+    REQUIRE_THAT(psiPart.internalVector(), equals(expected.internalVector(), Approx {1e-12}));
     REQUIRE_THAT(
         psiPart.boundaryData().value(),
-        Equals(expected.boundaryData().value(), Approx {1e-12})
+        equals(expected.boundaryData().value(), Approx {1e-12})
     );
 }
 
