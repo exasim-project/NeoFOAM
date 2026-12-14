@@ -3,12 +3,11 @@
 
 """One-role-per-process worker for the NeoN local-patch-type translation test.
 
-Exactly one ``Foam::Time`` per process, so meshing and the field read each run in
-their own process and hand their result to the parent through a file.
+The field read runs in a process of its own, on the case the test meshed, and hands its
+result to the parent through a file.
 
-Roles (``python _local_patch_types_worker.py <role> <case_dir>``):
+Roles (``python _local_patch_types_worker.py <role>``, run in the case directory):
 
-* ``mesh``   — generate the block mesh.
 * ``fields`` — read ``0/U`` and ``0/p`` through the NeoN field reader and save the
   boundary values, split per patch, to ``U_boundary.npz`` / ``p_boundary.npz``.
   An unsupported patch type aborts here instead.
@@ -26,15 +25,6 @@ import numpy as np
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
-
-os.environ.setdefault("FOAM_SIGFPE", "false")
-
-
-def role_mesh(case: Path) -> None:
-    """Generate the block mesh from ``system/blockMeshDict``."""
-    time = pyf.Time(str(case.parent), case.name)
-    block_dict = pyf.dictionary.read(str(case / "system" / "blockMeshDict"))
-    pyf.meshing.generate_blockmesh(time, block_dict, False, "constant")
 
 
 def _per_patch(runtime: Any, values: np.ndarray) -> dict[str, np.ndarray]:
@@ -72,12 +62,11 @@ def role_fields(case: Path) -> None:
         np.savez(case / f"{name}_boundary.npz", **_per_patch(rt, host))
 
 
-_ROLES = {"mesh": role_mesh, "fields": role_fields}
+_ROLES = {"fields": role_fields}
 
 
 def main() -> None:
-    role, case_dir = sys.argv[1], Path(sys.argv[2])
-    _ROLES[role](case_dir)
+    _ROLES[sys.argv[1]](Path.cwd())
     # Result is already on disk; NeoN/Kokkos + OpenFOAM teardown at interpreter exit
     # is fragile, so exit hard.
     sys.stdout.flush()

@@ -11,15 +11,16 @@ fields (velocity, pressure and the turbulence fields the model owns) cell-by-cel
 
 The case is the turbulence tests' no-wall-function box
 (:data:`~turbulence._parity_case.TURBULENCE_BOX`, one ``wall`` patch so wallDist is
-defined) with the committed seeded ``0/`` fields of ``cases/turbulentBox/0``
-(divergence-free random ``U`` + random ``k``/``epsilon``/``nuTilda``/``omega``) and
+defined) with the seeded ``0/`` fields of
+:data:`~turbulence._parity_case.SEEDED_TURBULENCE` (divergence-free random ``U`` +
+random ``k``/``epsilon``/``nuTilda``/``omega``), ``U`` held at zero on every patch, and
 every linear solve driven to a very tight tolerance — both backends then discretise
 the same equations and converge to the same solution, so the comparison measures
 discretisation parity of the full PIMPLE + turbulence step, not linear-solver
 residuals.
 
 Process hygiene follows the established comparison tests: each solver runs in
-its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
+its own subprocess (NeoN/Kokkos per-process global state), and each
 field is read back in its own subprocess too (``run_solver``).
 
 Tolerance: ``pytest.approx`` takes ``max(RTOL * |reference|, atol)`` per cell, which
@@ -30,9 +31,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
+
+from solver.incompressibleFluidNeoN._peak_scaled import assert_fields_match_to_peak
 
 from .turbulent_box_case import turbulent_box
 
@@ -61,10 +63,6 @@ def test_neon_turbulence_solver_matches_incompressibleFluid(
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in fields:
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
-            f"{model}: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon, incompressibleFluid, fields, rel=RTOL, abs_scale=ATOL_SCALE, label=model
+    )

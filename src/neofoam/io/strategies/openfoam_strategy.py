@@ -71,7 +71,8 @@ def foam_key(key: str) -> Union[str, pyf.Pattern]:
 WRITE_DISPATCH: dict[type, Callable[[Any, Any, Any], None]] = {
     str: lambda d, key, v: d.set(key, v),
     int: lambda d, key, v: d.set(key, v),
-    float: lambda d, key, v: d.set(key, v),
+    # As text: pybFoam's set(float) rounds to OpenFOAM's current write precision.
+    float: lambda d, key, v: d.set(key, repr(v)),
     bool: lambda d, key, v: d.set(key, "yes" if v else "no"),
 }
 

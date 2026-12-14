@@ -10,11 +10,8 @@ ABI pybFoam was built with. A build with isolation reads ``[build-system]``, one
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
-
-import pytest
-
-tomllib = pytest.importorskip("tomllib")  # standard library from Python 3.11 on
 
 _PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 

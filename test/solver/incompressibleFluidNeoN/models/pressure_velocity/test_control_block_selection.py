@@ -28,9 +28,8 @@ here.
 The case is ``CASES["setup_pimple"]`` — the same laminar lid-driven cavity the PIMPLE
 path runs (no turbulence/wallDist confound), with its ``PIMPLE`` block swapped for
 a ``PISO`` one, so nothing but the control-block selection differs.
-Initialization runs in an isolated subprocess: NeoN/Kokkos + OpenFOAM keep
-per-process global state that a second in-process ``Foam::Time`` would corrupt,
-and a FOAM fatal error calls ``::exit()`` — a subprocess turns that into a
+Initialization runs in an isolated subprocess: NeoN/Kokkos keep per-process global
+state, and a FOAM fatal error calls ``::exit()`` — a subprocess turns that into a
 return code the assertions can inspect instead of tearing down pytest. The
 whole StagedInitRunner executes its lazy steps eagerly, so ``initialize()``
 alone (no time-stepping) reaches both init steps under test.

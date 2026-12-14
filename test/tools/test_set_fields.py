@@ -6,8 +6,8 @@
 The unit checks fake the two ``neofoam.preprocess`` entry points and hand the step a
 mesh that is nothing but a ``time()``, so no case is read and no mesh is built; the
 end-to-end checks run the real ``neofoam preprocess`` pipeline (``blockMesh`` →
-``setFields``) over ``test/preprocess/cases/box`` — a unit box cut into 4x4x1 cells
-whose ``0/alpha.water`` is deliberately a wrong uniform 0.5, so the assertion fails
+``setFields``) over :data:`~preprocess._box_case.SET_FIELDS_BOX` — a unit box cut into
+4x4x1 cells whose ``0/alpha.water`` is deliberately a wrong uniform 0.5, so the assertion fails
 unless the tool wrote the field. Cell centres sit at x = 0.125/0.375/0.625/0.875, so
 the case's declared region ``x <= 0.5`` is the two left-hand columns — the pre-written
 ``_IN_REGION``.
@@ -20,11 +20,11 @@ region is applied *before* the YAML's, so the right-hand half keeps the script's
 **The restart guard** is what stops the same ``system/preprocess.yaml`` from
 re-initialising a continued run, and it is pinned twice: as a unit (a case holding an
 older time directory than the one the run starts from is a restart) and end to end,
-by overlaying ``cases/set_fields_restart/0.1`` — fields at a deliberately distinct
+by writing :data:`_RESTART_FIELDS` at 0.1 — fields at a deliberately distinct
 uniform 0.75 — and starting the run there. The values written at 0.1 must come back
 untouched.
 
-The case is copied into ``tmp_path`` first — preprocessing writes ``0/`` and
+The case is built in ``tmp_path`` first — preprocessing writes ``0/`` and
 ``constant/polyMesh`` — and the written field is read back through
 ``CaseDir.read_field``, on a ``Foam::Time`` of its own: the ``Foam::Time``
 ``run_preprocess`` built is gone by the time it returns, so reading through the
@@ -40,28 +40,47 @@ from typing import Any, Optional
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from preprocess._box_case import SET_FIELDS_BOX
 
+from neofoam.fields.bc import NoSlipBC, ZeroGradientBC
 from neofoam.framework.initialization import InitStepExecutionError
 from neofoam.framework.tools import ToolRuntime
 from neofoam.io.schema import tool_catalog
 from neofoam.solver.incompressibleFluid import incompressibleFluid
-from neofoam.tooling.casebuild import CaseDir, patch
+from neofoam.tooling.casebuild import ALL_PATCHES, CaseDir, Dim, empty, field, patch
 from neofoam.tools import available_tools, set_fields
 from neofoam.tools.run import run_preprocess
 from neofoam.tools.set_fields import SetFieldsStep, setFieldsTool
 
-BOX = Path(__file__).parents[1] / "preprocess" / "cases" / "box"
 SCRIPT_OVERLAY = Path(__file__).parent / "cases" / "set_fields_script"
-RESTART_OVERLAY = Path(__file__).parent / "cases" / "set_fields_restart"
 
-#: ``test/preprocess/cases/box``: the eight cells the declared region selects.
+#: ``SET_FIELDS_BOX``: the eight cells the declared region selects.
 _IN_REGION = np.array([True, True, False, False] * 4)
 
-#: ``cases/set_fields_restart/0.1``: what the earlier run left behind.
+#: The ``alpha.water`` an earlier run left behind at :data:`_RESTART_TIME`.
 _RESTART_ALPHA = 0.75
 
 #: The time the restart case is continued from.
 _RESTART_TIME = "0.1"
+
+#: What the earlier run left behind: fields at 0.1 deliberately distinct from 0/.
+_RESTART_FIELDS = (
+    empty()
+    | field(
+        "alpha.water",
+        dimensions=Dim.NONE,
+        internal=_RESTART_ALPHA,
+        bc={ALL_PATCHES: ZeroGradientBC()},
+        time=float(_RESTART_TIME),
+    )
+    | field(
+        "U",
+        dimensions=Dim.VELOCITY,
+        internal=(7.0, 7.0, 7.0),
+        bc={ALL_PATCHES: NoSlipBC()},
+        time=float(_RESTART_TIME),
+    )
+)
 
 
 class _Declaration:
@@ -238,8 +257,7 @@ def test_setfields_wraps_binding_failure(monkeypatch: pytest.MonkeyPatch, tmp_pa
 def test_preprocess_writes_the_declared_region_into_the_field(
     tmp_path: Path, script: bool, outside_the_region: float
 ) -> None:
-    case_dir = tmp_path / "box"
-    shutil.copytree(BOX, case_dir)
+    case_dir = SET_FIELDS_BOX.build_at(tmp_path / "box").path
     if script:
         shutil.copy(SCRIPT_OVERLAY / "system/setFields.py", case_dir / "system/setFields.py")
 
@@ -253,9 +271,7 @@ def test_preprocess_writes_the_declared_region_into_the_field(
 
 
 def test_preprocess_leaves_a_restarted_runs_fields_alone(tmp_path: Path) -> None:
-    case = CaseDir(tmp_path / "box")
-    shutil.copytree(BOX, case.path)
-    shutil.copytree(RESTART_OVERLAY / _RESTART_TIME, case.path / _RESTART_TIME)
+    case = (SET_FIELDS_BOX | _RESTART_FIELDS).build_at(tmp_path / "box")
     patch("system/controlDict", startTime=float(_RESTART_TIME))(case)
 
     run_preprocess(["preprocess", "-case", str(case.path)])
@@ -271,8 +287,7 @@ def test_preprocess_leaves_a_restarted_runs_fields_alone(tmp_path: Path) -> None
 
 
 def test_preprocess_can_be_rerun_on_a_binary_time_directory(tmp_path: Path) -> None:
-    case = CaseDir(tmp_path / "box")
-    shutil.copytree(BOX, case.path)
+    case = SET_FIELDS_BOX.build_at(tmp_path / "box")
     patch("system/controlDict", writeFormat="binary")(case)
 
     run_preprocess(["preprocess", "-case", str(case.path)])

@@ -8,8 +8,8 @@
 is active when the case has ``constant/radiationProperties`` (the checked-in overlay)
 and whose operation is placed after ``momentum``, the one step all three loops share.
 
-**Subprocess per run.** One ``Foam::Time`` per process, and the binding and the
-registration are global: running them in a worker keeps both out of this process.
+**Subprocess per run.** The binding and the registration are global: running them in a
+worker keeps both out of this process.
 
 **Expected calls.** The operation sits in the outer corrector loop, so it runs once
 per time step and outer corrector of the case.
@@ -58,9 +58,7 @@ def _neon_cavity(dest: Path) -> Path:
 
 
 def _vof_box(dest: Path) -> Path:
-    pipeline = (
-        DAM_BREAK_BOX | patch("system/controlDict", endTime=0.005, deltaT=0.005) | block_mesh()
-    )
+    pipeline = DAM_BREAK_BOX | patch("system/controlDict", endTime=0.005, deltaT=0.005)
     return pipeline.build_at(dest).path
 
 

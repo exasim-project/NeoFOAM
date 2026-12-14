@@ -5,8 +5,8 @@
 
 This is the contract the wizard / AI config-filling flows rely on: writing the
 predefined configs + ``0/`` fields (no copied files) yields a case the solver can
-actually run. We prove it by building a case with the preset configs and a
-committed blockMeshDict, meshing with blockMesh, and running a **single** solver
+actually run. We prove it by building a case with the preset configs and the
+``CAVITY_3X3`` box mesh, meshing with blockMesh, and running a **single** solver
 iteration — a missing or misconfigured config raises during init or the PIMPLE
 loop. Preset parameters (nu, lid velocity, time control) flow through to the
 written configs. Both incompressible solvers run the same preset case: the configs
@@ -21,27 +21,24 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from _helpers import run_solver
+from _templates.meshes import CAVITY_3X3
 
-from neofoam.tooling.casebuild import block_mesh, configs, from_template, patch
+from neofoam.tooling.casebuild import block_mesh, configs, empty, patch
 
 from .case_presets import CAVITY_PATCHES, lid_driven_cavity
-from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, use_linear_solver
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
 def test_cavity_preset_runs_one_iteration(tmp_path: Path, solver: str) -> None:
-    repo_root = Path(__file__).parent.parent.parent.parent
-    cavity_template = (
-        repo_root / "test" / "solver" / "incompressibleFluid" / "cases" / "lid_driven_cavity_3x3"
-    )
-
-    # Build case: copy template (has blockMeshDict), write configs, then mesh.
+    # Build case: write configs, then write the CAVITY_3X3 dict and mesh it.
     # Configs must be written before block_mesh() so fvSchemes/fvSolution are on disk.
     case = (
-        from_template(cavity_template)
+        empty()
         | configs(*lid_driven_cavity(end_time=0.001, delta_t=0.001))
         | patch("system/controlDict", writePrecision=16)
-        | block_mesh()
+        | block_mesh(CAVITY_3X3)
     ).build_at(tmp_path / "cavity")
 
     # The preset is complete: exactly the expected config + field files land on disk
@@ -59,15 +56,11 @@ def test_cavity_preset_runs_one_iteration(tmp_path: Path, solver: str) -> None:
 
     # The contract: the solver advances one step without a missing/mis-wired
     # config raising during init or the PIMPLE loop.
-    run_solver(solver, case.path, ginkgo_config=NEON_PRESSURE_AMG)
+    use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
+    run = run_solver(solver, case)
 
-    written = {
-        p.name
-        for p in case.path.iterdir()
-        if p.is_dir() and p.name not in {"0", "constant", "system"}
-    }
-    assert written, "solver wrote no time directory — it did not advance"
-    assert float(max(written, key=float)) == pytest.approx(0.001)
+    # run.time falls back to the initial 0 when the solver wrote no time directory.
+    assert run.time == pytest.approx(0.001), "solver wrote no time directory — it did not advance"
 
 
 def test_preset_parameters_flow_into_configs() -> None:

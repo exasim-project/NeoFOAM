@@ -4,9 +4,9 @@
 """Run the incompressibleVoF staged init once and dump what it built.
 
 Run as ``python _create_fields_worker.py <case_dir>``; writes
-``<case_dir>/create_fields.json``. One process owns exactly one ``Foam::Time``,
-so the whole LOAD -> RESOLVE -> BUILD pipeline is executed here in a single pass
-and every quantity the tests assert on is serialized to JSON.
+``<case_dir>/create_fields.json``. The whole LOAD -> RESOLVE -> BUILD pipeline is
+executed here in a single pass and every quantity the tests assert on is serialized to
+JSON.
 
 The pipeline is driven exactly as production does it (``SolverSpec._run_initialize``):
 ``create_init(case_dir)`` -> set ``runner.argv`` -> ``runner.run()``.

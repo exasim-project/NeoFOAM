@@ -7,7 +7,7 @@ The model owns the molecular viscosity field ``nu``. For a Newtonian fluid ``nu`
 is a constant, registered once at BUILD by the solver's ``create_fields`` from
 ``transportProperties``, so the model contributes **no per-step operation**. It is
 built the way the solver builds it (selected from its case); the constant-``nu``
-value is exercised end-to-end by ``test_laminar_comparison``. Config expectations
+value is exercised end-to-end by ``test_pimpleFoam_comparison``. Config expectations
 come from the case's ``expected.yaml`` — never a fabricated constructor argument.
 """
 

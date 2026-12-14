@@ -56,9 +56,8 @@ and for the closed case, with ``pRefValue - p[2] = 50 + 3379.97625``:
     p     = (3525.07125, 2400.0475, 50, -1075.02375)
     p_rgh = p - rho*gh = (3529.97625, 3629.97625, 3729.97625, 3829.97625)
 
-A process owns exactly one ``Foam::Time``, so each case is meshed and run
-through ``_pressure_reference_worker.py`` in its own subprocess, once per
-session, and the tests read the worker's JSON dump.
+Each case is meshed and run through ``_pressure_reference_worker.py`` in its own
+subprocess, once per session, and the tests read the worker's JSON dump.
 
 Tolerance: the expected values above are exact decimals, but the runtime path
 computes them through products of order 5e3 (``rho*gh``), so a handful of ulp
@@ -81,9 +80,9 @@ from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm i
     PimpleFvSchemes,
     PimpleFvSolution,
 )
-from neofoam.tooling.casebuild import block_mesh, patch
+from neofoam.tooling.casebuild import patch
 
-from ...conftest import CLOSED_BOX, OPEN_DOMAIN, build_case
+from ...conftest import CLOSED_BOX, OPEN_DOMAIN, VOF_FOUR_CELL_CHANNEL
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_pressure_reference_worker.py"
@@ -102,17 +101,16 @@ _RTOL = 1e-13
 #: default 0 value, so honouring the cell index and the value are separate
 #: claims. The open case drops both keys: its ``totalPressure`` inlet already
 #: pins the level, exactly as the interFoam damBreak tutorial does.
-CLOSED_REFERENCE = patch("system/fvSolution", **{"PIMPLE.pRefCell": 2, "PIMPLE.pRefValue": 50})
+CLOSED_REFERENCE = patch("system/fvSolution", {"PIMPLE.pRefCell": 2, "PIMPLE.pRefValue": 50})
 NO_REFERENCE = patch("system/fvSolution", remove=["PIMPLE.pRefCell", "PIMPLE.pRefValue"])
 
 
 def _run_worker(case_name: str, tmp_path_factory: pytest.TempPathFactory) -> Any:
-    case = build_case(
-        tmp_path_factory.mktemp(case_name) / "case",
-        *((CLOSED_BOX, CLOSED_REFERENCE) if case_name == "closed" else (OPEN_DOMAIN, NO_REFERENCE)),
-        block_mesh(),
+    variant = CLOSED_BOX | CLOSED_REFERENCE if case_name == "closed" else OPEN_DOMAIN | NO_REFERENCE
+    case = (
+        (VOF_FOUR_CELL_CHANNEL | variant).build_at(tmp_path_factory.mktemp(case_name) / "case").path
     )
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 @pytest.fixture(scope="session")

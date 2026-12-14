@@ -103,8 +103,7 @@ _VARIANTS: dict[str, tuple[Step, ...]] = {
             **{
                 "PIMPLE.nOuterCorrectors": 2,
                 "relaxationFactors.equations.T": 0.7,
-                "relaxationFactors.fields.p_rgh": 0.7,
-                "relaxationFactors.fields.p_rghFinal": 1,
+                "relaxationFactors.fields": {"p_rgh": 0.7, "p_rghFinal": 1},
             },
         ),
     ),

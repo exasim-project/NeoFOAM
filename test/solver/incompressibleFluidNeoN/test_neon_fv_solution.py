@@ -148,8 +148,8 @@ def buoyant_case_dir(tmp_path: Path) -> Path:
         "system/fvSolution",
         {
             'relaxationFactors.equations."(U|T|k|epsilon|R)"': 0.9,
-            'relaxationFactors.fields."p_rgh.*"': 0.7,
-            'PIMPLE.residualControl."(T|p_rgh)"': {"tolerance": 1e-6, "relTol": 0},
+            "relaxationFactors.fields": {'"p_rgh.*"': 0.7},
+            "PIMPLE.residualControl": {'"(T|p_rgh)"': {"tolerance": 1e-6, "relTol": 0}},
         },
     )
     return case.build_at(tmp_path / "hotRoom").path

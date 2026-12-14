@@ -38,7 +38,3 @@ class OtherConfig(BaseConfig):
 
 class StepConfig(BaseConfig):
     factor: float = 0.01
-
-
-class StubConfig(BaseConfig):
-    factor: float = 2.0

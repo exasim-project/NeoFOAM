@@ -8,24 +8,18 @@ port. Provides case setup, field loading via pybFoam, and field-level numerical
 comparison. OpenFOAM/pybFoam are treated as always available.
 
 Field reads go through ``CaseDir.read_field``, which stages each case's time
-folder and reads it on a ``Foam::Time`` of its own, so a read never sees the
-previous case's fields.
+folder and reads it on a ``Foam::Time`` of its own.
 """
 
-import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Dict, List, Literal, Mapping, Optional
 
 import numpy as np
+from _helpers import run_utility
 from foamlib import FoamFile
 
-from neofoam.solver.incompressibleFluid import run
-from neofoam.tooling.casebuild import CaseDir, write
-
-from .._run_case import cwd
+from neofoam.tooling.casebuild import CaseDir, block_mesh, write
 
 #: Two subdomains so the parallel tests run on a CI runner with only two cores.
 #: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
@@ -49,11 +43,6 @@ NEON_PRESSURE_AMG = (
     Path(__file__).parent / "cases" / "neonPressureAmg" / "system" / "gko" / "pressure-amg.json"
 )
 _PRESSURE_SOLVES = ("p", "pFinal", "p_rgh", "p_rghFinal")
-
-_NEON_DRIVER = (
-    "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])"
-)
-
 
 #: Limits per field name; :func:`assert_fields_match` defines the metrics.
 FieldLimits = Mapping[str, Mapping[Literal["atol", "rtol", "range", "l2"], float]]
@@ -98,43 +87,6 @@ def use_linear_solver(solver: str, case_dir: Path, ginkgo_config: Optional[Path]
             "l1ScaledResidual": True,
             **{key: block[key] for key in ("tolerance", "relTol", "maxIter") if key in block},
         }
-
-
-def run_solver(
-    solver: str,
-    case_dir: Path,
-    log_file: Optional[Path] = None,
-    ginkgo_config: Optional[Path] = None,
-) -> None:
-    """Run ``solver`` (one of :data:`SOLVERS`) in ``case_dir``; stdout to ``log_file`` if given.
-
-    ``ginkgo_config`` (e.g. :data:`NEON_PRESSURE_AMG`) replaces the pressure solver of
-    the NeoN run only, see :func:`use_linear_solver`.
-
-    incompressibleFluid runs in this process, as these suites always ran it. The NeoN
-    port runs in a subprocess: Kokkos initialises once per process and NeoN keeps
-    per-process state that a second run in one interpreter does not survive. The
-    subprocess inherits this environment, ``FOAM_SIGFPE`` included, so both solvers
-    run under the same floating-point trapping.
-    """
-    use_linear_solver(solver, case_dir, ginkgo_config)
-    if solver == "incompressibleFluid":
-        with cwd(case_dir):
-            run([solver], log_file=log_file)
-        return
-    assert solver == "incompressibleFluidNeoN", f"unknown solver {solver}"
-    with open(log_file or os.devnull, "w") as log:
-        result = subprocess.run(
-            [sys.executable, "-c", _NEON_DRIVER],
-            cwd=case_dir,
-            stdout=log,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=1800,
-        )
-    assert result.returncode == 0, (
-        f"{solver} failed in {case_dir} (rc={result.returncode}):\n{result.stderr[-3000:]}"
-    )
 
 
 def read_internal_fields(
@@ -184,22 +136,9 @@ def setup_case(
             shutil.rmtree(zero_dir)
         shutil.copytree(orig_dir, zero_dir)
 
-    result = subprocess.run(
-        ["blockMesh", "-case", str(test_case)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"blockMesh failed: {result.stderr}"
-
+    block_mesh()(CaseDir(test_case))
     if run_setfields:
-        result = subprocess.run(
-            ["setFields", "-case", str(test_case)],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        assert result.returncode == 0, f"setFields failed: {result.stderr}"
+        run_utility("setFields", test_case)
 
     control_dict = test_case / "system" / "controlDict"
     lines = control_dict.read_text().split("\n")
@@ -234,7 +173,7 @@ def get_time_directories(case_dir: Path) -> List[Path]:
 def assert_fields_match(
     case: Path, reference_case: Path, limits: FieldLimits, context: str = ""
 ) -> None:
-    """Hold each field, at the last time, to every limit given for it.
+    """Hold each field, at the last time of both cases, to every limit given for it.
 
     With ``d = |case - reference|``:
 
@@ -247,6 +186,9 @@ def assert_fields_match(
     reference_times = get_time_directories(reference_case)
     assert len(times) >= 2, f"{case}: no output time directories"
     assert len(reference_times) >= 2, f"{reference_case}: no output time directories"
+    assert times[-1].name == reference_times[-1].name, (
+        f"{context} times: {times[-1].name} and {reference_times[-1].name}"
+    )
 
     values = read_internal_fields(case, times[-1], list(limits))
     references = read_internal_fields(reference_case, reference_times[-1], list(limits))

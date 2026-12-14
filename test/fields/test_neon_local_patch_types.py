@@ -34,19 +34,18 @@ announce themselves: ``freestream`` is OpenFOAM's ``inletOutlet`` under another 
 name, but NeoN's ``inletOutlet`` degenerates to zeroGradient without a flux context,
 so the value is pinned instead of lost.
 
-The read runs in a subprocess (see :mod:`_local_patch_types_worker`): one
-``Foam::Time`` per process, and an unsupported type aborts the process rather than
-raising in-process.
+The read runs in a subprocess (see :mod:`_local_patch_types_worker`): an
+unsupported type aborts the process rather than raising in-process.
 """
 
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import FPE_TRAP_OFF, run_python
 from turbulence._parity_case import (
     TURBULENCE_BOX,
     TURBULENCE_SCHEMES,
@@ -54,7 +53,7 @@ from turbulence._parity_case import (
     box_mesh,
 )
 
-from neofoam.tooling.casebuild import Pipeline, Step, from_template, patch, write
+from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, patch, write
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_local_patch_types_worker.py"
@@ -95,7 +94,7 @@ def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) ->
     solvers go: nothing here reads them.
     """
     return (
-        from_template(TURBULENCE_BOX)
+        TURBULENCE_BOX
         | box_mesh((2, 2, 2), WALLS)
         | patch("0/U", velocity, internalField="uniform (1 2 3)")
         | _pressure(pressure)
@@ -105,6 +104,7 @@ def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) ->
             _FIELD_SOLVERS,
             remove=[*TURBULENCE_SOLVERS, "PIMPLE.momentumPredictor"],
         )
+        | block_mesh()
     )
 
 
@@ -258,23 +258,12 @@ TOLERANCE = 1e-12
 
 
 def _run_worker(role: str, case: Path) -> subprocess.CompletedProcess[str]:
-    """Run one worker role in a fresh process (one ``Foam::Time`` per process)."""
-    return subprocess.run(
-        [sys.executable, str(_WORKER), role, str(case)],
-        cwd=str(case.parent),
-        capture_output=True,
-        text=True,
-        # A rejected patch type takes OpenFOAM's abort path, whose stack trace can carry
-        # bytes that are not valid UTF-8; the message being asserted on is plain ASCII.
-        errors="replace",
-        timeout=600,
-    )
+    """Run one worker role in a fresh process."""
+    return run_python(_WORKER, case, role, check=False, env=FPE_TRAP_OFF)
 
 
 def _read_fields(case: Path) -> subprocess.CompletedProcess[str]:
-    """Mesh the case, then read its fields; fail loudly if either role aborts."""
-    meshing = _run_worker("mesh", case)
-    assert meshing.returncode == 0, f"blockMesh failed:\n{meshing.stdout}\n{meshing.stderr}"
+    """Read the meshed case's fields through NeoN in a fresh process."""
     return _run_worker("fields", case)
 
 

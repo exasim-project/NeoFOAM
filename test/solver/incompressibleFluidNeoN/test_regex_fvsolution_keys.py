@@ -15,7 +15,7 @@ solver by regex and gives the two solvers different Ginkgo mappings, so the
 per-solve residual report — which prints what each ``fvSolution`` entry mapped to
 — shows *which* entry a field resolved to, not merely that one was found.
 
-Runs go through a subprocess: NeoN/Kokkos and OpenFOAM keep per-process global
+Runs go through a subprocess: NeoN/Kokkos keep per-process global
 state that does not survive a second in-process run, and the resolution happens
 inside the C++ runtime, so a run is where the selection is observable.
 """

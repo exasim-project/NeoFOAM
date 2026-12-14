@@ -47,7 +47,7 @@ iterations. Both backends then take the consistent path (rAtU, the phiHbyA and
 HbyA corrections, the rAtU velocity corrector) instead of plain SIMPLE.
 
 Process hygiene follows the established comparison tests: each solver runs in
-its own subprocess (NeoN/Kokkos + OpenFOAM per-process global state), and each
+its own subprocess (NeoN/Kokkos per-process global state), and each
 field is read back in its own subprocess too (``run_solver``).
 
 ``pytest.approx`` takes ``max(rtol * |reference|, atol)`` per cell, which is never
@@ -59,21 +59,23 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import numpy as np
 import pytest
 from _helpers import FPE_TRAP_OFF, run_solver
 from _templates import PITZ_DAILY
 
+from neofoam.fields.bc import FixedValueBC, WallFunctionBC
 from neofoam.tooling.casebuild import (
     CaseDir,
     Pipeline,
     Step,
     block_mesh,
     empty,
+    field,
     patch,
     write,
 )
 from solver.incompressibleFluid.comparison_helpers import relative_l2_error
+from solver.incompressibleFluidNeoN._peak_scaled import assert_fields_match_to_peak
 
 # Relative L2 bound of the reference against native simpleFoam (module docstring).
 _NATIVE_REL_L2_TOL = 1e-10
@@ -115,30 +117,28 @@ def _ras(model: str) -> dict[str, object]:
     }
 
 
-_NUTK_WALLS = {
-    f"boundaryField.{wall}.type": "nutkWallFunction" for wall in ("upperWall", "lowerWall")
-}
+_NUTK_WALLS = field(
+    "nut",
+    bc=dict.fromkeys(
+        ("upperWall", "lowerWall"), WallFunctionBC(type="nutkWallFunction", value=0.0)
+    ),
+)
 
 #: Per model, the turbulenceProperties and the wall-function 0/ fields that differ
 #: from ``PITZ_DAILY`` (2 patches each).
 MODEL_STEPS = {
-    "kEpsilon": empty()
-    | write("constant/turbulenceProperties", _ras("kEpsilon"))
-    | patch("0/nut", _NUTK_WALLS),
+    "kEpsilon": empty() | write("constant/turbulenceProperties", _ras("kEpsilon")) | _NUTK_WALLS,
     "SpalartAllmaras": empty()
     | write("constant/turbulenceProperties", _ras("SpalartAllmaras"))
-    | patch(
-        "0/nuTilda",
-        {
-            "internalField": "uniform 4e-4",
-            "boundaryField.inlet.value": "uniform 4e-4",
-            "boundaryField.upperWall": {"type": "fixedValue", "value": "uniform 0"},
-            "boundaryField.lowerWall": {"type": "fixedValue", "value": "uniform 0"},
+    | field(
+        "nuTilda",
+        internal=4e-4,
+        bc={
+            "inlet": FixedValueBC(value=4e-4),
+            **dict.fromkeys(("upperWall", "lowerWall"), FixedValueBC(value=0.0)),
         },
     ),
-    "kOmegaSST": empty()
-    | write("constant/turbulenceProperties", _ras("kOmegaSST"))
-    | patch("0/nut", _NUTK_WALLS),
+    "kOmegaSST": empty() | write("constant/turbulenceProperties", _ras("kOmegaSST")) | _NUTK_WALLS,
 }
 
 
@@ -244,13 +244,9 @@ def test_neon_steady_two_iterations_roundoff(model: str, tmp_path: Path) -> None
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in fields:
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=rtol, abs=atol_scale * peak), (
-            f"{model}: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon, incompressibleFluid, fields, rel=rtol, abs_scale=atol_scale, label=model
+    )
 
 
 @pytest.mark.parametrize("model", list(MODELS), ids=list(MODELS))
@@ -262,13 +258,9 @@ def test_neon_steady_converged_matches_incompressibleFluid(model: str, tmp_path:
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in fields:
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=rtol, abs=atol_scale * peak), (
-            f"{model}: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon, incompressibleFluid, fields, rel=rtol, abs_scale=atol_scale, label=model
+    )
 
 
 @pytest.mark.skipif(shutil.which("simpleFoam") is None, reason="native simpleFoam not on PATH")
@@ -314,13 +306,14 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in ("U", "p", "k", "epsilon", "nut"):
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
-            f"kEpsilon_regexEquations: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon,
+        incompressibleFluid,
+        ("U", "p", "k", "epsilon", "nut"),
+        rel=RTOL,
+        abs_scale=ATOL_SCALE,
+        label="kEpsilon_regexEquations",
+    )
 
 
 def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
@@ -346,10 +339,11 @@ def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
     neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
     incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
 
-    assert neon.time == incompressibleFluid.time > 0
-    for name in ("U", "p", "k", "epsilon", "nut"):
-        reference = getattr(incompressibleFluid, name)
-        peak = float(np.max(np.abs(reference))) or 1.0
-        assert getattr(neon, name) == pytest.approx(reference, rel=RTOL, abs=ATOL_SCALE * peak), (
-            f"kEpsilon_simplec2: {name}"
-        )
+    assert_fields_match_to_peak(
+        neon,
+        incompressibleFluid,
+        ("U", "p", "k", "epsilon", "nut"),
+        rel=RTOL,
+        abs_scale=ATOL_SCALE,
+        label="kEpsilon_simplec2",
+    )

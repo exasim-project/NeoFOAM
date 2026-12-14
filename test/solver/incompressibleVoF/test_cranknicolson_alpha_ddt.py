@@ -29,27 +29,27 @@ different subset (TEST_STYLE rule 10):
   native takes its *second* ``rhoPhi`` expression with the conversion switched
   off; the two expressions must agree exactly there.
 
-The ``ddtSchemes`` entries are written into the tutorial's own ``fvSchemes``
-through the OpenFOAM format's reader/writer, one ``parametrize`` entry per
-configuration.
+The ``ddtSchemes`` entries are patched into the case's own ``fvSchemes``, one
+``parametrize`` entry per configuration.
 
-**Oracle and horizon** are ``test_mules_regimes``': the same ``tutorials/damBreak``
-run to 0.05 s (~7 adaptive steps) by both solvers reading the same dictionaries,
-compared to round-off (``LIMITS``). Both runs go through subprocesses — a
-process may construct exactly one ``Foam::Time`` and this module runs four
-configurations.
+**Oracle and horizon** are ``test_mules_regimes``': the same damBreak case
+(``dam_break.DAM_BREAK``) run to 0.05 s (~7 adaptive steps) by both solvers
+reading the same dictionaries, compared to round-off (``LIMITS``). Both run in
+processes of their own.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Mapping, Union
 
 import pytest
+from _helpers import Run, run_solver
+
+from neofoam.tooling.casebuild import patch
 
 from ..incompressibleFluid.comparison_helpers import assert_fields_match
-from .comparison_helpers import LIMITS, run_dambreak_regime
+from .dam_break import DAM_BREAK, LIMITS
 
 PimpleControls = Mapping[str, Union[bool, float]]
 DdtSchemes = Mapping[str, str]
@@ -76,8 +76,8 @@ class SchemeRun:
 
     ddt_schemes: DdtSchemes
     pimple_controls: PimpleControls
-    python_case: Path
-    native_case: Path
+    python: Run
+    native: Run
 
 
 @pytest.fixture(scope="module", params=SCHEMES)
@@ -86,24 +86,28 @@ def scheme_run(
 ) -> SchemeRun:
     """Run one ddt configuration with both solvers, once."""
     ddt_schemes, pimple_controls = request.param
-    root = tmp_path_factory.mktemp("crankNicolsonDdt")
-    python_case = root / "incompressibleVoF"
-    native_case = root / "interFoam"
-    run_dambreak_regime(
-        {},
-        python_case,
-        native_case,
-        ddt_schemes=ddt_schemes,
-        pimple_controls=pimple_controls,
+    case = (
+        DAM_BREAK
+        | patch(
+            "system/fvSchemes", {f"ddtSchemes.{key}": value for key, value in ddt_schemes.items()}
+        )
+        | patch(
+            "system/fvSolution", {f"PIMPLE.{key}": value for key, value in pimple_controls.items()}
+        )
+    ).build_at(tmp_path_factory.mktemp("crankNicolsonDdt") / "damBreak")
+    return SchemeRun(
+        ddt_schemes,
+        pimple_controls,
+        run_solver("incompressibleVoF", case),
+        run_solver("interFoam", case),
     )
-    return SchemeRun(ddt_schemes, pimple_controls, python_case, native_case)
 
 
 def test_alpha_ddt_scheme_matches_native_interFoam(scheme_run: SchemeRun) -> None:
     """The Python alpha equation reproduces interFoam under this ddt scheme."""
     assert_fields_match(
-        scheme_run.python_case,
-        scheme_run.native_case,
+        scheme_run.python.case.path,
+        scheme_run.native.case.path,
         LIMITS,
         context=f"ddtSchemes {dict(scheme_run.ddt_schemes)}, "
         f"PIMPLE {dict(scheme_run.pimple_controls)}",

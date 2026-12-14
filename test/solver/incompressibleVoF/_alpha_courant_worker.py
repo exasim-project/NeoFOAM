@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Batch alpha-Courant evaluator for one staged synthetic case (one ``Foam::Time``).
+"""Batch alpha-Courant evaluator for one staged synthetic case.
 
-Run as ``python _alpha_courant_worker.py <case_dir> <request.json>``; emits its
-result through ``_worker.emit``. One process owns exactly one ``Foam::Time`` and one
-mesh, so every scenario of a mesh is evaluated here in a single pass: the mesh
-is generated in-process from ``system/blockMeshDict``, ``alpha.water``/``U`` are
-re-seeded per scenario, and ``compute_alpha_courant_number`` is called on the
-resulting state.
+Run in the case as ``python _alpha_courant_worker.py <request.json>``; emits its
+result through ``_worker.emit``. Every scenario of a mesh is evaluated here in a single
+pass: the mesh is read as the test meshed it, ``alpha.water``/``U`` are re-seeded per
+scenario, and ``compute_alpha_courant_number`` is called on the resulting state.
 
 The request is ``{"scenarios": {name: {"alpha": [per-cell values],
 "U": [x, y, z]}}}`` — both are spelled out cell by cell in the test so that
@@ -17,9 +15,7 @@ every expected number stays hand-derivable.
 
 from __future__ import annotations
 
-import gc
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -34,19 +30,10 @@ from neofoam.solver.incompressibleVoF.incompressibleVoF import (
 )
 
 
-def _generate_mesh(case_dir: Path, runtime: Any) -> None:
-    """Generate constant/polyMesh from system/blockMeshDict, in process."""
-    block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
-    generated = pyf.meshing.generate_blockmesh(runtime, block_dict)
-    del generated  # drop the registered region0 mesh before reading it back
-    gc.collect()
-
-
 def run(case_dir: Path, request: dict[str, Any]) -> dict[str, list[float]]:
     """Evaluate every scenario on this case's mesh; keep the frame alive."""
     arg_list = pyf.argList(["alphaCourantWorker"])
     runtime = pyf.Time(arg_list)
-    _generate_mesh(case_dir, runtime)
     mesh = pyf.fvMesh(runtime)
 
     u = volVectorField.read_field(mesh, "U")
@@ -70,10 +57,8 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, list[float]]:
 
 
 def main() -> None:
-    case_dir = Path(sys.argv[1]).resolve()
-    request = json.loads(Path(sys.argv[2]).read_text())
-    os.chdir(case_dir)
-    emit(run(case_dir, request))
+    request = json.loads(Path(sys.argv[1]).read_text())
+    emit(run(Path.cwd(), request))
 
 
 if __name__ == "__main__":

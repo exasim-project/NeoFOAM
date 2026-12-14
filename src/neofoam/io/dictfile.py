@@ -22,6 +22,7 @@ and field-value encodings round-trip.
 from __future__ import annotations
 
 import json
+import tempfile
 from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
@@ -55,6 +56,9 @@ TModel = TypeVar("TModel", bound="BaseConfig")
 
 #: An entry address: a bare key (top level) or a tuple of keys (nested).
 Key = Union[str, tuple[str, ...]]
+
+#: Digits a number is written with by default: double precision, and ``0.1`` stays ``0.1``.
+DEFAULT_PRECISION = 16
 
 # Reused purely for its recursive ``_write`` (dict -> pybFoam dictionary) walker.
 _OF_STRATEGY = OpenFOAMStrategy()
@@ -127,7 +131,30 @@ class _Backend(Protocol):
     def remove(self, key: str) -> None: ...
     def sub_dict(self, key: str, *, create: bool = False) -> "_Backend": ...
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]: ...
-    def write(self, path: Path) -> None: ...
+    def write(self, path: Path, precision: int) -> None: ...
+
+
+def _set_foam_precision(precision: int) -> None:
+    """Set the digits OpenFOAM writes numbers with in this process: 6 until this is called.
+
+    Only a ``Foam::Time`` sets them, from its ``controlDict``, so one is built and dropped.
+    The value stays until the next ``Foam::Time`` with a ``writePrecision``.
+    """
+    with tempfile.TemporaryDirectory() as root:
+        control = Path(root, "case", "system", "controlDict")
+        control.parent.mkdir(parents=True)
+        control.write_text(
+            "FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\n"
+            "startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1;\n"
+            f"writeControl timeStep; writeInterval 1; writePrecision {precision};\n"
+        )
+        pyf.Time(root, "case")
+
+
+def _write_foam(root: Any, path: Path, precision: int = DEFAULT_PRECISION) -> None:
+    """Write a pybFoam dictionary, its numbers with ``precision`` significant digits."""
+    _set_foam_precision(precision)
+    root.write(str(path))
 
 
 class _OFBackend(_Backend):
@@ -186,8 +213,8 @@ class _OFBackend(_Backend):
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
         return _read_fields(model_cls, _to_python(Dictionary(self.node), model_cls))
 
-    def write(self, path: Path) -> None:
-        self.root.write(str(path))
+    def write(self, path: Path, precision: int) -> None:
+        _write_foam(self.root, path, precision)
 
 
 class _MapBackend(_Backend):
@@ -232,8 +259,8 @@ class _MapBackend(_Backend):
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
         return dict(self.node)  # native formats are already typed
 
-    def write(self, path: Path) -> None:
-        _dump_map(path, self.root, self.fmt)
+    def write(self, path: Path, precision: int) -> None:
+        _dump_map(path, self.root, self.fmt)  # JSON/YAML always hold every digit
 
 
 def _open(path: Path) -> _Backend:
@@ -415,7 +442,7 @@ def _write_edits(path: Path, root: Any, edits: _Edits, *, header: bool = True) -
     if not edits:
         return
     _apply(root, _header_first(path, root, edits) if header else edits)
-    root.write(str(path))
+    _write_foam(root, path)
 
 
 def _read_or_new(path: Path) -> Any:
@@ -568,8 +595,14 @@ class DictFile:
             node = node.sub_dict(part)
         node.remove(keys[-1])
 
-    def write(self, path: Optional[Union[str, Path]] = None) -> None:
-        self._backend.write(Path(path) if path is not None else self._backend.path)
+    def write(
+        self, path: Optional[Union[str, Path]] = None, *, precision: int = DEFAULT_PRECISION
+    ) -> None:
+        """Write the file, to *path* when given.
+
+        An OpenFOAM file's numbers get *precision* significant digits.
+        """
+        self._backend.write(Path(path) if path is not None else self._backend.path, precision)
 
     # -- pydantic bridge -----------------------------------------------------
 

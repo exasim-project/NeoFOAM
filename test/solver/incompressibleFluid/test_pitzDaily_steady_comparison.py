@@ -3,7 +3,7 @@
 
 """Steady-state (simpleFoam) parity for incompressibleFluid on pitzDaily.
 
-This is the steady counterpart to ``test_pitzDaily_comparison.py`` (which covers
+This is the steady counterpart to ``test_pimpleFoam_comparison.py`` (which covers
 the transient ``pimpleFoam`` path). It runs ``incompressibleFluid`` (and, parametrized,
 ``incompressibleFluidNeoN``) and native
 ``simpleFoam`` on ``tutorials/pitzDaily_steady`` (``ddtSchemes steadyState``, a
@@ -42,61 +42,41 @@ from it about as from simpleFoam, by 2e-11 or less.
 
 import functools
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable
 
 import pytest
-from _helpers import run_python
+from _helpers import Run, run_solver
 from foamlib import FoamFile
+
+from neofoam.tooling.casebuild import CaseDir
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
     SOLVERS,
+    FieldLimits,
+    assert_fields_match,
     converge_linear_solves,
-    get_time_directories,
-    read_internal_fields,
-    relative_l2_error,
     setup_case,
     use_linear_solver,
 )
 
-FIELDS_TO_COMPARE = [
-    ("U", "volVectorField"),
-    ("p", "volScalarField"),
-    ("k", "volScalarField"),
-    ("epsilon", "volScalarField"),
-]
+#: Relative L2 difference per field: see the module docstring.
+LIMITS: FieldLimits = {name: {"l2": 1e-9} for name in ("U", "p", "k", "epsilon")}
 
 # Five SIMPLE iterations (deltaT 1), far below residualControl, so both solvers do
 # the same number of outer steps; five, not more: see the module docstring.
 _END_TIME = 5.0
 _WRITE_INTERVAL = 5.0
 _WRITE_PRECISION = 17
-_REL_L2_TOL = 1e-9
-
-# The framework solver runs in its own interpreter: on a SIMPLE case it aborts
-# via FOAM's ``FatalIOError`` -> ``::exit()``, which would kill the test process
-# if run in-process. A subprocess contains the abort as a non-zero return code.
-_FRAMEWORK_DRIVER = """
-from neofoam.solver.{solver} import run
-run(["{solver}"])
-"""
-
 
 _SOURCE_CASE = Path(__file__).parent.parent.parent.parent / "tutorials" / "pitzDaily_steady"
 _NATIVE = "simpleFoam"
 
 
-def _run_framework(solver: str, case: Path) -> None:
-    """Run framework ``solver`` on ``case`` in its own interpreter; fail if it aborts."""
-    use_linear_solver(solver, case, NEON_PRESSURE_AMG)
-    run_python(_FRAMEWORK_DRIVER.format(solver=solver), case)
-
-
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
-    """``runs(solver)``: the case after ``solver`` ran on it, each run once per module."""
+def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Run]:
+    """``runs(solver)``: ``solver``'s run of the case, each run once per module."""
     prepared = tmp_path_factory.mktemp("pitzDaily_steady") / "prepared"
     setup_case(_SOURCE_CASE, prepared, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
     converge_linear_solves(prepared)
@@ -106,54 +86,30 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
         fv_schemes["divSchemes", f"div(phi,{name})"] = scheme
 
     @functools.cache
-    def run(solver: str) -> Path:
-        case = prepared.parent / solver
-        shutil.copytree(prepared, case)
-        if solver != _NATIVE:
-            _run_framework(solver, case)
-            return case
-        native = subprocess.run(
-            [_NATIVE, "-case", str(case)],
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        assert native.returncode == 0, f"simpleFoam failed: {native.stderr}"
-        return case
+    def run(solver: str) -> Run:
+        if solver != "incompressibleFluidNeoN":
+            return run_solver(solver, CaseDir(prepared))
+        neon = CaseDir(Path(shutil.copytree(prepared, prepared.with_name("neon"))))
+        use_linear_solver(solver, neon.path, NEON_PRESSURE_AMG)
+        return run_solver(solver, neon)
 
     return run
 
 
-def _assert_fields_match(case: Path, reference: Path, label: str) -> None:
-    """Fail listing every field of ``case`` too far from ``reference`` in relative L2."""
-    final_framework = get_time_directories(case)[-1]
-    final_native = get_time_directories(reference)[-1]
-    assert final_framework.name == final_native.name == "5", (
-        f"final times {final_framework.name} / {final_native.name}, expected 5"
-    )
-    names = [name for name, _ in FIELDS_TO_COMPARE]
-    framework_fields = read_internal_fields(case, final_framework, names)
-    native_fields = read_internal_fields(reference, final_native, names)
-    errors = {
-        name: relative_l2_error(framework_fields[name], native_fields[name]) for name in names
-    }
-    for name, error in errors.items():
-        print(f"[pitzDaily_steady] {label} {name}: relative L2 = {error:.3e}")
-    failures = [f"{n}={e:.3e}" for n, e in errors.items() if not e <= _REL_L2_TOL]
-    assert not failures, (
-        f"pitzDaily_steady: {label} relative L2 above {_REL_L2_TOL:.0e} for " + ", ".join(failures)
-    )
+def _assert_runs_match(run: Run, reference: Run, context: str) -> None:
+    assert run.time == reference.time == _END_TIME
+    assert_fields_match(run.case.path, reference.case.path, LIMITS, context)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
-def test_framework_matches_native_simpleFoam(runs: Callable[[str], Path], solver: str) -> None:
+def test_framework_matches_native_simpleFoam(runs: Callable[[str], Run], solver: str) -> None:
     """A framework solver (SIMPLE) matches native simpleFoam after five iterations."""
-    _assert_fields_match(runs(solver), runs(_NATIVE), f"{solver} vs simpleFoam")
+    _assert_runs_match(runs(solver), runs(_NATIVE), f"{solver} vs simpleFoam")
 
 
-def test_neon_matches_incompressibleFluid_simple(runs: Callable[[str], Path]) -> None:
+def test_neon_matches_incompressibleFluid_simple(runs: Callable[[str], Run]) -> None:
     """incompressibleFluidNeoN (SIMPLE) matches incompressibleFluid after five iterations."""
-    _assert_fields_match(
+    _assert_runs_match(
         runs("incompressibleFluidNeoN"),
         runs("incompressibleFluid"),
         "incompressibleFluidNeoN vs incompressibleFluid",

@@ -4,12 +4,13 @@
 """Spec for the write-back: the declared values reach the case's 0/ fields.
 
 **Integration, real OpenFOAM.** The whole point of the module is the pybFoam
-seam, so there is nothing to fake: ``cases/box`` is a unit box cut into 4x4x1
-cells whose ``0/`` holds deliberately *wrong* uniform values (``alpha.water``
-0.5, ``U`` ``(9 9 9)``), so every assertion below fails unless setFields wrote
-something. Cell centres sit at x = 0.125/0.375/0.625/0.875, so the case's
-``system/setFields.yaml`` region ``x <= 0.5`` is the two left-hand columns —
-eight of the sixteen cells, the pre-written expectation in ``_IN_REGION``.
+seam, so there is nothing to fake: :data:`~preprocess._box_case.SET_FIELDS_BOX`
+(``cases/box``'s declarations) is a unit box cut into 4x4x1 cells whose ``0/``
+holds deliberately *wrong* uniform values (``alpha.water`` 0.5, ``U`` ``(9 9 9)``),
+so every assertion below fails unless setFields wrote something. Cell centres sit
+at x = 0.125/0.375/0.625/0.875, so the case's ``system/setFields.yaml`` region
+``x <= 0.5`` is the two left-hand columns — eight of the sixteen cells, the
+pre-written expectation in ``_IN_REGION``.
 
 The zero-copy check is a test rather than a comment because the whole design
 rests on it: if ``np.asarray(field.internalField())`` ever stopped aliasing the
@@ -20,7 +21,7 @@ Values are exact — an assignment is a copy, not an arithmetic result — excep
 the round trip through the ASCII file, which is compared with the case's
 ``writePrecision``-independent literals at ``assert_allclose`` defaults.
 
-Every test copies the case into ``tmp_path`` and runs from inside it: the tool
+Every test builds the case in ``tmp_path`` and runs from inside it: the tool
 reads and writes the time directory relative to the working directory, like
 every preprocessing tool's dict file. A few tests load their declaration from a
 *different* case directory (``cases/overlapping``, ``cases/region_only``) and
@@ -32,7 +33,6 @@ end-to-end tests run.
 from __future__ import annotations
 
 import os
-import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Iterator
@@ -46,6 +46,7 @@ from pybFoam.meshing import generate_blockmesh
 from neofoam.postprocess import Box
 from neofoam.preprocess import apply_set_fields
 from neofoam.preprocess.script import set_fields_for_case
+from preprocess._box_case import SET_FIELDS_BOX
 
 CASES = Path(__file__).parent / "cases"
 
@@ -55,9 +56,8 @@ _IN_REGION = np.array([True, True, False, False] * 4)
 
 @pytest.fixture
 def box(tmp_path: Path) -> Iterator[Any]:
-    """``cases/box`` copied into tmp_path, meshed, with the cwd inside it."""
-    case_dir = tmp_path / "box"
-    shutil.copytree(CASES / "box", case_dir)
+    """:data:`SET_FIELDS_BOX` built in tmp_path, its mesh read, with the cwd inside it."""
+    case_dir = SET_FIELDS_BOX.build_at(tmp_path / "box").path
     previous = Path.cwd()
     os.chdir(case_dir)
     try:

@@ -36,23 +36,69 @@ the static twin is what makes the moving number attributable to mesh motion:
 the two cases differ in the ``dynamicMeshDict`` alone, so a claim like "the flux
 is relative" is only meaningful next to "and absolute without it".
 
-The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``
-(one ``Foam::Time`` per process).
+The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``.
 """
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _helpers import run_worker
+from _templates.control import CONTROL
+from _templates.turbulence import LAMINAR
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh
+from neofoam.fields.bc import SlipBC
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Patch,
+    block_mesh,
+    box,
+    configs,
+    field,
+    from_template,
+    write,
+)
+from neofoam.viscosity.config import TransportPropertiesConfig
+
+from .four_cell_channel_cases import FOUR_CELL_CHANNEL_FIELDS
 
 _HERE = Path(__file__).parent
-_CASE = _HERE / "cases" / "moving_four_cell_channel"
+
+#: The duct's mesh: four unit cells along x, inlet at x = 0, outlet at x = 4.
+_MOVING_ROW = box(
+    n=(4, 1, 1),
+    dims=(4.0, 1.0, 1.0),
+    patches={
+        "inlet": Patch("xMin"),
+        "outlet": Patch("xMax"),
+        "walls": Patch("yMin", "yMax", type="wall"),
+        "frontAndBack": Patch("zMin", "zMax", type="empty"),
+    },
+)
+
+#: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
+_CASE = (
+    from_template(_HERE / "cases" / "moving_four_cell_channel")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "pimpleFoam",
+            "endTime": 1,
+            "deltaT": 0.25,
+            "writeInterval": 4,
+            "writePrecision": 17,
+            "timePrecision": 16,
+        },
+    )
+    | LAMINAR
+    | configs(TransportPropertiesConfig(nu=0.01))
+    | FOUR_CELL_CHANNEL_FIELDS
+    | field("U", bc={"walls": SlipBC()})
+    | field("p", bc={"walls": SlipBC()})
+)
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
 
 #: ``constant/dynamicMeshDict``: ``linearMotion`` at 0.25 m/s along x.
@@ -64,7 +110,7 @@ _END_TIME = 1.0
 #: ``0/U``: the uniform inflow the whole solution stays at.
 _FLOW_VELOCITY_X = 1.0
 
-#: Undisplaced cell-centre x of the four unit cells (``system/blockMeshDict``).
+#: Undisplaced cell-centre x of the four unit cells (:data:`_MOVING_ROW`).
 _CENTRES_X0 = np.array([0.5, 1.5, 2.5, 3.5])
 
 #: A few ulp on O(1) fluxes; see the module docstring.
@@ -72,23 +118,21 @@ _ATOL = 1e-12
 
 
 def _run(case: Path) -> dict:
-    block_mesh()(CaseDir(case))
-    return run_worker(_WORKER, case, str(case))
+    block_mesh(_MOVING_ROW)(CaseDir(case))
+    return run_worker(_WORKER, case)
 
 
 @pytest.fixture(scope="module")
 def moving_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """The moving duct, run to its end time."""
-    case = tmp_path_factory.mktemp("moving_four_cell_channel") / "case"
-    shutil.copytree(_CASE, case)
+    case = _CASE.build_at(tmp_path_factory.mktemp("moving_four_cell_channel") / "case").path
     return _run(case)
 
 
 @pytest.fixture(scope="module")
 def static_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """The same duct with only ``constant/dynamicMeshDict`` removed."""
-    case = tmp_path_factory.mktemp("staticFourCellChannel") / "case"
-    shutil.copytree(_CASE, case)
+    case = _CASE.build_at(tmp_path_factory.mktemp("staticFourCellChannel") / "case").path
     (case / "constant" / "dynamicMeshDict").unlink()
     return _run(case)
 

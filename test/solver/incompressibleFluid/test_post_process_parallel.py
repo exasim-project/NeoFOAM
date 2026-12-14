@@ -50,6 +50,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import run_utility
 from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import CaseDir, patch
@@ -67,7 +68,7 @@ _PARALLEL_DRIVER = _HERE / "_parallel_driver.py"
 #: sets the difference between the two runs.
 _EXACT_SOLVES = patch(
     "system/fvSolution",
-    **{
+    {
         "solvers.p.tolerance": 1e-14,
         "solvers.p.relTol": 0.0,
         "solvers.pFinal.tolerance": 1e-14,
@@ -98,13 +99,7 @@ def _cavity_with_the_parallel_tables(dest: Path) -> CaseDir:
 def _run_decomposed(case: CaseDir) -> None:
     """``decomposePar`` then ``mpirun -np 2`` from the case root, as ``Allrun`` does."""
     DECOMPOSE_IN_TWO(case)
-    decomposed = subprocess.run(
-        ["decomposePar", "-case", str(case.path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert decomposed.returncode == 0, f"decomposePar failed:\n{decomposed.stderr[-2000:]}"
+    run_utility("decomposePar", case)
 
     solved = subprocess.run(
         ["mpirun", "-np", "2", sys.executable, str(_PARALLEL_DRIVER)],
@@ -138,8 +133,7 @@ def _table(case: CaseDir, name: str) -> tuple[list[str], "np.ndarray[Any, Any]"]
 def serial_cavity(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
     """The reference: one process, the same case files."""
     case = _cavity_with_the_parallel_tables(tmp_path_factory.mktemp("serial") / "cavity")
-    solve_serially(case)
-    return case
+    return solve_serially(case)
 
 
 @pytest.fixture(scope="module")
@@ -162,7 +156,7 @@ def test_a_decomposed_table_equals_the_serial_one(
     assert header == expected_header
     assert actual.shape == expected.shape
     assert_allclose(
-        actual, expected, rtol=_RTOL, err_msg=f"{name}.csv, lid_driven_cavity_3x3 on two ranks"
+        actual, expected, rtol=_RTOL, err_msg=f"{name}.csv, the CAVITY_3X3 cavity on two ranks"
     )
 
 

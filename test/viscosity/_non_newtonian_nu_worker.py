@@ -3,9 +3,8 @@
 
 """Builds the OpenFOAM viscosity fallback on a real non-Newtonian case.
 
-Run as ``python _non_newtonian_nu_worker.py <case_dir>``; emits its
-result through ``_worker.emit``. A subprocess because one process owns exactly one
-``Foam::Time``, and the fallback needs a live mesh-bound
+Run through ``_helpers.run_worker``, in the case directory; emits its
+result through ``_worker.emit``. The fallback needs a live mesh-bound
 ``singlePhaseTransportModel`` — the object whose ``nu()`` binding is what
 :mod:`test_non_newtonian_fallback_nu` is about.
 
@@ -16,9 +15,6 @@ The four calls under ``run`` are exactly the ones
 
 from __future__ import annotations
 
-import gc
-import os
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -32,19 +28,10 @@ from neofoam.viscosity.config import TransportPropertiesConfig
 from neofoam.viscosity.selection import select_viscosity_model
 
 
-def _generate_mesh(case_dir: Path, runtime: Any) -> None:
-    """Generate constant/polyMesh from system/blockMeshDict, in process."""
-    block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
-    generated = pyf.meshing.generate_blockmesh(runtime, block_dict)
-    del generated  # drop the registered region0 mesh before reading it back
-    gc.collect()
-
-
 def run(case_dir: Path) -> dict[str, Any]:
     """Select and build the viscosity model the way the solver does; return its ``nu``."""
     arg_list = pyf.argList(["nonNewtonianNuWorker"])
     runtime = pyf.Time(arg_list)
-    _generate_mesh(case_dir, runtime)
     mesh = pyf.fvMesh(runtime)
 
     U = volVectorField.read_field(mesh, "U")
@@ -63,9 +50,7 @@ def run(case_dir: Path) -> dict[str, Any]:
 
 
 def main() -> None:
-    case_dir = Path(sys.argv[1]).resolve()
-    os.chdir(case_dir)
-    emit(run(case_dir))
+    emit(run(Path.cwd()))
 
 
 if __name__ == "__main__":

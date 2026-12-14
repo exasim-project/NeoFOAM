@@ -13,21 +13,23 @@ so the log-equivalence check is the source-branch's chosen acceptance
 criterion.
 """
 
-import os
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
+from _helpers import FPE_TRAP_OFF, run_solver, run_utility
+from _templates.control import run_for
 
-from neofoam.tooling.casebuild import block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template
 
-from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, use_linear_solver
 
-# Disable OpenFOAM floating-point exception trapping for in-process runs;
-# the solver constructs intermediate fields whose deltas legitimately
-# underflow on the first iteration.
-os.environ["FOAM_SIGFPE"] = ""
+#: The bundled hotRoom, meshed, run to 1000 s and written every 200 s.
+HOT_ROOM = (
+    from_template(Path(__file__).parents[3] / "tutorials" / "hotRoom")
+    | block_mesh()
+    | run_for(1000.0, every=200.0)
+)
 
 
 def _extract_solving_lines(log: str) -> list[str]:
@@ -39,64 +41,28 @@ def _extract_residual_fields(log: str) -> list[str]:
     return pattern.findall(log)
 
 
-_HOTROOM = Path(__file__).parent.parent.parent.parent / "tutorials" / "hotRoom"
-
-
-def _hotroom(dest: Path) -> Path:
-    """Build the meshed hotRoom at ``dest`` with the comparison's end time; return it."""
-    case = (
-        from_template(_HOTROOM)
-        | block_mesh()
-        | patch(
-            "system/controlDict",
-            {
-                "endTime": 1000.0,
-                "writeControl": "adjustable",
-                "writeInterval": 200.0,
-                "writePrecision": 16,
-            },
-        )
-    ).build_at(dest)
-
-    # setFields has no casebuild step yet.
-    result = subprocess.run(
-        ["setFields", "-case", str(case.path)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"setFields failed: {result.stderr}"
-    return case.path
+def _hot_room(dest: Path) -> CaseDir:
+    case = HOT_ROOM.build_at(dest)
+    run_utility("setFields", case)  # setFields has no casebuild step yet
+    return case
 
 
 @pytest.fixture(scope="module")
 def native_output(tmp_path_factory: pytest.TempPathFactory) -> str:
     """The log of buoyantBoussinesqPimpleFoam on the hotRoom, run once for every solver."""
-    native_case = _hotroom(tmp_path_factory.mktemp("hotRoom_native_solver"))
-    native_log = native_case / "solver.log"
-    with open(native_log, "w") as f:
-        result = subprocess.run(
-            ["buoyantBoussinesqPimpleFoam", "-case", str(native_case)],
-            stdout=f,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=120,
-        )
-    assert result.returncode == 0, (
-        f"buoyantBoussinesqPimpleFoam failed with returncode {result.returncode}"
-    )
-    return native_log.read_text()
+    case = _hot_room(tmp_path_factory.mktemp("native") / "hotRoom")
+    return run_solver("buoyantBoussinesqPimpleFoam", case).stdout
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
 def test_hotRoom_solver_comparison(tmp_path: Path, solver: str, native_output: str) -> None:
     """Compare a framework solver + boussinesq vs buoyantBoussinesqPimpleFoam."""
-    custom_case = _hotroom(tmp_path / "hotRoom_custom_solver")
+    case = _hot_room(tmp_path / "hotRoom")
+    use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
 
-    custom_log = custom_case / "solver.log"
-    run_solver(solver, custom_case, log_file=custom_log, ginkgo_config=NEON_PRESSURE_AMG)
-
-    custom_output = custom_log.read_text() if custom_log.exists() else ""
+    # The solver builds intermediate fields whose deltas legitimately underflow on the
+    # first iteration, so its run has the floating-point trap off.
+    custom_output = run_solver(solver, case, env=FPE_TRAP_OFF).stdout
 
     custom_fields = _extract_residual_fields(custom_output)
     native_fields = _extract_residual_fields(native_output)

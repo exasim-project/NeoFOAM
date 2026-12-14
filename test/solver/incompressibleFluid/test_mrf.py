@@ -82,7 +82,7 @@ def rotor_four_cell_channel(
         .build_at(tmp_path_factory.mktemp("mrfFourCellChannel") / "case")
         .path
     )
-    return run_worker(_WORKER, case, str(case))
+    return run_worker(_WORKER, case)
 
 
 # --- detection -------------------------------------------------------------

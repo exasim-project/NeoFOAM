@@ -24,6 +24,8 @@ pytest.importorskip("opentelemetry")
 
 import sys
 
+from _helpers import FPE_TRAP_OFF, run_solver, run_utility  # noqa: E402
+
 from neofoam.solver.incompressibleFluid import run  # noqa: E402
 from neofoam.tooling.casebuild import CaseDir  # noqa: E402
 
@@ -31,13 +33,9 @@ from .comparison_helpers import (  # noqa: E402
     DECOMPOSE_IN_TWO,
     NEON_PRESSURE_AMG,
     SOLVERS,
-    run_solver,
     setup_case,
+    use_linear_solver,
 )
-
-# Match the hotRoom comparison test: intermediate deltas legitimately
-# underflow on the first iteration of an in-process run.
-os.environ["FOAM_SIGFPE"] = ""
 
 _REPO_ROOT = Path(__file__).parent.parent.parent.parent
 _HOTROOM = _REPO_ROOT / "tutorials" / "hotRoom"
@@ -57,13 +55,14 @@ def _prepare_case(target: Path, end_time: float = 4.0) -> Path:
     return target
 
 
-def _run_case(case: Path) -> None:
-    cwd = Path.cwd()
-    os.chdir(case)
-    try:
-        run(["incompressibleFluid"], log_file=case / "solver.log")
-    finally:
-        os.chdir(cwd)
+def _run_case(solver: str, case: Path) -> Path:
+    """Run *solver* on a copy of *case* and return the solved copy.
+
+    The trap is off, as in the hotRoom comparison test: intermediate deltas
+    legitimately underflow on the first iteration.
+    """
+    use_linear_solver(solver, case, NEON_PRESSURE_AMG)
+    return run_solver(solver, CaseDir(case), env=FPE_TRAP_OFF).case.path
 
 
 def _span_records(case: Path, rank: int = 0) -> list[dict[str, Any]]:
@@ -84,9 +83,9 @@ def _parent_chain(record: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> l
 @pytest.fixture(scope="module")
 def telemetry_run(tmp_path_factory: pytest.TempPathFactory, solver: str) -> Path:
     """The hotRoom run of ``solver`` with telemetry, shared by the tests that only read it."""
-    case = _prepare_case(tmp_path_factory.mktemp(f"hotRoom_telemetry_{solver}"))
-    run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
-    return case
+    return _run_case(
+        solver, _prepare_case(tmp_path_factory.mktemp("hotRoom_telemetry") / "hotRoom")
+    )
 
 
 @pytest.mark.parametrize("solver", SOLVERS, scope="module")
@@ -153,17 +152,23 @@ def test_hotRoom_telemetry_summary_counts_match_spans(telemetry_run: Path) -> No
 def test_hotRoom_without_telemetry_dict_writes_nothing(tmp_path: Path, solver: str) -> None:
     case = tmp_path / "hotRoom_no_telemetry"
     setup_case(_HOTROOM, case, 4.0, write_interval=2.0, run_setfields=True)
-    run_solver(solver, case, log_file=case / "solver.log", ginkgo_config=NEON_PRESSURE_AMG)
+    solved = _run_case(solver, case)
 
-    assert not (case / "telemetry").exists()
+    assert not (solved / "telemetry").exists()
 
 
-def test_second_in_process_run_reconfigures_cleanly(tmp_path: Path) -> None:
+def test_second_in_process_run_reconfigures_cleanly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     first = _prepare_case(tmp_path / "hotRoom_first")
     second = _prepare_case(tmp_path / "hotRoom_second")
 
-    _run_case(first)
-    _run_case(second)
+    # In the pytest process on purpose: the second run must reconfigure the telemetry
+    # the first one set up. The trap is off for both, as in _run_case.
+    monkeypatch.setenv("FOAM_SIGFPE", FPE_TRAP_OFF["FOAM_SIGFPE"])
+    for case in (first, second):
+        monkeypatch.chdir(case)
+        run(["incompressibleFluid"], log_file=case / "solver.log")
 
     for case in (first, second):
         names = {r["name"] for r in _span_records(case)}
@@ -187,13 +192,7 @@ def test_hotRoom_telemetry_parallel_writes_one_file_per_rank(tmp_path: Path) -> 
     case = _prepare_case(tmp_path / "hotRoom_parallel")
     DECOMPOSE_IN_TWO(CaseDir(case))
 
-    result = subprocess.run(
-        ["decomposePar", "-case", str(case)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"decomposePar failed: {result.stderr}"
+    run_utility("decomposePar", case)
 
     result = subprocess.run(
         ["mpirun", "-np", "2", sys.executable, str(_PARALLEL_DRIVER)],
