@@ -678,6 +678,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -687,7 +688,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">yaml</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">neofoam.neofoam_bindings</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nfb</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.dictionary</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dictionary</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">WRITE_DISPATCH</span><span class="p">,</span>
@@ -790,17 +790,27 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">precision</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_write_foam</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">precision</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_PRECISION</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Write a pybFoam dictionary, its numbers with ``precision`` significant digits.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_set_foam_precision</span><span class="p">(</span><span class="n">precision</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Set the digits OpenFOAM writes numbers with in this process: 6 until this is called.</span>
 
-<span class="sd">    OpenFOAM's own value is 6 until a ``Foam::Time`` sets it from a ``controlDict``; it</span>
-<span class="sd">    is put back afterwards.</span>
+<span class="sd">    Only a ``Foam::Time`` sets them, from its ``controlDict``, so one is built and dropped.</span>
+<span class="sd">    The value stays until the next ``Foam::Time`` with a ``writePrecision``.</span>
 <span class="sd">    """</span>
-    <span class="n">previous</span> <span class="o">=</span> <span class="n">nfb</span><span class="o">.</span><span class="n">set_write_precision</span><span class="p">(</span><span class="n">precision</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">root</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
-    <span class="k">finally</span><span class="p">:</span>
-        <span class="n">nfb</span><span class="o">.</span><span class="n">set_write_precision</span><span class="p">(</span><span class="n">previous</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">TemporaryDirectory</span><span class="p">()</span> <span class="k">as</span> <span class="n">root</span><span class="p">:</span>
+        <span class="n">control</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="s2">"case"</span><span class="p">,</span> <span class="s2">"system"</span><span class="p">,</span> <span class="s2">"controlDict"</span><span class="p">)</span>
+        <span class="n">control</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">control</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span>
+            <span class="s2">"FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="s2">"startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1;</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"writeControl timeStep; writeInterval 1; writePrecision </span><span class="si">{</span><span class="n">precision</span><span class="si">}</span><span class="s2">;</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="n">pyf</span><span class="o">.</span><span class="n">Time</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="s2">"case"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_foam</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">precision</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_PRECISION</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write a pybFoam dictionary, its numbers with ``precision`` significant digits."""</span>
+    <span class="n">_set_foam_precision</span><span class="p">(</span><span class="n">precision</span><span class="p">)</span>
+    <span class="n">root</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_OFBackend</span><span class="p">(</span><span class="n">_Backend</span><span class="p">):</span>
