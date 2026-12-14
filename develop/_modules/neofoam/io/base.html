@@ -357,8 +357,12 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.case_spec.html">neofoam.io.case_spec</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.decorator.html">neofoam.io.decorator</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.dictfile.html">neofoam.io.dictfile</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.dictionary.html">neofoam.io.dictionary</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.dictread.html">neofoam.io.dictread</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.foam_dict.html">neofoam.io.foam_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.input_validation.html">neofoam.io.input_validation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.label.html">neofoam.io.label</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.neon_dict.html">neofoam.io.neon_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.pydantic_schema.html">neofoam.io.pydantic_schema</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.scaffold.html">neofoam.io.scaffold</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.schema.html">neofoam.io.schema</a></li>
@@ -368,6 +372,7 @@
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.io.strategies.yaml_strategy.html">neofoam.io.strategies.yaml_strategy</a></li>
 </ul>
 </li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.switch.html">neofoam.io.switch</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.validation_types.html">neofoam.io.validation_types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.write_configs.html">neofoam.io.write_configs</a></li>
 </ul>
@@ -463,6 +468,7 @@
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.create_fields.html">neofoam.solver.incompressibleFluidNeoN.create_fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN.html">neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN</a></li>
 <li class="toctree-l5 has-children"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.html">neofoam.solver.incompressibleFluidNeoN.models</a><input aria-label="Toggle navigation of neofoam.solver.incompressibleFluidNeoN.models" class="toctree-checkbox" id="toctree-checkbox-35" name="toctree-checkbox-35" role="switch" type="checkbox"/><label for="toctree-checkbox-35"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.boussinesq.html">neofoam.solver.incompressibleFluidNeoN.models.boussinesq</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.courant.html">neofoam.solver.incompressibleFluidNeoN.models.courant</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html">neofoam.solver.incompressibleFluidNeoN.models.field_writer</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel.html">neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel</a></li>
@@ -478,6 +484,7 @@
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
+<li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.html">neofoam.solver.incompressibleFluidNeoN.neon_fv_solution</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -649,12 +656,15 @@
 
 <span class="sd">"""BaseConfig — Pydantic model with automatic IO strategy registration."""</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Type</span><span class="p">,</span> <span class="n">TypeVar</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Type</span><span class="p">,</span> <span class="n">TypeVar</span><span class="p">,</span> <span class="n">Union</span><span class="p">,</span> <span class="n">cast</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ValidationError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">ValidationError</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.dictfile</span><span class="w"> </span><span class="kn">import</span> <span class="n">DictFile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.dictionary</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dictionary</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">_read_fields</span><span class="p">,</span> <span class="n">_to_python</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.validation_types</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">IOMetadata</span><span class="p">,</span>
     <span class="n">ValidationErrors</span><span class="p">,</span>
@@ -671,6 +681,9 @@
 <span class="sd">    Subclasses decorated with ``@IOStrategy`` get an ``io_config``</span>
 <span class="sd">    class variable of type :class:`IOMetadata`.</span>
 <span class="sd">    """</span>
+
+    <span class="c1"># pybFoam types a word spelled as a number (``1``) as a number; a str field takes it.</span>
+    <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">coerce_numbers_to_str</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
     <span class="n">io_config</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">IOMetadata</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 
@@ -724,6 +737,7 @@
         <span class="n">file</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">validate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
         <span class="n">encoding</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"utf-8"</span><span class="p">,</span>
+        <span class="n">subdict</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">T</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Load configuration from file via :class:`~neofoam.io.DictFile`.</span>
 
@@ -740,6 +754,11 @@
 <span class="sd">                      ``pydantic.ValidationError`` on failure (default: True)</span>
 <span class="sd">            file: Optional filename override. When provided, resolves relative</span>
 <span class="sd">                  to ``case_dir`` instead of using the registered default path.</span>
+<span class="sd">            subdict: Optional sub-dict path that replaces the registered one, for</span>
+<span class="sd">                  a block whose name is known only at run time. Each level is</span>
+<span class="sd">                  found as OpenFOAM finds it, so a regex key matches::</span>
+
+<span class="sd">                      AlphaSubCyclesConfig.load(subdict=("solvers", "alpha.water"))</span>
 
 <span class="sd">        Returns:</span>
 <span class="sd">            Configuration instance loaded from file</span>
@@ -750,7 +769,29 @@
 <span class="sd">            pydantic.ValidationError: If validate=True and data has errors</span>
 <span class="sd">        """</span>
         <span class="n">path</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_resolve_path</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">DictFile</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">fill</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="n">validate</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">DictFile</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">fill</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="n">validate</span><span class="p">,</span> <span class="n">subdict</span><span class="o">=</span><span class="n">subdict</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="BaseConfig.from_dict">
+<a class="viewcode-back" href="../../../reference/api/neofoam.io.base.html#neofoam.io.base.BaseConfig.from_dict">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span>
+        <span class="bp">cls</span><span class="p">:</span> <span class="n">Type</span><span class="p">[</span><span class="n">T</span><span class="p">],</span> <span class="n">data</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Dictionary</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span> <span class="o">*</span><span class="p">,</span> <span class="n">validate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">T</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Build this config from an in-memory dictionary instead of its file.</span>
+
+<span class="sd">        Use it where the block's location is only known at run time (a solver dict</span>
+<span class="sd">        picked by field name) or the dictionary is already in memory (a NeoN runtime</span>
+<span class="sd">        dict); :meth:`load` reads the declared file and sub-dict. Leaves are coerced</span>
+<span class="sd">        as :meth:`load` does, so ``yes``/``no`` and dimensioned scalars read the same::</span>
+
+<span class="sd">            controls = SimpleAlgorithmConfig.from_dict(Dictionary(fv_solution)["SIMPLE"])</span>
+<span class="sd">        """</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">_to_python</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="bp">cls</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">Dictionary</span><span class="p">)</span> <span class="k">else</span> <span class="nb">dict</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+        <span class="n">fields</span> <span class="o">=</span> <span class="n">_read_fields</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">validate</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_construct</span><span class="p">(</span><span class="o">**</span><span class="n">fields</span><span class="p">))</span></div>
 
 
     <span class="nd">@property</span>

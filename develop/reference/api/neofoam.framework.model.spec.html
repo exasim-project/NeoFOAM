@@ -358,8 +358,12 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.case_spec.html">neofoam.io.case_spec</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.decorator.html">neofoam.io.decorator</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.dictfile.html">neofoam.io.dictfile</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.dictionary.html">neofoam.io.dictionary</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.dictread.html">neofoam.io.dictread</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.foam_dict.html">neofoam.io.foam_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.input_validation.html">neofoam.io.input_validation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.label.html">neofoam.io.label</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.neon_dict.html">neofoam.io.neon_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.pydantic_schema.html">neofoam.io.pydantic_schema</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.scaffold.html">neofoam.io.scaffold</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.schema.html">neofoam.io.schema</a></li>
@@ -369,6 +373,7 @@
 <li class="toctree-l5"><a class="reference internal" href="neofoam.io.strategies.yaml_strategy.html">neofoam.io.strategies.yaml_strategy</a></li>
 </ul>
 </li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.switch.html">neofoam.io.switch</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.validation_types.html">neofoam.io.validation_types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.write_configs.html">neofoam.io.write_configs</a></li>
 </ul>
@@ -464,6 +469,7 @@
 <li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.create_fields.html">neofoam.solver.incompressibleFluidNeoN.create_fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN.html">neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN</a></li>
 <li class="toctree-l5 has-children"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.html">neofoam.solver.incompressibleFluidNeoN.models</a><input aria-label="Toggle navigation of neofoam.solver.incompressibleFluidNeoN.models" class="toctree-checkbox" id="toctree-checkbox-35" name="toctree-checkbox-35" role="switch" type="checkbox"/><label for="toctree-checkbox-35"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.boussinesq.html">neofoam.solver.incompressibleFluidNeoN.models.boussinesq</a></li>
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.courant.html">neofoam.solver.incompressibleFluidNeoN.models.courant</a></li>
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.field_writer.html">neofoam.solver.incompressibleFluidNeoN.models.field_writer</a></li>
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel.html">neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel</a></li>
@@ -479,6 +485,7 @@
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
+<li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.html">neofoam.solver.incompressibleFluidNeoN.neon_fv_solution</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -771,7 +778,9 @@ uniform string).</p>
 <li><p>If <code class="docutils literal notranslate"><span class="pre">&#64;load</span></code> registered → call it (with <code class="docutils literal notranslate"><span class="pre">case_dir</span></code> + <code class="docutils literal notranslate"><span class="pre">instance_id</span></code>).</p></li>
 <li><p>Else if one or more <code class="docutils literal notranslate"><span class="pre">&#64;config(Cls)</span></code> registered → auto-load every
 class via its <code class="docutils literal notranslate"><span class="pre">&#64;IOStrategy</span></code> binding. Aggregates to a
-<code class="docutils literal notranslate"><span class="pre">SimpleNamespace</span></code> when ≥ 2 are registered.</p></li>
+<code class="docutils literal notranslate"><span class="pre">SimpleNamespace</span></code> when ≥ 2 are registered. A class whose file or
+sub-dict the case lacks reads its schema defaults, as an empty
+block would.</p></li>
 <li><p>Else → error.</p></li>
 </ol>
 </dd></dl>
@@ -847,7 +856,9 @@ the wrapping loops around it.</p>
 <span class="sig-name descname"><span class="pre">wrap_operation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">func</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">runtime</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/framework/model/spec.html#ModelSpec.wrap_operation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.framework.model.spec.ModelSpec.wrap_operation" title="Link to this definition">¶</a></dt>
 <dd><p>Wrap <code class="docutils literal notranslate"><span class="pre">func</span></code> with the dependency resolution of <code class="docutils literal notranslate"><span class="pre">runtime</span></code>.</p>
 <p>For <code class="docutils literal notranslate"><span class="pre">&#64;operation_collection</span></code> bodies, which bypass the spec’s default
-operation wrapping and must wrap each exposed operation themselves.</p>
+operation wrapping and must wrap each exposed operation themselves. A
+<code class="docutils literal notranslate"><span class="pre">BaseConfig</span></code>-typed parameter receives the matching config of
+<code class="docutils literal notranslate"><span class="pre">runtime.config</span></code>, as in an <code class="docutils literal notranslate"><span class="pre">&#64;operation</span></code>.</p>
 </dd></dl>
 
 </dd></dl>

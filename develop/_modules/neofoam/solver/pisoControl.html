@@ -357,8 +357,12 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.case_spec.html">neofoam.io.case_spec</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.decorator.html">neofoam.io.decorator</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.dictfile.html">neofoam.io.dictfile</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.dictionary.html">neofoam.io.dictionary</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.dictread.html">neofoam.io.dictread</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.foam_dict.html">neofoam.io.foam_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.input_validation.html">neofoam.io.input_validation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.label.html">neofoam.io.label</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.neon_dict.html">neofoam.io.neon_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.pydantic_schema.html">neofoam.io.pydantic_schema</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.scaffold.html">neofoam.io.scaffold</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.schema.html">neofoam.io.schema</a></li>
@@ -368,6 +372,7 @@
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.io.strategies.yaml_strategy.html">neofoam.io.strategies.yaml_strategy</a></li>
 </ul>
 </li>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.switch.html">neofoam.io.switch</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.validation_types.html">neofoam.io.validation_types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.io.write_configs.html">neofoam.io.write_configs</a></li>
 </ul>
@@ -463,6 +468,7 @@
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.create_fields.html">neofoam.solver.incompressibleFluidNeoN.create_fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN.html">neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN</a></li>
 <li class="toctree-l5 has-children"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.html">neofoam.solver.incompressibleFluidNeoN.models</a><input aria-label="Toggle navigation of neofoam.solver.incompressibleFluidNeoN.models" class="toctree-checkbox" id="toctree-checkbox-35" name="toctree-checkbox-35" role="switch" type="checkbox"/><label for="toctree-checkbox-35"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.boussinesq.html">neofoam.solver.incompressibleFluidNeoN.models.boussinesq</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.courant.html">neofoam.solver.incompressibleFluidNeoN.models.courant</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html">neofoam.solver.incompressibleFluidNeoN.models.field_writer</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel.html">neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel</a></li>
@@ -478,6 +484,7 @@
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
+<li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.html">neofoam.solver.incompressibleFluidNeoN.neon_fv_solution</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -732,6 +739,17 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">final_non_orthogonal_iter</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return True on the final non-orthogonal corrector iteration."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_corr_non_orth</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_n_non_orth</span> <span class="o">+</span> <span class="mi">1</span></div>
+
+
+<div class="viewcode-block" id="PisoControl.final_inner_iter">
+<a class="viewcode-back" href="../../../reference/api/neofoam.solver.pisoControl.html#neofoam.solver.pisoControl.PisoControl.final_inner_iter">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">final_inner_iter</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return True on the final non-orthogonal pass of the final PISO corrector.</span>
+
+<span class="sd">        OpenFOAM's ``pisoControl::finalInnerIter``: the pass whose pressure solve</span>
+<span class="sd">        takes the ``&lt;p&gt;Final`` solver settings.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_corr_piso</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_n_corr</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">final_non_orthogonal_iter</span><span class="p">()</span></div>
 </div>
 
 </pre></div>

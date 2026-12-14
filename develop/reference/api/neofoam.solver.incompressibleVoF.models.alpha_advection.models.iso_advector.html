@@ -358,8 +358,12 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.case_spec.html">neofoam.io.case_spec</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.decorator.html">neofoam.io.decorator</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.dictfile.html">neofoam.io.dictfile</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.dictionary.html">neofoam.io.dictionary</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.dictread.html">neofoam.io.dictread</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.foam_dict.html">neofoam.io.foam_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.input_validation.html">neofoam.io.input_validation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.label.html">neofoam.io.label</a></li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.neon_dict.html">neofoam.io.neon_dict</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.pydantic_schema.html">neofoam.io.pydantic_schema</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.scaffold.html">neofoam.io.scaffold</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.schema.html">neofoam.io.schema</a></li>
@@ -369,6 +373,7 @@
 <li class="toctree-l5"><a class="reference internal" href="neofoam.io.strategies.yaml_strategy.html">neofoam.io.strategies.yaml_strategy</a></li>
 </ul>
 </li>
+<li class="toctree-l4"><a class="reference internal" href="neofoam.io.switch.html">neofoam.io.switch</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.validation_types.html">neofoam.io.validation_types</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.io.write_configs.html">neofoam.io.write_configs</a></li>
 </ul>
@@ -464,6 +469,7 @@
 <li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.create_fields.html">neofoam.solver.incompressibleFluidNeoN.create_fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN.html">neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN</a></li>
 <li class="toctree-l5 has-children"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.html">neofoam.solver.incompressibleFluidNeoN.models</a><input aria-label="Toggle navigation of neofoam.solver.incompressibleFluidNeoN.models" class="toctree-checkbox" id="toctree-checkbox-35" name="toctree-checkbox-35" role="switch" type="checkbox"/><label for="toctree-checkbox-35"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.boussinesq.html">neofoam.solver.incompressibleFluidNeoN.models.boussinesq</a></li>
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.courant.html">neofoam.solver.incompressibleFluidNeoN.models.courant</a></li>
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.field_writer.html">neofoam.solver.incompressibleFluidNeoN.models.field_writer</a></li>
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel.html">neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel</a></li>
@@ -479,6 +485,7 @@
 <li class="toctree-l6"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.models.solution_loop.html">neofoam.solver.incompressibleFluidNeoN.models.solution_loop</a></li>
 </ul>
 </li>
+<li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.html">neofoam.solver.incompressibleFluidNeoN.neon_fv_solution</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.solver.incompressibleFluidNeoN.solver_spec.html">neofoam.solver.incompressibleFluidNeoN.solver_spec</a></li>
 </ul>
 </li>
@@ -671,17 +678,33 @@ relative to the mesh motion → <code class="docutils literal notranslate"><span
 <code class="docutils literal notranslate"><span class="pre">nAlphaSubCycles</span></code> times over a sub-cycled <code class="docutils literal notranslate"><span class="pre">Foam::Time</span></code>, sums <code class="docutils literal notranslate"><span class="pre">rhoPhi</span></code> over
 the sub-steps, and closes the step with <code class="docutils literal notranslate"><span class="pre">rho</span> <span class="pre">=</span> <span class="pre">alpha1*rho1</span> <span class="pre">+</span> <span class="pre">alpha2*rho2</span></code>.</p>
 <dl class="py class">
+<dt class="sig sig-object py" id="neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.AlphaSubCyclesConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.</span></span><span class="sig-name descname"><span class="pre">AlphaSubCyclesConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">nAlphaSubCycles</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Annotated</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Strict</span><span class="p"><span class="pre">(</span></span><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="k"><span class="pre">True</span></span><span class="p"><span class="pre">)</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/solver/incompressibleVoF/models/alpha_advection/models/iso_advector.html#AlphaSubCyclesConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.AlphaSubCyclesConfig" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="neofoam.io.base.html#neofoam.io.base.BaseConfig" title="neofoam.io.base.BaseConfig"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseConfig</span></code></a></p>
+<p>The one <code class="docutils literal notranslate"><span class="pre">alphaControls.H</span></code> entry interIsoFoam reads from a <code class="docutils literal notranslate"><span class="pre">solvers</span></code> “alpha.*” block.</p>
+<p>Load it per alpha field with <code class="docutils literal notranslate"><span class="pre">subdict=(&quot;solvers&quot;,</span> <span class="pre">alpha_name)</span></code>: the block is named
+after the phase and usually matched by a regex key (<code class="docutils literal notranslate"><span class="pre">&quot;alpha.water.*&quot;</span></code>). Carries
+none of MULES’ controls (<code class="docutils literal notranslate"><span class="pre">AlphaControlsConfig</span></code>), which isoAdvector does not read.
+Not declared on a model: the per-spec <code class="docutils literal notranslate"><span class="pre">fvSolution</span></code> slice round-trips the block.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.AlphaSubCyclesConfig.model_config">
+<span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'coerce_numbers_to_str':</span> <span class="pre">True}</span></span><a class="headerlink" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.AlphaSubCyclesConfig.model_config" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for the model, should be a dictionary conforming to [<cite>ConfigDict</cite>][pydantic.config.ConfigDict].</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.</span></span><span class="sig-name descname"><span class="pre">PorosityPropertiesConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">porosityEnabled</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/solver/incompressibleVoF/models/alpha_advection/models/iso_advector.html#PorosityPropertiesConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference internal" href="neofoam.io.base.html#neofoam.io.base.BaseConfig" title="neofoam.io.base.BaseConfig"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseConfig</span></code></a></p>
 <p><code class="docutils literal notranslate"><span class="pre">constant/porosityProperties</span></code> — isoAdvector’s porosity switch.</p>
 <p>When it is on, <code class="docutils literal notranslate"><span class="pre">isoAdvection</span></code>’s constructor looks a <code class="docutils literal notranslate"><span class="pre">porosity</span></code> field up
 in the object registry, so the field read has to be ordered ahead of the
-advector. Most cases ship no such file, hence the guarded load in
-<code class="xref py py-func docutils literal notranslate"><span class="pre">_porosity_enabled()</span></code>.</p>
+advector. Most cases ship no such file; the runtime then loads the default.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig.model_config">
-<span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{}</span></span><a class="headerlink" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig.model_config" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'coerce_numbers_to_str':</span> <span class="pre">True}</span></span><a class="headerlink" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig.model_config" title="Link to this definition">¶</a></dt>
 <dd><p>Configuration for the model, should be a dictionary conforming to [<cite>ConfigDict</cite>][pydantic.config.ConfigDict].</p>
 </dd></dl>
 
@@ -745,6 +768,10 @@ advector. Most cases ship no such file, hence the guarded load in
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector</a><ul>
+<li><a class="reference internal" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.AlphaSubCyclesConfig"><code class="docutils literal notranslate"><span class="pre">AlphaSubCyclesConfig</span></code></a><ul>
+<li><a class="reference internal" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.AlphaSubCyclesConfig.model_config"><code class="docutils literal notranslate"><span class="pre">AlphaSubCyclesConfig.model_config</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig"><code class="docutils literal notranslate"><span class="pre">PorosityPropertiesConfig</span></code></a><ul>
 <li><a class="reference internal" href="#neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector.PorosityPropertiesConfig.model_config"><code class="docutils literal notranslate"><span class="pre">PorosityPropertiesConfig.model_config</span></code></a></li>
 </ul>
