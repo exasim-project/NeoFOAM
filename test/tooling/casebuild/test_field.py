@@ -11,8 +11,8 @@ leaving the patches it does not name alone.
 
 Internal values are read back through ``CaseDir.read_field`` (OpenFOAM, in-process)
 and boundary entries through ``DictFile`` (a pybFoam dictionary). Field files are written
-at the case's ``writePrecision``, the template's 6 digits, so the values are exact in 6 digits
-and compared with ``rtol=1e-6``; with ``writePrecision 17`` a double round-trips exactly.
+at the case's ``writePrecision``, the template's 16 digits, and compared with ``rtol=1e-12``;
+with ``writePrecision 17`` a double round-trips exactly.
 A field of constants, an array or named patches needs no mesh, so those cases skip ``block_mesh``.
 The mesh has 10 internal faces, which a surface field's ``internal`` has one value each of;
 they are ordered by owner cell, then neighbour (cell 0's face to cell 1 at x = 0.025 comes
@@ -75,7 +75,7 @@ def test_field_defines_a_new_scalar_field_with_a_uniform_value(tmp_path: Path) -
         "T", dimensions=Dim.TEMPERATURE, internal=300.0, bc={ALL_PATCHES: ZeroGradientBC()}
     )
     case = pipeline.build_at(tmp_path / "c")
-    assert_allclose(case.read_field("T", time="0"), np.full(8, 300.0), rtol=1e-6, err_msg="T")
+    assert_allclose(case.read_field("T", time="0"), np.full(8, 300.0), rtol=1e-12, err_msg="T")
 
 
 def test_field_expands_all_patches_to_every_patch_of_the_mesh(tmp_path: Path) -> None:
@@ -123,7 +123,7 @@ def test_field_internal_from_a_callable_of_the_mesh(tmp_path: Path) -> None:
     )
     case = pipeline.build_at(tmp_path / "c")
     expected = [12.5, 37.5, 62.5, 87.5, 12.5, 37.5, 62.5, 87.5]
-    assert_allclose(case.read_field("T", time="0"), expected, rtol=1e-6, err_msg="T = 1000 x")
+    assert_allclose(case.read_field("T", time="0"), expected, rtol=1e-12, err_msg="T = 1000 x")
 
 
 def test_field_internal_from_an_array(tmp_path: Path) -> None:
@@ -131,7 +131,7 @@ def test_field_internal_from_an_array(tmp_path: Path) -> None:
         "T", dimensions=Dim.TEMPERATURE, internal=np.arange(8.0), bc={ALL_PATCHES: ZeroGradientBC()}
     )
     case = pipeline.build_at(tmp_path / "c")
-    assert_allclose(case.read_field("T", time="0"), np.arange(8.0), rtol=1e-6, err_msg="T")
+    assert_allclose(case.read_field("T", time="0"), np.arange(8.0), rtol=1e-12, err_msg="T")
 
 
 def test_field_internal_of_the_wrong_length_raises(tmp_path: Path) -> None:
@@ -154,7 +154,7 @@ def test_set_regions_later_region_wins(tmp_path: Path) -> None:
     )
     case = pipeline.build_at(tmp_path / "c")
     expected = [1.0, 2.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]
-    assert_allclose(case.read_field("alpha.water", time="0"), expected, rtol=1e-6, err_msg="alpha")
+    assert_allclose(case.read_field("alpha.water", time="0"), expected, rtol=1e-12, err_msg="alpha")
 
 
 def test_field_at_a_later_time_writes_its_time_folder(tmp_path: Path) -> None:
@@ -166,7 +166,7 @@ def test_field_at_a_later_time_writes_its_time_folder(tmp_path: Path) -> None:
         time=0.5,
     )
     case = pipeline.build_at(tmp_path / "c")
-    assert_allclose(case.read_field("U", time="0.5"), np.tile([2.0, 0.0, 0.0], (8, 1)), rtol=1e-6)
+    assert_allclose(case.read_field("U", time="0.5"), np.tile([2.0, 0.0, 0.0], (8, 1)), rtol=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -256,7 +256,7 @@ def test_field_defines_a_surface_field(tmp_path: Path, internal: Any, expected: 
         bc={ALL_PATCHES: CalculatedBC(value=0.0)},
     )
     case = pipeline.build_at(tmp_path / "c")
-    assert_allclose(case.read_field("phi", time="0"), expected, rtol=1e-6, err_msg="phi")
+    assert_allclose(case.read_field("phi", time="0"), expected, rtol=1e-12, err_msg="phi")
 
 
 def test_surface_field_internal_of_the_cell_count_raises(tmp_path: Path) -> None:
@@ -299,7 +299,7 @@ def test_field_bc_value_from_set_regions_on_the_patch_faces(tmp_path: Path) -> N
     )
     case = pipeline.build_at(tmp_path / "c")
     assert_allclose(
-        _patch_values(case.path / "0" / "T", "floor"), [300.0, 600.0, 300.0, 300.0], rtol=1e-6
+        _patch_values(case.path / "0" / "T", "floor"), [300.0, 600.0, 300.0, 300.0], rtol=1e-12
     )
 
 
