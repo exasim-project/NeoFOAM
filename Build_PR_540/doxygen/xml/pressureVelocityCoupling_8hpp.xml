@@ -78,6 +78,8 @@
         </childnode>
         <childnode refid="33" relation="include">
         </childnode>
+        <childnode refid="24" relation="include">
+        </childnode>
         <childnode refid="5" relation="include">
         </childnode>
         <childnode refid="29" relation="include">
@@ -138,6 +140,8 @@
         </childnode>
         <childnode refid="36" relation="include">
         </childnode>
+        <childnode refid="43" relation="include">
+        </childnode>
       </node>
       <node id="25">
         <label>NeoFOAM/datastructures/runTime.hpp</label>
@@ -165,6 +169,18 @@
         <childnode refid="34" relation="include">
         </childnode>
         <childnode refid="36" relation="include">
+        </childnode>
+      </node>
+      <node id="43">
+        <label>NeoFOAM/relaxation.hpp</label>
+        <link refid="relaxation_8hpp"/>
+        <childnode refid="42" relation="include">
+        </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+        <childnode refid="16" relation="include">
         </childnode>
       </node>
       <node id="26">
@@ -383,94 +399,112 @@
 <codeline lineno="74"><highlight class="normal">nnfvcc::SurfaceField&lt;scalar&gt;</highlight></codeline>
 <codeline lineno="75" refid="namespaceNeoFOAM_1addb51ca5c50d8b88505d5e52711e998c" refkind="member"><highlight class="normal"><ref refid="namespaceNeoFOAM_1addb51ca5c50d8b88505d5e52711e998c" kindref="member">snGrad</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>field,<sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::Dictionary&amp;<sp/>fvSchemes);</highlight></codeline>
 <codeline lineno="76"><highlight class="normal"></highlight></codeline>
-<codeline lineno="77"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Inverse<sp/>of<sp/>the<sp/>assembled<sp/>momentum<sp/>matrix<sp/>diagonal:<sp/>rAU<sp/>=<sp/>1/diag.</highlight></codeline>
-<codeline lineno="78"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="79" refid="namespaceNeoFOAM_1a74cc48fddc351d5e37ae614dda7bd934" refkind="member"><highlight class="normal">nnfvcc::VolumeField&lt;scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a74cc48fddc351d5e37ae614dda7bd934" kindref="member">computeRAU</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;Vec3&gt;</ref>&amp;<sp/>expr);</highlight></codeline>
-<codeline lineno="80"><highlight class="normal"></highlight></codeline>
-<codeline lineno="81"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Inverse<sp/>diagonal<sp/>(rAU)<sp/>and<sp/>off-diagonal<sp/>source<sp/>(HbyA)<sp/>of<sp/>the<sp/>assembled<sp/>momentum<sp/>matrix.</highlight></codeline>
-<codeline lineno="82"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="83"><highlight class="comment"><sp/>*<sp/>rAU<sp/><sp/>=<sp/>1/diag</highlight></codeline>
-<codeline lineno="84"><highlight class="comment"><sp/>*<sp/>HbyA<sp/>=<sp/>offDiag/diag</highlight></codeline>
+<codeline lineno="77"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>The<sp/>value<sp/>of<sp/>one<sp/>cell<sp/>of<sp/>this<sp/>rank,<sp/>as<sp/>OpenFOAM&apos;s<sp/>getRefCellValue<sp/>on<sp/>its<sp/>owner.</highlight></codeline>
+<codeline lineno="78"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="79"><highlight class="comment"><sp/>*<sp/>Reads<sp/>the<sp/>single<sp/>value<sp/>on<sp/>the<sp/>field&apos;s<sp/>executor,<sp/>so<sp/>a<sp/>device<sp/>field<sp/>is<sp/>not<sp/>copied<sp/>to<sp/>the<sp/>host.</highlight></codeline>
+<codeline lineno="80"><highlight class="comment"><sp/>*<sp/>@throws<sp/>std::out_of_range<sp/>if<sp/>cell<sp/>is<sp/>not<sp/>a<sp/>cell<sp/>of<sp/>the<sp/>field</highlight></codeline>
+<codeline lineno="81"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="82" refid="namespaceNeoFOAM_1ab43f988333b88badc5c9b52d3795ceea" refkind="member"><highlight class="normal"><ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref><sp/><ref refid="namespaceNeoFOAM_1ab43f988333b88badc5c9b52d3795ceea" kindref="member">cellValue</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>field,<sp/>NeoN::localIdx<sp/>cell);</highlight></codeline>
+<codeline lineno="83"><highlight class="normal"></highlight></codeline>
+<codeline lineno="84"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Inverse<sp/>of<sp/>the<sp/>assembled<sp/>momentum<sp/>matrix<sp/>diagonal:<sp/>rAU<sp/>=<sp/>1/diag.</highlight></codeline>
 <codeline lineno="85"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="86"><highlight class="normal">std::tuple&lt;nnfvcc::VolumeField&lt;scalar&gt;,<sp/>nnfvcc::VolumeField&lt;Vec3&gt;&gt;</highlight></codeline>
-<codeline lineno="87" refid="namespaceNeoFOAM_1afbb950ff446ab9ad8e13e28325d4ded0" refkind="member"><highlight class="normal"><ref refid="namespaceNeoFOAM_1afbb950ff446ab9ad8e13e28325d4ded0" kindref="member">computeRAUandHByA</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;Vec3&gt;</ref>&amp;<sp/>expr);</highlight></codeline>
-<codeline lineno="88"><highlight class="normal"></highlight></codeline>
-<codeline lineno="89"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>SIMPLEC<sp/>consistent<sp/>reciprocal<sp/>diagonal:<sp/>rAtU<sp/>=<sp/>1/(1/rAU<sp/>+<sp/>sumOffDiag/V).</highlight></codeline>
-<codeline lineno="90"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="91"><highlight class="comment"><sp/>*<sp/>Absorbs<sp/>off-diagonal<sp/>neighbour<sp/>coupling<sp/>into<sp/>the<sp/>diagonal,<sp/>letting<sp/>the<sp/>pressure</highlight></codeline>
-<codeline lineno="92"><highlight class="comment"><sp/>*<sp/>equation<sp/>remain<sp/>consistent<sp/>with<sp/>an<sp/>under-relaxation<sp/>factor<sp/>of<sp/>1.</highlight></codeline>
-<codeline lineno="93"><highlight class="comment"><sp/>*<sp/>Requires<sp/>an<sp/>assembled<sp/>momentum<sp/>system;<sp/>processor-boundary<sp/>coupling<sp/>is<sp/>folded<sp/>in</highlight></codeline>
-<codeline lineno="94"><highlight class="comment"><sp/>*<sp/>via<sp/>the<sp/>off-diagonal<sp/>matrix.</highlight></codeline>
-<codeline lineno="95"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="96"><highlight class="normal">nnfvcc::VolumeField&lt;scalar&gt;</highlight></codeline>
-<codeline lineno="97" refid="namespaceNeoFOAM_1a7ac002854692394b57a0bc5c93179cdc" refkind="member"><highlight class="normal"><ref refid="namespaceNeoFOAM_1a7ac002854692394b57a0bc5c93179cdc" kindref="member">computeRAtU</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDESolver&lt;Vec3&gt;</ref>&amp;<sp/>expr,<sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU);</highlight></codeline>
-<codeline lineno="98"><highlight class="normal"></highlight></codeline>
-<codeline lineno="99"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>SIMPLEC<sp/>flux<sp/>correction:<sp/>phiHbyA<sp/>+=<sp/>interpolate(rAtU<sp/>-<sp/>rAU)*snGrad(p)*magSf.</highlight></codeline>
-<codeline lineno="100"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="101"><highlight class="comment"><sp/>*<sp/>The<sp/>face-normal<sp/>gradient<sp/>scheme<sp/>is<sp/>resolved<sp/>from<sp/>the<sp/>snGradSchemes<sp/>subdict<sp/>of<sp/>fvSchemes,</highlight></codeline>
-<codeline lineno="102"><highlight class="comment"><sp/>*<sp/>as<sp/>fvc::snGrad(p)<sp/>does.<sp/>Applied<sp/>to<sp/>internal<sp/>and<sp/>non-processor<sp/>boundary<sp/>faces.</highlight></codeline>
-<codeline lineno="103"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="104" refid="namespaceNeoFOAM_1a8cb1800d5b6a017b3c9003bce3ea6a4b" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a8cb1800d5b6a017b3c9003bce3ea6a4b" kindref="member">addConsistentFluxCorrection</ref>(</highlight></codeline>
-<codeline lineno="105"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;scalar&gt;&amp;<sp/>phiHbyA,</highlight></codeline>
-<codeline lineno="106"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
-<codeline lineno="107"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAtU,</highlight></codeline>
-<codeline lineno="108"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p,</highlight></codeline>
-<codeline lineno="109"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::Dictionary&amp;<sp/>fvSchemes</highlight></codeline>
-<codeline lineno="110"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="111"><highlight class="normal"></highlight></codeline>
-<codeline lineno="112"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>SIMPLEC<sp/>HbyA<sp/>correction:<sp/>hByA<sp/>-=<sp/>(rAU<sp/>-<sp/>rAtU)*grad(p).</highlight></codeline>
-<codeline lineno="113"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="114"><highlight class="comment"><sp/>*<sp/>At<sp/>convergence,<sp/>combined<sp/>with<sp/>U<sp/>=<sp/>HbyA<sp/>-<sp/>rAtU*grad(p),<sp/>this<sp/>recovers</highlight></codeline>
-<codeline lineno="115"><highlight class="comment"><sp/>*<sp/>U<sp/>=<sp/>HbyA0<sp/>-<sp/>rAU*grad(p),<sp/>matching<sp/>the<sp/>plain-SIMPLE<sp/>velocity<sp/>corrector.</highlight></codeline>
-<codeline lineno="116"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="117" refid="namespaceNeoFOAM_1a222e258d8cf0cd2d7f3134c2df8d6342" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a222e258d8cf0cd2d7f3134c2df8d6342" kindref="member">subtractConsistentHbyA</ref>(</highlight></codeline>
-<codeline lineno="118"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>hByA,</highlight></codeline>
-<codeline lineno="119"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
-<codeline lineno="120"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAtU,</highlight></codeline>
-<codeline lineno="121"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p</highlight></codeline>
-<codeline lineno="122"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="123"><highlight class="normal"></highlight></codeline>
-<codeline lineno="124"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Updates<sp/>the<sp/>face<sp/>flux:<sp/>phi<sp/>=<sp/>phiHbyA<sp/>-<sp/>pEqn.flux().</highlight></codeline>
-<codeline lineno="125"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="126"><highlight class="comment"><sp/>*<sp/>pEqn.flux()<sp/>includes<sp/>both<sp/>the<sp/>orthogonal<sp/>matrix-coefficient<sp/>flux<sp/>and<sp/>the<sp/>non-orthogonal</highlight></codeline>
-<codeline lineno="127"><highlight class="comment"><sp/>*<sp/>face<sp/>flux<sp/>correction<sp/>stashed<sp/>in<sp/>the<sp/>linear<sp/>system.<sp/>Without<sp/>the<sp/>correction<sp/>div(phi)<sp/>!=<sp/>0</highlight></codeline>
-<codeline lineno="128"><highlight class="comment"><sp/>*<sp/>on<sp/>non-orthogonal<sp/>meshes.<sp/>Requires<sp/>an<sp/>assembled<sp/>pressure<sp/>system<sp/>with</highlight></codeline>
-<codeline lineno="129"><highlight class="comment"><sp/>*<sp/>keepFaceFluxCorrection(true).</highlight></codeline>
-<codeline lineno="130"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="131" refid="namespaceNeoFOAM_1adf06ff73f2db547389c03e2181600d76" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1adf06ff73f2db547389c03e2181600d76" kindref="member">updateFaceVelocity</ref>(</highlight></codeline>
-<codeline lineno="132"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;scalar&gt;&amp;<sp/>predictedPhi,</highlight></codeline>
-<codeline lineno="133"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;scalar&gt;</ref>&amp;<sp/>expr,</highlight></codeline>
-<codeline lineno="134"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;scalar&gt;&amp;<sp/>phi</highlight></codeline>
-<codeline lineno="135"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="136"><highlight class="normal"></highlight></codeline>
-<codeline lineno="137"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Velocity<sp/>corrector:<sp/>U<sp/>=<sp/>HbyA<sp/>-<sp/>rAU*grad(p).</highlight></codeline>
+<codeline lineno="86" refid="namespaceNeoFOAM_1a74cc48fddc351d5e37ae614dda7bd934" refkind="member"><highlight class="normal">nnfvcc::VolumeField&lt;scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a74cc48fddc351d5e37ae614dda7bd934" kindref="member">computeRAU</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;Vec3&gt;</ref>&amp;<sp/>expr);</highlight></codeline>
+<codeline lineno="87"><highlight class="normal"></highlight></codeline>
+<codeline lineno="88"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Inverse<sp/>diagonal<sp/>(rAU)<sp/>and<sp/>off-diagonal<sp/>source<sp/>(HbyA)<sp/>of<sp/>the<sp/>assembled<sp/>momentum<sp/>matrix.</highlight></codeline>
+<codeline lineno="89"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="90"><highlight class="comment"><sp/>*<sp/>rAU<sp/><sp/>=<sp/>1/diag</highlight></codeline>
+<codeline lineno="91"><highlight class="comment"><sp/>*<sp/>HbyA<sp/>=<sp/>offDiag/diag</highlight></codeline>
+<codeline lineno="92"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="93"><highlight class="normal">std::tuple&lt;nnfvcc::VolumeField&lt;scalar&gt;,<sp/>nnfvcc::VolumeField&lt;Vec3&gt;&gt;</highlight></codeline>
+<codeline lineno="94" refid="namespaceNeoFOAM_1afbb950ff446ab9ad8e13e28325d4ded0" refkind="member"><highlight class="normal"><ref refid="namespaceNeoFOAM_1afbb950ff446ab9ad8e13e28325d4ded0" kindref="member">computeRAUandHByA</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;Vec3&gt;</ref>&amp;<sp/>expr);</highlight></codeline>
+<codeline lineno="95"><highlight class="normal"></highlight></codeline>
+<codeline lineno="96"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>SIMPLEC<sp/>consistent<sp/>reciprocal<sp/>diagonal:<sp/>rAtU<sp/>=<sp/>1/(1/rAU<sp/>+<sp/>sumOffDiag/V).</highlight></codeline>
+<codeline lineno="97"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="98"><highlight class="comment"><sp/>*<sp/>Absorbs<sp/>off-diagonal<sp/>neighbour<sp/>coupling<sp/>into<sp/>the<sp/>diagonal,<sp/>letting<sp/>the<sp/>pressure</highlight></codeline>
+<codeline lineno="99"><highlight class="comment"><sp/>*<sp/>equation<sp/>remain<sp/>consistent<sp/>with<sp/>an<sp/>under-relaxation<sp/>factor<sp/>of<sp/>1.</highlight></codeline>
+<codeline lineno="100"><highlight class="comment"><sp/>*<sp/>Requires<sp/>an<sp/>assembled<sp/>momentum<sp/>system;<sp/>processor-boundary<sp/>coupling<sp/>is<sp/>folded<sp/>in</highlight></codeline>
+<codeline lineno="101"><highlight class="comment"><sp/>*<sp/>via<sp/>the<sp/>off-diagonal<sp/>matrix.</highlight></codeline>
+<codeline lineno="102"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="103"><highlight class="normal">nnfvcc::VolumeField&lt;scalar&gt;</highlight></codeline>
+<codeline lineno="104" refid="namespaceNeoFOAM_1a7ac002854692394b57a0bc5c93179cdc" refkind="member"><highlight class="normal"><ref refid="namespaceNeoFOAM_1a7ac002854692394b57a0bc5c93179cdc" kindref="member">computeRAtU</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDESolver&lt;Vec3&gt;</ref>&amp;<sp/>expr,<sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU);</highlight></codeline>
+<codeline lineno="105"><highlight class="normal"></highlight></codeline>
+<codeline lineno="106"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>SIMPLEC<sp/>flux<sp/>correction:<sp/>phiHbyA<sp/>+=<sp/>interpolate(rAtU<sp/>-<sp/>rAU)*snGrad(p)*magSf.</highlight></codeline>
+<codeline lineno="107"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="108"><highlight class="comment"><sp/>*<sp/>The<sp/>face-normal<sp/>gradient<sp/>scheme<sp/>is<sp/>resolved<sp/>from<sp/>the<sp/>snGradSchemes<sp/>subdict<sp/>of<sp/>fvSchemes,</highlight></codeline>
+<codeline lineno="109"><highlight class="comment"><sp/>*<sp/>as<sp/>fvc::snGrad(p)<sp/>does.<sp/>Applied<sp/>to<sp/>internal<sp/>and<sp/>non-processor<sp/>boundary<sp/>faces.</highlight></codeline>
+<codeline lineno="110"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="111" refid="namespaceNeoFOAM_1a8cb1800d5b6a017b3c9003bce3ea6a4b" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a8cb1800d5b6a017b3c9003bce3ea6a4b" kindref="member">addConsistentFluxCorrection</ref>(</highlight></codeline>
+<codeline lineno="112"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;scalar&gt;&amp;<sp/>phiHbyA,</highlight></codeline>
+<codeline lineno="113"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
+<codeline lineno="114"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAtU,</highlight></codeline>
+<codeline lineno="115"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p,</highlight></codeline>
+<codeline lineno="116"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::Dictionary&amp;<sp/>fvSchemes</highlight></codeline>
+<codeline lineno="117"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="118"><highlight class="normal"></highlight></codeline>
+<codeline lineno="119"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>SIMPLEC<sp/>HbyA<sp/>correction:<sp/>hByA<sp/>-=<sp/>(rAU<sp/>-<sp/>rAtU)*grad(p).</highlight></codeline>
+<codeline lineno="120"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="121"><highlight class="comment"><sp/>*<sp/>At<sp/>convergence,<sp/>combined<sp/>with<sp/>U<sp/>=<sp/>HbyA<sp/>-<sp/>rAtU*grad(p),<sp/>this<sp/>recovers</highlight></codeline>
+<codeline lineno="122"><highlight class="comment"><sp/>*<sp/>U<sp/>=<sp/>HbyA0<sp/>-<sp/>rAU*grad(p),<sp/>matching<sp/>the<sp/>plain-SIMPLE<sp/>velocity<sp/>corrector.</highlight></codeline>
+<codeline lineno="123"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="124" refid="namespaceNeoFOAM_1a222e258d8cf0cd2d7f3134c2df8d6342" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a222e258d8cf0cd2d7f3134c2df8d6342" kindref="member">subtractConsistentHbyA</ref>(</highlight></codeline>
+<codeline lineno="125"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>hByA,</highlight></codeline>
+<codeline lineno="126"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
+<codeline lineno="127"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAtU,</highlight></codeline>
+<codeline lineno="128"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p</highlight></codeline>
+<codeline lineno="129"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="130"><highlight class="normal"></highlight></codeline>
+<codeline lineno="131"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Updates<sp/>the<sp/>face<sp/>flux:<sp/>phi<sp/>=<sp/>phiHbyA<sp/>-<sp/>pEqn.flux().</highlight></codeline>
+<codeline lineno="132"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="133"><highlight class="comment"><sp/>*<sp/>pEqn.flux()<sp/>includes<sp/>both<sp/>the<sp/>orthogonal<sp/>matrix-coefficient<sp/>flux<sp/>and<sp/>the<sp/>non-orthogonal</highlight></codeline>
+<codeline lineno="134"><highlight class="comment"><sp/>*<sp/>face<sp/>flux<sp/>correction<sp/>stashed<sp/>in<sp/>the<sp/>linear<sp/>system.<sp/>Without<sp/>the<sp/>correction<sp/>div(phi)<sp/>!=<sp/>0</highlight></codeline>
+<codeline lineno="135"><highlight class="comment"><sp/>*<sp/>on<sp/>non-orthogonal<sp/>meshes.<sp/>Requires<sp/>an<sp/>assembled<sp/>pressure<sp/>system<sp/>with</highlight></codeline>
+<codeline lineno="136"><highlight class="comment"><sp/>*<sp/>keepFaceFluxCorrection(true);<sp/>throws<sp/>std::runtime_error<sp/>when<sp/>its<sp/>laplacian<sp/>is<sp/>corrected</highlight></codeline>
+<codeline lineno="137"><highlight class="comment"><sp/>*<sp/>and<sp/>the<sp/>correction<sp/>was<sp/>not<sp/>kept.</highlight></codeline>
 <codeline lineno="138"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="139" refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" kindref="member">updateVelocity</ref>(</highlight></codeline>
-<codeline lineno="140"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>hByA,</highlight></codeline>
-<codeline lineno="141"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
-<codeline lineno="142"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p,</highlight></codeline>
-<codeline lineno="143"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>U,</highlight></codeline>
-<codeline lineno="144"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::GradOperatorFactory&lt;NeoN::Vec3&gt;&amp;<sp/>gradPScheme</highlight></codeline>
-<codeline lineno="145"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="146"><highlight class="normal"></highlight></codeline>
-<codeline lineno="147"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Velocity<sp/>corrector<sp/>using<sp/>the<sp/>gradSchemes<sp/>entry<sp/>configured<sp/>for<sp/>@p<sp/>p.</highlight></codeline>
-<codeline lineno="148"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="149"><highlight class="comment"><sp/>*<sp/>Resolves<sp/>&quot;grad(&lt;p.name&gt;)&quot;<sp/>through<sp/>RunTime::gradScheme,<sp/>which<sp/>builds<sp/>and<sp/>caches<sp/>the</highlight></codeline>
-<codeline lineno="150"><highlight class="comment"><sp/>*<sp/>operator,<sp/>so<sp/>solvers<sp/>need<sp/>not<sp/>construct<sp/>one<sp/>themselves.</highlight></codeline>
-<codeline lineno="151"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="152" refid="namespaceNeoFOAM_1a62eb8e5a163de38a7fbebd7a25c7b624" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" kindref="member">updateVelocity</ref>(</highlight></codeline>
-<codeline lineno="153"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>hByA,</highlight></codeline>
-<codeline lineno="154"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
-<codeline lineno="155"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p,</highlight></codeline>
-<codeline lineno="156"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>U,</highlight></codeline>
-<codeline lineno="157"><highlight class="normal"><sp/><sp/><sp/><sp/><ref refid="structNeoFOAM_1_1RunTime" kindref="compound">RunTime</ref>&amp;<sp/>runTime</highlight></codeline>
-<codeline lineno="158"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="159"><highlight class="normal"></highlight></codeline>
-<codeline lineno="160"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Face<sp/>flux<sp/>from<sp/>a<sp/>volume<sp/>vector<sp/>field:<sp/>phi<sp/>=<sp/>U·Sf.</highlight></codeline>
-<codeline lineno="161"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="162" refid="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" refkind="member"><highlight class="normal">nnfvcc::SurfaceField&lt;scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" kindref="member">flux</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>volField);</highlight></codeline>
-<codeline lineno="163"><highlight class="normal"></highlight></codeline>
-<codeline lineno="164"><highlight class="normal">}</highlight></codeline>
+<codeline lineno="139" refid="namespaceNeoFOAM_1adf06ff73f2db547389c03e2181600d76" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1adf06ff73f2db547389c03e2181600d76" kindref="member">updateFaceVelocity</ref>(</highlight></codeline>
+<codeline lineno="140"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;scalar&gt;&amp;<sp/>predictedPhi,</highlight></codeline>
+<codeline lineno="141"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;scalar&gt;</ref>&amp;<sp/>expr,</highlight></codeline>
+<codeline lineno="142"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;scalar&gt;&amp;<sp/>phi</highlight></codeline>
+<codeline lineno="143"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="144"><highlight class="normal"></highlight></codeline>
+<codeline lineno="145"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Velocity<sp/>corrector:<sp/>U<sp/>=<sp/>HbyA<sp/>-<sp/>rAU*grad(p).</highlight></codeline>
+<codeline lineno="146"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="147" refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" kindref="member">updateVelocity</ref>(</highlight></codeline>
+<codeline lineno="148"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>hByA,</highlight></codeline>
+<codeline lineno="149"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
+<codeline lineno="150"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p,</highlight></codeline>
+<codeline lineno="151"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>U,</highlight></codeline>
+<codeline lineno="152"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::GradOperatorFactory&lt;NeoN::Vec3&gt;&amp;<sp/>gradPScheme</highlight></codeline>
+<codeline lineno="153"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="154"><highlight class="normal"></highlight></codeline>
+<codeline lineno="155"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Velocity<sp/>corrector<sp/>using<sp/>the<sp/>gradSchemes<sp/>entry<sp/>configured<sp/>for<sp/>@p<sp/>p.</highlight></codeline>
+<codeline lineno="156"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="157"><highlight class="comment"><sp/>*<sp/>Resolves<sp/>&quot;grad(&lt;p.name&gt;)&quot;<sp/>through<sp/>RunTime::gradScheme,<sp/>which<sp/>builds<sp/>and<sp/>caches<sp/>the</highlight></codeline>
+<codeline lineno="158"><highlight class="comment"><sp/>*<sp/>operator,<sp/>so<sp/>solvers<sp/>need<sp/>not<sp/>construct<sp/>one<sp/>themselves.</highlight></codeline>
+<codeline lineno="159"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="160" refid="namespaceNeoFOAM_1a62eb8e5a163de38a7fbebd7a25c7b624" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" kindref="member">updateVelocity</ref>(</highlight></codeline>
+<codeline lineno="161"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>hByA,</highlight></codeline>
+<codeline lineno="162"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>rAU,</highlight></codeline>
+<codeline lineno="163"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;scalar&gt;&amp;<sp/>p,</highlight></codeline>
+<codeline lineno="164"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>U,</highlight></codeline>
+<codeline lineno="165"><highlight class="normal"><sp/><sp/><sp/><sp/><ref refid="structNeoFOAM_1_1RunTime" kindref="compound">RunTime</ref>&amp;<sp/>runTime</highlight></codeline>
+<codeline lineno="166"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="167"><highlight class="normal"></highlight></codeline>
+<codeline lineno="168"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Face<sp/>flux<sp/>from<sp/>a<sp/>volume<sp/>vector<sp/>field:<sp/>phi<sp/>=<sp/>U·Sf.</highlight></codeline>
+<codeline lineno="169"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="170" refid="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" refkind="member"><highlight class="normal">nnfvcc::SurfaceField&lt;scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" kindref="member">flux</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;Vec3&gt;&amp;<sp/>volField);</highlight></codeline>
+<codeline lineno="171"><highlight class="normal"></highlight></codeline>
+<codeline lineno="172"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Face<sp/>flux<sp/>of<sp/>an<sp/>assembled<sp/>scalar<sp/>equation,<sp/>OpenFOAM&apos;s<sp/>fvMatrix::flux().</highlight></codeline>
+<codeline lineno="173"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="174"><highlight class="comment"><sp/>*<sp/>The<sp/>matrix-coefficient<sp/>flux<sp/>of<sp/>the<sp/>solved<sp/>field<sp/>plus<sp/>the<sp/>non-orthogonal<sp/>face<sp/>flux</highlight></codeline>
+<codeline lineno="175"><highlight class="comment"><sp/>*<sp/>correction<sp/>stashed<sp/>in<sp/>the<sp/>linear<sp/>system<sp/>(when<sp/>the<sp/>system<sp/>kept<sp/>it),<sp/>on<sp/>internal,</highlight></codeline>
+<codeline lineno="176"><highlight class="comment"><sp/>*<sp/>boundary<sp/>and<sp/>processor<sp/>faces.<sp/>The<sp/>pressure<sp/>corrector<sp/>writes<sp/>phi<sp/>=<sp/>phiHbyA<sp/>-<sp/>flux(pEqn).</highlight></codeline>
+<codeline lineno="177"><highlight class="comment"><sp/>*<sp/>Throws<sp/>std::runtime_error<sp/>when<sp/>the<sp/>equation<sp/>has<sp/>a<sp/>corrected<sp/>laplacian<sp/>and<sp/>its<sp/>system<sp/>did</highlight></codeline>
+<codeline lineno="178"><highlight class="comment"><sp/>*<sp/>not<sp/>keep<sp/>the<sp/>correction<sp/>(keepFaceFluxCorrection(true)).</highlight></codeline>
+<codeline lineno="179"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="180" refid="namespaceNeoFOAM_1aa79f91bdbe9a82eff267f5169d03c81e" refkind="member"><highlight class="normal">nnfvcc::SurfaceField&lt;scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" kindref="member">flux</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE&lt;scalar&gt;</ref>&amp;<sp/>expr);</highlight></codeline>
+<codeline lineno="181"><highlight class="normal"></highlight></codeline>
+<codeline lineno="182"><highlight class="normal">}</highlight></codeline>
     </programlisting>
     <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp"/>
   </compounddef>
