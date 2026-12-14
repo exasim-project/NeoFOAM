@@ -24,6 +24,7 @@ from pydantic import BaseModel, PrivateAttr
 
 from neofoam.fields.value_types import NonUniform, to_nonuniform_literal, to_uniform_literal
 from neofoam.io import DictFile
+from neofoam.io.dictfile import DEFAULT_PRECISION
 from neofoam.io.strategies.openfoam_strategy import foam_header
 from neofoam.postprocess.nodes.selectors import Selector
 from neofoam.postprocess.sources.geometry import CellGeometry
@@ -111,6 +112,7 @@ def field(
     dimensions: Union[Dim, Sequence[int], None] = None,
     time: float = 0.0,
     kind: FieldKind = VOLUME,
+    precision: int = DEFAULT_PRECISION,
 ) -> Step:
     """Define the field *name*, or update the one the case holds, at *time*.
 
@@ -131,8 +133,7 @@ def field(
             bc={ALL_PATCHES: ZeroGradientBC(), "inlet": FixedValueBC(value=350.0)},
         )
 
-    Values are written at the ``writePrecision`` of the case's ``controlDict``, or at
-    OpenFOAM's default of 6 significant digits without one.
+    Values are written with *precision* significant digits, whatever the case's ``writePrecision``.
     """
 
     def step(case: CaseDir) -> None:
@@ -149,7 +150,7 @@ def field(
                 entries.set("internalField", _value_literal(value))
             for patch, condition in _patch_conditions(bc or {}, mesh, name).items():
                 entries.set(("boundaryField", patch), condition)
-            entries.write()
+            entries.write(precision=precision)
 
     return step
 
@@ -205,7 +206,6 @@ def _case_mesh(case: CaseDir) -> Iterator[tuple[Optional[pyf.Time], Optional[pyf
         if not (case.path / "system" / "controlDict").is_file():
             yield None, None
             return
-        # Constructing the Time also sets the write precision from the controlDict.
         run_time = pyf.Time(str(case.path.parent), case.path.name)
         meshed = (case.path / "constant" / "polyMesh").is_dir()
         yield run_time, pyf.fvMesh(run_time) if meshed else None

@@ -16,10 +16,12 @@ leaf was ``0.5`` (JSON/YAML) or ``"0.5"`` (OpenFOAM).
 """
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from neofoam import neofoam_bindings as nfb
 from neofoam.io import OF, BaseConfig, DictFile, IOStrategy
 
 CONFIGS = Path(__file__).parent / "configs"
@@ -34,6 +36,11 @@ class _PimpleCfg(BaseConfig):
 
     nCorrectors: int
     nNonOrthogonalCorrectors: int
+
+
+@IOStrategy(OF("toleranceDict"))
+class _ToleranceCfg(BaseConfig):
+    tolerance: float
 
 
 @pytest.fixture(params=SAMPLES)
@@ -138,6 +145,48 @@ def test_write_to_explicit_path_leaves_source_untouched(path: Path, tmp_path: Pa
     d.write(out)
     assert DictFile(out).get[float]("endTime") == pytest.approx(2.0)
     assert DictFile(path).get[float]("endTime") == pytest.approx(0.5)  # source intact
+
+
+# -- digits: written in full whatever OpenFOAM's own precision is ------------
+
+
+@pytest.fixture(params=[6, 17])
+def foam_precision(request) -> Iterator[int]:
+    """OpenFOAM's process-wide precision, as another case's ``Foam::Time`` leaves it."""
+    previous = nfb.set_write_precision(request.param)
+    yield request.param
+    nfb.set_write_precision(previous)
+
+
+def test_write_keeps_the_digits_of_every_number(path: Path, foam_precision: int) -> None:
+    d = DictFile(path)
+    d.set("nu", 1.23456789012e-05)
+    d.set(("PIMPLE", "tolerance"), 0.1)
+    d.write()
+    DictFile(path).write()  # a rewrite that changes nothing keeps them too
+
+    assert DictFile(path).get[float]("nu") == pytest.approx(1.23456789012e-05, rel=1e-12)
+    assert DictFile(path).get[str](("PIMPLE", "tolerance")) == "0.1"
+
+
+def test_write_restores_openfoams_precision(path: Path, foam_precision: int) -> None:
+    DictFile(path).write()
+    assert nfb.set_write_precision(foam_precision) == foam_precision
+
+
+def test_write_with_fewer_digits(tmp_path: Path) -> None:
+    path = tmp_path / "dictfile_sample"
+    shutil.copy(CONFIGS / "dictfile_sample", path)
+    d = DictFile(path)
+    d.set("nu", 1.23456789012e-05)
+    d.write(precision=8)
+    assert DictFile(path).get[str]("nu") == "1.2345679e-05"
+
+
+def test_a_saved_config_keeps_its_digits(tmp_path: Path, foam_precision: int) -> None:
+    _ToleranceCfg(tolerance=1.23456789012e-05).save(case_dir=tmp_path)
+    saved = _ToleranceCfg.load(case_dir=tmp_path)
+    assert saved.tolerance == pytest.approx(1.23456789012e-05, rel=1e-12)
 
 
 # -- pydantic bridge: fill (dict -> model) / set (model -> dict) -------------

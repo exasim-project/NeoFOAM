@@ -74,6 +74,13 @@ void registerUtility(nb::module_& m)
         "dict"_a,
         "Map OpenFOAM scheme names to NeoN equivalents"
     );
+
+    m.def(
+        "set_write_precision",
+        [](unsigned int digits) { return Foam::IOstream::defaultPrecision(digits); },
+        "digits"_a,
+        "Set the digits OpenFOAM writes numbers with in this process; returns the previous value"
+    );
 }
 
 } // namespace NeoFOAM::bindings

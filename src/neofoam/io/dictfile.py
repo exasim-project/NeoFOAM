@@ -31,6 +31,7 @@ import pybFoam as pyf
 import yaml
 from pydantic import BaseModel
 
+import neofoam.neofoam_bindings as nfb
 from neofoam.io.dictionary import Dictionary
 from neofoam.io.strategies.openfoam_strategy import (
     WRITE_DISPATCH,
@@ -55,6 +56,9 @@ TModel = TypeVar("TModel", bound="BaseConfig")
 
 #: An entry address: a bare key (top level) or a tuple of keys (nested).
 Key = Union[str, tuple[str, ...]]
+
+#: Digits a number is written with by default: double precision, and ``0.1`` stays ``0.1``.
+DEFAULT_PRECISION = 16
 
 # Reused purely for its recursive ``_write`` (dict -> pybFoam dictionary) walker.
 _OF_STRATEGY = OpenFOAMStrategy()
@@ -127,7 +131,20 @@ class _Backend(Protocol):
     def remove(self, key: str) -> None: ...
     def sub_dict(self, key: str, *, create: bool = False) -> "_Backend": ...
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]: ...
-    def write(self, path: Path) -> None: ...
+    def write(self, path: Path, precision: int) -> None: ...
+
+
+def _write_foam(root: Any, path: Path, precision: int = DEFAULT_PRECISION) -> None:
+    """Write a pybFoam dictionary, its numbers with ``precision`` significant digits.
+
+    OpenFOAM's own value is 6 until a ``Foam::Time`` sets it from a ``controlDict``; it
+    is put back afterwards.
+    """
+    previous = nfb.set_write_precision(precision)
+    try:
+        root.write(str(path))
+    finally:
+        nfb.set_write_precision(previous)
 
 
 class _OFBackend(_Backend):
@@ -186,8 +203,8 @@ class _OFBackend(_Backend):
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
         return _read_fields(model_cls, _to_python(Dictionary(self.node), model_cls))
 
-    def write(self, path: Path) -> None:
-        self.root.write(str(path))
+    def write(self, path: Path, precision: int) -> None:
+        _write_foam(self.root, path, precision)
 
 
 class _MapBackend(_Backend):
@@ -232,8 +249,8 @@ class _MapBackend(_Backend):
     def read_fields(self, model_cls: type[BaseConfig]) -> dict[str, Any]:
         return dict(self.node)  # native formats are already typed
 
-    def write(self, path: Path) -> None:
-        _dump_map(path, self.root, self.fmt)
+    def write(self, path: Path, precision: int) -> None:
+        _dump_map(path, self.root, self.fmt)  # JSON/YAML always hold every digit
 
 
 def _open(path: Path) -> _Backend:
@@ -415,7 +432,7 @@ def _write_edits(path: Path, root: Any, edits: _Edits, *, header: bool = True) -
     if not edits:
         return
     _apply(root, _header_first(path, root, edits) if header else edits)
-    root.write(str(path))
+    _write_foam(root, path)
 
 
 def _read_or_new(path: Path) -> Any:
@@ -568,8 +585,14 @@ class DictFile:
             node = node.sub_dict(part)
         node.remove(keys[-1])
 
-    def write(self, path: Optional[Union[str, Path]] = None) -> None:
-        self._backend.write(Path(path) if path is not None else self._backend.path)
+    def write(
+        self, path: Optional[Union[str, Path]] = None, *, precision: int = DEFAULT_PRECISION
+    ) -> None:
+        """Write the file, to *path* when given.
+
+        An OpenFOAM file's numbers get *precision* significant digits.
+        """
+        self._backend.write(Path(path) if path is not None else self._backend.path, precision)
 
     # -- pydantic bridge -----------------------------------------------------
 

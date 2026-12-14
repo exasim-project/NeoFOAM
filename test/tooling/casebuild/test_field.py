@@ -11,8 +11,8 @@ leaving the patches it does not name alone.
 
 Internal values are read back through ``CaseDir.read_field`` (OpenFOAM, in-process)
 and boundary entries through ``DictFile`` (a pybFoam dictionary). Field files are written
-at the case's ``writePrecision``, the template's 16 digits, and compared with ``rtol=1e-12``;
-with ``writePrecision 17`` a double round-trips exactly.
+with 16 digits and compared with ``rtol=1e-12``; with ``precision=17`` a double round-trips
+exactly.
 A field of constants, an array or named patches needs no mesh, so those cases skip ``block_mesh``.
 The mesh has 10 internal faces, which a surface field's ``internal`` has one value each of;
 they are ordered by owner cell, then neighbour (cell 0's face to cell 1 at x = 0.025 comes
@@ -41,7 +41,6 @@ from neofoam.tooling.casebuild import (
     box,
     empty,
     field,
-    patch,
     set_regions,
 )
 
@@ -219,16 +218,16 @@ def test_field_without_a_control_dict_writes_the_time_zero_folder(tmp_path: Path
     assert DictFile(case.path / "0" / "T").get[str]("internalField") == "uniform 300"
 
 
-def test_field_writes_at_the_write_precision_of_the_control_dict(tmp_path: Path) -> None:
+def test_field_writes_at_the_given_precision(tmp_path: Path) -> None:
     pipeline = (
         LAMINAR_BOX
-        | patch("system/controlDict", writePrecision=17)
         | block_mesh(box(n=(4, 2, 1), dims=(0.1, 0.1, 0.1)))
         | field(
             "T",
             dimensions=Dim.TEMPERATURE,
             internal=np.arange(8.0) / 3.0,
             bc={ALL_PATCHES: ZeroGradientBC()},
+            precision=17,
         )
     )
     case = pipeline.build_at(tmp_path / "c")

@@ -147,7 +147,7 @@ class SnappyHexMeshDictConfig(BaseConfig):
     and writes verbatim (their compound leaves — ``locationInMesh``, ``level``,
     ``features`` — are OpenFOAM-syntax strings ``pybFoam`` re-tokenises), and
     unmodeled top-level keys are kept via ``extra="allow"``. So an existing dict
-    round-trips (to ``pybFoam``'s 6-significant-figure write precision). Build a
+    round-trips (to the 16 digits ``DictFile`` writes). Build a
     fresh castellate+snap dict with :meth:`castellate_and_snap` (used by
     :func:`neofoam.tooling.workflow.mesh_inputs.snappy_dict`).
     """

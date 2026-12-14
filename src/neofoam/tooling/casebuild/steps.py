@@ -20,6 +20,7 @@ from typing import Union
 from pydantic import BaseModel
 
 from neofoam.io import DictFile, write_configs
+from neofoam.io.dictfile import DEFAULT_PRECISION
 from neofoam.io.strategies.openfoam_strategy import foam_header
 from neofoam.tooling.casebuild.meshing import BoxMesh
 from neofoam.tooling.casebuild.pipeline import CaseDir, Step
@@ -99,6 +100,7 @@ def patch(
     /,
     *,
     remove: Iterable[Address] = (),
+    precision: int = DEFAULT_PRECISION,
     **kwargs: object,
 ) -> Step:
     """Set and/or remove entries in the dict at *rel_path*.
@@ -123,7 +125,8 @@ def patch(
     Regex keys stay patchable for the
     existing cases that use them; templates hold none. Removing an absent key is a
     no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --
-    see :class:`neofoam.io.DictFile`.
+    see :class:`neofoam.io.DictFile`. An OpenFOAM file is written
+    with *precision* significant digits.
 
     The file must exist: a misspelt path fails here instead of creating a file
     the solver never reads. Create a file with :func:`write` or :func:`copy`.
@@ -151,7 +154,7 @@ def patch(
             d.set(address, value)
         for key in removals:
             d.remove(_addr(key))
-        d.write()
+        d.write(precision=precision)
 
     return step
 
@@ -165,7 +168,12 @@ def _empty_text(path: Path) -> str:
     return f"FoamFile\n{{\n{entries}}}\n"
 
 
-def write(rel_path: str, content: Union[str, Mapping[str, object], BoxMesh]) -> Step:
+def write(
+    rel_path: str,
+    content: Union[str, Mapping[str, object], BoxMesh],
+    *,
+    precision: int = DEFAULT_PRECISION,
+) -> Step:
     """Write the whole file at *rel_path*, replacing it if it exists.
 
     Use it for a file the start of the pipeline lacks (``constant/dynamicMeshDict``,
@@ -173,7 +181,8 @@ def write(rel_path: str, content: Union[str, Mapping[str, object], BoxMesh]) -> 
     entries of an existing file, :func:`copy` brings a committed one. A ``str`` is
     written as it is. A mapping is written as the entries of a new dictionary, keyed
     as in :func:`patch`; an OpenFOAM file gets a ``FoamFile`` header (``class
-    dictionary``), which a ``FoamFile`` entry of the mapping replaces. A
+    dictionary``), which a ``FoamFile`` entry of the mapping replaces, and
+    numbers of *precision* significant digits. A
     :class:`~neofoam.tooling.casebuild.BoxMesh` (:func:`box`) is written as its
     ``blockMeshDict`` without meshing, for a case meshed later; ``block_mesh(box(...))``
     writes and meshes::
@@ -192,7 +201,7 @@ def write(rel_path: str, content: Union[str, Mapping[str, object], BoxMesh]) -> 
             path.write_text(content)
             return
         path.write_text(_empty_text(path))
-        patch(rel_path, content)(case)
+        patch(rel_path, content, precision=precision)(case)
 
     return step
 

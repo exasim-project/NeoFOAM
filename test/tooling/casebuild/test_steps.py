@@ -32,7 +32,9 @@ import pybFoam as pyf
 import pytest
 import yaml
 
+from neofoam import neofoam_bindings as nfb
 from neofoam.framework.solver.configurations import configurations
+from neofoam.io import DictFile
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
 from neofoam.tooling.casebuild import (
     CaseDir,
@@ -73,6 +75,25 @@ def test_patch_merges_dict_and_kwargs_with_kwargs_winning(tmp_path: Path) -> Non
     d = pyf.dictionary.read(str(case.path / "system" / "controlDict"))
     assert d.get[float]("endTime") == pytest.approx(2.0)  # kwargs override the dict
     assert d.get[float]("deltaT") == pytest.approx(0.5)
+
+
+def test_patch_writes_every_digit_before_a_time_exists(tmp_path: Path) -> None:
+    previous = nfb.set_write_precision(6)  # OpenFOAM's value until a Foam::Time is built
+    try:
+        case = _staged(tmp_path)
+        patch("system/controlDict", deltaT=1.23456789012e-05)(case)
+    finally:
+        nfb.set_write_precision(previous)
+    delta_t = DictFile(case.path / "system" / "controlDict").get[float]("deltaT")
+    assert delta_t == pytest.approx(1.23456789012e-05, rel=1e-12)
+
+
+def test_patch_and_write_take_a_precision(tmp_path: Path) -> None:
+    case = _staged(tmp_path)
+    patch("system/controlDict", deltaT=1.23456789012e-05, precision=8)(case)
+    write("constant/newDict", {"nu": 1.23456789012e-05}, precision=8)(case)
+    assert DictFile(case.path / "system" / "controlDict").get[str]("deltaT") == "1.2345679e-05"
+    assert DictFile(case.path / "constant" / "newDict").get[str]("nu") == "1.2345679e-05"
 
 
 def test_patch_missing_file_raises(tmp_path: Path) -> None:

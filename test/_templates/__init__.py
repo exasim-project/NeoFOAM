@@ -36,8 +36,7 @@ None is meshed: ``block_mesh()`` meshes the ``blockMeshDict`` it writes or commi
 
 The templates with a ``system/controlDict`` write it from ``control.CONTROL`` and the
 entries they change. The scalar, RAS and LES boxes, which only ``test/_cases/cpp.py`` builds
-from, get none: CTest copies in the one CMake generates for each case. Without one,
-``field()`` writes at OpenFOAM's default of 6 significant digits.
+from, get none: CTest copies in the one CMake generates for each case.
 
 A template whose mesh is one box takes it from ``meshes.py`` and writes it as its
 ``system/blockMeshDict`` without meshing; the others commit their ``blockMeshDict``. A
