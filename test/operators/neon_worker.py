@@ -298,6 +298,33 @@ def serve(executor: str) -> None:
         rau, _ = nfb.compute_rau_and_hbya(eqn)
         return 1.0 / _to_numpy(rau.internal_vector())
 
+    def evaluate_sum(name: str, kind: str) -> np.ndarray:
+        """``nfb.evaluate(div(phi, f) + laplacian(Gamma, f))``; ``kind`` other than ``explicit``
+        puts an implicit laplacian into the sum, which must raise."""
+        psi, gamma = fields[name], fields["Gamma"]
+        laplacian = (nn.exp if kind == "explicit" else nn.imp).laplacian(gamma, psi)
+        if name == "T":
+            expr = nn.ExpressionScalar(rt.executor) + nn.exp.div(fields["phi"], psi)
+        else:
+            expr = nn.ExpressionVector(rt.executor) + nfb.exp_div(fields["phi"], psi)
+        return _to_numpy(nfb.evaluate(expr + laplacian, rt.nf_mesh, fv_schemes))
+
+    def system_residual(name: str, x: str) -> np.ndarray:
+        """``nfb.residual`` of the assembled div(phi, f) + laplacian(Gamma, f), per volume;
+        ``x`` other than ``field`` passes a vector of the wrong size, which must raise."""
+        psi = fields[name]
+        operators = nn.imp.div(fields["phi"], psi), nn.imp.laplacian(fields["Gamma"], psi)
+        if name == "T":
+            expr = nn.ExpressionScalar(rt.executor) + operators[0] + operators[1]
+            eqn, wrong = nfb.PDESolverScalar(expr, psi, rt), nn.ScalarVector(rt.executor, 1)
+        else:
+            expr = nn.ExpressionVector(rt.executor) + operators[0] + operators[1]
+            eqn, wrong = nfb.PDESolverVec3(expr, psi, rt), nn.VectorVector(rt.executor, 1)
+        eqn.assemble()
+        values = psi.internal_vector() if x == "field" else wrong
+        result = _to_numpy(nfb.residual(eqn.linear_system(), values))
+        return (result.T / volumes).T
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -353,6 +380,10 @@ def serve(executor: str) -> None:
         ),
         ("simplecFluxCorrection", ("rAU", "rAtU", "T")): lambda s, d: simplec_flux_correction(s),
         ("exp.grad", ("T",)): lambda s, d: explicit_vector(nn.exp.grad(fields["T"]), fv_schemes),
+        ("evaluate", ("T",)): lambda s, d: evaluate_sum("T", s),
+        ("evaluate", ("U",)): lambda s, d: evaluate_sum("U", s),
+        ("residual", ("T",)): lambda s, d: system_residual("T", s),
+        ("residual", ("U",)): lambda s, d: system_residual("U", s),
         ("exp.gradTensor", ("U",)): lambda s, d: grad_tensor(s, "U"),
         ("exp.gradTensor.schemes", ("U",)): lambda s, d: grad_tensor_from_schemes(s, "U"),
         ("exp.viscousStress", ("U",)): lambda s, d: viscous_stress(),

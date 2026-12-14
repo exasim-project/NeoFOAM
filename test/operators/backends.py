@@ -309,6 +309,14 @@ class NeonBackend:
         self.imp = NeonImp()
         self.buoyancy = NeonBuoyancy()
 
+    def evaluate_sum(self, field: "Field", laplacian: str = "explicit") -> np.ndarray:
+        """``nfb.evaluate`` of div(phi, field) + laplacian(Gamma, field)."""
+        return _neon_worker(field).evaluate("evaluate", (field.name,), laplacian)
+
+    def residual(self, field: "Field", x: str = "field") -> np.ndarray:
+        """``nfb.residual`` of the assembled div(phi, field) + laplacian(Gamma, field) / V."""
+        return _neon_worker(field).evaluate("residual", (field.name,), x)
+
     def interpolate(self, field: "Field") -> np.ndarray:
         return _neon_worker(field).evaluate("interpolate", (field.name,))
 
