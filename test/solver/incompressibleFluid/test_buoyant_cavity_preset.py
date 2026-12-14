@@ -14,7 +14,7 @@ diffusivity. This test builds the smallest complete laminar-Boussinesq case
 original blocker crashed on step 1 during the time loop. incompressibleFluidNeoN runs
 the same case files through its own Boussinesq model.
 
-Gated on pybFoam (the NeoN solver); meshing via blockMesh (native OpenFOAM utility).
+Meshing via blockMesh (native OpenFOAM utility).
 """
 
 from __future__ import annotations
@@ -24,12 +24,10 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("pybFoam")
+from neofoam.tooling.casebuild import block_mesh, configs, from_template, patch
 
-from neofoam.tooling.casebuild import block_mesh, configs, from_template, patch  # noqa: E402
-
-from .case_presets import buoyant_cavity  # noqa: E402
-from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver  # noqa: E402
+from .case_presets import buoyant_cavity
+from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
 
 # Boussinesq builds intermediate fields whose first-iteration deltas legitimately
 # underflow; disable OpenFOAM FP-exception trapping for the in-process run (matches
