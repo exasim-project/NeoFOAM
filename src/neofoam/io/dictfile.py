@@ -22,7 +22,6 @@ and field-value encodings round-trip.
 from __future__ import annotations
 
 import json
-import tempfile
 from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
@@ -134,27 +133,10 @@ class _Backend(Protocol):
     def write(self, path: Path, precision: int) -> None: ...
 
 
-def _set_foam_precision(precision: int) -> None:
-    """Set the digits OpenFOAM writes numbers with in this process: 6 until this is called.
-
-    Only a ``Foam::Time`` sets them, from its ``controlDict``, so one is built and dropped.
-    The value stays until the next ``Foam::Time`` with a ``writePrecision``.
-    """
-    with tempfile.TemporaryDirectory() as root:
-        control = Path(root, "case", "system", "controlDict")
-        control.parent.mkdir(parents=True)
-        control.write_text(
-            "FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\n"
-            "startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1;\n"
-            f"writeControl timeStep; writeInterval 1; writePrecision {precision};\n"
-        )
-        pyf.Time(root, "case")
-
-
 def _write_foam(root: Any, path: Path, precision: int = DEFAULT_PRECISION) -> None:
     """Write a pybFoam dictionary, its numbers with ``precision`` significant digits."""
-    _set_foam_precision(precision)
-    root.write(str(path))
+    with pyf.write_precision(precision):
+        root.write(str(path))
 
 
 class _OFBackend(_Backend):

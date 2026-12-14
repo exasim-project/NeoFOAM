@@ -1,4 +1,5 @@
 # Version 0.3.0 (unreleased)
+- Bundle pybFoam 0.8.1, whose modules are compiled with `-O3`; writing a dictionary no longer changes the number of digits OpenFOAM writes afterwards [#577](https://github.com/exasim-project/NeoFOAM/pull/577)
 - NeoN bindings: `nfb.evaluate(expr, mesh, schemes)` returns the sum of explicit operators and `nfb.residual(system, x)` the residual `A·x - b` of an assembled system, each as a new vector [#577](https://github.com/exasim-project/NeoFOAM/pull/577)
 - Write OpenFOAM dictionaries with 16 digits (`DictFile.write`, saved configs, casebuild's `patch`, `write` and `field`): numbers were rounded to 6 digits unless a `Foam::Time` with a higher `writePrecision` existed in the process; their optional `precision` argument sets another value (saved configs always use 16) [#573](https://github.com/exasim-project/NeoFOAM/pull/573)
 - casebuild: a BC `value` may be a `set_regions()` value, which `field()` evaluates on the patch's face centres and writes as a nonuniform value (as setFields' `boxToFace` does)

@@ -16,12 +16,13 @@ leaf was ``0.5`` (JSON/YAML) or ``"0.5"`` (OpenFOAM).
 """
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
+import pybFoam as pyf
 import pytest
 
 from neofoam.io import OF, BaseConfig, DictFile, IOStrategy
-from neofoam.io.dictfile import _set_foam_precision
 
 CONFIGS = Path(__file__).parent / "configs"
 
@@ -150,10 +151,10 @@ def test_write_to_explicit_path_leaves_source_untouched(path: Path, tmp_path: Pa
 
 
 @pytest.fixture(params=[6, 17])
-def foam_precision(request) -> int:
+def foam_precision(request) -> Iterator[int]:
     """OpenFOAM's process-wide precision, as another case's ``Foam::Time`` leaves it."""
-    _set_foam_precision(request.param)
-    return request.param
+    with pyf.write_precision(request.param):
+        yield request.param
 
 
 def test_write_keeps_the_digits_of_every_number(path: Path, foam_precision: int) -> None:

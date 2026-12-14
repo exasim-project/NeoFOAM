@@ -40,7 +40,6 @@ import yaml
 
 from neofoam.framework.solver.configurations import configurations
 from neofoam.io import DictFile
-from neofoam.io.dictfile import _set_foam_precision
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
 from neofoam.tooling.casebuild import (
     CaseDir,
@@ -94,8 +93,8 @@ def test_patch_merges_dict_and_kwargs_with_kwargs_winning(tmp_path: Path) -> Non
 
 def test_patch_writes_every_digit_before_a_time_exists(tmp_path: Path) -> None:
     case = _staged(tmp_path)
-    _set_foam_precision(6)  # OpenFOAM's value until a Foam::Time is built
-    patch("system/controlDict", deltaT=1.23456789012e-05)(case)
+    with pyf.write_precision(6):  # OpenFOAM's value until a Foam::Time is built
+        patch("system/controlDict", deltaT=1.23456789012e-05)(case)
     delta_t = DictFile(case.path / "system" / "controlDict").get[float]("deltaT")
     assert delta_t == pytest.approx(1.23456789012e-05, rel=1e-12)
 
