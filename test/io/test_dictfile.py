@@ -16,13 +16,12 @@ leaf was ``0.5`` (JSON/YAML) or ``"0.5"`` (OpenFOAM).
 """
 
 import shutil
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from neofoam import neofoam_bindings as nfb
 from neofoam.io import OF, BaseConfig, DictFile, IOStrategy
+from neofoam.io.dictfile import _set_foam_precision
 
 CONFIGS = Path(__file__).parent / "configs"
 
@@ -151,11 +150,10 @@ def test_write_to_explicit_path_leaves_source_untouched(path: Path, tmp_path: Pa
 
 
 @pytest.fixture(params=[6, 17])
-def foam_precision(request) -> Iterator[int]:
+def foam_precision(request) -> int:
     """OpenFOAM's process-wide precision, as another case's ``Foam::Time`` leaves it."""
-    previous = nfb.set_write_precision(request.param)
-    yield request.param
-    nfb.set_write_precision(previous)
+    _set_foam_precision(request.param)
+    return request.param
 
 
 def test_write_keeps_the_digits_of_every_number(path: Path, foam_precision: int) -> None:
@@ -167,11 +165,6 @@ def test_write_keeps_the_digits_of_every_number(path: Path, foam_precision: int)
 
     assert DictFile(path).get[float]("nu") == pytest.approx(1.23456789012e-05, rel=1e-12)
     assert DictFile(path).get[str](("PIMPLE", "tolerance")) == "0.1"
-
-
-def test_write_restores_openfoams_precision(path: Path, foam_precision: int) -> None:
-    DictFile(path).write()
-    assert nfb.set_write_precision(foam_precision) == foam_precision
 
 
 def test_write_with_fewer_digits(tmp_path: Path) -> None:
