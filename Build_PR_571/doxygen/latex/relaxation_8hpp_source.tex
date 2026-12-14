@@ -1,0 +1,45 @@
+\doxysection{relaxation.\+hpp}
+\hypertarget{relaxation_8hpp_source}{}\label{relaxation_8hpp_source}\index{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp@{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp}}
+\mbox{\hyperlink{relaxation_8hpp}{Go to the documentation of this file.}}
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00001}00001\ \textcolor{comment}{//\ SPDX-\/License-\/Identifier:\ GPL-\/3.0-\/or-\/later}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00002}00002\ \textcolor{comment}{//\ SPDX-\/FileCopyrightText:\ 2026\ NeoFOAM\ authors}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00004}00004\ \textcolor{preprocessor}{\#pragma\ once}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00005}00005\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00006}00006\ \textcolor{preprocessor}{\#include\ "{}NeoN/core/primitives/scalar.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00007}00007\ \textcolor{preprocessor}{\#include\ "{}NeoN/core/vector/vector.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00008}00008\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00009}00009\ \textcolor{preprocessor}{\#include\ "{}NeoN/linearAlgebra/linearSystem.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00011}00011\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoFOAM}{NeoFOAM}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00012}00012\ \{}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00038}00038\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ MatrixValueType,\ \textcolor{keyword}{typename}\ RHSValueType>}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00039}\mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{00039}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{relax}}(}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00040}00040\ \ \ \ \ NeoN::la::LinearSystem<MatrixValueType,\ RHSValueType>\&\ ls,}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00041}00041\ \ \ \ \ \textcolor{keyword}{const}\ NeoN::finiteVolume::cellCentred::VolumeField<RHSValueType>\&\ psi,}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00042}00042\ \ \ \ \ NeoN::scalar\ alpha}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00043}00043\ );}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00052}00052\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ ValueType>}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00053}\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{00053}}\ \textcolor{keyword}{struct\ }\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{FieldRelaxationSnapshot}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00054}00054\ \{}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00055}\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot_ab4cb5b10f0563fc1029aabf0d09fc2f4}{00055}}\ \ \ \ \ NeoN::Vector<ValueType>\ \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot_ab4cb5b10f0563fc1029aabf0d09fc2f4}{internal}};}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00056}\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot_a234a8cb3399c7b9dee3828a4ee051e28}{00056}}\ \ \ \ \ NeoN::Vector<ValueType>\ \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot_a234a8cb3399c7b9dee3828a4ee051e28}{boundary}};}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00057}00057\ \};}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00066}00066\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ ValueType>}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00067}00067\ \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{FieldRelaxationSnapshot<ValueType>}}}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00068}\mbox{\hyperlink{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}{00068}}\ \mbox{\hyperlink{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}{fieldRelaxationSnapshot}}(\textcolor{keyword}{const}\ NeoN::finiteVolume::cellCentred::VolumeField<ValueType>\&\ psi);}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00090}00090\ \textcolor{keyword}{template}<\textcolor{keyword}{typename}\ ValueType>}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00091}\mbox{\hyperlink{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e}{00091}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{relax}}(}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00092}00092\ \ \ \ \ NeoN::finiteVolume::cellCentred::VolumeField<ValueType>\&\ psi,}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00093}00093\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{FieldRelaxationSnapshot<ValueType>}}\&\ prev,}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00094}00094\ \ \ \ \ NeoN::scalar\ alpha}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00095}00095\ );}
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{relaxation_8hpp_source_l00097}00097\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+
+\end{DoxyCode}
