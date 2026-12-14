@@ -676,6 +676,8 @@
 <span class="sd">        return nn.exp.source(my_runtime.acceleration(U))</span>
 <span class="sd">"""</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">neon._neon</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>  <span class="c1"># NeoN Python bindings</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Extension</span><span class="p">,</span> <span class="n">Kind</span><span class="p">,</span> <span class="n">fold</span>
@@ -724,7 +726,7 @@
 <span class="sd">    term that belongs on native's right-hand side (``== source``) returns</span>
 <span class="sd">    ``negated(term)``.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">fold</span><span class="p">(</span><span class="n">zero_expression</span><span class="p">(</span><span class="n">U</span><span class="p">),</span> <span class="n">contributions</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">ExpressionVector</span><span class="p">,</span> <span class="n">fold</span><span class="p">(</span><span class="n">zero_expression</span><span class="p">(</span><span class="n">U</span><span class="p">),</span> <span class="n">contributions</span><span class="p">))</span>
 
 
 <span class="nd">@momentum_extension</span><span class="o">.</span><span class="n">defines</span>
@@ -748,6 +750,7 @@
 <span class="sd">    compose the way native stacks the calls; a contribution returning ``None``</span>
 <span class="sd">    passes the flux through untouched.</span>
 <span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">phiHbyA</span>
 
 
 <span class="nd">@pressure_extension</span><span class="o">.</span><span class="n">defines</span>
