@@ -2313,7 +2313,7 @@
 <parametername>alpha</parametername>
 </parameternamelist>
 <parameterdescription>
-<para>the relaxation factor: alpha &lt;= 0 leaves ls bitwise unchanged, alpha == 1 applies only the dominance clamp </para>
+<para>the relaxation factor: alpha &lt;= 0 leaves ls unchanged, alpha == 1 applies only the dominance clamp </para>
 </parameterdescription>
 </parameteritem>
 </parameterlist>
@@ -2376,7 +2376,7 @@
 <para>Field under-relaxation, as OpenFOAM&apos;s GeometricField::relax(alpha). </para>
         </briefdescription>
         <detaileddescription>
-<para>Blends the internal and the boundary values toward the previous iterate: psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as OpenFOAM&apos;s operator== does, so do not call psi.correctBoundaryConditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged (prev + 1 * (psi - prev) need not round-trip to psi), so an unset factor is an exact no-op. alpha &lt; 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.</para>
+<para>Blends the internal and the boundary values toward the previous iterate: psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as OpenFOAM&apos;s operator== does, so do not call psi.correctBoundaryConditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 skips the blend and leaves psi unchanged (prev + 1 * (psi - prev) returns psi only to round-off), so an unset factor is a no-op. alpha &lt; 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.</para>
 <para><programlisting><codeline><highlight class="keyword">auto</highlight><highlight class="normal"><sp/>prev<sp/>=<sp/><ref refid="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" kindref="member">NeoFOAM::fieldRelaxationSnapshot</ref>(p);<sp/></highlight><highlight class="comment">//<sp/>before<sp/>solving</highlight><highlight class="normal"></highlight></codeline>
 <codeline><highlight class="normal"></highlight><highlight class="comment">//<sp/>...<sp/>solve<sp/>p,<sp/>p.correctBoundaryConditions()<sp/>...</highlight><highlight class="normal"></highlight></codeline>
 <codeline><highlight class="normal"><ref refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" kindref="member">NeoFOAM::relax</ref>(p,<sp/>prev,<sp/>0.3);</highlight></codeline>

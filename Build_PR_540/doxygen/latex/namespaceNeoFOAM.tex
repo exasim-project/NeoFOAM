@@ -931,7 +931,7 @@ void Neo\+FOAM\+::relax (\begin{DoxyParamCaption}\item[{Neo\+N\+::finite\+Volume
 
 Field under-\/relaxation, as Open\+FOAM\textquotesingle{}s Geometric\+Field\+::relax(alpha). 
 
-Blends the internal and the boundary values toward the previous iterate\+: psi = prev + alpha \texorpdfstring{$\ast$}{*} (psi -\/ prev). The boundary values are blended, not re-\/evaluated, as Open\+FOAM\textquotesingle{}s operator== does, so do not call psi.\+correct\+Boundary\+Conditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged (prev + 1 \texorpdfstring{$\ast$}{*} (psi -\/ prev) need not round-\/trip to psi), so an unset factor is an exact no-\/op. alpha \texorpdfstring{$<$}{<} 0 throws\+: Open\+FOAM reads no negative factor, so one is an error of the caller.
+Blends the internal and the boundary values toward the previous iterate\+: psi = prev + alpha \texorpdfstring{$\ast$}{*} (psi -\/ prev). The boundary values are blended, not re-\/evaluated, as Open\+FOAM\textquotesingle{}s operator== does, so do not call psi.\+correct\+Boundary\+Conditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 skips the blend and leaves psi unchanged (prev + 1 \texorpdfstring{$\ast$}{*} (psi -\/ prev) returns psi only to round-\/off), so an unset factor is a no-\/op. alpha \texorpdfstring{$<$}{<} 0 throws\+: Open\+FOAM reads no negative factor, so one is an error of the caller.
 
 
 \begin{DoxyCode}{0}
@@ -979,7 +979,7 @@ Use it after assembly and before set\+Reference; \doxylink{classNeoFOAM_1_1PDE_a
 \hline
 {\em psi} & the solved-\/for field; its internal vector is the previous iterate \\
 \hline
-{\em alpha} & the relaxation factor\+: alpha \texorpdfstring{$<$}{<}= 0 leaves ls bitwise unchanged, alpha == 1 applies only the dominance clamp \\
+{\em alpha} & the relaxation factor\+: alpha \texorpdfstring{$<$}{<}= 0 leaves ls unchanged, alpha == 1 applies only the dominance clamp \\
 \hline
 \end{DoxyParams}
 \Hypertarget{namespaceNeoFOAM_a216c99c971b9acb00fbd8ff36d9f2ee9}\label{namespaceNeoFOAM_a216c99c971b9acb00fbd8ff36d9f2ee9} 

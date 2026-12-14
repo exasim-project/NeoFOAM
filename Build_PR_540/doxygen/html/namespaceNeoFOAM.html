@@ -2353,7 +2353,7 @@ template&lt;typename ValueType &gt; </div>
 </div><div class="memdoc">
 
 <p>Field under-relaxation, as OpenFOAM's GeometricField::relax(alpha). </p>
-<p>Blends the internal and the boundary values toward the previous iterate: psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as OpenFOAM's operator== does, so do not call psi.correctBoundaryConditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged (prev + 1 * (psi - prev) need not round-trip to psi), so an unset factor is an exact no-op. alpha &lt; 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.</p>
+<p>Blends the internal and the boundary values toward the previous iterate: psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as OpenFOAM's operator== does, so do not call psi.correctBoundaryConditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 skips the blend and leaves psi unchanged (prev + 1 * (psi - prev) returns psi only to round-off), so an unset factor is a no-op. alpha &lt; 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.</p>
 <div class="fragment"><div class="line"><span class="keyword">auto</span> prev = <a class="code hl_function" href="namespaceNeoFOAM.html#a93023b6eafdf8a9e5d9d3dcd61e45e88">NeoFOAM::fieldRelaxationSnapshot</a>(p); <span class="comment">// before solving</span></div>
 <div class="line"><span class="comment">// ... solve p, p.correctBoundaryConditions() ...</span></div>
 <div class="line"><a class="code hl_function" href="namespaceNeoFOAM.html#a9075b6af349e52f641b6be4ef32f76c3">NeoFOAM::relax</a>(p, prev, 0.3);</div>
@@ -2411,7 +2411,7 @@ template&lt;typename MatrixValueType , typename RHSValueType &gt; </div>
   <table class="params">
     <tr><td class="paramname">ls</td><td>the assembled system, relaxed in place </td></tr>
     <tr><td class="paramname">psi</td><td>the solved-for field; its internal vector is the previous iterate </td></tr>
-    <tr><td class="paramname">alpha</td><td>the relaxation factor: alpha &lt;= 0 leaves ls bitwise unchanged, alpha == 1 applies only the dominance clamp </td></tr>
+    <tr><td class="paramname">alpha</td><td>the relaxation factor: alpha &lt;= 0 leaves ls unchanged, alpha == 1 applies only the dominance clamp </td></tr>
   </table>
   </dd>
 </dl>
