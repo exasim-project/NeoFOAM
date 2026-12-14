@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Unlicense
 # SPDX-FileCopyrightText: 2023 NeoFOAM authors
 
+# runs test/_cases/cpp.py, which builds the test cases
+find_package(Python REQUIRED COMPONENTS Interpreter)
+
 # has to be first since it adds the main target
 add_subdirectory(catch2)
 
