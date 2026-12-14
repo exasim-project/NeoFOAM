@@ -1100,7 +1100,7 @@
 <span class="sd">    OpenFOAM file is edited entry by entry against ``read``, the payload as the</span>
 <span class="sd">    file reads back: only changed entries are written by their literal key, an</span>
 <span class="sd">    entry ``read`` holds and ``data`` lacks is removed when ``saved`` owns it,</span>
-<span class="sd">    and regex entries are never touched; an unchanged file is left byte for byte.</span>
+<span class="sd">    and regex entries are never touched; an unchanged file is left as it was.</span>
 <span class="sd">    Without ``read`` (a new file, or one that does not hold the config yet) every</span>
 <span class="sd">    entry is written, and a whole-file write gets a ``FoamFile`` header if the</span>
 <span class="sd">    file has none. An OpenFOAM sub-dict write requires the file to already exist</span>
@@ -1253,7 +1253,7 @@
 <span class="sd">        declared metadata. An existing OpenFOAM file is diffed against the entries</span>
 <span class="sd">        it spells: only the entries *instance* changed are written, an entry the</span>
 <span class="sd">        file lacks only when *instance* set it explicitly, and a file saved</span>
-<span class="sd">        unchanged stays byte-identical. A new file is created from</span>
+<span class="sd">        unchanged keeps its text. A new file is created from</span>
 <span class="sd">        scratch -- with a ``FoamFile`` header for header-less OpenFOAM dict</span>
 <span class="sd">        configs. This is the engine behind :meth:`BaseConfig.save`.</span>
 <span class="sd">        """</span>

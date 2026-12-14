@@ -700,7 +700,7 @@
 <span class="w">    </span><span class="sd">"""The additive identity of the NeoN DSL for *field*'s value type.</span>
 
 <span class="sd">    An ``Expression`` built from an executor alone carries no operator, so</span>
-<span class="sd">    adding it to an equation assembles a bit-identical matrix. Use it to seed a</span>
+<span class="sd">    adding it to an equation leaves the assembled matrix unchanged. Use it to seed a</span>
 <span class="sd">    fold whose contributions are NeoN operators.</span>
 <span class="sd">    """</span>
     <span class="bp">cls</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">ExpressionVector</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">VectorVolumeField</span><span class="p">)</span> <span class="k">else</span> <span class="n">nn</span><span class="o">.</span><span class="n">ExpressionScalar</span>
@@ -722,7 +722,7 @@
 
 <span class="sd">    The seed is an empty ``nn.Expression`` — NeoN's additive identity, so the</span>
 <span class="sd">    no-contributor path assembles the matrix the algorithm wrote before this</span>
-<span class="sd">    seam existed, bit for bit. A contribution's operator joins with ``+``; a</span>
+<span class="sd">    seam existed, unchanged. A contribution's operator joins with ``+``; a</span>
 <span class="sd">    term that belongs on native's right-hand side (``== source``) returns</span>
 <span class="sd">    ``negated(term)``.</span>
 <span class="sd">    """</span>
