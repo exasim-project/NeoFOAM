@@ -287,6 +287,7 @@
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.framework.html">neofoam.framework</a><input aria-label="Toggle navigation of neofoam.framework" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.framework.annotations.html">neofoam.framework.annotations</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.framework.conditions.html">neofoam.framework.conditions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.framework.config_injection.html">neofoam.framework.config_injection</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.framework.context.html">neofoam.framework.context</a></li>
@@ -469,6 +470,7 @@
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.create_fields.html">neofoam.solver.incompressibleFluidNeoN.create_fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN.html">neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN</a></li>
 <li class="toctree-l5 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.html">neofoam.solver.incompressibleFluidNeoN.models</a><input aria-label="Toggle navigation of neofoam.solver.incompressibleFluidNeoN.models" class="toctree-checkbox" id="toctree-checkbox-35" name="toctree-checkbox-35" role="switch" type="checkbox"/><label for="toctree-checkbox-35"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.boussinesq.html">neofoam.solver.incompressibleFluidNeoN.models.boussinesq</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.courant.html">neofoam.solver.incompressibleFluidNeoN.models.courant</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html">neofoam.solver.incompressibleFluidNeoN.models.field_writer</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel.html">neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel</a></li>
@@ -659,7 +661,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Collection</span><span class="p">,</span> <span class="n">Iterable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">neofoam_bindings</span> <span class="k">as</span> <span class="n">nfb</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.foam</span><span class="w"> </span><span class="kn">import</span> <span class="n">fvSolution</span>
@@ -695,16 +697,18 @@
 
 <span class="sd">    Example::</span>
 
-<span class="sd">        declared_solvers([PimpleNeoNFvSolution])  # ["U", "UFinal", "p", "pFinal"]</span>
+<span class="sd">        declared_solvers([PimpleFvSolution])  # ["U", "UFinal", "p", "pFinal"]</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="n">slices</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">declared_solvers</span><span class="p">()))</span></div>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_require_solvers</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">],</span> <span class="n">solvers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_require_solvers</span><span class="p">(</span>
+    <span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">],</span> <span class="n">solvers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">unsolved</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Raise for the first required entry of ``cls`` no key of the file covers."""</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">required_solvers</span><span class="p">():</span>
-        <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">solvers</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">solvers</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">unsolved</span><span class="p">:</span>
             <span class="n">path</span> <span class="o">=</span> <span class="n">case_dir</span> <span class="o">/</span> <span class="s2">"system"</span> <span class="o">/</span> <span class="s2">"fvSolution"</span>
             <span class="k">raise</span> <span class="n">nfb</span><span class="o">.</span><span class="n">FvSolutionKeyNotFound</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"No entry for field '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' in system/fvSolution/solvers; "</span>
@@ -712,12 +716,14 @@
             <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_slice_entries</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_slice_entries</span><span class="p">(</span>
+    <span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">unsolved</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The entries one slice resolves: its ``solvers``, ``relaxationFactors`` and residuals."""</span>
     <span class="c1"># Unvalidated: the backend judges a block, and a missing one raises below naming its keys.</span>
     <span class="n">loaded</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">solvers</span> <span class="o">=</span> <span class="n">loaded</span><span class="o">.</span><span class="n">solvers</span> <span class="ow">or</span> <span class="p">{}</span>
-    <span class="n">_require_solvers</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">solvers</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">)</span>
+    <span class="n">_require_solvers</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">solvers</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">,</span> <span class="n">unsolved</span><span class="p">)</span>
     <span class="n">entries</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"solvers"</span><span class="p">:</span> <span class="n">solvers</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">loaded</span><span class="o">.</span><span class="n">relaxationFactors</span><span class="p">:</span>
         <span class="n">entries</span><span class="p">[</span><span class="s2">"relaxationFactors"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loaded</span><span class="o">.</span><span class="n">relaxationFactors</span>
@@ -739,23 +745,26 @@
 
 <div class="viewcode-block" id="fv_solution_entries">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.html#neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.fv_solution_entries">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">fv_solution_entries</span><span class="p">(</span><span class="n">slices</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">]],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">fv_solution_entries</span><span class="p">(</span>
+    <span class="n">slices</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">]],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">unsolved</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The ``fvSolution`` entries the slices resolve, every key literal, as plain values.</span>
 
 <span class="sd">    The slices load through pybFoam, so a field a regex key covers (``"(U|k)"``) comes</span>
 <span class="sd">    back under its own name; a pattern key never does. Covers ``solvers``,</span>
 <span class="sd">    ``relaxationFactors`` and ``PIMPLE.residualControl``. A required ``solvers`` entry</span>
-<span class="sd">    no key covers raises ``FvSolutionKeyNotFound`` naming the keys the file holds.</span>
+<span class="sd">    no key covers raises ``FvSolutionKeyNotFound`` naming the keys the file holds,</span>
+<span class="sd">    unless it is in ``unsolved``: the entries of a field this run does not solve.</span>
 <span class="sd">    Reads the case on each call.</span>
 
 <span class="sd">    Example::</span>
 
-<span class="sd">        entries = fv_solution_entries([PimpleNeoNFvSolution], Path("."))</span>
+<span class="sd">        entries = fv_solution_entries([PimpleFvSolution], Path("."))</span>
 <span class="sd">        entries["solvers"]["U"]  # the block "(U|k|epsilon)" gives U</span>
 <span class="sd">    """</span>
     <span class="n">entries</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="n">slices</span><span class="p">:</span>
-        <span class="n">_merged</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">_slice_entries</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">))</span>
+        <span class="n">_merged</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">_slice_entries</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">,</span> <span class="n">unsolved</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">entries</span></div>
 
 
@@ -770,9 +779,12 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_at</span><span class="p">(</span><span class="n">values</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">path</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""The entries of ``values`` at ``path``; none where it is missing."""</span>
+<span class="w">    </span><span class="sd">"""The entries of ``values`` at ``path``; none where it is missing or no dictionary."""</span>
     <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">path</span><span class="p">:</span>
-        <span class="n">values</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="n">section</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">section</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">{}</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="n">section</span>
     <span class="k">return</span> <span class="n">values</span>
 
 
@@ -787,7 +799,12 @@
 
 <div class="viewcode-block" id="fill_fv_solution">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.html#neofoam.solver.incompressibleFluidNeoN.neon_fv_solution.fill_fv_solution">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">fill_fv_solution</span><span class="p">(</span><span class="n">fv_solution</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">slices</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">]],</span> <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">fill_fv_solution</span><span class="p">(</span>
+    <span class="n">fv_solution</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+    <span class="n">slices</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">fvSolution</span><span class="p">]],</span>
+    <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">unsolved</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write the entries of :func:`fv_solution_entries` into a NeoN ``fvSolution``, in place.</span>
 
 <span class="sd">    Call it once at NeoN solver start, before the solver settings are mapped: NeoN</span>
@@ -798,7 +815,7 @@
 
 <span class="sd">        fill_fv_solution(rt.fv_solution_dict, slices, Path("."))</span>
 <span class="sd">    """</span>
-    <span class="n">entries</span> <span class="o">=</span> <span class="n">fv_solution_entries</span><span class="p">(</span><span class="n">slices</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">)</span>
+    <span class="n">entries</span> <span class="o">=</span> <span class="n">fv_solution_entries</span><span class="p">(</span><span class="n">slices</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">,</span> <span class="n">unsolved</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">_SECTIONS</span><span class="p">:</span>
         <span class="n">fields</span> <span class="o">=</span> <span class="n">_at</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">fields</span><span class="p">:</span>

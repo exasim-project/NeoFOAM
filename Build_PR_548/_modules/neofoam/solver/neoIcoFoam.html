@@ -287,6 +287,7 @@
 </ul>
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../reference/api/neofoam.framework.html">neofoam.framework</a><input aria-label="Toggle navigation of neofoam.framework" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.framework.annotations.html">neofoam.framework.annotations</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.framework.conditions.html">neofoam.framework.conditions</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.framework.config_injection.html">neofoam.framework.config_injection</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.framework.context.html">neofoam.framework.context</a></li>
@@ -469,6 +470,7 @@
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.create_fields.html">neofoam.solver.incompressibleFluidNeoN.create_fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN.html">neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN</a></li>
 <li class="toctree-l5 has-children"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.html">neofoam.solver.incompressibleFluidNeoN.models</a><input aria-label="Toggle navigation of neofoam.solver.incompressibleFluidNeoN.models" class="toctree-checkbox" id="toctree-checkbox-35" name="toctree-checkbox-35" role="switch" type="checkbox"/><label for="toctree-checkbox-35"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.boussinesq.html">neofoam.solver.incompressibleFluidNeoN.models.boussinesq</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.courant.html">neofoam.solver.incompressibleFluidNeoN.models.courant</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.field_writer.html">neofoam.solver.incompressibleFluidNeoN.models.field_writer</a></li>
 <li class="toctree-l6"><a class="reference internal" href="../../../reference/api/neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel.html">neofoam.solver.incompressibleFluidNeoN.models.incompressibleFluidNeoNModel</a></li>
@@ -750,6 +752,8 @@
                         <span class="n">rt</span><span class="p">,</span>
                     <span class="p">)</span>
 
+                    <span class="c1"># nfb.flux adds back the stored non-orthogonal correction</span>
+                    <span class="n">pEqn</span><span class="o">.</span><span class="n">keep_face_flux_correction</span><span class="p">()</span>
                     <span class="k">if</span> <span class="n">needs_ref</span><span class="p">:</span>
                         <span class="n">pEqn</span><span class="o">.</span><span class="n">set_reference</span><span class="p">(</span><span class="n">p_ref_cell</span><span class="p">,</span> <span class="n">p_ref_value</span><span class="p">)</span>
 
@@ -757,9 +761,9 @@
                     <span class="n">p</span><span class="o">.</span><span class="n">correct_boundary_conditions</span><span class="p">()</span>
 
                     <span class="k">if</span> <span class="n">piso</span><span class="o">.</span><span class="n">final_non_orthogonal_iter</span><span class="p">():</span>
-                        <span class="n">nfb</span><span class="o">.</span><span class="n">update_face_velocity</span><span class="p">(</span><span class="n">phiHbyA</span><span class="p">,</span> <span class="n">pEqn</span><span class="p">,</span> <span class="n">phi</span><span class="p">)</span>
+                        <span class="n">phi</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">phiHbyA</span> <span class="o">-</span> <span class="n">nfb</span><span class="o">.</span><span class="n">flux</span><span class="p">(</span><span class="n">pEqn</span><span class="p">)</span>
 
-                <span class="n">nfb</span><span class="o">.</span><span class="n">update_velocity</span><span class="p">(</span><span class="n">hByA</span><span class="p">,</span> <span class="n">rAU</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">U</span><span class="p">,</span> <span class="n">rt</span><span class="p">)</span>
+                <span class="n">U</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">hByA</span> <span class="o">-</span> <span class="n">rAU</span> <span class="o">*</span> <span class="n">nfb</span><span class="o">.</span><span class="n">exp</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">rt</span><span class="o">.</span><span class="n">fv_schemes_dict</span><span class="p">)</span>
                 <span class="n">U</span><span class="o">.</span><span class="n">correct_boundary_conditions</span><span class="p">()</span>
 
             <span class="k">if</span> <span class="n">runTime</span><span class="o">.</span><span class="n">outputTime</span><span class="p">():</span>

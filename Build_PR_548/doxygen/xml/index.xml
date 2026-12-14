@@ -81,6 +81,10 @@
     <member refid="structNeoFOAM_1_1PimpleControl_1_1FieldCtrl_1a2d507f133754f6e2f21b5231fd301389" kind="variable"><name>relTol</name></member>
     <member refid="structNeoFOAM_1_1PimpleControl_1_1FieldCtrl_1a671d745f81a83dd5c58f0a5a290a1539" kind="variable"><name>initialResidual</name></member>
   </compound>
+  <compound refid="structNeoFOAM_1_1FieldRelaxationSnapshot" kind="struct"><name>NeoFOAM::FieldRelaxationSnapshot</name>
+    <member refid="structNeoFOAM_1_1FieldRelaxationSnapshot_1ab4cb5b10f0563fc1029aabf0d09fc2f4" kind="variable"><name>internal</name></member>
+    <member refid="structNeoFOAM_1_1FieldRelaxationSnapshot_1a234a8cb3399c7b9dee3828a4ee051e28" kind="variable"><name>boundary</name></member>
+  </compound>
   <compound refid="classNeoFOAM_1_1FvSolutionKeyNotFound" kind="class"><name>NeoFOAM::FvSolutionKeyNotFound</name>
     <member refid="classNeoFOAM_1_1FvSolutionKeyNotFound_1a536ddab36873bca3aaec0cf57622bffe" kind="variable"><name>field_</name></member>
     <member refid="classNeoFOAM_1_1FvSolutionKeyNotFound_1ac771f035d6f18d77603914debcb28ffc" kind="variable"><name>dictName_</name></member>
@@ -561,6 +565,10 @@
     <member refid="namespaceNeoFOAM_1a72ecdf875c1b4d9e941284f6f5351752" kind="typedef"><name>FieldResidual</name></member>
     <member refid="namespaceNeoFOAM_1ad7da788dc1fc4af69c98dea808d84073" kind="typedef"><name>ResidualMap</name></member>
     <member refid="namespaceNeoFOAM_1a386425b9e39dc89773b9248909cf4139" kind="function"><name>constrainHbyA</name></member>
+    <member refid="namespaceNeoFOAM_1aa063e276ff7eba492b9ffbe83a06ced1" kind="function"><name>constrainPressure</name></member>
+    <member refid="namespaceNeoFOAM_1a2517ae4c7fd1c5fd3c1a1de07025d9be" kind="function"><name>updateVelocityBuoyant</name></member>
+    <member refid="namespaceNeoFOAM_1addb51ca5c50d8b88505d5e52711e998c" kind="function"><name>snGrad</name></member>
+    <member refid="namespaceNeoFOAM_1ab43f988333b88badc5c9b52d3795ceea" kind="function"><name>cellValue</name></member>
     <member refid="namespaceNeoFOAM_1a74cc48fddc351d5e37ae614dda7bd934" kind="function"><name>computeRAU</name></member>
     <member refid="namespaceNeoFOAM_1afbb950ff446ab9ad8e13e28325d4ded0" kind="function"><name>computeRAUandHByA</name></member>
     <member refid="namespaceNeoFOAM_1a7ac002854692394b57a0bc5c93179cdc" kind="function"><name>computeRAtU</name></member>
@@ -570,6 +578,7 @@
     <member refid="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" kind="function"><name>updateVelocity</name></member>
     <member refid="namespaceNeoFOAM_1a62eb8e5a163de38a7fbebd7a25c7b624" kind="function"><name>updateVelocity</name></member>
     <member refid="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" kind="function"><name>flux</name></member>
+    <member refid="namespaceNeoFOAM_1aa79f91bdbe9a82eff267f5169d03c81e" kind="function"><name>flux</name></member>
     <member refid="namespaceNeoFOAM_1a6cbdfd4b2fffd39d6929b34f32cb586f" kind="function"><name>bound</name></member>
     <member refid="namespaceNeoFOAM_1a6e6b831af8b12c7823794018471346a6" kind="function"><name>bound</name></member>
     <member refid="namespaceNeoFOAM_1adb3f301260a65dd30182893f75665a8a" kind="function"><name>operator==</name></member>
@@ -620,6 +629,7 @@
     <member refid="namespaceNeoFOAM_1a26d70bfdefea0c104b27867a553012d2" kind="function"><name>lookupEqnRelaxation</name></member>
     <member refid="namespaceNeoFOAM_1a10696ee81bee18fb95ff3175e368d99a" kind="function"><name>lookupFieldRelaxation</name></member>
     <member refid="namespaceNeoFOAM_1a809d8c49b332a3c4eb473b770d901e5b" kind="function"><name>mapFvSolution</name></member>
+    <member refid="namespaceNeoFOAM_1af16ddfacf7ec58832afc96bc5c0c1f05" kind="function"><name>computePatchNames</name></member>
     <member refid="namespaceNeoFOAM_1a62f928cde50543e956837887cd78fc2e" kind="function"><name>computeOffset</name></member>
     <member refid="namespaceNeoFOAM_1ace35b46c775da4f108a8badb0e6186da" kind="function"><name>computeNBoundaryFaces</name></member>
     <member refid="namespaceNeoFOAM_1ad6f21cc1cc4f5045a6c3eb1700abcd5a" kind="function"><name>computeProcBoundaryPatches</name></member>
@@ -634,6 +644,9 @@
     <member refid="namespaceNeoFOAM_1a902f23467793b2ff33c8cf9c537411de" kind="function"><name>gradScheme</name></member>
     <member refid="namespaceNeoFOAM_1ae3448b9356abfd01a14f812c7acffc7c" kind="function"><name>readOrCreate</name></member>
     <member refid="namespaceNeoFOAM_1a71de73ab6b23bdefae6e77c611999f2c" kind="function"><name>makeViscousStress</name></member>
+    <member refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" kind="function"><name>relax</name></member>
+    <member refid="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" kind="function"><name>fieldRelaxationSnapshot</name></member>
+    <member refid="namespaceNeoFOAM_1ada98b330b31c6f27b6e5b54e1fd5289e" kind="function"><name>relax</name></member>
     <member refid="namespaceNeoFOAM_1a1a2fba24aaf7709eec716fe2497e6062" kind="function"><name>makeNearWallDistField</name></member>
     <member refid="namespaceNeoFOAM_1a1ee57676af58d586e18ecd6f150686b6" kind="function"><name>createTurbulenceModel</name></member>
   </compound>
@@ -741,6 +754,8 @@
   <compound refid="devStress_8hpp" kind="file"><name>devStress.hpp</name>
   </compound>
   <compound refid="viscousStressOperator_8hpp" kind="file"><name>viscousStressOperator.hpp</name>
+  </compound>
+  <compound refid="relaxation_8hpp" kind="file"><name>relaxation.hpp</name>
   </compound>
   <compound refid="pimpleControl_8hpp" kind="file"><name>pimpleControl.hpp</name>
   </compound>

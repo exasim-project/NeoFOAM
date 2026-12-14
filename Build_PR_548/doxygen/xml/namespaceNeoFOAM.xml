@@ -6,6 +6,7 @@
     <innerclass refid="structNeoFOAM_1_1ContinuityErrors" prot="public">NeoFOAM::ContinuityErrors</innerclass>
     <innerclass refid="classNeoFOAM_1_1CreateFromFoamField" prot="public">NeoFOAM::CreateFromFoamField</innerclass>
     <innerclass refid="classNeoFOAM_1_1DatabaseWrapper" prot="public">NeoFOAM::DatabaseWrapper</innerclass>
+    <innerclass refid="structNeoFOAM_1_1FieldRelaxationSnapshot" prot="public">NeoFOAM::FieldRelaxationSnapshot</innerclass>
     <innerclass refid="classNeoFOAM_1_1FvSolutionKeyNotFound" prot="public">NeoFOAM::FvSolutionKeyNotFound</innerclass>
     <innerclass refid="classNeoFOAM_1_1KEpsilon" prot="public">NeoFOAM::KEpsilon</innerclass>
     <innerclass refid="classNeoFOAM_1_1KEpsilonModel" prot="public">NeoFOAM::KEpsilonModel</innerclass>
@@ -48,7 +49,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" line="686" column="1" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" bodystart="686" bodyend="-1"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" line="688" column="1" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" bodystart="688" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="namespaceNeoFOAM_1a72ecdf875c1b4d9e941284f6f5351752" prot="public" static="no">
         <type>std::pair&lt; NeoN::scalar, NeoN::scalar &gt;</type>
@@ -106,6 +107,114 @@
         </inbodydescription>
         <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="27" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="27" declcolumn="6"/>
       </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1aa063e276ff7eba492b9ffbe83a06ced1" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>void</type>
+        <definition>void NeoFOAM::constrainPressure</definition>
+        <argsstring>(nnfvcc::VolumeField&lt; scalar &gt; &amp;pRgh, const nnfvcc::VolumeField&lt; Vec3 &gt; &amp;U, const nnfvcc::SurfaceField&lt; scalar &gt; &amp;phiHbyA, const nnfvcc::SurfaceField&lt; scalar &gt; &amp;rAUf)</argsstring>
+        <name>constrainPressure</name>
+        <qualifiedname>NeoFOAM::constrainPressure</qualifiedname>
+        <param>
+          <type>nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>pRgh</declname>
+        </param>
+        <param>
+          <type>const nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1ae261b7f2859c508a432e8a334ad179d2" kindref="member">Vec3</ref> &gt; &amp;</type>
+          <declname>U</declname>
+        </param>
+        <param>
+          <type>const nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>phiHbyA</declname>
+        </param>
+        <param>
+          <type>const nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>rAUf</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="45" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="45" declcolumn="6"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1a2517ae4c7fd1c5fd3c1a1de07025d9be" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>void</type>
+        <definition>void NeoFOAM::updateVelocityBuoyant</definition>
+        <argsstring>(const nnfvcc::VolumeField&lt; Vec3 &gt; &amp;hByA, const nnfvcc::VolumeField&lt; scalar &gt; &amp;rAU, const nnfvcc::SurfaceField&lt; scalar &gt; &amp;numeratorFlux, const nnfvcc::SurfaceField&lt; scalar &gt; &amp;rAUf, nnfvcc::VolumeField&lt; Vec3 &gt; &amp;U)</argsstring>
+        <name>updateVelocityBuoyant</name>
+        <qualifiedname>NeoFOAM::updateVelocityBuoyant</qualifiedname>
+        <param>
+          <type>const nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1ae261b7f2859c508a432e8a334ad179d2" kindref="member">Vec3</ref> &gt; &amp;</type>
+          <declname>hByA</declname>
+        </param>
+        <param>
+          <type>const nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>rAU</declname>
+        </param>
+        <param>
+          <type>const nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>numeratorFlux</declname>
+        </param>
+        <param>
+          <type>const nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>rAUf</declname>
+        </param>
+        <param>
+          <type>nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1ae261b7f2859c508a432e8a334ad179d2" kindref="member">Vec3</ref> &gt; &amp;</type>
+          <declname>U</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="61" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="61" declcolumn="6"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1addb51ca5c50d8b88505d5e52711e998c" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt;</type>
+        <definition>nnfvcc::SurfaceField&lt; scalar &gt; NeoFOAM::snGrad</definition>
+        <argsstring>(const nnfvcc::VolumeField&lt; scalar &gt; &amp;field, const NeoN::Dictionary &amp;fvSchemes)</argsstring>
+        <name>snGrad</name>
+        <qualifiedname>NeoFOAM::snGrad</qualifiedname>
+        <param>
+          <type>const nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>field</declname>
+        </param>
+        <param>
+          <type>const NeoN::Dictionary &amp;</type>
+          <declname>fvSchemes</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="75" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="75" declcolumn="1"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1ab43f988333b88badc5c9b52d3795ceea" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref></type>
+        <definition>scalar NeoFOAM::cellValue</definition>
+        <argsstring>(const nnfvcc::VolumeField&lt; scalar &gt; &amp;field, NeoN::localIdx cell)</argsstring>
+        <name>cellValue</name>
+        <qualifiedname>NeoFOAM::cellValue</qualifiedname>
+        <param>
+          <type>const nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>field</declname>
+        </param>
+        <param>
+          <type>NeoN::localIdx</type>
+          <declname>cell</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="82" column="8" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="82" declcolumn="8"/>
+      </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a74cc48fddc351d5e37ae614dda7bd934" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt;</type>
         <definition>nnfvcc::VolumeField&lt; scalar &gt; NeoFOAM::computeRAU</definition>
@@ -122,7 +231,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="35" column="21" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="35" declcolumn="21"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="86" column="21" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="86" declcolumn="21"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1afbb950ff446ab9ad8e13e28325d4ded0" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>std::tuple&lt; nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt;, nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1ae261b7f2859c508a432e8a334ad179d2" kindref="member">Vec3</ref> &gt; &gt;</type>
@@ -140,7 +249,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="43" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="43" declcolumn="1"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="94" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="94" declcolumn="1"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a7ac002854692394b57a0bc5c93179cdc" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>nnfvcc::VolumeField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt;</type>
@@ -162,7 +271,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="53" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="53" declcolumn="1"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="104" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="104" declcolumn="1"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a8cb1800d5b6a017b3c9003bce3ea6a4b" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>void</type>
@@ -196,7 +305,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="60" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="60" declcolumn="6"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="111" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="111" declcolumn="6"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a222e258d8cf0cd2d7f3134c2df8d6342" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>void</type>
@@ -226,7 +335,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="73" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="73" declcolumn="6"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="124" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="124" declcolumn="6"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1adf06ff73f2db547389c03e2181600d76" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>void</type>
@@ -252,7 +361,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="87" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="87" declcolumn="6"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="139" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="139" declcolumn="6"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a1a89cbc2a1aaa29473e86e780907ca57" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>void</type>
@@ -286,7 +395,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="95" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="95" declcolumn="6"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="147" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="147" declcolumn="6"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a62eb8e5a163de38a7fbebd7a25c7b624" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>void</type>
@@ -320,7 +429,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="108" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="108" declcolumn="6"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="160" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="160" declcolumn="6"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a0d9937816ddfe9d997066890d86705a3" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt;</type>
@@ -338,7 +447,25 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="118" column="22" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="118" declcolumn="22"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="170" column="22" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="170" declcolumn="22"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1aa79f91bdbe9a82eff267f5169d03c81e" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>nnfvcc::SurfaceField&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt;</type>
+        <definition>nnfvcc::SurfaceField&lt; scalar &gt; NeoFOAM::flux</definition>
+        <argsstring>(const PDE&lt; scalar &gt; &amp;expr)</argsstring>
+        <name>flux</name>
+        <qualifiedname>NeoFOAM::flux</qualifiedname>
+        <param>
+          <type>const <ref refid="classNeoFOAM_1_1PDE" kindref="compound">PDE</ref>&lt; <ref refid="pressureVelocityCoupling_8hpp_1acc912e7a5a44b028589fda3fd76ba7ea" kindref="member">scalar</ref> &gt; &amp;</type>
+          <declname>expr</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" line="180" column="22" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/pressureVelocityCoupling.hpp" declline="180" declcolumn="22"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a6cbdfd4b2fffd39d6929b34f32cb586f" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>bool</type>
@@ -834,7 +961,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="195" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="195" bodyend="610"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="195" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="195" bodyend="618"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1adb365cf8e725db6dbfc0a758c392e2b1" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -861,7 +988,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="613" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="613" bodyend="700"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="621" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="621" bodyend="708"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1ab7276ff683225b6140acfa56618926b5" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -892,7 +1019,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="703" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="703" bodyend="812"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="711" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="711" bodyend="820"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a999cf2f9840de1da0b4265f93d4a6006" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -938,7 +1065,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="880" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="880" bodyend="883"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="888" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="888" bodyend="891"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a48fbbbb3755e34d928cf0d189532d93c" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -975,7 +1102,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="887" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="887" bodyend="909"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" line="895" column="6" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/readers.hpp" bodystart="895" bodyend="917"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a39bc76acefb5a1dd3074b0feba5864eb" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>void</type>
@@ -1623,7 +1750,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" line="96" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" declline="96" declcolumn="1"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" line="97" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" declline="97" declcolumn="1"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a10696ee81bee18fb95ff3175e368d99a" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>std::optional&lt; NeoN::scalar &gt;</type>
@@ -1649,7 +1776,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" line="116" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" declline="116" declcolumn="1"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" line="117" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" declline="117" declcolumn="1"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a809d8c49b332a3c4eb473b770d901e5b" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>NeoN::Dictionary</type>
@@ -1667,7 +1794,26 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" line="126" column="18" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" declline="126" declcolumn="18"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" line="127" column="18" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/compatibility/fvSolution.hpp" declline="127" declcolumn="18"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1af16ddfacf7ec58832afc96bc5c0c1f05" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type>std::vector&lt; std::string &gt;</type>
+        <definition>std::vector&lt; std::string &gt; NeoFOAM::computePatchNames</definition>
+        <argsstring>(const Foam::fvMesh &amp;mesh)</argsstring>
+        <name>computePatchNames</name>
+        <qualifiedname>NeoFOAM::computePatchNames</qualifiedname>
+        <param>
+          <type>const Foam::fvMesh &amp;</type>
+          <declname>mesh</declname>
+        </param>
+        <briefdescription>
+<para>the patch names in the order of computeOffset: regular, then processor patches </para>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="20" column="13" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="20" declcolumn="13"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a62f928cde50543e956837887cd78fc2e" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>std::vector&lt; NeoN::localIdx &gt;</type>
@@ -1685,7 +1831,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="18" column="13" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="18" declcolumn="13"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="22" column="13" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="22" declcolumn="13"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1ace35b46c775da4f108a8badb0e6186da" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>int32_t</type>
@@ -1703,7 +1849,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="20" column="9" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="20" declcolumn="9"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="24" column="9" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="24" declcolumn="9"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1ad6f21cc1cc4f5045a6c3eb1700abcd5a" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>NeoN::localIdx</type>
@@ -1721,7 +1867,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="22" column="16" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="22" declcolumn="16"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="26" column="16" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="26" declcolumn="16"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1af1c76c806a5a54ae9fa53e01befa4497" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>std::vector&lt; NeoN::localIdx &gt;</type>
@@ -1739,7 +1885,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="24" column="13" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="24" declcolumn="13"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="28" column="13" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="28" declcolumn="13"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a01c08e9d79fe780ebcdbc7f82a70b1e1" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -1766,7 +1912,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="27" column="8" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="27" declcolumn="8"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="31" column="8" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="31" declcolumn="8"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1afb828727f0f7b23418e94e1c464d9dae" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>NeoN::UnstructuredMesh</type>
@@ -1820,7 +1966,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="35" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="35" declcolumn="1"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="39" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="39" declcolumn="1"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1ac60b005cd9f9140205f676b9953615e4" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>std::unique_ptr&lt; <ref refid="classNeoFOAM_1_1MeshAdapter" kindref="compound">MeshAdapter</ref> &gt;</type>
@@ -1842,7 +1988,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="109" column="17" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="109" declcolumn="17"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="113" column="17" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="113" declcolumn="17"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a70f3fbdfd753d2672cd8c017f759e7f8" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>std::unique_ptr&lt; Foam::fvMesh &gt;</type>
@@ -1860,7 +2006,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="111" column="17" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="111" declcolumn="17"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" line="115" column="17" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/meshAdapter.hpp" declline="115" declcolumn="17"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a1a20de9aeea93a39b256d91014ce9039" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -1891,7 +2037,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" line="689" column="46" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" bodystart="689" bodyend="704"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" line="691" column="46" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" bodystart="691" bodyend="706"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a999e61dc6e0868f9fe6cd7e4ea91f917" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <templateparamlist>
@@ -1918,7 +2064,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" line="708" column="46" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" bodystart="708" bodyend="714"/>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" line="710" column="46" bodyfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/datastructures/pde.hpp" bodystart="710" bodyend="716"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1ae0ba57edf5020731ae0454b2fe1a6716" prot="public" static="no" const="no" explicit="no" inline="yes" virt="non-virtual">
         <type>const std::shared_ptr&lt; fvcc::GradOperatorFactory&lt; NeoN::Vec3 &gt; &gt; &amp;</type>
@@ -2029,6 +2175,160 @@
         <inbodydescription>
         </inbodydescription>
         <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/fvcc/operators/viscousStressOperator.hpp" line="307" column="28" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/fvcc/operators/viscousStressOperator.hpp" declline="307" declcolumn="28"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <templateparamlist>
+          <param>
+            <type>typename MatrixValueType</type>
+          </param>
+          <param>
+            <type>typename RHSValueType</type>
+          </param>
+        </templateparamlist>
+        <type>void</type>
+        <definition>void NeoFOAM::relax</definition>
+        <argsstring>(NeoN::la::LinearSystem&lt; MatrixValueType, RHSValueType &gt; &amp;ls, const NeoN::finiteVolume::cellCentred::VolumeField&lt; RHSValueType &gt; &amp;psi, NeoN::scalar alpha)</argsstring>
+        <name>relax</name>
+        <qualifiedname>NeoFOAM::relax</qualifiedname>
+        <param>
+          <type>NeoN::la::LinearSystem&lt; MatrixValueType, RHSValueType &gt; &amp;</type>
+          <declname>ls</declname>
+        </param>
+        <param>
+          <type>const NeoN::finiteVolume::cellCentred::VolumeField&lt; RHSValueType &gt; &amp;</type>
+          <declname>psi</declname>
+        </param>
+        <param>
+          <type>NeoN::scalar</type>
+          <declname>alpha</declname>
+        </param>
+        <briefdescription>
+<para>Equation under-relaxation of an assembled system, as OpenFOAM&apos;s fvMatrix::relax(alpha). </para>
+        </briefdescription>
+        <detaileddescription>
+<para>Per row, with D the assembled diagonal (boundary contributions included): D_dom = max(|D + excess|, sumOff) D_relaxed = sign * D_dom / alpha rhs += (D_relaxed - D) * psi sumOff sums the magnitudes of the local and off-process off-diagonal coefficients. excess is 2|iC| summed over the row&apos;s physical boundary faces with a negative internal coefficient iC: fvMatrix::relax() adds iC to the diagonal by magnitude before the clamp. sign is the sign of the diagonal summed over all ranks, so a row of the opposite sign is relaxed like the rest. The rhs correction keeps the fixed point of the unrelaxed system.</para>
+<para>Use it after assembly and before setReference; <ref refid="classNeoFOAM_1_1PDE_1a3f3d060625b54e55b1877b210e9b1f23" kindref="member">PDE::relax()</ref> selects alpha from fvSolution.</para>
+<para><programlisting><codeline><highlight class="normal"><ref refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" kindref="member">NeoFOAM::relax</ref>(ueqn.linearSystem(),<sp/>U,<sp/>0.7);</highlight></codeline>
+</programlisting></para>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>ls</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>the assembled system, relaxed in place </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>psi</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>the solved-for field; its internal vector is the previous iterate </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>alpha</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>the relaxation factor: alpha &lt;= 0 leaves ls unchanged, alpha == 1 applies only the dominance clamp </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp" line="39" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp" declline="39" declcolumn="6"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <templateparamlist>
+          <param>
+            <type>typename ValueType</type>
+          </param>
+        </templateparamlist>
+        <type><ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot" kindref="compound">FieldRelaxationSnapshot</ref>&lt; ValueType &gt;</type>
+        <definition>FieldRelaxationSnapshot&lt; ValueType &gt; NeoFOAM::fieldRelaxationSnapshot</definition>
+        <argsstring>(const NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;psi)</argsstring>
+        <name>fieldRelaxationSnapshot</name>
+        <qualifiedname>NeoFOAM::fieldRelaxationSnapshot</qualifiedname>
+        <param>
+          <type>const NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;</type>
+          <declname>psi</declname>
+        </param>
+        <briefdescription>
+<para>Copy psi&apos;s internal and boundary values, on its executor, as the previous iterate. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><programlisting><codeline><highlight class="keyword">auto</highlight><highlight class="normal"><sp/>prev<sp/>=<sp/><ref refid="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" kindref="member">NeoFOAM::fieldRelaxationSnapshot</ref>(p);<sp/></highlight><highlight class="comment">//<sp/>before<sp/>solving</highlight></codeline>
+</programlisting> </para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp" line="68" column="1" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp" declline="68" declcolumn="1"/>
+      </memberdef>
+      <memberdef kind="function" id="namespaceNeoFOAM_1ada98b330b31c6f27b6e5b54e1fd5289e" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <templateparamlist>
+          <param>
+            <type>typename ValueType</type>
+          </param>
+        </templateparamlist>
+        <type>void</type>
+        <definition>void NeoFOAM::relax</definition>
+        <argsstring>(NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;psi, const FieldRelaxationSnapshot&lt; ValueType &gt; &amp;prev, NeoN::scalar alpha)</argsstring>
+        <name>relax</name>
+        <qualifiedname>NeoFOAM::relax</qualifiedname>
+        <param>
+          <type>NeoN::finiteVolume::cellCentred::VolumeField&lt; ValueType &gt; &amp;</type>
+          <declname>psi</declname>
+        </param>
+        <param>
+          <type>const <ref refid="structNeoFOAM_1_1FieldRelaxationSnapshot" kindref="compound">FieldRelaxationSnapshot</ref>&lt; ValueType &gt; &amp;</type>
+          <declname>prev</declname>
+        </param>
+        <param>
+          <type>NeoN::scalar</type>
+          <declname>alpha</declname>
+        </param>
+        <briefdescription>
+<para>Field under-relaxation, as OpenFOAM&apos;s GeometricField::relax(alpha). </para>
+        </briefdescription>
+        <detaileddescription>
+<para>Blends the internal and the boundary values toward the previous iterate: psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as OpenFOAM&apos;s operator== does, so do not call psi.correctBoundaryConditions() afterwards. alpha == 0 restores the previous iterate; alpha == 1 skips the blend and leaves psi unchanged (prev + 1 * (psi - prev) returns psi only to round-off), so an unset factor is a no-op. alpha &lt; 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.</para>
+<para><programlisting><codeline><highlight class="keyword">auto</highlight><highlight class="normal"><sp/>prev<sp/>=<sp/><ref refid="namespaceNeoFOAM_1a93023b6eafdf8a9e5d9d3dcd61e45e88" kindref="member">NeoFOAM::fieldRelaxationSnapshot</ref>(p);<sp/></highlight><highlight class="comment">//<sp/>before<sp/>solving</highlight><highlight class="normal"></highlight></codeline>
+<codeline><highlight class="normal"></highlight><highlight class="comment">//<sp/>...<sp/>solve<sp/>p,<sp/>p.correctBoundaryConditions()<sp/>...</highlight><highlight class="normal"></highlight></codeline>
+<codeline><highlight class="normal"><ref refid="namespaceNeoFOAM_1a9075b6af349e52f641b6be4ef32f76c3" kindref="member">NeoFOAM::relax</ref>(p,<sp/>prev,<sp/>0.3);</highlight></codeline>
+</programlisting></para>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>psi</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>the field, blended in place </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>prev</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>the previous iterate of psi </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>alpha</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>the relaxation factor, 0 &lt;= alpha &lt;= 1 </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp" line="91" column="6" declfile="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp" declline="91" declcolumn="6"/>
       </memberdef>
       <memberdef kind="function" id="namespaceNeoFOAM_1a1a2fba24aaf7709eec716fe2497e6062" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type>Foam::volScalarField</type>
