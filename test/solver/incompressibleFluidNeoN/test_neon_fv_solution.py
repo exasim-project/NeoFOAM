@@ -24,6 +24,7 @@ from neofoam.foam import fvSolution
 from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
 from neofoam.framework.model import Model
 from neofoam.io import to_neon
+from neofoam.solver.incompressibleFluidNeoN.models.boussinesq import BoussinesqFvSolution
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
 )
@@ -31,11 +32,14 @@ from neofoam.solver.incompressibleFluidNeoN.neon_fv_solution import (
     declared_solvers,
     fill_fv_solution,
 )
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import from_template, patch
 from neofoam.turbulence.models.kEpsilon import KEpsilonFvSolution
 from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 
 _SLICES = [PimpleFvSolution, KEpsilonFvSolution]
+_HOTROOM = Path(__file__).parents[3] / "tutorials" / "hotRoom"
+_BUOYANT_SLICES = [PimpleFvSolution, BoussinesqFvSolution]
+_UNSOLVED = ("p", "pFinal")
 
 
 @pytest.fixture
@@ -132,6 +136,46 @@ def test_fill_writes_an_open_solver_label_as_a_neon_int() -> None:
     fill_fv_solution(fv_solution, [sub], case)
 
     assert fv_solution.subDict("solvers").subDict("U").get_int("nSweeps") == 2
+
+
+@pytest.fixture
+def buoyant_case_dir(tmp_path: Path) -> Path:
+    """``tutorials/hotRoom`` with regex keys for the factors and residuals of T and p_rgh.
+
+    Its ``solvers`` hold ``p_rgh`` and ``"(U|T|k|epsilon|R)"``, and no ``p``.
+    """
+    case = from_template(_HOTROOM) | patch(
+        "system/fvSolution",
+        {
+            'relaxationFactors.equations."(U|T|k|epsilon|R)"': 0.9,
+            'relaxationFactors.fields."p_rgh.*"': 0.7,
+            'PIMPLE.residualControl."(T|p_rgh)"': {"tolerance": 1e-6, "relTol": 0},
+        },
+    )
+    return case.build_at(tmp_path / "hotRoom").path
+
+
+def test_fill_resolves_the_regex_keys_of_a_buoyant_run(buoyant_case_dir: Path) -> None:
+    """The energy and ``p_rgh`` equations find every setting under their own name."""
+    fv_solution = nn.Dictionary()
+
+    fill_fv_solution(fv_solution, _BUOYANT_SLICES, buoyant_case_dir, _UNSOLVED)
+
+    solvers = fv_solution.subDict("solvers")
+    assert solvers.subDict("T").get_string("solver") == "PBiCGStab"
+    assert solvers.subDict("p_rgh").get_string("solver") == "PCG"
+    factors = fv_solution.subDict("relaxationFactors")
+    assert factors.subDict("equations").get_double("T") == 0.9
+    assert factors.subDict("fields").get_double("p_rghFinal") == 0.7
+    residuals = fv_solution.subDict("PIMPLE").subDict("residualControl")
+    assert residuals.contains("T")
+    assert residuals.contains("p_rgh")
+
+
+def test_fill_requires_the_solver_of_a_field_the_run_solves(buoyant_case_dir: Path) -> None:
+    """Only a buoyant run may leave ``p`` out: without ``unsolved`` the fill names it."""
+    with pytest.raises(nfb.FvSolutionKeyNotFound, match="No entry for field 'p'"):
+        fill_fv_solution(nn.Dictionary(), _BUOYANT_SLICES, buoyant_case_dir)
 
 
 def test_fill_ignores_a_relaxationfactors_that_is_no_dictionary(tmp_path: Path) -> None:

@@ -33,10 +33,11 @@ _ROOT = Path(__file__).parents[3]
 _SYSTEM = _ROOT / "test" / "foam" / "cases" / "neonLinearSolvers" / "system"
 _TUTORIALS = sorted((_ROOT / "tutorials").glob("**/system/fvSolution"))
 
-# The fields a NeoN run solves for: pressure-velocity and the turbulence closures.
+# The fields a NeoN run solves for: pressure-velocity, Boussinesq buoyancy and the turbulence
+# closures.
 _FIELDS = tuple(
     name
-    for field in ("p", "U", "k", "epsilon", "nuTilda", "omega")
+    for field in ("p", "U", "p_rgh", "T", "k", "epsilon", "nuTilda", "omega")
     for name in (field, f"{field}Final")
 )
 

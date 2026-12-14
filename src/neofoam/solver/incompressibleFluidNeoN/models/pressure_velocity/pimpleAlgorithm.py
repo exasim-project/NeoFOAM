@@ -84,7 +84,14 @@ PimpleFvSolution = pimple.config(fvSolution)
 
 # The residuals ``nfb.PimpleControl`` converges on; declared so a regex key
 # (``"(p|U)"``) resolves to them by name when the NeoN fvSolution is filled.
-_ResidualControl = create_model("ResidualControl", U=(Optional[Any], None), p=(Optional[Any], None))
+_ResidualControl = create_model(
+    "ResidualControl",
+    U=(Optional[Any], None),
+    p=(Optional[Any], None),
+    # with Boussinesq buoyancy
+    T=(Optional[Any], None),
+    p_rgh=(Optional[Any], None),
+)
 
 # Optional PIMPLE control keys: the corrector counts the loop reads, the
 # residuals the outer loop converges on, and the pressure reference

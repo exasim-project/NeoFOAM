@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Collection, Iterable
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.foam import fvSolution
@@ -42,10 +42,12 @@ def declared_solvers(slices: Iterable[type[fvSolution]]) -> list[str]:
     return list(dict.fromkeys(name for cls in slices for name in cls.declared_solvers()))
 
 
-def _require_solvers(cls: type[fvSolution], solvers: dict[str, Any], case_dir: Path) -> None:
+def _require_solvers(
+    cls: type[fvSolution], solvers: dict[str, Any], case_dir: Path, unsolved: Collection[str]
+) -> None:
     """Raise for the first required entry of ``cls`` no key of the file covers."""
     for name in cls.required_solvers():
-        if name not in solvers:
+        if name not in solvers and name not in unsolved:
             path = case_dir / "system" / "fvSolution"
             raise nfb.FvSolutionKeyNotFound(
                 f"No entry for field '{name}' in system/fvSolution/solvers; "
@@ -53,12 +55,14 @@ def _require_solvers(cls: type[fvSolution], solvers: dict[str, Any], case_dir: P
             )
 
 
-def _slice_entries(cls: type[fvSolution], case_dir: Path) -> dict[str, Any]:
+def _slice_entries(
+    cls: type[fvSolution], case_dir: Path, unsolved: Collection[str]
+) -> dict[str, Any]:
     """The entries one slice resolves: its ``solvers``, ``relaxationFactors`` and residuals."""
     # Unvalidated: the backend judges a block, and a missing one raises below naming its keys.
     loaded = cls.load(case_dir=case_dir, validate=False)
     solvers = loaded.solvers or {}
-    _require_solvers(cls, solvers, case_dir)
+    _require_solvers(cls, solvers, case_dir, unsolved)
     entries: dict[str, Any] = {"solvers": solvers}
     if loaded.relaxationFactors:
         entries["relaxationFactors"] = loaded.relaxationFactors
@@ -78,13 +82,16 @@ def _merged(into: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
     return into
 
 
-def fv_solution_entries(slices: Iterable[type[fvSolution]], case_dir: Path) -> dict[str, Any]:
+def fv_solution_entries(
+    slices: Iterable[type[fvSolution]], case_dir: Path, unsolved: Collection[str] = ()
+) -> dict[str, Any]:
     """The ``fvSolution`` entries the slices resolve, every key literal, as plain values.
 
     The slices load through pybFoam, so a field a regex key covers (``"(U|k)"``) comes
     back under its own name; a pattern key never does. Covers ``solvers``,
     ``relaxationFactors`` and ``PIMPLE.residualControl``. A required ``solvers`` entry
-    no key covers raises ``FvSolutionKeyNotFound`` naming the keys the file holds.
+    no key covers raises ``FvSolutionKeyNotFound`` naming the keys the file holds,
+    unless it is in ``unsolved``: the entries of a field this run does not solve.
     Reads the case on each call.
 
     Example::
@@ -94,7 +101,7 @@ def fv_solution_entries(slices: Iterable[type[fvSolution]], case_dir: Path) -> d
     """
     entries: dict[str, Any] = {}
     for cls in slices:
-        _merged(entries, _slice_entries(cls, case_dir))
+        _merged(entries, _slice_entries(cls, case_dir, unsolved))
     return entries
 
 
@@ -126,7 +133,12 @@ _SECTIONS = (
 )
 
 
-def fill_fv_solution(fv_solution: Any, slices: Iterable[type[fvSolution]], case_dir: Path) -> None:
+def fill_fv_solution(
+    fv_solution: Any,
+    slices: Iterable[type[fvSolution]],
+    case_dir: Path,
+    unsolved: Collection[str] = (),
+) -> None:
     """Write the entries of :func:`fv_solution_entries` into a NeoN ``fvSolution``, in place.
 
     Call it once at NeoN solver start, before the solver settings are mapped: NeoN
@@ -137,7 +149,7 @@ def fill_fv_solution(fv_solution: Any, slices: Iterable[type[fvSolution]], case_
 
         fill_fv_solution(rt.fv_solution_dict, slices, Path("."))
     """
-    entries = fv_solution_entries(slices, case_dir)
+    entries = fv_solution_entries(slices, case_dir, unsolved)
     for path in _SECTIONS:
         fields = _at(entries, path)
         if fields:

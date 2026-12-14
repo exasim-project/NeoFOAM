@@ -150,7 +150,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             slices = fv_solution_slices(
                 [pressure_model, *optional_models, *_turbulence_specs(resolved_case_dir)]
             )
-            fill_fv_solution(rt.fv_solution_dict, slices, resolved_case_dir)
+            # With buoyancy p_rgh is solved instead of p, so the case may have no p solver.
+            unsolved = ("p", "pFinal") if pressure_model.config.use_boussinesq else ()
+            fill_fv_solution(rt.fv_solution_dict, slices, resolved_case_dir, unsolved)
             solvers = rt.fv_solution_dict.subDict("solvers")
             build_neon_solver_settings(solvers, declared_solvers(slices))
             return rt
