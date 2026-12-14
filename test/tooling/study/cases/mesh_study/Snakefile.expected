@@ -72,6 +72,7 @@ rule solve:
     input:
         "study.json",
         files_in(STUDY_DIR / "case"),
+        files_in(STUDY_DIR / "solve.csv"),
         take_0=lambda wc: run_path(SOLVE[wc.id]["mesh"], {"hex": HEX, "tet": TET}, "mesh"),
         take_1=lambda wc: run_path(SOLVE[wc.id]["mesh"], {"hex": HEX, "tet": TET}, "kind"),
     output:

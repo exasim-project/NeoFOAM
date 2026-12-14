@@ -40,7 +40,7 @@ def fill(value: Any, cells: Mapping[str, str]) -> Any:
     if isinstance(value, Mapping):
         return {key: fill(item, cells) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [fill(item, cells) for item in value]
+        return type(value)(fill(item, cells) for item in value)
     return value
 
 

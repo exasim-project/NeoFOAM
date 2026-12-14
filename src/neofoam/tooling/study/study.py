@@ -25,7 +25,7 @@ from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.solver.registry import list_solver_names, resolve_solver
 from neofoam.io import DictFile
 from neofoam.tooling.casebuild import CaseDir, Step, configs, from_template, patch
-from neofoam.tooling.casebuild.steps import address
+from neofoam.tooling.casebuild.steps import Address, _require_no_macro, address
 from neofoam.tooling.casebuild.workflow import Chain, Final, Param, Runs, Workflow, fill
 from neofoam.tooling.study.snakefile import snakefile
 from neofoam.tooling.study.tables import Table, checked_table, run_path, runs_table
@@ -66,7 +66,7 @@ class Study:
         """Every workflow, stage by stage."""
         return [w for stage in self.stages for w in stage]
 
-    def run(self, dest: Union[Path, str] = "work/", *, jobs: int = 1) -> Runs:
+    def run(self, dest: Union[Path, str], *, jobs: int = 1) -> Runs:
         """Export the study into *dest* and run it there with Snakemake on *jobs* cores.
 
         Needs the ``verification`` extra (Snakemake). Snakemake runs what is missing or
@@ -92,7 +92,7 @@ class Study:
         with contextlib.chdir(dest):
             return runs_table(last)
 
-    def export(self, dest: Union[Path, str] = "work/") -> Path:
+    def export(self, dest: Union[Path, str]) -> Path:
         """Check every row, then write the ``Snakefile`` and ``study.json`` into *dest*.
 
         One rule per workflow (its setup line, then its commands) and one calling the
@@ -100,9 +100,15 @@ class Study:
         put, nothing is imported or run. A bad header or cell, a repeated id, a value its
         config rejects, a patched entry the template lacks, a taken id that is no run of
         the stage before, or a taken path that run does not declare raises ``ValueError``
-        naming the table and run. Returns the Snakefile.
+        naming the table and run; so does a *dest* inside a template. Returns the Snakefile.
         """
         dest = Path(dest).resolve()
+        for w in self.workflows:
+            if dest.is_relative_to((self.base_dir / w.template).resolve()):
+                raise ValueError(
+                    f"the work folder {dest} is inside the template {w.template!r}, which each run "
+                    "copies: export to a folder outside it"
+                )
         dest.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest) as scratch:
             _check_rows(self, Path(scratch) / "case")
@@ -122,7 +128,10 @@ class Study:
         return paths + ([_module(self.base_dir, self.final)] if self.final else [])
 
     def to_json(self) -> dict[str, Any]:
-        """The study as JSON data: its stages, workflows and final function's contract."""
+        """The study as JSON data: its stages, workflows and final function's contract.
+
+        A tuple address of a patch becomes its JSON list as text.
+        """
         data: dict[str, Any] = {"stages": [[w.name for w in stage] for stage in self.stages]}
         data["workflows"] = {
             w.name: {"table": w.table, "steps": [{kind: _json(kind, a)} for kind, a in w.steps]}
@@ -139,7 +148,8 @@ class Study:
         """A study from :meth:`to_json` data, its ``base_dir`` relative to *base_dir*.
 
         The data is checked first: ``ValueError`` names what is wrong. A config class is
-        named ``"solver:ClassName"``, a param ``{"param": column}``. Example::
+        named ``"solver:ClassName"``, a param ``{"param": column}``, a patched entry whose
+        name holds a dot ``'["solvers", "alpha.water", "cAlpha"]'``. Example::
 
             study = Study.from_json(json.loads(Path("study.json").read_text()), base_dir=".")
         """
@@ -277,6 +287,7 @@ def _checked_patch(args: Mapping[str, Any]) -> Step:
     def step(case: CaseDir) -> None:
         if not (case.path / args["file"]).is_file():
             raise ValueError(f"the case has no {args['file']} to patch")
+        _require_no_macro(case.path / args["file"])
         d = DictFile(case.path / args["file"])
         missing = [key for key in args["set"] if not d.found(address(key))]
         if missing:
@@ -325,10 +336,27 @@ def _config_classes() -> dict[str, type]:
 
 def _json(kind: str, args: Any) -> Any:
     """A step's args as JSON data: a config class by its first ``solver:ClassName``."""
+    if _params(args) != args:
+        raise ValueError(f"{kind}: a value {{'param': ...}} stands for a table column: use param()")
+    if kind == "patch":
+        args = {**args, "set": {_text(key): value for key, value in args["set"].items()}}
+        if "remove" in args:
+            args["remove"] = [_text(key) for key in args["remove"]]
+        return args
     if kind != "configs":
         return args
     keys = {cls: key for key, cls in reversed(_config_classes().items())}
     return {keys[cls]: payload for cls, payload in args.items()}
+
+
+def _text(key: Address) -> str:
+    """A patch address as a JSON key: a tuple as its JSON list."""
+    return key if isinstance(key, str) else json.dumps(key)
+
+
+def _address(text: str) -> Address:
+    """The patch address :func:`_text` wrote."""
+    return tuple(json.loads(text)) if text.startswith("[") else text
 
 
 def _params(value: Any) -> Any:
@@ -348,6 +376,10 @@ def _step(step: _Step) -> tuple[str, Any]:
     args = getattr(step, kind)
     if isinstance(args, BaseModel):
         args = args.model_dump(exclude_defaults=True)
+    if kind == "patch":
+        args["set"] = {_address(key): value for key, value in args["set"].items()}
+        if "remove" in args:
+            args["remove"] = [_address(key) for key in args["remove"]]
     if kind == "configs":
         unknown = [key for key in args if key not in _config_classes()]
         if unknown:

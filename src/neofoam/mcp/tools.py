@@ -545,7 +545,9 @@ def study_export(
     else:
         base_dir = workspace.root if workspace else Path.cwd()
     loaded = Study.from_json(study, base_dir=base_dir)
+    dest = _confine(workdir, workspace)
     if workspace is not None:
-        for path in loaded.paths():
+        # export writes through a link that stands in for one of its two files
+        for path in [*loaded.paths(), dest / "Snakefile", dest / "study.json"]:
             workspace.resolve(os.path.relpath(path, workspace.root), kind="study path")
-    return str(loaded.export(_confine(workdir, workspace)))
+    return str(loaded.export(dest))

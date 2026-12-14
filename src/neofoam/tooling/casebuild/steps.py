@@ -275,6 +275,8 @@ def _overlay(base: Any, update: Any) -> Any:
 def _laid_over(case: CaseDir, cls: type[BaseConfig], payload: Mapping[str, Any]) -> BaseConfig:
     """Config *cls* as *case* holds it (or its defaults), with *payload* laid over it."""
     held = cls.get_default_path(case.path)
+    if held.is_file():
+        _require_no_macro(held)
     base = (
         cls.load(case_dir=case.path).model_dump(mode="json", by_alias=True)
         if held.is_file()

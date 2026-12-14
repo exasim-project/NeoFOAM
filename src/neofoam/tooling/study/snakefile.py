@@ -7,7 +7,7 @@ import json
 import re
 import shlex
 from collections.abc import Sequence
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from neofoam.tooling.casebuild.workflow import Final, Param, Workflow, launched
 
@@ -91,9 +91,12 @@ def _escaped(text: str) -> str:
     return text.replace("{", "{{").replace("}", "}}")
 
 
-def _command(args: dict[str, Any], log: str) -> str:
+def _command(args: dict[str, Any], log: str, nps: Sequence[Union[int, Param]]) -> str:
     """A ``run`` step as a shell line, its output in *log* as when run here."""
-    words = [_shell_word(arg) for arg in launched(args["args"], args.get("np", 1))]
+    np = args.get("np", 1)
+    words = [_shell_word(arg) for arg in launched(args["args"], np)]
+    if not set(nps) <= {1, np}:  # the rule's threads are another step's np
+        words = [word.replace("{threads}", _shell_word(np)) for word in words]
     return " ".join(words) + f" > {_shell_word(log)} 2>&1"
 
 
@@ -116,6 +119,9 @@ def _workflow_rule(upstream: Sequence[Workflow], w: Workflow) -> str:
     """The rule of one workflow: what its setup reads as input, its setup line, its commands."""
     lookup = f"lambda wc: run_path({_var(w)}[wc.id]"
     inputs = ['"study.json",', f"files_in(STUDY_DIR / {json.dumps(w.template)}),"]
+    words = [str(arg) for args in w.args("run") for arg in args["args"]]
+    files = [word.removeprefix("{study_dir}/") for word in words if word.startswith("{study_dir}/")]
+    inputs += [f"files_in(STUDY_DIR / {json.dumps(file)})," for file in dict.fromkeys(files)]
     inputs += [
         f"take_{i}={lookup}[{json.dumps(take['by'])}], {_tables(upstream)}, "
         f"{json.dumps(take['path'])}),"
@@ -126,7 +132,7 @@ def _workflow_rule(upstream: Sequence[Workflow], w: Workflow) -> str:
         for column in w.columns(("configs", "patch", "run"))
     ]
     shell = [f"neofoam study setup study.json {w.name} {{wildcards.id:q}}"]
-    commands = [_command(args, log) for args, log in zip(w.args("run"), w.logs())]
+    commands = [_command(args, log, w.nps()) for args, log in zip(w.args("run"), w.logs())]
     shell += [f"cd runs/{w.name}/{{wildcards.id:q}}", *commands] if commands else []
     sections = [("input", inputs), ("output", [_output(p) for p in _paths(w)]), ("params", params)]
     sections += [("threads", _threads(w))]

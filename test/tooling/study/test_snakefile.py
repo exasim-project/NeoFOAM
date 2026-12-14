@@ -105,3 +105,13 @@ def test_export_runs_a_constant_np_under_mpirun_with_threads_left_for_snakemake(
 def test_export_runs_an_np_column_under_mpirun(tmp_path: Path) -> None:
     snakefile = _mpi(MPI_STUDY, param("np"), "mpi.csv").export(tmp_path)
     assert "mpirun -np {threads} icoFoam -parallel > log.icoFoam 2>&1" in snakefile.read_text()
+
+
+def test_export_runs_each_step_of_mixed_nps_on_its_own_np(tmp_path: Path) -> None:
+    solve = (from_template("case") | run("pre", np=2) | run("main", np=param("np"))).over("mpi.csv")
+    text = Study(solve, base_dir=MPI_STUDY).export(tmp_path).read_text()
+    commands = [line.strip() for line in text.splitlines() if "mpirun" in line]
+    assert commands == [
+        "mpirun -np 2 pre > log.pre 2>&1",
+        "mpirun -np {params.np:q} main > log.main 2>&1",
+    ]

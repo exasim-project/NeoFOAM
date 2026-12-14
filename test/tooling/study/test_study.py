@@ -12,13 +12,14 @@ up in a scratch folder only, and raises before it writes the Snakefile.
 
 import dataclasses
 import runpy
+import shutil
 from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
 
 from neofoam.io import DictFile
-from neofoam.tooling.casebuild import configs, from_template, param, patch, run, take
+from neofoam.tooling.casebuild import Step, configs, from_template, param, patch, run, take
 from neofoam.tooling.study import Out, Runs, Study
 from neofoam.tooling.study.study import setup_run
 from neofoam.tools.block_mesh import BlockMeshDictConfig
@@ -181,6 +182,54 @@ def test_export_names_a_run_whose_np_is_no_whole_number_of_at_least_one(
     solve = (from_template("case") | run("icoFoam", "-parallel", np=param("np"))).over(table)
     with pytest.raises(ValueError, match=f"{message} must be a whole number of at least 1"):
         Study(solve, base_dir=MPI_STUDY).export(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        patch("system/settings", {"endTime": param("end")}),
+        configs({BlockMeshDictConfig: {"scale": param("end")}}),
+    ],
+    ids=["patch", "configs"],
+)
+def test_export_refuses_a_macro_before_openfoam_reads_it(tmp_path: Path, step: Step) -> None:
+    """The include is missing: if OpenFOAM read the file, it would end the process."""
+    sweep = (from_template("macro") | step).over("end.csv")
+    with pytest.raises(ValueError, match="end.csv, run a: .* holds '#include'"):
+        Study(sweep, base_dir=MESH_STUDY).export(tmp_path)
+
+
+def test_export_refuses_a_work_folder_inside_a_template(tmp_path: Path) -> None:
+    folder = shutil.copytree(MESH_STUDY, tmp_path / "study")
+    with pytest.raises(ValueError, match=r"work is inside the template '\.'"):
+        Study(from_template(".").over("end.csv"), base_dir=folder).export(folder / "work")
+    assert not (folder / "work").exists()
+
+
+def test_export_refuses_a_literal_dict_that_reads_as_a_table_column(tmp_path: Path) -> None:
+    literal = (
+        from_template("two_phase")
+        | patch("system/fvSolution", {"solvers": {"param": "x"}})
+        | run("echo", param("end"))
+    ).over("end.csv")
+    with pytest.raises(ValueError, match="stands for a table column"):
+        Study(literal, base_dir=MESH_STUDY).export(tmp_path)
+
+
+def test_setup_patches_entries_addressed_by_tuples(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    water = ("solvers", "alpha.water")
+    step = patch(
+        "system/fvSolution", {(*water, "nAlphaCorr"): param("end")}, remove=[(*water, "cAlpha")]
+    )
+    sweep = (from_template("two_phase") | step).over("end.csv", name="vof")
+    Study(sweep, base_dir=MESH_STUDY).export(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    case = setup_run(tmp_path / "study.json", "vof", "a")
+    solver = DictFile(case.path / "system/fvSolution")
+    found = [solver.found((*water, key)) for key in ("nAlphaCorr", "cAlpha")]
+    assert (solver.get[str]((*water, "nAlphaCorr")), found) == ("1", [True, False])
 
 
 #: The pipeline's own step setting the subdomains to the run's ``np``.

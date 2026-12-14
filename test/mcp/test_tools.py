@@ -863,6 +863,21 @@ def test_study_export_rejects_a_table_outside_the_workspace(tmp_path: Path, tabl
         tools.study_export(study, "work", study_dir="study", workspace=workspace)
 
 
+@pytest.mark.parametrize("file", ["Snakefile", "study.json"])
+def test_study_export_rejects_writing_through_a_link_out_of_the_workspace(
+    tmp_path: Path, file: str
+) -> None:
+    (tmp_path / "root").mkdir()
+    study, workspace = _mesh_study(tmp_path / "root")
+    outside = tmp_path / "outside"
+    outside.write_text("kept")
+    (tmp_path / "root" / "work").mkdir()
+    (tmp_path / "root" / "work" / file).symlink_to(outside)
+    with pytest.raises(CaseAccessError, match="study path escapes the workspace root"):
+        tools.study_export(study, "work", study_dir="study", workspace=workspace)
+    assert outside.read_text() == "kept"
+
+
 def test_study_export_rejects_a_template_outside_the_workspace(tmp_path: Path) -> None:
     study, workspace = _mesh_study(tmp_path)
     study["workflows"]["hex"]["steps"][0] = {"from_template": str(STUDIES / "mesh_study" / "case")}

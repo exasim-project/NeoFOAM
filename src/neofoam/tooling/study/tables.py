@@ -52,13 +52,15 @@ def checked_table(path: Path, columns: Sequence[str]) -> Table:
 
 
 def files_in(folder: Path) -> list[Path]:
-    """Every file under *folder*: a template a rule sets its runs up from.
+    """Every file under *folder*, or *folder* itself if it is a file: what a rule's runs read.
 
-    The exported Snakefile lists them as a rule's input, so an edited template re-runs
-    the rule. Example::
+    The exported Snakefile lists them as a rule's input, so an edited template
+    or script re-runs the rule. Example::
 
         files_in(STUDY_DIR / "case")
     """
+    if folder.is_file():
+        return [folder]
     return sorted(path for path in folder.rglob("*") if path.is_file())
 
 

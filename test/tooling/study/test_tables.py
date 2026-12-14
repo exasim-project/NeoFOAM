@@ -50,6 +50,10 @@ def test_files_in_lists_every_file_under_the_folder_sorted() -> None:
     ]
 
 
+def test_files_in_lists_a_single_file_as_itself() -> None:
+    assert files_in(TABLES / "good.csv") == [TABLES / "good.csv"]
+
+
 def test_run_path_finds_the_workflow_whose_table_has_the_id() -> None:
     tables = {"hex": {"n20": {}}, "tet": {"coarse": {}}}
     assert run_path("coarse", tables, "mesh") == "runs/tet/coarse/mesh"
