@@ -24,6 +24,12 @@ class NeoIcoFoam:
     def run(self) -> None:
         nn.initialize(self._argv)
 
+        # Scoped so NeoN-backed objects are freed before nn.finalize().
+        self._solve()
+
+        nn.finalize()
+
+    def _solve(self) -> None:
         argList = pyf.argList(self._argv)
 
         runTime = pyf.Time(argList)
@@ -116,7 +122,6 @@ class NeoIcoFoam:
             runTime.printExecutionTime()
 
         print("End")
-        nn.finalize()
 
 
 def main() -> None:
