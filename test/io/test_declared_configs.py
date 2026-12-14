@@ -33,8 +33,6 @@ from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import (
 )
 from neofoam.solver.incompressibleVoF.incompressibleVoF import incompressibleVoF
 
-pytest.importorskip("pybFoam")  # resolving a solver spec imports pybFoam
-
 #: Config classes each solver's models read at run time and must therefore
 #: declare. Pre-existing entries are listed alongside the newer typed ones so a
 #: registration cannot silently disappear from either group.

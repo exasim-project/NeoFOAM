@@ -52,6 +52,20 @@ FieldT flatBCField(const Foam::fvMesh& mesh, std::function<FieldT(const Foam::fv
 
 defineTypeNameAndDebug(MeshAdapter, 0);
 
+std::vector<std::string> computePatchNames(const Foam::fvMesh& mesh)
+{
+    std::vector<std::string> regular;
+    std::vector<std::string> processor;
+    const Foam::fvBoundaryMesh& bMesh = mesh.boundary();
+    forAll(bMesh, patchI)
+    {
+        auto& names = Foam::isA<Foam::processorFvPatch>(bMesh[patchI]) ? processor : regular;
+        names.push_back(bMesh[patchI].name());
+    }
+    regular.insert(regular.end(), processor.begin(), processor.end());
+    return regular;
+}
+
 std::vector<NeoN::localIdx> computeOffset(const Foam::fvMesh& mesh)
 {
     std::vector<NeoN::localIdx> result;

@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 
 #include "NeoN/core/executor/executor.hpp"
 #include "NeoN/mesh/unstructured/unstructuredMesh.hpp"
@@ -14,6 +15,9 @@
 
 namespace NeoFOAM
 {
+
+/** @brief the patch names in the order of computeOffset: regular, then processor patches */
+std::vector<std::string> computePatchNames(const Foam::fvMesh& mesh);
 
 std::vector<NeoN::localIdx> computeOffset(const Foam::fvMesh& mesh);
 

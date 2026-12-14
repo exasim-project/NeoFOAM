@@ -19,14 +19,11 @@ import shutil
 from pathlib import Path
 
 import pytest
+from pybFoam import dictionary
 
-pytest.importorskip("pybFoam")
-
-from pybFoam import dictionary  # noqa: E402
-
-from neofoam.algorithms.solution_loop.control import PimpleControl  # noqa: E402
-from neofoam.foam.algorithm_configs import PisoAlgorithmConfig  # noqa: E402
-from neofoam.solver.incompressibleFluid.models.pressure_velocity.control_factory import (  # noqa: E402
+from neofoam.algorithms.solution_loop.control import PimpleControl
+from neofoam.foam.algorithm_configs import PisoAlgorithmConfig
+from neofoam.solver.incompressibleFluid.models.pressure_velocity.control_factory import (
     create_pimple_control,
     load_pimple_config,
 )

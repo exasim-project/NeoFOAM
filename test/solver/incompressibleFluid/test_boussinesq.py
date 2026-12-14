@@ -10,18 +10,15 @@ non-buoyant case is neither asked for them nor written with them.
 
 from pathlib import Path
 
+import pybFoam as pyf
 import pytest
 
-pytest.importorskip("pybFoam")  # the OpenFOAM write/read path needs pybFoam
-
-import pybFoam as pyf
-
-from neofoam.framework.solver.configurations import configurations  # noqa: E402
-from neofoam.io import write_configs  # noqa: E402
-from neofoam.solver.incompressibleFluid.incompressibleFluid import (  # noqa: E402
+from neofoam.framework.solver.configurations import configurations
+from neofoam.io import write_configs
+from neofoam.solver.incompressibleFluid.incompressibleFluid import (
     incompressibleFluid,
 )
-from neofoam.solver.incompressibleFluid.models.boussinesq import (  # noqa: E402
+from neofoam.solver.incompressibleFluid.models.boussinesq import (
     GravityConfig,
 )
 
