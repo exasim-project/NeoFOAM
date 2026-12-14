@@ -535,6 +535,7 @@
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.html">neofoam.tooling</a><input aria-label="Toggle navigation of neofoam.tooling" class="toctree-checkbox" id="toctree-checkbox-43" name="toctree-checkbox-43" role="switch" type="checkbox"/><label for="toctree-checkbox-43"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.html">neofoam.tooling.casebuild</a><input aria-label="Toggle navigation of neofoam.tooling.casebuild" class="toctree-checkbox" id="toctree-checkbox-44" name="toctree-checkbox-44" role="switch" type="checkbox"/><label for="toctree-checkbox-44"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.fields.html">neofoam.tooling.casebuild.fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html">neofoam.tooling.casebuild.meshing</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html">neofoam.tooling.casebuild.pipeline</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.reader.html">neofoam.tooling.casebuild.reader</a></li>
@@ -665,7 +666,7 @@
 <span class="sd">``pyf.instant``, which has no Python constructor. Each time folder therefore gets a</span>
 <span class="sd">``Time`` and ``fvMesh`` of its own; constructing them takes a few milliseconds.</span>
 
-<span class="sd">Only the ``internalField`` entry is read: constructing the whole ``vol*Field`` would</span>
+<span class="sd">Only the ``internalField`` entry is read: constructing the whole field would</span>
 <span class="sd">construct every boundary condition with it, and a condition needing more than its own</span>
 <span class="sd">file (``fanPressure``, coupled types) aborts a read that only wants cell values.</span>
 <span class="sd">"""</span>
@@ -682,13 +683,21 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">scalarField</span><span class="p">,</span> <span class="n">vectorField</span><span class="p">,</span> <span class="n">volScalarField</span><span class="p">,</span> <span class="n">volVectorField</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">surfaceScalarField</span><span class="p">,</span>
+    <span class="n">surfaceVectorField</span><span class="p">,</span>
+    <span class="n">volScalarField</span><span class="p">,</span>
+    <span class="n">volVectorField</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.pipeline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseDir</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_resolve_time_dir</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Return the time directory to read: the latest numeric dir, or a named one."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_resolve_time_dir</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the time directory to read: the latest numeric dir, a named one, or a time's."""</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
+        <span class="c1"># OpenFOAM's default timeFormat general and timePrecision 6 name the folder.</span>
+        <span class="k">return</span> <span class="n">case</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">if</span> <span class="n">time</span> <span class="o">!=</span> <span class="s2">"latest"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">case</span> <span class="o">/</span> <span class="n">time</span>
     <span class="n">numeric</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">case</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span> <span class="k">if</span> <span class="n">d</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">d</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"."</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">isdigit</span><span class="p">()]</span>
@@ -714,6 +723,15 @@
                 <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
 
 
+<span class="c1">#: The pybFoam class that reads a field's internal values, by the ``class`` in its header.</span>
+<span class="n">_READERS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"volScalarField"</span><span class="p">:</span> <span class="n">volScalarField</span><span class="p">,</span>
+    <span class="s2">"volVectorField"</span><span class="p">:</span> <span class="n">volVectorField</span><span class="p">,</span>
+    <span class="s2">"surfaceScalarField"</span><span class="p">:</span> <span class="n">surfaceScalarField</span><span class="p">,</span>
+    <span class="s2">"surfaceVectorField"</span><span class="p">:</span> <span class="n">surfaceVectorField</span><span class="p">,</span>
+<span class="p">}</span>
+
+
 <div class="viewcode-block" id="Fields">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.reader.html#neofoam.tooling.casebuild.reader.Fields">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Fields</span><span class="p">:</span>
@@ -737,22 +755,18 @@
         <span class="c1"># Decode leniently: a binary-format field has an ASCII header but a</span>
         <span class="c1"># non-UTF-8 internalField payload, which read_text() would choke on.</span>
         <span class="n">header</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="s2">"replace"</span><span class="p">)</span>
-        <span class="n">internal</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">scalarField</span><span class="p">,</span> <span class="n">vectorField</span><span class="p">]</span>
-        <span class="k">if</span> <span class="s2">"volScalarField"</span> <span class="ow">in</span> <span class="n">header</span><span class="p">:</span>
-            <span class="n">internal</span> <span class="o">=</span> <span class="n">volScalarField</span><span class="o">.</span><span class="n">read_internal_field</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="s2">"volVectorField"</span> <span class="ow">in</span> <span class="n">header</span><span class="p">:</span>
-            <span class="n">internal</span> <span class="o">=</span> <span class="n">volVectorField</span><span class="o">.</span><span class="n">read_internal_field</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
+        <span class="n">reader</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="bp">cls</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="n">_READERS</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">header</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">reader</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported field type for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_time_dir</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">internal</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">reader</span><span class="o">.</span><span class="n">read_internal_field</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span> <span class="n">copy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
 
 
 
 <div class="viewcode-block" id="open_fields">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.reader.html#neofoam.tooling.casebuild.reader.open_fields">[docs]</a>
 <span class="nd">@contextmanager</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">open_fields</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latest"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">Fields</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Open the fields of *case* at *time* (``"latest"`` or a time folder name).</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">open_fields</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"latest"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">Fields</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Open the fields of *case* at *time* (``"latest"``, a time folder name, or a time).</span>
 
 <span class="sd">    Use it to read several fields of one time folder on one ``Time`` and mesh; for a</span>
 <span class="sd">    single field :meth:`CaseDir.read_field` is shorter. ``FOAM_CASE`` and</span>
@@ -783,8 +797,10 @@
 
 <div class="viewcode-block" id="read_field">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.reader.html#neofoam.tooling.casebuild.reader.read_field">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">read_field</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latest"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Read field *name*'s internal field from *case* (``time`` = ``"latest"`` or a dir).</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_field</span><span class="p">(</span>
+    <span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"latest"</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Read field *name*'s internal field from *case* (``time`` as in :func:`open_fields`).</span>
 
 <span class="sd">    A one-field :func:`open_fields`. Returns the internal field as a numpy array</span>
 <span class="sd">    (``(N,)`` scalar, ``(N, 3)`` vector).</span>

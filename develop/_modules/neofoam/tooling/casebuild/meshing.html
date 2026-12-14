@@ -535,6 +535,7 @@
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.html">neofoam.tooling</a><input aria-label="Toggle navigation of neofoam.tooling" class="toctree-checkbox" id="toctree-checkbox-43" name="toctree-checkbox-43" role="switch" type="checkbox"/><label for="toctree-checkbox-43"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.html">neofoam.tooling.casebuild</a><input aria-label="Toggle navigation of neofoam.tooling.casebuild" class="toctree-checkbox" id="toctree-checkbox-44" name="toctree-checkbox-44" role="switch" type="checkbox"/><label for="toctree-checkbox-44"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.fields.html">neofoam.tooling.casebuild.fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html">neofoam.tooling.casebuild.meshing</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html">neofoam.tooling.casebuild.pipeline</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.reader.html">neofoam.tooling.casebuild.reader</a></li>
@@ -654,7 +655,7 @@
 <span></span><span class="c1"># SPDX-License-Identifier: GPL-3.0-or-later</span>
 <span class="c1"># SPDX-FileCopyrightText: 2026 NeoFOAM authors</span>
 
-<span class="sd">"""Injectable meshing strategies as pipeline steps: ``block_mesh``, ``box``, ``snappy_hex_mesh``.</span>
+<span class="sd">"""Injectable meshing strategies as pipeline steps: ``block_mesh``, ``snappy_hex_mesh``.</span>
 
 <span class="sd">There is deliberately no default meshing verb — a case's mesh is chosen by injecting</span>
 <span class="sd">one of these steps. Each reuses the shared ``neofoam.tools`` mesh tools</span>
@@ -668,20 +669,25 @@
 <span class="sd">:func:`run_tool` is the single in-process tool engine: these steps and the sweep</span>
 <span class="sd">runner (:mod:`neofoam.tooling.workflow.sweep_runner`) both drive mesh tools through it.</span>
 
-<span class="sd">``block_mesh`` reads a committed ``blockMeshDict``; ``box`` synthesizes one from</span>
-<span class="sd">``n``/``dims`` (the OpenFOAM ``blocks``/``boundary`` grammar can't be built through the</span>
-<span class="sd">typed ``dictionary`` API, so it is emitted as text); ``snappy_hex_mesh`` refines the mesh</span>
+<span class="sd">``block_mesh`` reads the case's ``blockMeshDict``, or first writes the one a :func:`box`</span>
+<span class="sd">value synthesizes from ``n``/``dims`` (the OpenFOAM ``blocks``/``boundary`` grammar can't</span>
+<span class="sd">be built through the typed ``dictionary`` API, so it is filled into the text template</span>
+<span class="sd">``templates/box_blockMeshDict``); ``box`` is a</span>
+<span class="sd">value, not a step. ``snappy_hex_mesh`` refines the mesh</span>
 <span class="sd">a prior ``block_mesh`` left on disk (reconstructed via ``pyf.fvMesh``).</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.resources</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">string</span><span class="w"> </span><span class="kn">import</span> <span class="n">Template</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">MappingProxyType</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">get_args</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">field_validator</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.tools.spec</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolSpec</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.pipeline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">Step</span>
@@ -752,10 +758,23 @@
 
 <div class="viewcode-block" id="block_mesh">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.block_mesh">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">block_mesh</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">dict_file</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"system/blockMeshDict"</span><span class="p">,</span> <span class="n">verbose</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Generate the base mesh from a committed ``blockMeshDict`` (via ``blockMeshTool``)."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">block_mesh</span><span class="p">(</span>
+    <span class="n">mesh</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">BoxMesh</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">dict_file</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"system/blockMeshDict"</span><span class="p">,</span>
+    <span class="n">verbose</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Generate the base mesh with ``blockMeshTool``.</span>
+
+<span class="sd">    Without *mesh*, from the ``blockMeshDict`` the case holds; with *mesh* (e.g. :func:`box`),</span>
+<span class="sd">    write its ``blockMeshDict`` first, replacing the case's.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">mesh</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">target</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">dict_file</span>
+            <span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">target</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">render</span><span class="p">())</span>
         <span class="n">run_tool</span><span class="p">(</span><span class="n">case</span><span class="p">,</span> <span class="n">blockMeshTool</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"dict_file"</span><span class="p">:</span> <span class="n">dict_file</span><span class="p">,</span> <span class="s2">"verbose"</span><span class="p">:</span> <span class="n">verbose</span><span class="p">})</span>
 
     <span class="k">return</span> <span class="n">step</span></div>
@@ -792,74 +811,122 @@
 
 
 
-<div class="viewcode-block" id="BoxMeshStep">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.BoxMeshStep">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">BoxMeshStep</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Parameters for a synthesized axis-aligned box ``blockMeshDict``."""</span>
+<span class="c1">#: A face of the box, named for the axis it is normal to and the end it sits at.</span>
+<span class="n">Side</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"xMin"</span><span class="p">,</span> <span class="s2">"xMax"</span><span class="p">,</span> <span class="s2">"yMin"</span><span class="p">,</span> <span class="s2">"yMax"</span><span class="p">,</span> <span class="s2">"zMin"</span><span class="p">,</span> <span class="s2">"zMax"</span><span class="p">]</span>
 
-    <span class="n">n</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-    <span class="n">dims</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">)</span></div>
+<span class="c1">#: The patch types a box can give its patches.</span>
+<span class="n">PatchType</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"patch"</span><span class="p">,</span> <span class="s2">"wall"</span><span class="p">,</span> <span class="s2">"empty"</span><span class="p">,</span> <span class="s2">"symmetry"</span><span class="p">,</span> <span class="s2">"symmetryPlane"</span><span class="p">,</span> <span class="s2">"cyclic"</span><span class="p">]</span>
+
+<span class="c1">#: Each side's face of ``hex (0 1 2 3 4 5 6 7)`` over the box's vertices, pointing outwards.</span>
+<span class="n">_SIDE_FACES</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"xMin"</span><span class="p">:</span> <span class="s2">"(0 4 7 3)"</span><span class="p">,</span>
+    <span class="s2">"xMax"</span><span class="p">:</span> <span class="s2">"(2 6 5 1)"</span><span class="p">,</span>
+    <span class="s2">"yMin"</span><span class="p">:</span> <span class="s2">"(1 5 4 0)"</span><span class="p">,</span>
+    <span class="s2">"yMax"</span><span class="p">:</span> <span class="s2">"(3 7 6 2)"</span><span class="p">,</span>
+    <span class="s2">"zMin"</span><span class="p">:</span> <span class="s2">"(0 3 2 1)"</span><span class="p">,</span>
+    <span class="s2">"zMax"</span><span class="p">:</span> <span class="s2">"(4 5 6 7)"</span><span class="p">,</span>
+<span class="p">}</span>
+
+<span class="c1">#: The ``blockMeshDict`` of a :class:`BoxMesh`; ``$lx``.. ``$nz`` and ``$boundary`` are filled in.</span>
+<span class="n">_BOX_TEMPLATE</span> <span class="o">=</span> <span class="n">Template</span><span class="p">(</span>
+    <span class="n">importlib</span><span class="o">.</span><span class="n">resources</span><span class="o">.</span><span class="n">files</span><span class="p">(</span><span class="n">__package__</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"templates/box_blockMeshDict"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
+<span class="p">)</span>
+
+
+<div class="viewcode-block" id="Patch">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.Patch">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Patch</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A patch of a :func:`box`: the sides it covers and its type.</span>
+
+<span class="sd">    ``Patch("yMin", "yMax", type="wall")`` covers the two y sides with one ``wall`` patch.</span>
+<span class="sd">    """</span>
+
+    <span class="n">faces</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Side</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+    <span class="nb">type</span><span class="p">:</span> <span class="n">PatchType</span> <span class="o">=</span> <span class="s2">"patch"</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">faces</span><span class="p">:</span> <span class="n">Side</span><span class="p">,</span> <span class="nb">type</span><span class="p">:</span> <span class="n">PatchType</span> <span class="o">=</span> <span class="s2">"patch"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># noqa: A002</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">faces</span><span class="o">=</span><span class="n">faces</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">type</span><span class="p">)</span></div>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_render_box_blockmeshdict</span><span class="p">(</span><span class="n">cfg</span><span class="p">:</span> <span class="n">BoxMeshStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Emit a ``blockMeshDict`` for an origin-anchored box (front/back ``empty`` when 2D)."""</span>
-    <span class="n">lx</span><span class="p">,</span> <span class="n">ly</span><span class="p">,</span> <span class="n">lz</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">dims</span>
-    <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">,</span> <span class="n">nz</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">n</span>
-    <span class="n">fb_type</span> <span class="o">=</span> <span class="s2">"empty"</span> <span class="k">if</span> <span class="n">nz</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"wall"</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s2">"""FoamFile</span>
-<span class="se">{{</span>
-<span class="s2">    version     2.0;</span>
-<span class="s2">    format      ascii;</span>
-<span class="s2">    class       dictionary;</span>
-<span class="s2">    object      blockMeshDict;</span>
-<span class="se">}}</span>
+<span class="c1">#: The ``patches`` of a :func:`box` with each side its own ``patch``, named for the side.</span>
+<span class="n">SIDES</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Patch</span><span class="p">]</span> <span class="o">=</span> <span class="n">MappingProxyType</span><span class="p">({</span><span class="n">side</span><span class="p">:</span> <span class="n">Patch</span><span class="p">(</span><span class="n">side</span><span class="p">)</span> <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="n">get_args</span><span class="p">(</span><span class="n">Side</span><span class="p">)})</span>
 
-<span class="s2">convertToMeters 1;</span>
 
-<span class="s2">vertices</span>
-<span class="s2">(</span>
-<span class="s2">    (0 0 0) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> 0 0) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> 0) (0 </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> 0)</span>
-<span class="s2">    (0 0 </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> 0 </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">) (</span><span class="si">{</span><span class="n">lx</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">) (0 </span><span class="si">{</span><span class="n">ly</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">lz</span><span class="si">}</span><span class="s2">)</span>
-<span class="s2">);</span>
+<div class="viewcode-block" id="BoxMesh">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.BoxMesh">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">BoxMesh</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""An axis-aligned box ``blockMeshDict``, origin-anchored; pass it to :func:`block_mesh`."""</span>
 
-<span class="s2">blocks ( hex (0 1 2 3 4 5 6 7) (</span><span class="si">{</span><span class="n">nx</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ny</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">nz</span><span class="si">}</span><span class="s2">) simpleGrading (1 1 1) );</span>
+    <span class="n">n</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span>
+    <span class="n">dims</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>
+    <span class="n">patches</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Patch</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 
-<span class="s2">edges ();</span>
+    <span class="nd">@field_validator</span><span class="p">(</span><span class="s2">"patches"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_every_side_once</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">patches</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Patch</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Patch</span><span class="p">]]:</span>
+        <span class="k">if</span> <span class="n">patches</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">used</span> <span class="o">=</span> <span class="p">[</span><span class="n">face</span> <span class="k">for</span> <span class="n">patch</span> <span class="ow">in</span> <span class="n">patches</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">for</span> <span class="n">face</span> <span class="ow">in</span> <span class="n">patch</span><span class="o">.</span><span class="n">faces</span><span class="p">]</span>
+        <span class="n">twice</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">face</span> <span class="k">for</span> <span class="n">face</span> <span class="ow">in</span> <span class="n">used</span> <span class="k">if</span> <span class="n">used</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">face</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">})</span>
+        <span class="k">if</span> <span class="n">twice</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"box(): side(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">twice</span><span class="p">)</span><span class="si">}</span><span class="s2"> are in more than one patch"</span><span class="p">)</span>
+        <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">side</span> <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="n">get_args</span><span class="p">(</span><span class="n">Side</span><span class="p">)</span> <span class="k">if</span> <span class="n">side</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">used</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"box(): side(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2"> are in no patch"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">patches</span>
 
-<span class="s2">boundary</span>
-<span class="s2">(</span>
-<span class="s2">    walls </span><span class="se">{{</span><span class="s2"> type wall; faces ((0 4 7 3)(2 6 5 1)(1 5 4 0)(3 7 6 2)); </span><span class="se">}}</span>
-<span class="s2">    frontAndBack </span><span class="se">{{</span><span class="s2"> type </span><span class="si">{</span><span class="n">fb_type</span><span class="si">}</span><span class="s2">; faces ((0 3 2 1)(4 5 6 7)); </span><span class="se">}}</span>
-<span class="s2">);</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_boundary</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The ``boundary`` entries, one line per patch in the order given."""</span>
+        <span class="n">patches</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">patches</span>
+        <span class="k">if</span> <span class="n">patches</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">front_and_back</span><span class="p">:</span> <span class="n">PatchType</span> <span class="o">=</span> <span class="s2">"empty"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"wall"</span>
+            <span class="n">patches</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="s2">"walls"</span><span class="p">:</span> <span class="n">Patch</span><span class="p">(</span><span class="s2">"xMin"</span><span class="p">,</span> <span class="s2">"xMax"</span><span class="p">,</span> <span class="s2">"yMin"</span><span class="p">,</span> <span class="s2">"yMax"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"wall"</span><span class="p">),</span>
+                <span class="s2">"frontAndBack"</span><span class="p">:</span> <span class="n">Patch</span><span class="p">(</span><span class="s2">"zMin"</span><span class="p">,</span> <span class="s2">"zMax"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">front_and_back</span><span class="p">),</span>
+            <span class="p">}</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">patch</span> <span class="ow">in</span> <span class="n">patches</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">faces</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_SIDE_FACES</span><span class="p">[</span><span class="n">face</span><span class="p">]</span> <span class="k">for</span> <span class="n">face</span> <span class="ow">in</span> <span class="n">patch</span><span class="o">.</span><span class="n">faces</span><span class="p">)</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> </span><span class="se">{{</span><span class="s2"> type </span><span class="si">{</span><span class="n">patch</span><span class="o">.</span><span class="n">type</span><span class="si">}</span><span class="s2">; faces (</span><span class="si">{</span><span class="n">faces</span><span class="si">}</span><span class="s2">); </span><span class="se">}}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
 
-<span class="s2">mergePatchPairs ();</span>
-<span class="s2">"""</span>
+<div class="viewcode-block" id="BoxMesh.render">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.BoxMesh.render">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The ``blockMeshDict`` text (front/back ``empty`` when 2D, unless *patches* say)."""</span>
+        <span class="n">lx</span><span class="p">,</span> <span class="n">ly</span><span class="p">,</span> <span class="n">lz</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dims</span>
+        <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">,</span> <span class="n">nz</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">n</span>
+        <span class="k">return</span> <span class="n">_BOX_TEMPLATE</span><span class="o">.</span><span class="n">substitute</span><span class="p">(</span>
+            <span class="n">lx</span><span class="o">=</span><span class="n">lx</span><span class="p">,</span> <span class="n">ly</span><span class="o">=</span><span class="n">ly</span><span class="p">,</span> <span class="n">lz</span><span class="o">=</span><span class="n">lz</span><span class="p">,</span> <span class="n">nx</span><span class="o">=</span><span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="o">=</span><span class="n">ny</span><span class="p">,</span> <span class="n">nz</span><span class="o">=</span><span class="n">nz</span><span class="p">,</span> <span class="n">boundary</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_boundary</span><span class="p">()</span>
+        <span class="p">)</span></div>
+</div>
+
 
 
 <div class="viewcode-block" id="box">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html#neofoam.tooling.casebuild.meshing.box">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">box</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">n</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
-    <span class="n">dims</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">),</span>
-    <span class="n">dict_file</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"system/blockMeshDict"</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Synthesize a box ``blockMeshDict`` from *n*/*dims*, write it, then ``block_mesh`` it.</span>
+    <span class="n">n</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">],</span>
+    <span class="n">dims</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">patches</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Patch</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BoxMesh</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A box of *n* cells over *dims*, for ``block_mesh(box(...))``.</span>
 
 <span class="sd">    Lets a test vary resolution by argument instead of committing dict variants. The case</span>
 <span class="sd">    must still carry ``controlDict``/``fvSchemes``/``fvSolution`` (OpenFOAM mesh</span>
-<span class="sd">    prerequisites) — as with :func:`block_mesh`.</span>
+<span class="sd">    prerequisites). Without *patches* the box has ``walls`` and ``frontAndBack`` (``empty``</span>
+<span class="sd">    when ``n[2] == 1``); with them, each named :class:`Patch` in the order given, every side</span>
+<span class="sd">    in exactly one (:data:`SIDES` gives each side its own)::</span>
+
+<span class="sd">        box(n=(20, 4, 1), dims=(1.0, 0.2, 0.1), patches={</span>
+<span class="sd">            "inlet": Patch("xMin"), "outlet": Patch("xMax"),</span>
+<span class="sd">            "walls": Patch("yMin", "yMax", type="wall"),</span>
+<span class="sd">            "frontAndBack": Patch("zMin", "zMax", type="empty"),</span>
+<span class="sd">        })</span>
 <span class="sd">    """</span>
-    <span class="n">cfg</span> <span class="o">=</span> <span class="n">BoxMeshStep</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="n">n</span><span class="p">,</span> <span class="n">dims</span><span class="o">=</span><span class="n">dims</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">target</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">dict_file</span>
-        <span class="n">target</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">target</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">_render_box_blockmeshdict</span><span class="p">(</span><span class="n">cfg</span><span class="p">))</span>
-        <span class="n">run_tool</span><span class="p">(</span><span class="n">case</span><span class="p">,</span> <span class="n">blockMeshTool</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"dict_file"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">target</span><span class="p">)})</span>
-
-    <span class="k">return</span> <span class="n">step</span></div>
+    <span class="k">return</span> <span class="n">BoxMesh</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="n">n</span><span class="p">,</span> <span class="n">dims</span><span class="o">=</span><span class="n">dims</span><span class="p">,</span> <span class="n">patches</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">patches</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">dict</span><span class="p">(</span><span class="n">patches</span><span class="p">))</span></div>
 
 </pre></div>
         </article>

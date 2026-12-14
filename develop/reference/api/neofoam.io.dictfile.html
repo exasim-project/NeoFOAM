@@ -536,6 +536,7 @@
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="neofoam.tooling.html">neofoam.tooling</a><input aria-label="Toggle navigation of neofoam.tooling" class="toctree-checkbox" id="toctree-checkbox-43" name="toctree-checkbox-43" role="switch" type="checkbox"/><label for="toctree-checkbox-43"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4 has-children"><a class="reference internal" href="neofoam.tooling.casebuild.html">neofoam.tooling.casebuild</a><input aria-label="Toggle navigation of neofoam.tooling.casebuild" class="toctree-checkbox" id="toctree-checkbox-44" name="toctree-checkbox-44" role="switch" type="checkbox"/><label for="toctree-checkbox-44"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.fields.html">neofoam.tooling.casebuild.fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.meshing.html">neofoam.tooling.casebuild.meshing</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html">neofoam.tooling.casebuild.pipeline</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.reader.html">neofoam.tooling.casebuild.reader</a></li>
@@ -673,6 +674,12 @@ leaf accessor): <a class="reference internal" href="#neofoam.io.dictfile.DictFil
 <a class="reference internal" href="#neofoam.io.dictfile.DictFile.save" title="neofoam.io.dictfile.DictFile.save"><code class="xref py py-meth docutils literal notranslate"><span class="pre">DictFile.save()</span></code></a> writes one to a fresh file. Both honour the config’s declared
 <code class="docutils literal notranslate"><span class="pre">subdict</span></code> and reuse the OpenFOAM strategy’s coercion so <code class="docutils literal notranslate"><span class="pre">bool</span></code> &lt;-&gt; <code class="docutils literal notranslate"><span class="pre">yes</span></code>/<code class="docutils literal notranslate"><span class="pre">no</span></code>
 and field-value encodings round-trip.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="neofoam.io.dictfile.DEFAULT_PRECISION">
+<span class="sig-prename descclassname"><span class="pre">neofoam.io.dictfile.</span></span><span class="sig-name descname"><span class="pre">DEFAULT_PRECISION</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">16</span></span><a class="headerlink" href="#neofoam.io.dictfile.DEFAULT_PRECISION" title="Link to this definition">¶</a></dt>
+<dd><p>Digits a number is written with by default: double precision, and <code class="docutils literal notranslate"><span class="pre">0.1</span></code> stays <code class="docutils literal notranslate"><span class="pre">0.1</span></code>.</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="neofoam.io.dictfile.DictFile">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.io.dictfile.</span></span><span class="sig-name descname"><span class="pre">DictFile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/io/dictfile.html#DictFile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.dictfile.DictFile" title="Link to this definition">¶</a></dt>
@@ -706,6 +713,13 @@ configs. This is the engine behind <code class="xref py py-meth docutils literal
 <dt class="sig sig-object py" id="neofoam.io.dictfile.DictFile.set">
 <span class="sig-name descname"><span class="pre">set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/io/dictfile.html#DictFile.set"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.dictfile.DictFile.set" title="Link to this definition">¶</a></dt>
 <dd><p>Set the entry at <em>key</em> (a bare key or a tuple address) to <em>value</em>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="neofoam.io.dictfile.DictFile.write">
+<span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">16</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/neofoam/io/dictfile.html#DictFile.write"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.io.dictfile.DictFile.write" title="Link to this definition">¶</a></dt>
+<dd><p>Write the file, to <em>path</em> when given.</p>
+<p>An OpenFOAM file’s numbers get <em>precision</em> significant digits.</p>
 </dd></dl>
 
 </dd></dl>
@@ -775,10 +789,12 @@ configs. This is the engine behind <code class="xref py py-meth docutils literal
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">neofoam.io.dictfile</a><ul>
+<li><a class="reference internal" href="#neofoam.io.dictfile.DEFAULT_PRECISION"><code class="docutils literal notranslate"><span class="pre">DEFAULT_PRECISION</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.dictfile.DictFile"><code class="docutils literal notranslate"><span class="pre">DictFile</span></code></a><ul>
 <li><a class="reference internal" href="#neofoam.io.dictfile.DictFile.fill"><code class="docutils literal notranslate"><span class="pre">DictFile.fill()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.dictfile.DictFile.save"><code class="docutils literal notranslate"><span class="pre">DictFile.save()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.io.dictfile.DictFile.set"><code class="docutils literal notranslate"><span class="pre">DictFile.set()</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.io.dictfile.DictFile.write"><code class="docutils literal notranslate"><span class="pre">DictFile.write()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#neofoam.io.dictfile.Key"><code class="docutils literal notranslate"><span class="pre">Key</span></code></a></li>

@@ -535,6 +535,7 @@
 </li>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.html">neofoam.tooling</a><input aria-label="Toggle navigation of neofoam.tooling" class="toctree-checkbox" id="toctree-checkbox-43" name="toctree-checkbox-43" role="switch" type="checkbox"/><label for="toctree-checkbox-43"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l4 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.html">neofoam.tooling.casebuild</a><input aria-label="Toggle navigation of neofoam.tooling.casebuild" class="toctree-checkbox" id="toctree-checkbox-44" name="toctree-checkbox-44" role="switch" type="checkbox"/><label for="toctree-checkbox-44"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.fields.html">neofoam.tooling.casebuild.fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.meshing.html">neofoam.tooling.casebuild.meshing</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html">neofoam.tooling.casebuild.pipeline</a></li>
 <li class="toctree-l5"><a class="reference internal" href="../../../../reference/api/neofoam.tooling.casebuild.reader.html">neofoam.tooling.casebuild.reader</a></li>
@@ -658,7 +659,7 @@
 
 <span class="sd">A case is described as a :class:`Pipeline` — a *start* (``empty()`` or</span>
 <span class="sd">``from_template()``) composed with ordered *steps* via ``|`` — and nothing touches</span>
-<span class="sd">disk until :meth:`Pipeline.at` runs the start then each step in order. A</span>
+<span class="sd">disk until :meth:`Pipeline.build_at` runs the start then each step in order. A</span>
 <span class="sd">:class:`Pipeline` is a plain value: materialize it any number of times to get</span>
 <span class="sd">independent directories.</span>
 
@@ -667,7 +668,7 @@
 <span class="sd">*new* pipeline whose start copies that case — so ``base | step`` forks, and you pick</span>
 <span class="sd">the destination with ``.build_at()``:</span>
 
-<span class="sd">    base = (from_template(src) | mesh()).build_at(tmp / "base")</span>
+<span class="sd">    base = (from_template(src) | block_mesh()).build_at(tmp / "base")</span>
 <span class="sd">    variant = (base | patch("system/controlDict", endTime=0.1)).build_at(tmp / "variant")</span>
 
 <span class="sd">A reusable set of modifications is a pipeline of steps started from :func:`empty`;</span>
@@ -710,7 +711,9 @@
 
 <div class="viewcode-block" id="CaseDir.read_field">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir.read_field">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">read_field</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latest"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"np.ndarray[Any, Any]"</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">read_field</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"latest"</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"np.ndarray[Any, Any]"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Read field *name*'s internal field back as a numpy array.</span>
 
 <span class="sd">        A one-field :func:`neofoam.tooling.casebuild.open_fields`, read in this</span>
@@ -733,7 +736,7 @@
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.Pipeline">[docs]</a>
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Pipeline</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A start state plus ordered steps; immutable until :meth:`at`."""</span>
+<span class="w">    </span><span class="sd">"""A start state plus ordered steps; immutable, materialized by :meth:`build_at`."""</span>
 
     <span class="n">start</span><span class="p">:</span> <span class="n">Start</span>
     <span class="n">steps</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Step</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
@@ -802,17 +805,6 @@
             <span class="n">shutil</span><span class="o">.</span><span class="n">copytree</span><span class="p">(</span><span class="n">orig</span><span class="p">,</span> <span class="n">zero</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">start</span><span class="p">)</span></div>
-
-
-
-<div class="viewcode-block" id="pipe">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.pipe">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">pipe</span><span class="p">(</span><span class="n">head</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Pipeline</span><span class="p">,</span> <span class="n">CaseDir</span><span class="p">],</span> <span class="o">*</span><span class="n">steps</span><span class="p">:</span> <span class="n">Step</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Pipeline</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Compose *steps* onto *head* (a pipeline, or a case to fork). ``|`` without operators."""</span>
-    <span class="n">base</span> <span class="o">=</span> <span class="n">head</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">head</span><span class="p">,</span> <span class="n">Pipeline</span><span class="p">)</span> <span class="k">else</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_copy_from</span><span class="p">(</span><span class="n">head</span><span class="o">.</span><span class="n">path</span><span class="p">))</span>
-    <span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="n">steps</span><span class="p">:</span>
-        <span class="n">base</span> <span class="o">=</span> <span class="n">base</span> <span class="o">|</span> <span class="n">step</span>
-    <span class="k">return</span> <span class="n">base</span></div>
 
 </pre></div>
         </article>

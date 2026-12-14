@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="neofoam.tooling.casebuild.meshing" href="neofoam.tooling.casebuild.meshing.html"><link rel="prev" title="neofoam.tooling" href="neofoam.tooling.html">
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="neofoam.tooling.casebuild.fields" href="neofoam.tooling.casebuild.fields.html"><link rel="prev" title="neofoam.tooling" href="neofoam.tooling.html">
         <link rel="canonical" href="https://exasim-project.com/NeoFOAM/reference/api/neofoam.tooling.casebuild.html">
 
     <!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
@@ -536,6 +536,7 @@
 </li>
 <li class="toctree-l3 current has-children"><a class="reference internal" href="neofoam.tooling.html">neofoam.tooling</a><input aria-label="Toggle navigation of neofoam.tooling" checked="" class="toctree-checkbox" id="toctree-checkbox-43" name="toctree-checkbox-43" role="switch" type="checkbox"/><label for="toctree-checkbox-43"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l4 current has-children current-page"><a class="current reference internal" href="#">neofoam.tooling.casebuild</a><input aria-label="Toggle navigation of neofoam.tooling.casebuild" checked="" class="toctree-checkbox" id="toctree-checkbox-44" name="toctree-checkbox-44" role="switch" type="checkbox"/><label for="toctree-checkbox-44"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.fields.html">neofoam.tooling.casebuild.fields</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.meshing.html">neofoam.tooling.casebuild.meshing</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html">neofoam.tooling.casebuild.pipeline</a></li>
 <li class="toctree-l5"><a class="reference internal" href="neofoam.tooling.casebuild.reader.html">neofoam.tooling.casebuild.reader</a></li>
@@ -661,11 +662,11 @@
 <span id="neofoam-tooling-casebuild"></span><h1>neofoam.tooling.casebuild<a class="headerlink" href="#module-neofoam.tooling.casebuild" title="Link to this heading">¶</a></h1>
 <p>Pipe-composed OpenFOAM case construction.</p>
 <p>Describe a case as a start state (<code class="xref py py-func docutils literal notranslate"><span class="pre">empty()</span></code> / <code class="xref py py-func docutils literal notranslate"><span class="pre">from_template()</span></code>) composed with
-ordered steps — a meshing strategy (<code class="xref py py-func docutils literal notranslate"><span class="pre">block_mesh()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">box()</span></code>,
-<code class="xref py py-func docutils literal notranslate"><span class="pre">snappy_hex_mesh()</span></code>), <code class="xref py py-func docutils literal notranslate"><span class="pre">patch()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">write()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">copy()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">configs()</span></code> —
-via <code class="docutils literal notranslate"><span class="pre">|</span></code>, then materialize it with <code class="docutils literal notranslate"><span class="pre">.build_at(dest)</span></code>:</p>
+ordered steps — a meshing strategy (<code class="xref py py-func docutils literal notranslate"><span class="pre">block_mesh()</span></code>, optionally of a <code class="xref py py-func docutils literal notranslate"><span class="pre">box()</span></code>,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">snappy_hex_mesh()</span></code>), <code class="xref py py-func docutils literal notranslate"><span class="pre">field()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">patch()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">write()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">copy()</span></code>,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">configs()</span></code> — via <code class="docutils literal notranslate"><span class="pre">|</span></code>, then materialize it with <code class="docutils literal notranslate"><span class="pre">.build_at(dest)</span></code>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">case</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="n">from_template</span><span class="p">(</span><span class="n">src</span><span class="p">)</span> <span class="o">|</span> <span class="n">block_mesh</span><span class="p">()</span>
+    <span class="n">from_template</span><span class="p">(</span><span class="n">src</span><span class="p">)</span> <span class="o">|</span> <span class="n">block_mesh</span><span class="p">(</span><span class="n">box</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dims</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">)))</span>
     <span class="o">|</span> <span class="n">patch</span><span class="p">(</span><span class="s2">"system/controlDict"</span><span class="p">,</span> <span class="n">endTime</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
 <span class="p">)</span><span class="o">.</span><span class="n">build_at</span><span class="p">(</span><span class="n">tmp</span><span class="p">)</span>
 </pre></div>
@@ -678,35 +679,47 @@ so a set of modifications can be reused across templates.</p>
 <ul class="simple">
 <li><p><strong>Compose &amp; materialize</strong> (the narrow core): <code class="xref py py-class docutils literal notranslate"><span class="pre">Pipeline</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">CaseDir</span></code>,
 <code class="xref py py-data docutils literal notranslate"><span class="pre">Step</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">empty()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">from_template()</span></code>. <code class="docutils literal notranslate"><span class="pre">|</span></code> composes,
-<code class="docutils literal notranslate"><span class="pre">.build_at(dest)</span></code> materializes — one meaning each; everything else is a step.</p></li>
+<code class="docutils literal notranslate"><span class="pre">.build_at(dest)</span></code> materializes — one meaning each; everything else is a step or a
+value passed to one.</p></li>
 <li><p><strong>Steps</strong> (each returns a <code class="xref py py-data docutils literal notranslate"><span class="pre">Step</span></code>, injected with <code class="docutils literal notranslate"><span class="pre">|</span></code>): <code class="xref py py-func docutils literal notranslate"><span class="pre">patch()</span></code> edits
 entries of an existing file, <code class="xref py py-func docutils literal notranslate"><span class="pre">write()</span></code> writes a whole file, <code class="xref py py-func docutils literal notranslate"><span class="pre">copy()</span></code> brings a
-committed file or directory, <code class="xref py py-func docutils literal notranslate"><span class="pre">configs()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">block_mesh()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">box()</span></code>,
-<code class="xref py py-func docutils literal notranslate"><span class="pre">snappy_hex_mesh()</span></code>.</p></li>
+committed file or directory, <code class="xref py py-func docutils literal notranslate"><span class="pre">configs()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">block_mesh()</span></code>,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">snappy_hex_mesh()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">set_fields()</span></code>, which runs OpenFOAM’s <code class="docutils literal notranslate"><span class="pre">setFields</span></code>, and
+<code class="xref py py-func docutils literal notranslate"><span class="pre">field()</span></code>, which defines or updates a field of the case
+(after the meshing step when a value or <code class="xref py py-data docutils literal notranslate"><span class="pre">ALL_PATCHES</span></code> reads the mesh).</p></li>
+<li><p><strong>Values</strong> passed to a step: <code class="xref py py-func docutils literal notranslate"><span class="pre">box()</span></code> returns a <code class="xref py py-class docutils literal notranslate"><span class="pre">BoxMesh</span></code>, a box
+<code class="docutils literal notranslate"><span class="pre">blockMeshDict</span></code> that <code class="docutils literal notranslate"><span class="pre">block_mesh(box(...))</span></code> writes before meshing
+(<code class="docutils literal notranslate"><span class="pre">write(&quot;system/blockMeshDict&quot;,</span> <span class="pre">box(...))</span></code> writes it alone), its patches named by
+<code class="xref py py-class docutils literal notranslate"><span class="pre">Patch</span></code> over the sides <code class="xref py py-data docutils literal notranslate"><span class="pre">Side</span></code> names (or <code class="xref py py-data docutils literal notranslate"><span class="pre">SIDES</span></code>, one per side);
+<code class="docutils literal notranslate"><span class="pre">block_mesh()</span></code> meshes the case’s own.
+<code class="xref py py-func docutils literal notranslate"><span class="pre">set_regions()</span></code> returns a per-cell value for <code class="docutils literal notranslate"><span class="pre">field(internal=...)</span></code> from setFields
+selectors, <code class="xref py py-class docutils literal notranslate"><span class="pre">Dim</span></code> the field’s <code class="docutils literal notranslate"><span class="pre">dimensions</span></code>, <code class="xref py py-data docutils literal notranslate"><span class="pre">ALL_PATCHES</span></code> the <code class="docutils literal notranslate"><span class="pre">bc</span></code> key
+for every patch of the mesh, and <code class="xref py py-data docutils literal notranslate"><span class="pre">VOLUME</span></code> / <code class="xref py py-data docutils literal notranslate"><span class="pre">SURFACE</span></code> the field’s <code class="docutils literal notranslate"><span class="pre">kind</span></code>.</p></li>
 <li><p><strong>Read back</strong>: <code class="xref py py-func docutils literal notranslate"><span class="pre">open_fields()</span></code> opens one time folder of a case and reads its
 fields by name on one <code class="docutils literal notranslate"><span class="pre">Time</span></code> and mesh, in this process; <code class="xref py py-meth docutils literal notranslate"><span class="pre">CaseDir.read_field()</span></code>
 is the one-field shortcut on the case you hold.</p></li>
 </ul>
 <p>Internals, off the interface but importable from their modules: the <code class="docutils literal notranslate"><span class="pre">run_tool</span></code>
-<code class="docutils literal notranslate"><span class="pre">ToolSpec</span></code> driver behind the meshing steps (<code class="docutils literal notranslate"><span class="pre">casebuild.meshing</span></code>), the
-<code class="docutils literal notranslate"><span class="pre">BoxMeshStep</span></code> parameter model (<code class="docutils literal notranslate"><span class="pre">casebuild.meshing</span></code>), the <code class="docutils literal notranslate"><span class="pre">pipe</span></code> function
-(a second spelling of <code class="docutils literal notranslate"><span class="pre">|</span></code> — <code class="docutils literal notranslate"><span class="pre">casebuild.pipeline</span></code>), and the <code class="docutils literal notranslate"><span class="pre">read_field</span></code> free
+<code class="docutils literal notranslate"><span class="pre">ToolSpec</span></code> driver behind the meshing steps (<code class="docutils literal notranslate"><span class="pre">casebuild.meshing</span></code>), and the <code class="docutils literal notranslate"><span class="pre">read_field</span></code> free
 function and <code class="docutils literal notranslate"><span class="pre">Fields</span></code> class behind <code class="docutils literal notranslate"><span class="pre">open_fields</span></code> (<code class="docutils literal notranslate"><span class="pre">casebuild.reader</span></code>).</p>
 <p class="rubric">Modules</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.meshing.html#module-neofoam.tooling.casebuild.meshing" title="neofoam.tooling.casebuild.meshing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">meshing</span></code></a></p></td>
-<td><p>Injectable meshing strategies as pipeline steps: <code class="docutils literal notranslate"><span class="pre">block_mesh</span></code>, <code class="docutils literal notranslate"><span class="pre">box</span></code>, <code class="docutils literal notranslate"><span class="pre">snappy_hex_mesh</span></code>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.fields.html#module-neofoam.tooling.casebuild.fields" title="neofoam.tooling.casebuild.fields"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fields</span></code></a></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">field</span></code> step, which defines or updates a field of a case, and its values.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html#module-neofoam.tooling.casebuild.pipeline" title="neofoam.tooling.casebuild.pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.meshing.html#module-neofoam.tooling.casebuild.meshing" title="neofoam.tooling.casebuild.meshing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">meshing</span></code></a></p></td>
+<td><p>Injectable meshing strategies as pipeline steps: <code class="docutils literal notranslate"><span class="pre">block_mesh</span></code>, <code class="docutils literal notranslate"><span class="pre">snappy_hex_mesh</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html#module-neofoam.tooling.casebuild.pipeline" title="neofoam.tooling.casebuild.pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline</span></code></a></p></td>
 <td><p>Pipe-composed case construction: a start state + ordered steps, materialized.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.reader.html#module-neofoam.tooling.casebuild.reader" title="neofoam.tooling.casebuild.reader"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reader</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.reader.html#module-neofoam.tooling.casebuild.reader" title="neofoam.tooling.casebuild.reader"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reader</span></code></a></p></td>
 <td><p>Read a materialized case's fields back into numpy, in the calling process.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.steps.html#module-neofoam.tooling.casebuild.steps" title="neofoam.tooling.casebuild.steps"><code class="xref py py-obj docutils literal notranslate"><span class="pre">steps</span></code></a></p></td>
-<td><p>The built-in case-build steps: <code class="docutils literal notranslate"><span class="pre">patch</span></code>, <code class="docutils literal notranslate"><span class="pre">write</span></code>, <code class="docutils literal notranslate"><span class="pre">copy</span></code>, <code class="docutils literal notranslate"><span class="pre">configs</span></code>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="neofoam.tooling.casebuild.steps.html#module-neofoam.tooling.casebuild.steps" title="neofoam.tooling.casebuild.steps"><code class="xref py py-obj docutils literal notranslate"><span class="pre">steps</span></code></a></p></td>
+<td><p>The built-in case-build steps: <code class="docutils literal notranslate"><span class="pre">patch</span></code>, <code class="docutils literal notranslate"><span class="pre">write</span></code>, <code class="docutils literal notranslate"><span class="pre">copy</span></code>, <code class="docutils literal notranslate"><span class="pre">configs</span></code>, <code class="docutils literal notranslate"><span class="pre">set_fields</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -718,12 +731,12 @@ function and <code class="docutils literal notranslate"><span class="pre">Fields
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="neofoam.tooling.casebuild.meshing.html">
+          <a class="next-page" href="neofoam.tooling.casebuild.fields.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">neofoam.tooling.casebuild.meshing</div>
+                <div class="title">neofoam.tooling.casebuild.fields</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
