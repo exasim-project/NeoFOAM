@@ -25,8 +25,6 @@ from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import (
     incompressibleFluidNeoN,
 )
 
-pytest.importorskip("pybFoam")  # resolving the solver spec imports pybFoam
-
 
 @pytest.fixture
 def solver() -> Any:

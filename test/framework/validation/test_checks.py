@@ -159,7 +159,6 @@ def test_constraint_check_errors_when_type_leaf_unreadable(
 
 
 def test_validate_passes_a_grouped_runnable_fvsolution() -> None:
-    pytest.importorskip("pybFoam")
     solver: Any = resolve_solver("incompressibleFluid")
     report = validate(solver, CASES / "grouped_case")
     # No PIMPLE-final finding: the grouped base is satisfied by its per-field Finals.
@@ -315,7 +314,6 @@ def test_laminar_errors_when_turbulence_unreadable(
 
 
 def test_gamg_check_flags_a_gamg_solver_without_a_smoother() -> None:
-    pytest.importorskip("pybFoam")
     findings = check_solver_companion(_ctx(CASES / "gamg_no_smoother"))
     assert [f.level for f in findings] == ["error"]
     assert "is GAMG but has no smoother" in findings[0].message
@@ -340,7 +338,6 @@ def test_solver_companion_check_flags_a_missing_companion_key(
 
 
 def test_div_check_warns_on_an_unbounded_scheme() -> None:
-    pytest.importorskip("pybFoam")
     findings = check_div_scheme(_ctx(CASES / "unbounded_div"))
     assert [f.level for f in findings] == ["warning"]
     assert "unbounded" in findings[0].message
@@ -350,7 +347,6 @@ def test_div_check_warns_on_an_unbounded_scheme() -> None:
 
 
 def test_required_files_errors_when_a_present_config_does_not_load() -> None:
-    pytest.importorskip("pybFoam")
     solver: Any = resolve_solver("incompressibleFluid")
     findings = check_required_files(CaseContext(case=CASES / "bad_controldict", solver=solver))
     assert any(

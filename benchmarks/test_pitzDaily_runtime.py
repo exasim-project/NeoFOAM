@@ -39,9 +39,7 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("pybFoam")
-
-from neofoam.tutorial import clone_case  # noqa: E402
+from neofoam.tutorial import clone_case
 
 DELTA_T = 1e-4  # pitzDaily tutorial value
 N_STEPS = int(os.environ.get("NEOFOAM_BENCH_STEPS", "200"))
