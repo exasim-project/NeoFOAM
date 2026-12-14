@@ -216,6 +216,10 @@ def test_export_refuses_a_literal_dict_that_reads_as_a_table_column(tmp_path: Pa
         Study(literal, base_dir=MESH_STUDY).export(tmp_path)
 
 
+#: An entry of the two-phase template whose key holds a dot.
+_C_ALPHA = ("solvers", "alpha.water", "cAlpha")
+
+
 def test_setup_patches_entries_addressed_by_tuples(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -230,6 +234,24 @@ def test_setup_patches_entries_addressed_by_tuples(
     solver = DictFile(case.path / "system/fvSolution")
     found = [solver.found((*water, key)) for key in ("nAlphaCorr", "cAlpha")]
     assert (solver.get[str]((*water, "nAlphaCorr")), found) == ("1", [True, False])
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (patch("system/fvSolution", {_C_ALPHA: 1.23456789012}), "1.23456789012"),
+        (patch("system/fvSolution", {_C_ALPHA: 1.23456789012}, precision=8), "1.2345679"),
+    ],
+    ids=["default", "precision=8"],
+)
+def test_setup_writes_a_patch_at_its_precision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: Step, expected: str
+) -> None:
+    sweep = (from_template("two_phase") | step | run("echo", param("end"))).over("end.csv")
+    Study(sweep, base_dir=MESH_STUDY).export(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    case = setup_run(tmp_path / "study.json", "end", "a")
+    assert DictFile(case.path / "system/fvSolution").get[str](_C_ALPHA) == expected
 
 
 #: The pipeline's own step setting the subdomains to the run's ``np``.

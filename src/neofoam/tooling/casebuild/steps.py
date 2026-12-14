@@ -166,7 +166,11 @@ def patch(
         d.write(precision=precision)
 
     args: dict[str, Any] = {"file": rel_path, "set": merged}
-    return Recorded("patch", {**args, "remove": removals} if removals else args, step)
+    if removals:
+        args["remove"] = removals
+    if precision != DEFAULT_PRECISION:
+        args["precision"] = precision
+    return Recorded("patch", args, step)
 
 
 def _empty_text(path: Path) -> str:

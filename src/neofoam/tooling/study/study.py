@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from neofoam.framework.solver.configurations import configurations
 from neofoam.framework.solver.registry import list_solver_names, resolve_solver
 from neofoam.io import DictFile
+from neofoam.io.dictfile import DEFAULT_PRECISION
 from neofoam.tooling.casebuild import CaseDir, Step, configs, from_template, patch
 from neofoam.tooling.casebuild.steps import Address, _require_no_macro, address
 from neofoam.tooling.casebuild.workflow import Chain, Final, Param, Runs, Workflow, fill
@@ -282,7 +283,12 @@ def _setup(
 
 def _checked_patch(args: Mapping[str, Any]) -> Step:
     """``patch``, once the case has the file and each entry it sets (a misspelt key adds one)."""
-    apply = patch(args["file"], args["set"], remove=args.get("remove", ()))
+    apply = patch(
+        args["file"],
+        args["set"],
+        remove=args.get("remove", ()),
+        precision=args.get("precision", DEFAULT_PRECISION),
+    )
 
     def step(case: CaseDir) -> None:
         if not (case.path / args["file"]).is_file():
@@ -396,6 +402,7 @@ class _Patch(_Model):
     file: str
     set: dict[str, Any]
     remove: list[str] = []
+    precision: int = DEFAULT_PRECISION
 
 
 class _Take(_Model):
