@@ -1,3 +1,5 @@
+# Version 0.4.0 (unreleased)
+
 # Version 0.3.0 (unreleased)
 - Fix NeoN runs of `incompressibleFluidNeoN` that differed from OpenFOAM on pitzDaily: pressure correctors keep the non-orthogonal face flux correction, and the k-epsilon and k-omega SST closures refresh the wall cells and wall-function faces before solving; the pitzDaily and cavity comparisons now run NeoN next to OpenFOAM [#546](https://github.com/exasim-project/NeoFOAM/pull/546)
 - Relax NeoN equations as OpenFOAM's `fvMatrix::relax`, now in NeoFOAM (`NeoFOAM::relax(system, psi, alpha)`): a factor of 1 still makes the matrix diagonally dominant and negative boundary coefficients enter that clamp by magnitude [#546](https://github.com/exasim-project/NeoFOAM/pull/546)
