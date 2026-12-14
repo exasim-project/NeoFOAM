@@ -46,7 +46,7 @@ _RESULT_PREFIX = "#RESULT "
 #: agree by asking one backend how to read the other.
 PATCHES = ("xMin", "xMax", "yMin", "yMax", "zMin", "zMax")
 
-#: Bit-identity is not expected: the two backends reduce the same arithmetic in
+#: Only round-off agreement is expected: the two backends reduce the same arithmetic in
 #: their own order (Foam ``Field`` loops vs NeoN kernels over the transferred
 #: values). Every quantity here is a difference or product of O(1) values, so a
 #: faithful transfer agrees to a few ULP.

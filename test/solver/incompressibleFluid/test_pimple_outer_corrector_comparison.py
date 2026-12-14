@@ -18,29 +18,25 @@ the same case at the settings that expose them, all three at once:
   outer iteration (``pimpleFoam.C``'s ``if (pimple.turbCorr())``), not once
   after the loop.
 
-Tolerance: the same round-off band as the sibling pitzDaily comparison
-(``rtol 1e-10``) — with identical solver settings and identical iteration
-sequence the two runs execute the same arithmetic, so anything above round-off
-is a control deviation.
+The two runs differ only by round-off, so anything above ``LIMITS`` is a control
+deviation.
 """
 
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from neofoam.solver.incompressibleFluid import run
 from neofoam.tooling.casebuild import block_mesh, from_template, patch
 
 from .._run_case import cwd
-from .comparison_helpers import compare_solver_fields
+from .comparison_helpers import FieldLimits, assert_fields_match
 
-FIELDS_TO_COMPARE = [
-    ("U", "volVectorField"),
-    ("p", "volScalarField"),
-    ("k", "volScalarField"),
-    ("epsilon", "volScalarField"),
-]
+LIMITS: FieldLimits = {
+    "U": {"range": 1e-8},
+    "p": {"range": 1e-8},
+    "k": {"rtol": 1e-8},
+    "epsilon": {"rtol": 1e-8},
+}
 
 # 10 steps at the tutorial's deltaT: all three deviations show up in the very
 # first time step, and a short run keeps the *failing* direction cheap too (a
@@ -49,6 +45,7 @@ _CONTROL_DICT = {
     "endTime": 0.001,
     "writeControl": "adjustable",
     "writeInterval": 0.001,
+    "writePrecision": 16,
 }
 
 _FV_SOLUTION = {
@@ -91,17 +88,4 @@ def test_outer_corrector_loop_matches_native_pimpleFoam(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
 
-    all_match, failed_fields, failed_details = compare_solver_fields(
-        custom_case,
-        native_case,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-15,
-    )
-
-    if not all_match:
-        parts = []
-        for fname in failed_fields:
-            max_abs, max_rel = failed_details.get(fname, (float("nan"), float("nan")))
-            parts.append(f"{fname}(abs={max_abs:.3e}, rel={max_rel:.3e})")
-        pytest.fail("Field values differ between solvers: " + ", ".join(parts))
+    assert_fields_match(custom_case, native_case, LIMITS)

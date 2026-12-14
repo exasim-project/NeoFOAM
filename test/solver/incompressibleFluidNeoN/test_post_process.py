@@ -19,7 +19,7 @@ solver runs in a fresh interpreter.
 
 **Tolerance.** The reference value is recomputed from the *written* time
 directory, so its error budget is the ASCII round-trip of those files — the case
-writes ``writePrecision 15``, and ``_RTOL`` leaves several decades of headroom
+writes ``writePrecision 16``, and ``_RTOL`` leaves several decades of headroom
 over the sum of 400 cell values.
 
 **Loop order.** That ``post_process`` is stepped *after* ``write_output`` is what
@@ -58,7 +58,7 @@ _CELL_VOLUME = 0.1 / 20 * 0.1 / 20 * 0.1
 #: Three steps of the case's ``deltaT 0.005``.
 _END_TIME = 0.015
 
-#: See the module docstring: ASCII round-trip of ``writePrecision 15``.
+#: See the module docstring: ASCII round-trip of ``writePrecision 16``.
 _RTOL = 1e-10
 
 

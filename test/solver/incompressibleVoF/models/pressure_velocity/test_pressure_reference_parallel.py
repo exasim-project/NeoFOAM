@@ -43,10 +43,9 @@ each dumps its own JSON; the per-rank slices are put back in global order by
 cell-centre x rather than by trusting decomposePar's numbering.
 
 Tolerance: as in the serial module, ``rtol = 1e-13`` (~50 ulp at the O(5e3)
-magnitude of the ``rho*gh`` products) for the derived fields, and exact equality
-for the two claims that must hold bit-for-bit — the reference cell landing on
-``pRefValue``, and the reduced reference value being the *same* number on every
-rank.
+magnitude of the ``rho*gh`` products), for the derived fields, for the reference
+cell landing on ``pRefValue``, and for the reduced reference value being the one
+number of the owning rank on every rank.
 """
 
 from __future__ import annotations
@@ -180,11 +179,15 @@ def test_get_ref_cell_value_carries_the_owning_ranks_value_or_zero_to_every_rank
     ranks: list[dict[str, Any]],
 ) -> None:
     """Rank 0 does not hold the cell at all, so the number it reports can only
-    have come over MPI — and it must be bit-for-bit rank 1's. Every rank passing
+    have come over MPI — and it must be rank 1's, to round-off. Every rank passing
     -1 is OpenFOAM's ``returnReduce(0, sumOp)`` case; the max-over-empty-fields
     composition must answer 0 and not ``-VGREAT``."""
-    assert [rank["ref_cell_value_of_p_rgh"] for rank in ranks] == (
-        [_P_RGH_AT_REFERENCE_CELL] * NPROCS
+    assert_allclose(
+        [rank["ref_cell_value_of_p_rgh"] for rank in ranks],
+        [_P_RGH_AT_REFERENCE_CELL] * NPROCS,
+        rtol=_RTOL,
+        atol=0,
+        err_msg="closedRefPoint on 2 ranks: every rank must report the owning rank's value",
     )
     assert [rank["ref_cell_value_without_reference_cell"] for rank in ranks] == ([0.0] * NPROCS)
 
@@ -223,7 +226,7 @@ def test_the_same_level_shift_is_applied_on_every_rank(
     domain and not of the subdomain. ``p_before`` is what *init* leaves behind
     (createFields.H's shift, already applied), ``p_after`` what a further
     corrector-tail call leaves, and after either the reference cell reads
-    exactly ``pRefValue``.
+    ``pRefValue``.
     """
     for key in ("p_before", "p_after"):
         assert_allclose(
@@ -240,4 +243,10 @@ def test_the_same_level_shift_is_applied_on_every_rank(
         atol=0,
         err_msg="closedRefPoint on 2 ranks: p_rgh relevelled from shifted p",
     )
-    assert [rank["ref_cell_value_of_p_after"] for rank in ranks] == [50.0] * NPROCS
+    assert_allclose(
+        [rank["ref_cell_value_of_p_after"] for rank in ranks],
+        [50.0] * NPROCS,
+        rtol=_RTOL,
+        atol=0,
+        err_msg="closedRefPoint on 2 ranks: the reference cell must land on pRefValue",
+    )

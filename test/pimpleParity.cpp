@@ -43,8 +43,8 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
 
     // ---------------------------------------------------------------------------------------------
     // STEP 1 — Run the REAL pimpleFoam binary live on the shared case dir. The ctest
-    // WORKING_DIRECTORY is ${CMAKE_SOURCE_DIR}/test/setup_pimple, so the binary sees the byte-
-    // identical system/+constant/+0/ that the in-process loop reads. The catch2 main already
+    // WORKING_DIRECTORY is ${CMAKE_SOURCE_DIR}/test/setup_pimple, so the binary sees the same
+    // system/+constant/+0/ that the in-process loop reads. The catch2 main already
     // ran blockMesh when constant/polyMesh/points was absent. Mirrors test_main.cpp:75.
     // ---------------------------------------------------------------------------------------------
     int rc = std::system("pimpleFoam > log.pimpleFoam 2>&1");
@@ -350,7 +350,7 @@ TEST_CASE("neoPimpleFoam converges to OpenFOAM pimpleFoam on the cavity", "[pimp
     // NeoN/Ginkgo) advancing a full transient, each PIMPLE outer loop stopping at its own ~1e-6
     // residualControl. The lid-driven cavity has a pressure singularity at the moving-lid corners,
     // which amplifies the per-step solver differences: the field bulk agrees to ~1e-4, but the
-    // high-magnitude corner cells diverge by up to ~1.4e-3 (observed in CI). A bit-level ~1e-10
+    // high-magnitude corner cells diverge by up to ~1.4e-3 (observed in CI). A round-off ~1e-10
     // match is therefore unattainable; 5e-3 (~3.7x over the worst observed corner diff, ~0.1% of
     // peak |p|) absorbs the singularity-amplified solver drift while still failing loudly on any
     // gross (O(1)) regression. Both runs are serial/deterministic (SerialExecutor above), so the

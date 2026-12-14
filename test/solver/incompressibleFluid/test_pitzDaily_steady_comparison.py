@@ -21,7 +21,7 @@ The history behind this test — the SIMPLE gap it originally captured as an
 
 Tolerance: per-field relative L2 difference ``||framework - native|| / ||native||``
 at most ``1e-9`` after five SIMPLE iterations, written at ``writePrecision 17``.
-The runs are not bitwise equal on an ``x86-64-v3`` toolchain: pybFoam is built
+The runs agree only to round-off on an ``x86-64-v3`` toolchain: pybFoam is built
 with FMA there, the prebuilt simpleFoam is not. With the tutorial's ``relTol 0.1``
 that round-off grows ~2x per iteration, so after fifty iterations it is as large
 as a real 1e-6 change to the algorithm. At five it is at most 1.5e-11, while a
@@ -36,8 +36,8 @@ the case starts from uniform fields, where that limiter depends on the gradient'
 The case is set up once and every solver, simpleFoam included, runs once per module on
 its own copy; the NeoN-vs-incompressibleFluid comparison reuses those two runs. It keeps
 the ``1e-9`` bound, tighter than the ``2e-9`` the two vs-simpleFoam comparisons imply by
-the triangle inequality: incompressibleFluid matches simpleFoam bitwise, so NeoN differs
-from it as from simpleFoam, by 2e-11 or less.
+the triangle inequality: incompressibleFluid matches simpleFoam to round-off, so NeoN differs
+from it about as from simpleFoam, by 2e-11 or less.
 """
 
 import functools

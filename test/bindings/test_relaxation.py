@@ -8,8 +8,8 @@ A 3-cell 1D NeoN mesh in-process is enough: the blend is value-local and needs n
 these tests prove the overload dispatches and that ``field_relaxation_snapshot`` is
 a copy of the internal and the boundary values the blend reads from. The patches are
 ``calculated``, so their values are set directly, as a boundary update between
-snapshot and relax would. Values are exact binary fractions, so the blend is exact and
-the asserts compare bitwise. The system overload ``relax(system, psi, alpha)`` needs a
+snapshot and relax would. The asserts allow round-off: ``ROUND_OFF`` times the largest
+expected value. The system overload ``relax(system, psi, alpha)`` needs a
 ``PDESolver``, hence a ``Foam::Time``: it is tested against OpenFOAM in
 ``test/operators/test_relax_parity.py``.
 """
@@ -22,6 +22,7 @@ from neofoam import neofoam_bindings as nfb
 
 PREVIOUS = ([1.0, 2.0, 4.0], [0.5, 8.0])
 SOLVED = ([3.0, 6.0, 12.0], [1.5, 16.0])
+ROUND_OFF = 1e-12
 
 
 def _scalar_field(internal: list[float], boundary: list[float]) -> nn.ScalarVolumeField:
@@ -55,11 +56,19 @@ def test_relax_field_blends_internal_and_boundary_toward_previous_iterate(
 
     nfb.relax(p, prev, alpha)
 
-    np.testing.assert_array_equal(
-        np.asarray(p.internal_vector()), expected[0], err_msg=f"internal, alpha {alpha}"
+    np.testing.assert_allclose(
+        np.asarray(p.internal_vector()),
+        expected[0],
+        rtol=0,
+        atol=ROUND_OFF * max(expected[0]),
+        err_msg=f"internal, alpha {alpha}",
     )
-    np.testing.assert_array_equal(
-        np.asarray(p.boundary_data_value()), expected[1], err_msg=f"boundary, alpha {alpha}"
+    np.testing.assert_allclose(
+        np.asarray(p.boundary_data_value()),
+        expected[1],
+        rtol=0,
+        atol=ROUND_OFF * max(expected[1]),
+        err_msg=f"boundary, alpha {alpha}",
     )
 
 

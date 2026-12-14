@@ -22,7 +22,7 @@ process again via ``CaseDir.read_field``.
 
 **Tolerance.** The reference value is recomputed from the *written* ``0.003/p``,
 so its error budget is the ASCII round-trip of that file — the case writes
-``writePrecision 12``, leaving ~1e-12 relative, and ``_RTOL`` keeps two decades
+``writePrecision 16``, leaving ~1e-16 relative, and ``_RTOL`` keeps several decades
 of headroom over the sum of nine cell values.
 
 **Cadence.** ``cases/postprocess_runtime`` declares a ``runTime`` policy of
@@ -57,7 +57,7 @@ _CASES = Path(__file__).parent / "cases"
 #: 0.1 x 0.1 x 0.01 m box, so every cell carries the same volume.
 _CELL_VOLUME = 1e-4 / 9
 
-#: See the module docstring: ASCII round-trip of ``writePrecision 12``.
+#: See the module docstring: ASCII round-trip of ``writePrecision 16``.
 _RTOL = 1e-10
 
 

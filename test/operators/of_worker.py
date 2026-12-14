@@ -12,7 +12,7 @@ each array result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
 
 Field values come from the tests: ``field.set`` copies a pushed numpy array
 into the field's ``internalField``, corrects the boundary conditions, and
-persists ``0/<name>`` (``writePrecision 17`` — bit-identical round-trip) so
+persists ``0/<name>`` (``writePrecision 17`` — round-trips unchanged) so
 the neon workers can reload exactly the same values. ``flux.update``
 re-derives ``phi = fvc::flux(U)`` from the current ``U``.
 

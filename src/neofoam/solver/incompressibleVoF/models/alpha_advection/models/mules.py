@@ -261,7 +261,7 @@ def alpha_phase_flux(
 
     Composed from ``fvc.flux(phi, field, key=...)`` (by-name fvSchemes lookup).
     The negated intermediate fluxes are materialised into ``surfaceScalarField``
-    (bitwise-identical) so they satisfy the ``fvc.flux`` surface-field
+    (values unchanged) so they satisfy the ``fvc.flux`` surface-field
     first-argument overload.
 
     Writes into the persistent ``alphaPhiUn`` (registered once by

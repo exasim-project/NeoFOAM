@@ -4,15 +4,14 @@
 """Port-fidelity test: framework ``incompressibleFluidNeoN`` vs legacy ``neoPimpleFoam``.
 
 Runs the legacy imperative Python port and the framework solver on
-byte-identical copies of the lid-driven-cavity case (``test/setup_pimple``),
+identical copies of the lid-driven-cavity case (``test/setup_pimple``),
 then asserts their converged internal ``p``/``U`` fields agree to ~machine
 precision.
 
 Both drive the *same* NeoN/NeoFOAM C++ kernels with the same PIMPLE/PISO
 orchestration — only the loop plumbing differs (framework solutionLoop +
 operations vs the inline while loops) — so on this fixed-step case the two
-must be essentially identical (in practice bitwise-equal). This is the port's
-acceptance gate.
+must agree to round-off. This is the port's acceptance gate.
 
 Each solver runs in its own subprocess (NeoN/Kokkos + OpenFOAM per-process
 global state), and each case is read back in its own subprocess too
@@ -132,7 +131,7 @@ def _load_internal_fields(
     reason="Blocked by C++ neoPimpleFoam nondeterminism: the legacy and framework "
     "ports both drive the same C++ dev2 viscous-stress path, which gives different "
     "results run-to-run (and occasionally NaN) on the same binary. The framework port "
-    "is deterministic and bit-identical to the legacy port whenever C++ lands on the "
+    "is deterministic and matches the legacy port to round-off whenever C++ lands on the "
     "correct solution, so the port is confirmed faithful — but the comparison can only "
     "be made reliable once the C++ nondeterminism is fixed. Re-enable then."
 )

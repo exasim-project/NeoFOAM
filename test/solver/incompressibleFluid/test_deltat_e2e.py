@@ -30,6 +30,7 @@ def test_solver_constrains_delta_t_through_the_interface_fold(tmp_path: Path) ->
                 "endTime": end_time,
                 "deltaT": dt0,
                 "writeInterval": write_interval,
+                "writePrecision": 16,
             },
         )
     ).build_at(tmp_path / "base")

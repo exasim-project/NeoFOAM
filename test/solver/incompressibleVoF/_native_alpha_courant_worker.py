@@ -14,7 +14,7 @@ constructor — so one process evaluates exactly one time and the caller spawns
 one worker per time. ``startTime`` is set through pybFoam's own ``dictionary``
 reader/writer (the case file is never text-patched); ``alpha.water`` and ``phi``
 are then read back from that directory exactly as interFoam wrote them
-(``writeFormat binary``, so bit-identical), and the run's fixed ``deltaT`` is
+(``writeFormat binary``, so unchanged), and the run's fixed ``deltaT`` is
 re-imposed before the call — reproducing the state ``alphaCourantNo.H`` saw at
 the top of the following time step.
 """

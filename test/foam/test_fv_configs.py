@@ -660,7 +660,7 @@ def test_undeclared_name_is_no_key_of_the_config() -> None:
     assert config.relaxationFactors.equations == {"UFinal": 1.0, "U": 0.7}
 
 
-def test_saving_an_unedited_factor_leaves_the_file_byte_identical(tmp_path: Path) -> None:
+def test_saving_an_unedited_factor_leaves_the_file_unchanged(tmp_path: Path) -> None:
     case = Path(shutil.copytree(_PATTERN_KEYS_CASE, tmp_path / "case"))
     before = (case / "system" / "fvSolution").read_bytes()
 

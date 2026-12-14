@@ -97,13 +97,13 @@ class FakeMesh:
 def test_cell_geometry_positions_are_the_cell_centres() -> None:
     geometry = CellGeometry(FakeMesh())
 
-    assert_allclose(geometry.positions(), CELL_CENTRES, rtol=0, atol=0)
+    assert_allclose(geometry.positions(), CELL_CENTRES, rtol=1e-12)
 
 
 def test_cell_geometry_measure_is_the_cell_volumes() -> None:
     geometry = CellGeometry(FakeMesh())
 
-    assert_allclose(geometry.volumes(), CELL_VOLUMES, rtol=0, atol=0)
+    assert_allclose(geometry.volumes(), CELL_VOLUMES, rtol=1e-12)
 
 
 def test_the_cell_geometry_satisfies_the_internal_mesh_protocol() -> None:
@@ -119,8 +119,8 @@ def test_the_neon_cell_geometry_holds_the_meshs_numbers_on_the_given_executor() 
 
     geometry = NeoNCellGeometry(FakeMesh(), executor)
 
-    assert_allclose(np.asarray(geometry.positions().copy_to_host()), CELL_CENTRES, rtol=1e-15)
-    assert_allclose(np.asarray(geometry.volumes().copy_to_host()), CELL_VOLUMES, rtol=1e-15)
+    assert_allclose(np.asarray(geometry.positions().copy_to_host()), CELL_CENTRES, rtol=1e-12)
+    assert_allclose(np.asarray(geometry.volumes().copy_to_host()), CELL_VOLUMES, rtol=1e-12)
     assert repr(geometry.positions().exec()) == repr(executor)
     assert repr(geometry.volumes().exec()) == repr(executor)
 

@@ -452,7 +452,7 @@ def _write_payload(
     OpenFOAM file is edited entry by entry against ``read``, the payload as the
     file reads back: only changed entries are written by their literal key, an
     entry ``read`` holds and ``data`` lacks is removed when ``saved`` owns it,
-    and regex entries are never touched; an unchanged file is left byte for byte.
+    and regex entries are never touched; an unchanged file is left as it was.
     Without ``read`` (a new file, or one that does not hold the config yet) every
     entry is written, and a whole-file write gets a ``FoamFile`` header if the
     file has none. An OpenFOAM sub-dict write requires the file to already exist
@@ -595,7 +595,7 @@ class DictFile:
         declared metadata. An existing OpenFOAM file is diffed against the entries
         it spells: only the entries *instance* changed are written, an entry the
         file lacks only when *instance* set it explicitly, and a file saved
-        unchanged stays byte-identical. A new file is created from
+        unchanged keeps its text. A new file is created from
         scratch -- with a ``FoamFile`` header for header-less OpenFOAM dict
         configs. This is the engine behind :meth:`BaseConfig.save`.
         """

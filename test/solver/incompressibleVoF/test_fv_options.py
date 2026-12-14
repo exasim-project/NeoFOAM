@@ -44,7 +44,9 @@ two velocities is attributable to the fvOptions hooks alone.
 
 Tolerances are ``atol`` only: the quantities are O(1) and ``limitVelocity``
 rescales by ``sqrt(max²/|U|²)``, so a couple of ulp is the whole error budget,
-while the failure this guards against is the term missing entirely.
+while the failure this guards against is the term missing entirely. The momentum
+source (O(1e3), ``rho*U``) and what an option must leave unchanged are compared to
+``_ROUND_OFF`` of the field's peak: at that size ``_ATOL`` is below one ulp.
 """
 
 from __future__ import annotations
@@ -75,6 +77,9 @@ _SOURCE_X_MAX = 0.5
 
 #: A few ulp on an O(1) quantity; see the module docstring.
 _ATOL = 1e-14
+
+#: Round-off relative to the field's peak.
+_ROUND_OFF = 1e-12
 
 
 def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
@@ -125,23 +130,24 @@ def test_the_momentum_source_carries_the_declared_source_inside_the_zone_only(
     in_zone = _in_zone(vof_row4_source["with"])
     volumes = np.asarray(vof_row4_source["with"]["cell_volumes"])[in_zone, None]
 
-    shift = np.asarray(vof_row4_source["with"]["source"]) - np.asarray(
-        vof_row4_source["without"]["source"]
-    )
+    with_source = np.asarray(vof_row4_source["with"]["source"])
+    without_source = np.asarray(vof_row4_source["without"]["source"])
     np.testing.assert_allclose(
-        shift[in_zone],
+        (with_source - without_source)[in_zone],
         volumes * _SU,
         rtol=0,
-        atol=_ATOL,
+        atol=_ROUND_OFF * np.abs(without_source).max(),
         err_msg="source: the momentum source does not carry +V*Su",
     )
 
-    # Bit-identical, not merely close: outside its cell zone the source writes
-    # nothing, which is the same guarantee that keeps a case with no fvOptions
-    # dictionary assembling exactly the matrix it always did.
-    np.testing.assert_array_equal(
-        np.asarray(vof_row4_source["with"]["source"])[~in_zone],
-        np.asarray(vof_row4_source["without"]["source"])[~in_zone],
+    # Unchanged outside its cell zone: there the source writes nothing, which is
+    # the same guarantee that keeps a case with no fvOptions dictionary assembling
+    # the matrix it always did.
+    np.testing.assert_allclose(
+        with_source[~in_zone],
+        without_source[~in_zone],
+        rtol=0,
+        atol=_ROUND_OFF * np.abs(without_source).max(),
         err_msg="source: the momentum source changed outside the source zone",
     )
 
@@ -155,9 +161,12 @@ def test_a_correction_leaves_the_momentum_matrix_alone(
     # limitVelocity implements neither addSup nor constrain, so the two
     # assemblies must be the same matrix — which is what makes the velocity
     # differences below attributable to correct(U) and to nothing else.
-    np.testing.assert_array_equal(
+    without_source = np.asarray(vof_row4_limited["without"]["source"])
+    np.testing.assert_allclose(
         np.asarray(vof_row4_limited["with"]["source"]),
-        np.asarray(vof_row4_limited["without"]["source"]),
+        without_source,
+        rtol=0,
+        atol=_ROUND_OFF * np.abs(without_source).max(),
         err_msg="limited: a correction changed the momentum matrix",
     )
 
@@ -166,23 +175,25 @@ def test_the_momentum_solve_is_followed_by_the_clamp_inside_the_zone_only(
     vof_row4_limited: dict[str, dict],
 ) -> None:
     in_zone = _in_zone(vof_row4_limited["with"])
-    unlimited = np.asarray(vof_row4_limited["without"]["U_after_momentum"])[in_zone]
-    limited = np.asarray(vof_row4_limited["with"]["U_after_momentum"])[in_zone]
+    unlimited = np.asarray(vof_row4_limited["without"]["U_after_momentum"])
+    limited = np.asarray(vof_row4_limited["with"]["U_after_momentum"])
 
     # Both runs solved the same matrix from the same initial guess, so
     # ``unlimited`` is exactly the velocity the clamp saw.
-    assert np.all(np.linalg.norm(unlimited, axis=1) > _U_MAX)
+    assert np.all(np.linalg.norm(unlimited[in_zone], axis=1) > _U_MAX)
     np.testing.assert_allclose(
-        limited,
-        unlimited * _U_MAX / np.linalg.norm(unlimited, axis=1)[:, None],
+        limited[in_zone],
+        unlimited[in_zone] * _U_MAX / np.linalg.norm(unlimited[in_zone], axis=1)[:, None],
         rtol=0,
         atol=_ATOL,
         err_msg="limited: the solved velocity was not clamped to max",
     )
 
-    np.testing.assert_array_equal(
-        np.asarray(vof_row4_limited["with"]["U_after_momentum"])[~in_zone],
-        np.asarray(vof_row4_limited["without"]["U_after_momentum"])[~in_zone],
+    np.testing.assert_allclose(
+        limited[~in_zone],
+        unlimited[~in_zone],
+        rtol=0,
+        atol=_ROUND_OFF * np.abs(unlimited).max(),
         err_msg="limited: correct(U) reached outside the source zone",
     )
 

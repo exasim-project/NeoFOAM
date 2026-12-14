@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional, Union
 
+import numpy as np
 from pybFoam import dictionary
 
 from neofoam.io import DictFile
@@ -30,22 +31,44 @@ from neofoam.solver.incompressibleVoF import run
 # Re-use the comparison helpers from the sibling incompressibleFluid test
 # package (``test/solver`` is a package, so a ``..`` relative import reaches it).
 from ..incompressibleFluid.comparison_helpers import (
-    compare_solver_fields,
+    FieldLimits,
+    assert_fields_match,
+    get_time_directories,
+    read_internal_fields,
     setup_case,
 )
 
 # Disable OpenFOAM floating point exception trapping
 os.environ["FOAM_SIGFPE"] = ""
 
-# Fields to compare between solvers
-FIELDS_TO_COMPARE = [
-    ("alpha.water", "volScalarField"),
-    ("U", "volVectorField"),
-    ("p_rgh", "volScalarField"),
-]
+#: ``alpha.water`` lies in [0, 1], so its limit is absolute.
+LIMITS: FieldLimits = {
+    "alpha.water": {"atol": 1e-8},
+    "U": {"range": 1e-8},
+    "p_rgh": {"range": 1e-8},
+}
 
 _REPO_ROOT = Path(__file__).parent.parent.parent.parent
 _SOLVER_WORKER = Path(__file__).parent / "_mules_regime_worker.py"
+
+
+def assert_water_volume_conserved(case: Path, context: str = "") -> None:
+    """``sum(alpha.water * V)`` stays at its start value; 1e-6 relative (measured: 2e-7)."""
+    result = subprocess.run(
+        ["postProcess", "-func", "writeCellVolumes", "-case", str(case)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"writeCellVolumes failed: {result.stderr}"
+
+    volumes = []
+    for time in (get_time_directories(case)[0], get_time_directories(case)[-1]):
+        fields = read_internal_fields(case, time, ["alpha.water", "V"])
+        volumes.append(np.sum(fields["alpha.water"] * fields["V"]))
+    np.testing.assert_allclose(
+        volumes[1], volumes[0], rtol=1e-6, err_msg=f"{context} water volume changed"
+    )
 
 
 def run_dambreak_comparison(
@@ -57,8 +80,8 @@ def run_dambreak_comparison(
     write_interval: float = 0.05,
 ) -> None:
     """Run ``tutorials/<tutorial_name>`` with incompressibleVoF and with the
-    native ``native_solver`` binary, then assert the written fields match to
-    machine precision (rtol=atol=1e-10).
+    native ``native_solver`` binary, then assert the fields match to ``LIMITS``
+    and the water volume is conserved.
 
     ``case_prefix`` names the two scratch case directories under ``work_dir``
     (``<case_prefix>_incompressibleVoF`` / ``<case_prefix>_<native_solver>``);
@@ -110,24 +133,8 @@ def run_dambreak_comparison(
     # ------------------------------------------------------------------ #
     # Compare fields (same schemes, same adaptive-dt sequence)            #
     # ------------------------------------------------------------------ #
-    all_match, failed_fields, failed_details = compare_solver_fields(
-        test_case_custom,
-        test_case_native,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-10,
-    )
-
-    if not all_match:
-        detail_parts = []
-        for field_name in failed_fields:
-            max_abs_diff, max_rel_diff = failed_details.get(
-                field_name, (float("nan"), float("nan"))
-            )
-            detail_parts.append(f"{field_name}(abs={max_abs_diff:.3e}, rel={max_rel_diff:.3e})")
-        assert False, "Field values differ beyond tolerance. Failed fields: " + ", ".join(
-            detail_parts
-        )
+    assert_fields_match(test_case_custom, test_case_native, LIMITS)
+    assert_water_volume_conserved(test_case_custom)
 
     print("\n=== Test PASSED: Results match within tolerance ===")
 

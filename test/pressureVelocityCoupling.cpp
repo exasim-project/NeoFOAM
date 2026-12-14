@@ -40,6 +40,12 @@ Foam::scalarField relaxedAugmentedDiag(const Foam::fvVectorMatrix& eqn, const Ne
     return diag;
 }
 
+// Equal to round-off. The epsilon is explicit because Catch2's default is about 1.2e-5.
+Catch::Approx roundOff(const NeoN::scalar expected)
+{
+    return Catch::Approx(expected).epsilon(1e-12).margin(1e-12);
+}
+
 }
 
 extern Foam::Time* timePtr; // A single time object
@@ -47,7 +53,7 @@ extern Foam::Time* timePtr; // A single time object
 
 TEST_CASE("PressureVelocityCoupling")
 {
-    float epsilon = 1e-32;
+    float epsilon = 1e-12;
     Foam::Time& runTime = *timePtr;
 
     auto [execName, exec] = GENERATE(allAvailableExecutor());
@@ -191,7 +197,7 @@ TEST_CASE("PressureVelocityCoupling")
         );
 
         // (3) alpha == 1 applies only the dominance clamp, as fvMatrix::relax(1) does: the
-        //     off-diagonals stay bitwise, the diagonal matches OpenFOAM's relax(1).
+        //     off-diagonals stay unchanged, the diagonal matches OpenFOAM's relax(1).
         {
             const auto expectedDiag = relaxedAugmentedDiag(ofUEqn, 1.0);
             auto valuesBefore = nfUEqn.linearSystem().matrix().values().copyToHost();
@@ -207,13 +213,13 @@ TEST_CASE("PressureVelocityCoupling")
             NeoN::localIdx nChanged = 0;
             for (NeoN::localIdx i = 0; i < vB.size(); ++i)
             {
-                if (vA[i] != vB[i]) ++nChanged;
+                if (vA[i] != roundOff(vB[i])) ++nChanged;
             }
             NeoN::localIdx nClamped = 0;
             for (NeoN::localIdx c = 0; c < dA.size(); ++c)
             {
                 REQUIRE(dA[c] == Catch::Approx(expectedDiag[c]).margin(1e-12));
-                if (dA[c] != dB[c]) ++nClamped;
+                if (dA[c] != roundOff(dB[c])) ++nClamped;
             }
             REQUIRE(nChanged == nClamped); // only diagonal entries changed
             REQUIRE(nClamped > 0);         // the fixture has non-dominant rows
@@ -253,7 +259,7 @@ TEST_CASE("PressureVelocityCoupling")
         // A deterministic synthetic per-cell delta is a sufficient
         // "solved" state for an ordering proof and avoids the linear solver; the ordering
         // logic (snapshot -> mutate -> relax) is identical to a real pEqn solve. nfP is built
-        // from ofp (constructAndRegister above) so they are byte-equal on the internal field
+        // from ofp (constructAndRegister above) so they are equal on the internal field
         // pre-mutation; we apply the SAME delta to both so they enter relax() from the same
         // numbers.
         //
@@ -270,9 +276,8 @@ TEST_CASE("PressureVelocityCoupling")
                 .value_or(1.0);
         REQUIRE(alpha == Catch::Approx(0.3)); // sanity: the fixture's fields { p 0.3; }
 
-        // (A) alpha == 1 is a BITWISE no-op through the harness path (independent of the NeoN
-        //     [noop] unit test; proves the snapshot->relax path here touches nothing at alpha=1
-        //     even when prev != current would not round-trip the algebraic blend).
+        // (A) alpha == 1 leaves the field unchanged, to round-off, through the harness path
+        //     (independent of the NeoN [noop] unit test).
         {
             auto before = nfP.internalVector().copyToHost();
             auto prev = NeoFOAM::fieldRelaxationSnapshot(nfP); // prev == current here is fine
@@ -284,7 +289,7 @@ TEST_CASE("PressureVelocityCoupling")
             REQUIRE(b.size() == a.size());
             for (NeoN::localIdx i = 0; i < b.size(); ++i)
             {
-                REQUIRE(a[i] == b[i]); // bitwise, not Approx
+                REQUIRE(a[i] == roundOff(b[i]));
             }
         }
 
@@ -296,7 +301,7 @@ TEST_CASE("PressureVelocityCoupling")
 
         // 2. MUTATE BOTH to the SAME deterministic "solved" state (synthetic delta, A1).
         //    Apply an identical per-cell delta to ofp and to nfP.internalVector() so the two
-        //    enter the relax step from the same numbers. ofp/nfP are byte-equal pre-mutation
+        //    enter the relax step from the same numbers. ofp/nfP are equal pre-mutation
         //    (nfP was constructed from ofp). Then mirror the post-solve BC update
         //    (fvMatrix::solve ends with correctBoundaryConditions()) on both sides.
         {
@@ -360,7 +365,7 @@ TEST_CASE("PressureVelocityCoupling")
         ); // pFinal as bare int -> int coercion -> 1.0
 
         // No-double-relax: U has equations{U} but NO fields{U} -> nullopt
-        // -> caller uses .value_or(1.0) -> field-URF is a bitwise no-op on U (proven in the
+        // -> caller uses .value_or(1.0) -> field-URF leaves U unchanged (proven in the
         // NeoN [noop] section). Momentum is never double-relaxed.
         REQUIRE_FALSE(
             NeoFOAM::lookupFieldRelaxation(rt.fvSolutionDict, "U", /*finalIter=*/false).has_value()

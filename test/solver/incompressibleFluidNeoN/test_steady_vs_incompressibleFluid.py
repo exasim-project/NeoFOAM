@@ -5,7 +5,7 @@
 
 Runs the framework ``incompressibleFluidNeoN`` solver — whose turbulence is the
 pure-Python NeoN ModelSpec family with wall functions — and the trusted pybFoam
-``incompressibleFluid`` solver (native OpenFOAM turbulence) on byte-identical
+``incompressibleFluid`` solver (native OpenFOAM turbulence) on identical
 copies of ``cases/pitzDailySteady``, then compares the final internal fields
 cell-by-cell. Parameterised over three models (each overlaying its own
 ``turbulenceProperties`` + wall-function ``0/`` fields from
@@ -36,7 +36,7 @@ Two comparisons with different discriminating power:
 
 A third test pins the reference itself: ``incompressibleFluid`` (SIMPLE) against
 the native ``simpleFoam`` binary after 50 iterations: per-field relative L2
-difference at most ``1e-10``. Not bitwise, because pybFoam is built with FMA on
+difference at most ``1e-10``. Not zero, because pybFoam is built with FMA on
 an ``x86-64-v3`` toolchain and the prebuilt OpenFOAM is not; that round-off is at
 most 9.3e-12, while a 1e-6 relative change to the U relaxation factor or ``nu``
 gives 6.5e-8 or more. A pointwise bound fails in near-zero cells.

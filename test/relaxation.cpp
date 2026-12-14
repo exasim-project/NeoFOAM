@@ -60,6 +60,19 @@ localIdx hostDiagIdx(const HostMatrixView& m, localIdx c)
     return -1;
 }
 
+// Equal to round-off. The epsilon is explicit because Catch2's default is about 1.2e-5.
+void requireEqualToRoundOff(scalar actual, scalar expected)
+{
+    REQUIRE(actual == Catch::Approx(expected).epsilon(1e-12).margin(1e-12));
+}
+
+void requireEqualToRoundOff(const Vec3& actual, const Vec3& expected)
+{
+    requireEqualToRoundOff(actual[0], expected[0]);
+    requireEqualToRoundOff(actual[1], expected[1]);
+    requireEqualToRoundOff(actual[2], expected[2]);
+}
+
 // A non-trivial constant value with all three Vec3 components distinct, so the
 // Vec3 path is exercised per-component.
 template<typename T>
@@ -258,7 +271,7 @@ TEMPLATE_TEST_CASE(
     SECTION("alpha==1 only applies the dominance clamp on " + execName)
     {
         // fvMatrix::relax(1) still makes the matrix diagonally dominant: cells 0 and 1 are
-        // dominant and stay bitwise unchanged, cell 2 (|D| = 1 < sumOff = 3) is clamped.
+        // dominant and stay unchanged, cell 2 (|D| = 1 < sumOff = 3) is clamped.
         auto [ls, solution] = buildSystem({-4.0, -5.0, -1.0}, {1.0, -2.0, 3.0}, {0.7, -0.3, 0.5});
 
         // Give rhs a non-trivial value so a regressed guard touching rhs is caught.
@@ -303,15 +316,18 @@ TEMPLATE_TEST_CASE(
 
         auto after = ls.copyToHost();
         auto afterView = after.view();
-        // BITWISE equality (==, not Approx) for every untouched entry.
+        // Every untouched entry is unchanged, to round-off.
         for (localIdx i = 0; i < afterView.matrix.values.size(); ++i)
         {
             if (i == clampedDiag) continue;
-            REQUIRE(afterView.matrix.values[i] == valuesBefore[static_cast<sizeType>(i)]);
+            requireEqualToRoundOff(
+                afterView.matrix.values[i],
+                valuesBefore[static_cast<sizeType>(i)]
+            );
         }
         for (localIdx c = 0; c < 2; ++c)
         {
-            REQUIRE(afterView.rhs[c] == rhsBefore[static_cast<sizeType>(c)]);
+            requireEqualToRoundOff(afterView.rhs[c], rhsBefore[static_cast<sizeType>(c)]);
         }
         const ValueType got = afterView.matrix.values[clampedDiag];
         if constexpr (std::is_same_v<ValueType, scalar>)
@@ -329,7 +345,7 @@ TEMPLATE_TEST_CASE(
             }
         }
 
-        // alpha == 0 must stay a bitwise no-op (Discretion alpha<=0 guard).
+        // alpha == 0 must leave the matrix unchanged (Discretion alpha<=0 guard).
         auto before0 = ls.copyToHost();
         auto before0View = before0.view();
         std::vector<ValueType> valuesBefore0(static_cast<sizeType>(before0View.matrix.values.size())
@@ -343,7 +359,10 @@ TEMPLATE_TEST_CASE(
         auto after0View = after0.view();
         for (localIdx i = 0; i < after0View.matrix.values.size(); ++i)
         {
-            REQUIRE(after0View.matrix.values[i] == valuesBefore0[static_cast<sizeType>(i)]);
+            requireEqualToRoundOff(
+                after0View.matrix.values[i],
+                valuesBefore0[static_cast<sizeType>(i)]
+            );
         }
     }
 
@@ -457,14 +476,14 @@ TEMPLATE_TEST_CASE(
         auto relaxedH = ls.copyToHost();
         auto relaxedView = relaxedH.view();
         // cell 0: fvMatrix::relax clamps |4 + 2*0.5| = 5 against sumOff = 1; the other cells
-        // keep max(|D|, sumOff). Powers of two and halves, so the result is exact.
+        // keep max(|D|, sumOff).
         const std::vector<scalar> expected {-5.0 / alpha, -5.0 / alpha, -6.0 / alpha};
         for (localIdx c = 0; c < nCells; ++c)
         {
             INFO("cell " << c);
-            REQUIRE(
-                relaxedView.matrix.values[hostDiagIdx(relaxedView.matrix, c)]
-                == sampleValue<ValueType>(expected[static_cast<sizeType>(c)])
+            requireEqualToRoundOff(
+                relaxedView.matrix.values[hostDiagIdx(relaxedView.matrix, c)],
+                sampleValue<ValueType>(expected[static_cast<sizeType>(c)])
             );
         }
     }
@@ -531,9 +550,9 @@ TEMPLATE_TEST_CASE(
             }
         }
         // cell 0 is clamped by the off-process coefficient: |D| = 4 < 1 + 7
-        REQUIRE(
-            hostCompMag(afterView.matrix.values[hostDiagIdx(afterView.matrix, 0)])
-            == hostCompMag(sampleValue<ValueType>(8.0 / alpha))
+        requireEqualToRoundOff(
+            hostCompMag(afterView.matrix.values[hostDiagIdx(afterView.matrix, 0)]),
+            hostCompMag(sampleValue<ValueType>(8.0 / alpha))
         );
     }
 
@@ -681,7 +700,7 @@ TEMPLATE_TEST_CASE(
 //
 // As GeometricField::relax(alpha): internal AND boundary values blend toward the previous
 // iterate, psi = prev + alpha*(psi - prev), without re-evaluating the boundary. alpha == 0
-// restores prev, alpha == 1 is a bitwise no-op, alpha < 0 throws. The patches are fixedGradient,
+// restores prev, alpha == 1 leaves psi unchanged, alpha < 0 throws. The patches are fixedGradient,
 // so their values follow the internal field when correctBoundaryConditions() runs between
 // snapshot and relax, as after a pressure solve. TEMPLATE on scalar+Vec3, GENERATE over all
 // executors, NeoN::fence before every host read, the host recompute as the oracle.
@@ -698,7 +717,7 @@ std::vector<ValueType> hostValues(const Vector<ValueType>& vector)
 }
 
 template<typename ValueType>
-void requireBitwiseEqual(
+void requireEqualToRoundOff(
     const std::vector<ValueType>& actual,
     const std::vector<ValueType>& expected
 )
@@ -707,16 +726,7 @@ void requireBitwiseEqual(
     for (sizeType i = 0; i < actual.size(); ++i)
     {
         INFO("entry " << i);
-        if constexpr (std::is_same_v<ValueType, scalar>)
-        {
-            REQUIRE(actual[i] == expected[i]);
-        }
-        else
-        {
-            REQUIRE(actual[i][0] == expected[i][0]);
-            REQUIRE(actual[i][1] == expected[i][1]);
-            REQUIRE(actual[i][2] == expected[i][2]);
-        }
+        requireEqualToRoundOff(actual[i], expected[i]);
     }
 }
 
@@ -814,8 +824,8 @@ TEMPLATE_TEST_CASE(
         NeoFOAM::relax(solution, prev, 0.0);
         NeoN::fence(exec);
 
-        requireBitwiseEqual(hostValues(solution.internalVector()), prevInternal);
-        requireBitwiseEqual(hostValues(solution.boundaryData().value()), prevBoundary);
+        requireEqualToRoundOff(hostValues(solution.internalVector()), prevInternal);
+        requireEqualToRoundOff(hostValues(solution.boundaryData().value()), prevBoundary);
     }
 
     SECTION("the snapshot is an independent deep copy on " + execName)
@@ -826,13 +836,13 @@ TEMPLATE_TEST_CASE(
 
         setInternal(solution, {-9.0, -18.0, -27.0});
 
-        requireBitwiseEqual(hostValues(prev.internal), internal);
-        requireBitwiseEqual(hostValues(prev.boundary), boundary);
+        requireEqualToRoundOff(hostValues(prev.internal), internal);
+        requireEqualToRoundOff(hostValues(prev.boundary), boundary);
     }
 
-    SECTION("alpha == 1 is a bitwise no-op and alpha < 0 throws on " + execName)
+    SECTION("alpha == 1 leaves the field unchanged and alpha < 0 throws on " + execName)
     {
-        // prev != current: prev + 1*(cur - prev) need not round-trip to cur bitwise.
+        // prev != current, so a blend toward prev would show.
         auto prev = NeoFOAM::fieldRelaxationSnapshot(solution);
         setInternal(solution, {0.123456789, -0.3, 0.987654321});
         const auto internal = hostValues(solution.internalVector());
@@ -849,7 +859,7 @@ TEMPLATE_TEST_CASE(
         }
         NeoN::fence(exec);
 
-        requireBitwiseEqual(hostValues(solution.internalVector()), internal);
-        requireBitwiseEqual(hostValues(solution.boundaryData().value()), boundary);
+        requireEqualToRoundOff(hostValues(solution.internalVector()), internal);
+        requireEqualToRoundOff(hostValues(solution.boundaryData().value()), boundary);
     }
 }

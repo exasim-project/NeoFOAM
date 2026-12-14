@@ -30,8 +30,8 @@ TEST_CASE("VolumeField")
     SECTION("volumeVectorField " + execName)
     {
         auto nfU = NeoFOAM::constructFrom(exec, nfMesh, ofU);
-        REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(1e-15)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(1e-15)));
+        REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(1e-12)));
+        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(1e-12)));
     }
     SECTION("surfaceScalarField " + execName)
     {

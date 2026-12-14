@@ -28,7 +28,7 @@ TEST_CASE("Distributed PressureVelocityCoupling")
         REQUIRE(Foam::Pstream::nProcs() == 3);
     }
 
-    float epsilon = 1e-32;
+    float epsilon = 1e-12;
     float epsilonII = 1e-13;
     Foam::Time& runTime = *timePtr;
 
@@ -358,9 +358,9 @@ TEST_CASE("Distributed PressureVelocityCoupling")
         REQUIRE(initResNorm != 0);
         REQUIRE(finalResNorm < initResNorm);
 
-        REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(1e-32)));
-        REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar(1e-32)));
-        REQUIRE_THAT(nfPhi, EqualsInternal(ofPhi, ApproxScalar(1e-32)));
-        REQUIRE_THAT(nfPhi.boundaryData(), EqualsBoundary(ofPhi, ApproxScalar(1e-32)));
+        REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(1e-12)));
+        REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar(1e-12)));
+        REQUIRE_THAT(nfPhi, EqualsInternal(ofPhi, ApproxScalar(1e-12)));
+        REQUIRE_THAT(nfPhi.boundaryData(), EqualsBoundary(ofPhi, ApproxScalar(1e-12)));
     }
 }

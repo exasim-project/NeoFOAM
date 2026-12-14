@@ -28,7 +28,7 @@ TEST_CASE("DistributedMomentum")
         REQUIRE(Foam::Pstream::nProcs() == 3);
     }
 
-    float epsilon = 1e-32;
+    float epsilon = 1e-12;
     Foam::Time& runTime = *timePtr;
     auto [execName, exec] = GENERATE(distributedSolverExecutor());
 

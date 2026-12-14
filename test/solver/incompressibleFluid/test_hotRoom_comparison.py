@@ -56,6 +56,7 @@ def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
                 "endTime": end_time,
                 "writeControl": "adjustable",
                 "writeInterval": write_interval,
+                "writePrecision": 16,
             },
         )
     ).build_at(tmp_path / "hotRoom_custom_solver")
@@ -79,6 +80,7 @@ def test_hotRoom_solver_comparison(tmp_path: Path) -> None:
                 "endTime": end_time,
                 "writeControl": "adjustable",
                 "writeInterval": write_interval,
+                "writePrecision": 16,
             },
         )
     ).build_at(tmp_path / "hotRoom_native_solver")

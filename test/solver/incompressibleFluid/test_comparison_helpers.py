@@ -10,9 +10,14 @@ must reflect their own cases and identical cases must compare equal.
 
 import shutil
 from pathlib import Path
+from typing import Literal
+
+import numpy as np
+import pytest
+from foamlib import FoamFieldFile
 
 from .comparison_helpers import (
-    compare_fields_numerically,
+    assert_fields_match,
     read_internal_fields,
     setup_case,
 )
@@ -31,6 +36,30 @@ def test_identical_cases_compare_equal(tmp_path: Path) -> None:
     fields_b = read_internal_fields(case_b, case_b / "0", ["p", "U"])
 
     for name in ("p", "U"):
-        match, max_abs, _ = compare_fields_numerically(fields_a[name], fields_b[name], name)
-        assert match is True
-        assert max_abs == 0.0
+        np.testing.assert_allclose(fields_a[name], fields_b[name], rtol=1e-12, err_msg=name)
+
+
+@pytest.mark.parametrize(
+    ("metric", "limit"),
+    [("atol", 1e-3), ("rtol", 1e-5), ("range", 1e-4), ("l2", 9.52e-6)],
+)
+def test_each_metric_allows_an_error_of_1e_3(
+    tmp_path: Path, metric: Literal["atol", "rtol", "range", "l2"], limit: float
+) -> None:
+    """``p`` runs from 100 to 110 (L2 mean 105.04), so each limit allows a shift of 1e-3."""
+    reference = tmp_path / "reference"
+    setup_case(_PITZ, reference, end_time=0.001, write_interval=0.001)
+    shutil.copytree(reference / "0", reference / "0.001")
+    n_cells = len(read_internal_fields(reference, reference / "0", ["p"])["p"])
+    p = np.linspace(100.0, 110.0, n_cells)
+    FoamFieldFile(reference / "0.001" / "p").internal_field = p
+
+    case = tmp_path / "case"
+    shutil.copytree(reference, case)
+
+    FoamFieldFile(case / "0.001" / "p").internal_field = p + 0.9e-3
+    assert_fields_match(case, reference, {"p": {metric: limit}})
+
+    FoamFieldFile(case / "0.001" / "p").internal_field = p + 1.1e-3
+    with pytest.raises(AssertionError, match=f"p: {metric} limit"):
+        assert_fields_match(case, reference, {"p": {metric: limit}})

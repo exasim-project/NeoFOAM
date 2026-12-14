@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from neofoam.tooling.casebuild import block_mesh, configs, from_template
+from neofoam.tooling.casebuild import block_mesh, configs, from_template, patch
 
 from .case_presets import CAVITY_PATCHES, lid_driven_cavity
 from .comparison_helpers import NEON_PRESSURE_AMG, SOLVERS, run_solver
@@ -38,6 +38,7 @@ def test_cavity_preset_runs_one_iteration(tmp_path: Path, solver: str) -> None:
     case = (
         from_template(cavity_template)
         | configs(*lid_driven_cavity(end_time=0.001, delta_t=0.001))
+        | patch("system/controlDict", writePrecision=16)
         | block_mesh()
     ).build_at(tmp_path / "cavity")
 

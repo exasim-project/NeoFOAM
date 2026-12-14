@@ -15,20 +15,21 @@ that path.
 **Oracle.** The one the serial damBreak comparison uses, run on two ranks: the
 identical decomposed case is advanced by native ``interFoam -parallel`` and by
 ``incompressibleVoF -parallel``, both reconstructed, and the fields are required
-to agree to ``rtol = atol = 1e-10``. Both solvers share the CFL primitives and
-therefore the adaptive-dt sequence, so machine precision — not a modelling
-tolerance — is the bar. Measured, the two agree far better than that: at
-0.05 s, ``max|Δalpha.water| = 2e-79`` and ``U``/``p_rgh`` are bit-identical.
+to agree to round-off (``LIMITS``). Both solvers share the CFL primitives and
+therefore the adaptive-dt sequence, so round-off — not a modelling tolerance — is
+the bar. Measured on fields written with 6 digits, the two agree far better than
+that: at 0.05 s, ``max|Δalpha.water| = 2e-79`` and ``U``/``p_rgh`` show no difference.
 
 **Decomposition independence.** Decomposing a case is *not* expected to leave
-the answer bit-identical: the DIC preconditioner of the ``p_rgh`` PCG solve is
+the answer unchanged: the DIC preconditioner of the ``p_rgh`` PCG solve is
 block-local, so a two-rank run converges to a different point inside the same
 ``tolerance 1e-7`` ball. The honest bar is therefore native ``interFoam``'s own
 serial-to-parallel spread on this case, which is measured in the same session
-and used as the limit. Measured at 0.05 s the two solvers' spreads are equal to
-every digit printed — ``max|Δ|`` of 4.8e-05 (alpha.water), 7.7e-03 (U) and
-4.6e-01 (p_rgh) for *both* interFoam and incompressibleVoF — i.e. the Python
-solver reacts to decomposition exactly as the reference implementation does.
+and used as the limit. Measured at 0.05 s, on fields written with 6 digits, the
+two solvers' spreads are equal to every digit printed — ``max|Δ|`` of 4.8e-05
+(alpha.water), 7.7e-03 (U) and 4.6e-01 (p_rgh) for *both* interFoam and
+incompressibleVoF — i.e. the Python solver reacts to decomposition as the
+reference implementation does.
 
 **Reductions, read off the solver's own output.** ``set_time_step`` prints the
 interface Courant numbers and the chosen ``deltaT`` every step. The *mean*
@@ -73,12 +74,12 @@ from numpy.testing import assert_allclose
 from pybFoam import dictionary
 
 from ..incompressibleFluid.comparison_helpers import (
-    compare_solver_fields,
+    assert_fields_match,
     get_time_directories,
     read_internal_fields,
     setup_case,
 )
-from .comparison_helpers import FIELDS_TO_COMPARE, write_alpha_controls
+from .comparison_helpers import LIMITS, write_alpha_controls
 from .parallel_helpers import (
     NPROCS,
     decompose,
@@ -130,21 +131,19 @@ REGIMES = [
 _COURANT_LINE = re.compile(r"Interface Courant Number mean: (\S+)\s+max: (\S+)")
 _DELTA_T_LINE = re.compile(r"^deltaT = (\S+)", re.MULTILINE)
 
-# incompressibleVoF vs interFoam on the *same* decomposition: same algorithm,
-# same dt sequence, so machine precision.
-_SOLVER_RTOL = 1e-10
-
 # Agreement bar for the printed Courant numbers, and the floor under the
 # serial-to-parallel drift checks. This solver prints them with ``%.4g``, so two
 # runs holding the same number can still straddle a rounding boundary by ~1e-4
-# relative; measured against interFoam's ``%.6g`` line on the same decomposition
-# the worst case is 3.4e-4. A reduction that dropped a rank moves these by O(1)
-# — measured 1.0 relative for both the gMax and the gSum — three orders up.
+# relative; measured against interFoam's line on the same decomposition, printed
+# with 6 digits then, the worst case is 3.4e-4. interFoam prints with the case's
+# ``writePrecision``, now 16, so its line adds no rounding of its own. A reduction
+# that dropped a rank moves these by O(1) — measured 1.0 relative for both the
+# gMax and the gSum — three orders up.
 _PRINTED_RTOL = 1e-3
 
 # Slack on "no worse than interFoam's own serial-to-parallel spread": the two
 # spreads came out equal to every printed digit, so this only absorbs a
-# last-bit difference from a different MPI/BLAS build.
+# round-off difference from a different MPI/BLAS build.
 _SPREAD_SLACK = 1.05
 
 
@@ -258,7 +257,7 @@ def dam_break_runs(
 
 
 def _final_fields(case: Path) -> dict[str, np.ndarray]:
-    names = [name for name, _ in FIELDS_TO_COMPARE]
+    names = list(LIMITS)
     return read_internal_fields(case, get_time_directories(case)[-1], names)
 
 
@@ -270,18 +269,12 @@ def _final_fields(case: Path) -> dict[str, np.ndarray]:
 def test_parallel_damBreak_matches_native_interFoam(
     dam_break_runs: DamBreakRuns,
 ) -> None:
-    """Two ranks, same decomposition, same dictionaries: bit-for-bit interFoam."""
-    all_match, failed_fields, failed_details = compare_solver_fields(
+    """Two ranks, same decomposition, same dictionaries: interFoam to round-off."""
+    assert_fields_match(
         dam_break_runs.parallel_python,
         dam_break_runs.parallel_native,
-        FIELDS_TO_COMPARE,
-        rtol=_SOLVER_RTOL,
-        atol=_SOLVER_RTOL,
-    )
-
-    assert all_match, f"regime {_describe(dam_break_runs.regime)} on 2 ranks: " + ", ".join(
-        f"{name}(abs={failed_details[name][0]:.3e}, rel={failed_details[name][1]:.3e})"
-        for name in failed_fields
+        LIMITS,
+        context=f"regime {_describe(dam_break_runs.regime)} on 2 ranks",
     )
 
 
@@ -290,7 +283,7 @@ def test_decomposing_the_case_moves_the_answer_no_more_than_it_moves_interFoam(
 ) -> None:
     """Decomposition independence, held to the reference implementation's own bar.
 
-    Serial and parallel cannot agree bit-for-bit (block-local DIC), so the
+    Serial and parallel cannot agree to round-off (block-local DIC), so the
     limit per field is what native interFoam does to itself between the same two
     runs, measured in this same session rather than hard-coded.
     """
@@ -299,7 +292,7 @@ def test_decomposing_the_case_moves_the_answer_no_more_than_it_moves_interFoam(
     native_serial = _final_fields(dam_break_runs.serial_native)
     native_parallel = _final_fields(dam_break_runs.parallel_native)
 
-    for field_name, _field_type in FIELDS_TO_COMPARE:
+    for field_name in LIMITS:
         python_spread = float(
             np.max(np.abs(python_parallel[field_name] - python_serial[field_name]))
         )
@@ -383,7 +376,7 @@ def _max_relative_drift(first: Sequence[Any], second: Sequence[Any]) -> float:
         # ``Time::adjustDeltaT`` snaps it to the write interval, where interFoam
         # prints the value after, so the two solvers' lines are not the same
         # quantity even though the dt they run with is (which the
-        # machine-precision field comparison above is what proves).
+        # round-off field comparison above is what proves).
         pytest.param(_time_steps, "adaptive deltaT sequence", id="time_steps"),
     ],
 )

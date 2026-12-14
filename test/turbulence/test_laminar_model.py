@@ -14,7 +14,7 @@ After the family merge ``laminar`` is a dual-shape model in the single
   ``test_selection.test_registered_model_schedules_its_own_fallback_correct_op``.
 
 Structure is checked without a live NeoN runtime; the end-to-end NeoN ``nut``/
-``nuEff`` values are covered bit-for-bit by ``test_neon_turbulence_parity``, and the
+``nuEff`` values are compared to round-off by ``test_neon_turbulence_parity``, and the
 case's own config by ``test_config``.
 """
 

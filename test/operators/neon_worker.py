@@ -15,7 +15,7 @@ fresh NeoN field on this worker's executor (host→device copy on GPU) —
 re-registration is safe, the ``VectorCollection`` keys documents uniquely.
 ``flux.update`` rebuilds ``phi`` from the on-disk ``U`` exactly like startup
 (``nfb.create_phi`` runs OpenFOAM's ``fvc::flux``), so both backends consume
-a bit-identical flux. The live fields are looked up per request from the
+the same flux. The live fields are looked up per request from the
 ``fields`` dict, never captured in the op closures.
 
 Operator notes:

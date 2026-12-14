@@ -111,7 +111,7 @@ def test_setup_case_applies_swept_config(tmp_path: Path) -> None:
     )
     assert rc == 0
     assert TransportPropertiesConfig.load(case_dir=case).nu == pytest.approx(2e-5)
-    # The unswept controlDict is untouched — byte-identical to the base.
+    # The unswept controlDict is untouched — the same text as the base.
     assert (case / "system" / "controlDict").read_bytes() == (
         base / "system" / "controlDict"
     ).read_bytes()

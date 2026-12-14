@@ -19,8 +19,8 @@ Both advection schemes are run end to end here, one ``parametrize`` entry each
 Both solvers use adaptive time stepping (``adjustTimeStep yes, maxCo 1,
 maxAlphaCo 1``) and share the CFL routines (``pybFoam.computeCFLNumber`` and the
 Python-composed ``compute_alpha_courant_number``), so they follow the same
-time-step sequence deterministically and the fields must match to machine
-precision (``rtol = atol = 1e-10``), not to a modelling tolerance.
+time-step sequence deterministically and the fields must match to round-off
+(``LIMITS``), not to a modelling tolerance.
 """
 
 from pathlib import Path

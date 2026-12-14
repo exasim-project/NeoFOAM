@@ -35,7 +35,7 @@ configuration.
 
 **Oracle and horizon** are ``test_mules_regimes``': the same ``tutorials/damBreak``
 run to 0.05 s (~7 adaptive steps) by both solvers reading the same dictionaries,
-compared at ``rtol = atol = 1e-10``. Both runs go through subprocesses — a
+compared to round-off (``LIMITS``). Both runs go through subprocesses — a
 process may construct exactly one ``Foam::Time`` and this module runs four
 configurations.
 """
@@ -48,8 +48,8 @@ from typing import Mapping, Union
 
 import pytest
 
-from ..incompressibleFluid.comparison_helpers import compare_solver_fields
-from .comparison_helpers import FIELDS_TO_COMPARE, run_dambreak_regime
+from ..incompressibleFluid.comparison_helpers import assert_fields_match
+from .comparison_helpers import LIMITS, run_dambreak_regime
 
 PimpleControls = Mapping[str, Union[bool, float]]
 DdtSchemes = Mapping[str, str]
@@ -101,19 +101,10 @@ def scheme_run(
 
 def test_alpha_ddt_scheme_matches_native_interFoam(scheme_run: SchemeRun) -> None:
     """The Python alpha equation reproduces interFoam under this ddt scheme."""
-    all_match, failed_fields, failed_details = compare_solver_fields(
+    assert_fields_match(
         scheme_run.python_case,
         scheme_run.native_case,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-10,
-    )
-
-    assert all_match, (
-        f"ddtSchemes {dict(scheme_run.ddt_schemes)}, "
-        f"PIMPLE {dict(scheme_run.pimple_controls)}: "
-        + ", ".join(
-            f"{name}(abs={failed_details[name][0]:.3e}, rel={failed_details[name][1]:.3e})"
-            for name in failed_fields
-        )
+        LIMITS,
+        context=f"ddtSchemes {dict(scheme_run.ddt_schemes)}, "
+        f"PIMPLE {dict(scheme_run.pimple_controls)}",
     )

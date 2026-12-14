@@ -26,7 +26,7 @@ import pytest
 pytest.importorskip("pybFoam")
 
 from neofoam.solver.incompressibleFluid import run  # noqa: E402
-from neofoam.tooling.casebuild import block_mesh, configs, from_template  # noqa: E402
+from neofoam.tooling.casebuild import block_mesh, configs, from_template, patch  # noqa: E402
 
 from .._run_case import cwd  # noqa: E402
 from .case_presets import buoyant_cavity  # noqa: E402
@@ -44,6 +44,7 @@ def test_laminar_boussinesq_advances_one_step(tmp_path: Path) -> None:
     case = (
         from_template(cavity_template)
         | configs(*buoyant_cavity(end_time=0.001, delta_t=0.001))
+        | patch("system/controlDict", writePrecision=16)
         | block_mesh()
     ).build_at(tmp_path / "buoyant_cavity")
 

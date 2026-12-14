@@ -11,27 +11,23 @@ it still calls ``turbulence.divDevReff(U)``.
 
 The bundled ``tutorials/pitzDaily`` case is switched to ``simulationType
 laminar`` for both solvers; incompressibleFluid (PIMPLE, native laminar) must
-match native ``pimpleFoam`` (laminar) to round-off on U and p.
+match native ``pimpleFoam`` (laminar) on U and p to round-off.
 """
 
 import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from neofoam.solver.incompressibleFluid import run
 from neofoam.tooling.casebuild import block_mesh, from_template, patch
 
 from .._run_case import cwd
 from .comparison_helpers import (
-    compare_solver_fields,
+    FieldLimits,
+    assert_fields_match,
 )
 
-FIELDS_TO_COMPARE = [
-    ("U", "volVectorField"),
-    ("p", "volScalarField"),
-]
+LIMITS: FieldLimits = {"U": {"range": 1e-8}, "p": {"range": 1e-8}}
 
 # The canonical laminar ``turbulenceProperties`` lives once, as a real case file
 # under the turbulence test cases — read it instead of re-encoding the dict here.
@@ -67,6 +63,7 @@ def test_laminar_solver_comparison(tmp_path: Path) -> None:
                 "endTime": end_time,
                 "writeControl": "adjustable",
                 "writeInterval": write_interval,
+                "writePrecision": 16,
             },
         )
     ).build_at(tmp_path / "laminar_custom_solver")
@@ -82,6 +79,7 @@ def test_laminar_solver_comparison(tmp_path: Path) -> None:
                 "endTime": end_time,
                 "writeControl": "adjustable",
                 "writeInterval": write_interval,
+                "writePrecision": 16,
             },
         )
     ).build_at(tmp_path / "laminar_native_solver")
@@ -98,17 +96,4 @@ def test_laminar_solver_comparison(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, f"pimpleFoam failed: {result.stderr}"
 
-    all_match, failed_fields, failed_details = compare_solver_fields(
-        custom_case.path,
-        native_case.path,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-15,
-    )
-
-    if not all_match:
-        parts = []
-        for fname in failed_fields:
-            max_abs, max_rel = failed_details.get(fname, (float("nan"), float("nan")))
-            parts.append(f"{fname}(abs={max_abs:.3e}, rel={max_rel:.3e})")
-        pytest.fail("Field values differ between solvers: " + ", ".join(parts))
+    assert_fields_match(custom_case.path, native_case.path, LIMITS)

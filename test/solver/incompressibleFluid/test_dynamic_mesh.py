@@ -158,9 +158,11 @@ def test_the_time_loop_moves_only_the_dynamic_mesh(moving_row4: dict, static_row
     )
 
     assert static_row4["moving"] is False
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         np.asarray(static_row4["cell_centres"])[:, 0],
         _CENTRES_X0,
+        rtol=0,
+        atol=_ATOL,
         err_msg="staticRow4: the cell centres moved on a case with no dynamicMeshDict",
     )
 

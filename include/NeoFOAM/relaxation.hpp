@@ -32,7 +32,7 @@ namespace NeoFOAM
  *
  * @param ls    the assembled system, relaxed in place
  * @param psi   the solved-for field; its internal vector is the previous iterate
- * @param alpha the relaxation factor: alpha <= 0 leaves ls bitwise unchanged, alpha == 1 applies
+ * @param alpha the relaxation factor: alpha <= 0 leaves ls unchanged, alpha == 1 applies
  *              only the dominance clamp
  */
 template<typename MatrixValueType, typename RHSValueType>
@@ -73,8 +73,8 @@ fieldRelaxationSnapshot(const NeoN::finiteVolume::cellCentred::VolumeField<Value
  * Blends the internal and the boundary values toward the previous iterate:
  * psi = prev + alpha * (psi - prev). The boundary values are blended, not re-evaluated, as
  * OpenFOAM's operator== does, so do not call psi.correctBoundaryConditions() afterwards.
- * alpha == 0 restores the previous iterate; alpha == 1 leaves psi bitwise unchanged
- * (prev + 1 * (psi - prev) need not round-trip to psi), so an unset factor is an exact no-op.
+ * alpha == 0 restores the previous iterate; alpha == 1 skips the blend and leaves psi unchanged
+ * (prev + 1 * (psi - prev) returns psi only to round-off), so an unset factor is a no-op.
  * alpha < 0 throws: OpenFOAM reads no negative factor, so one is an error of the caller.
  *
  * @code

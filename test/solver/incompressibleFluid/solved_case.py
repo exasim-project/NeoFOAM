@@ -16,9 +16,9 @@ what keeps the three from drifting apart, as they already had over
 **Subprocess per run.** One ``Foam::Time`` per process, so the solver runs in a
 fresh interpreter with ``FOAM_SIGFPE`` off, as everywhere else in these tests.
 
-**``writePrecision 12``.** Every e2e expectation is recomputed from the *written*
-time directory, so its ASCII round-trip is the whole error budget; twelve digits
-leave ~1e-12 relative for the tests to put a tolerance around.
+**``writePrecision 16``.** Every e2e expectation is recomputed from the *written*
+time directory, so its ASCII round-trip is the whole error budget; sixteen digits
+leave ~1e-16 relative for the tests to put a tolerance around.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def built_cavity(
     declarations_dir: Optional[Path] = None,
     end_time: float = 0.003,
     delta_t: float = 0.001,
-    write_precision: int = 12,
+    write_precision: int = 16,
 ) -> CaseDir:
     """Build :data:`CAVITY_TEMPLATE` at *dest* and overlay *declarations_dir*, unsolved.
 
@@ -84,7 +84,7 @@ def solved_cavity(
     declarations_dir: Optional[Path] = None,
     end_time: float = 0.003,
     delta_t: float = 0.001,
-    write_precision: int = 12,
+    write_precision: int = 16,
 ) -> CaseDir:
     """Build :data:`CAVITY_TEMPLATE` at *dest*, overlay *declarations_dir*, solve it.
 

@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Literal, Mapping, Optional
 
 import numpy as np
 from foamlib import FoamFile
@@ -49,6 +49,9 @@ _NEON_DRIVER = (
     "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])"
 )
 
+
+#: Limits per field name; :func:`assert_fields_match` defines the metrics.
+FieldLimits = Mapping[str, Mapping[Literal["atol", "rtol", "range", "l2"], float]]
 
 #: Absolute residual every linear solve converges to under :func:`converge_linear_solves`.
 CONVERGED_TOLERANCE = 1e-12
@@ -157,29 +160,6 @@ def read_internal_fields(
         return {name: np.load(out_dir / f"{name}.npy") for name in field_names}
 
 
-def compare_fields_numerically(
-    values1: np.ndarray,
-    values2: np.ndarray,
-    field_name: str,
-    rtol: float = 1e-10,
-    atol: float = 1e-15,
-) -> Tuple[bool, float, float]:
-    """Compare two internal fields elementwise; (match, max_abs_diff, max_rel_diff)."""
-    if values1.shape != values2.shape:
-        print(f"  {field_name}: shape mismatch {values1.shape} vs {values2.shape}")
-        return False, float("inf"), float("inf")
-
-    abs_diff = np.abs(values1 - values2)
-    max_abs_diff = float(np.max(abs_diff))
-    max_val = float(np.max(np.abs(values1)))
-    rel_diff = max_abs_diff / (max_val + 1e-15) if max_val > 0 else max_abs_diff
-
-    match = bool(np.allclose(values1, values2, rtol=rtol, atol=atol))
-    marker = "OK" if match else "FAIL"
-    print(f"  {field_name}: {marker} max abs={max_abs_diff:.2e}, max rel={rel_diff:.2e}")
-    return match, max_abs_diff, rel_diff
-
-
 def relative_l2_error(result: np.ndarray, reference: np.ndarray) -> float:
     """Relative L2 difference ``||result - reference||_2 / ||reference||_2``.
 
@@ -195,14 +175,14 @@ def setup_case(
     end_time: float = 0.01,
     write_interval: float = 0.01,
     run_setfields: bool = False,
-    write_precision: int | None = None,
+    write_precision: int = 16,
 ) -> None:
     """Copy a tutorial case, restore ``0/``, run blockMesh, override timings.
 
     ``run_setfields=True`` invokes ``setFields`` after blockMesh — needed
     by cases like hotRoom that initialize a temperature blob via
-    ``system/setFieldsDict``. ``write_precision`` overrides the case's
-    ``writePrecision`` (left as is when ``None``).
+    ``system/setFieldsDict``. ``write_precision`` replaces the case's
+    ``writePrecision``: 16 digits, double precision, by default.
     """
     if test_case.exists():
         shutil.rmtree(test_case)
@@ -244,7 +224,7 @@ def setup_case(
             new_lines.append("writeControl    adjustable;")
         elif stripped.startswith("writeInterval"):
             new_lines.append(f"writeInterval   {write_interval};")
-        elif stripped.startswith("writePrecision") and write_precision is not None:
+        elif stripped.startswith("writePrecision"):
             new_lines.append(f"writePrecision  {write_precision};")
         else:
             new_lines.append(line)
@@ -263,61 +243,35 @@ def get_time_directories(case_dir: Path) -> List[Path]:
     )
 
 
-def compare_solver_fields(
-    test_case_custom: Path,
-    test_case_native: Path,
-    fields_to_compare: List[Tuple[str, str]],
-    rtol: float = 1e-10,
-    atol: float = 1e-15,
-    atol_peak_scale: Optional[float] = None,
-) -> Tuple[bool, List[str], dict[str, Tuple[float, float]]]:
-    """Compare each named field between two cases at their final time directory.
+def assert_fields_match(
+    case: Path, reference_case: Path, limits: FieldLimits, context: str = ""
+) -> None:
+    """Hold each field, at the last time, to every limit given for it.
 
-    ``atol_peak_scale`` replaces ``atol`` per field by ``atol_peak_scale * peak|native|``,
-    so near-zero cells are judged against the field's own magnitude.
+    With ``d = |case - reference|``:
+
+    * ``atol``: ``d <= atol`` in every cell
+    * ``rtol``: ``d <= rtol * |reference|`` in every cell
+    * ``range``: ``d <= range * (max - min of the reference)`` in every cell
+    * ``l2``: ``||d|| <= l2 * ||reference||`` over the whole field
     """
-    time_dirs_custom = get_time_directories(test_case_custom)
-    time_dirs_native = get_time_directories(test_case_native)
+    times = get_time_directories(case)
+    reference_times = get_time_directories(reference_case)
+    assert len(times) >= 2, f"{case}: no output time directories"
+    assert len(reference_times) >= 2, f"{reference_case}: no output time directories"
 
-    assert len(time_dirs_custom) >= 2, "Custom solver: no output time directories"
-    assert len(time_dirs_native) >= 2, "Native solver: no output time directories"
+    values = read_internal_fields(case, times[-1], list(limits))
+    references = read_internal_fields(reference_case, reference_times[-1], list(limits))
 
-    final_custom = time_dirs_custom[-1]
-    final_native = time_dirs_native[-1]
-
-    all_match = True
-    failed_fields: List[str] = []
-    failed_details: dict[str, Tuple[float, float]] = {}
-
-    for field_name, _field_type in fields_to_compare:
-        field_path_custom = final_custom / field_name
-        field_path_native = final_native / field_name
-        assert field_path_custom.exists(), (
-            f"Field '{field_name}' not found in custom solver output: {field_path_custom}"
-        )
-        assert field_path_native.exists(), (
-            f"Field '{field_name}' not found in native solver output: {field_path_native}"
-        )
-
-    field_names = [name for name, _ in fields_to_compare]
-    custom_fields = read_internal_fields(test_case_custom, final_custom, field_names)
-    native_fields = read_internal_fields(test_case_native, final_native, field_names)
-
-    for field_name, field_type in fields_to_compare:
-        print(f"\nComparing {field_name} ({field_type})...")
-        field_atol = atol
-        if atol_peak_scale is not None:
-            field_atol = atol_peak_scale * float(np.max(np.abs(native_fields[field_name])))
-        match, max_abs_diff, max_rel_diff = compare_fields_numerically(
-            custom_fields[field_name],
-            native_fields[field_name],
-            field_name,
-            rtol=rtol,
-            atol=field_atol,
-        )
-        if not match:
-            all_match = False
-            failed_fields.append(field_name)
-            failed_details[field_name] = (max_abs_diff, max_rel_diff)
-
-    return all_match, failed_fields, failed_details
+    for name, field_limits in limits.items():
+        value, reference = values[name], references[name]
+        for metric, limit in field_limits.items():
+            message = f"{context} {name}: {metric} limit {limit:g}"
+            if metric == "l2":
+                assert relative_l2_error(value, reference) <= limit, message
+                continue
+            rtol = limit if metric == "rtol" else 0.0
+            atol = {"atol": limit, "rtol": 0.0, "range": limit * np.ptp(reference)}[metric]
+            np.testing.assert_allclose(
+                value, reference, rtol=rtol, atol=atol, equal_nan=False, err_msg=message
+            )
