@@ -28,6 +28,8 @@ Example::
         return nn.exp.source(my_runtime.acceleration(U))
 """
 
+from typing import cast
+
 import neon._neon as nn  # NeoN Python bindings
 
 from neofoam.framework.model import Extension, Kind, fold
@@ -48,7 +50,7 @@ def zero_expression(
     """The additive identity of the NeoN DSL for *field*'s value type.
 
     An ``Expression`` built from an executor alone carries no operator, so
-    adding it to an equation assembles a bit-identical matrix. Use it to seed a
+    adding it to an equation leaves the assembled matrix unchanged. Use it to seed a
     fold whose contributions are NeoN operators.
     """
     cls = nn.ExpressionVector if isinstance(field, nn.VectorVolumeField) else nn.ExpressionScalar
@@ -69,11 +71,11 @@ def terms(U: nn.VectorVolumeField, contributions: list[object]) -> nn.Expression
 
     The seed is an empty ``nn.Expression`` — NeoN's additive identity, so the
     no-contributor path assembles the matrix the algorithm wrote before this
-    seam existed, bit for bit. A contribution's operator joins with ``+``; a
+    seam existed, unchanged. A contribution's operator joins with ``+``; a
     term that belongs on native's right-hand side (``== source``) returns
     ``negated(term)``.
     """
-    return fold(zero_expression(U), contributions)
+    return cast(nn.ExpressionVector, fold(zero_expression(U), contributions))
 
 
 @momentum_extension.defines
@@ -97,6 +99,7 @@ def predicted_flux(phiHbyA: nn.ScalarSurfaceField) -> nn.ScalarSurfaceField:
     compose the way native stacks the calls; a contribution returning ``None``
     passes the flux through untouched.
     """
+    return phiHbyA
 
 
 @pressure_extension.defines

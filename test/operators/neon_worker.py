@@ -15,7 +15,7 @@ fresh NeoN field on this worker's executor (host→device copy on GPU) —
 re-registration is safe, the ``VectorCollection`` keys documents uniquely.
 ``flux.update`` rebuilds ``phi`` from the on-disk ``U`` exactly like startup
 (``nfb.create_phi`` runs OpenFOAM's ``fvc::flux``), so both backends consume
-a bit-identical flux. The live fields are looked up per request from the
+the same flux. The live fields are looked up per request from the
 ``fields`` dict, never captured in the op closures.
 
 Operator notes:
@@ -59,6 +59,14 @@ from neofoam import neofoam_bindings as nfb
 Op = Callable[[str, "np.ndarray | None"], "np.ndarray | None"]
 
 
+def _is_number(token: str) -> bool:
+    try:
+        float(token)
+    except ValueError:
+        return False
+    return True
+
+
 def _to_numpy(vec: Any) -> np.ndarray:
     return np.asarray(vec.copy_to_host())
 
@@ -77,12 +85,21 @@ def serve(case_dir: Path, executor: str) -> None:
     rt = nfb.create_adapter_run_time(run_time, executor)
     fv_schemes = nfb.map_fv_schemes(rt.fv_schemes_dict)
 
+    def read_diffusivity(name: str) -> Any:
+        """``name`` interpolated linearly to the faces, as fvc.laplacian does with it."""
+        diffusivity = nn.exp.interpolate(
+            nfb.read_scalar_volume_field(rt, name), nn.TokenList(["linear"])
+        )
+        diffusivity.name = name
+        return diffusivity
+
     fields: dict[str, Any] = {
         "T": nfb.read_scalar_volume_field(rt, "T"),
         "U": nfb.read_vector_volume_field(rt, "U"),
         "rAU": nfb.read_scalar_volume_field(rt, "rAU"),
         "rAtU": nfb.read_scalar_volume_field(rt, "rAtU"),
         "Gamma": nfb.create_uniform_surface_field(rt, "Gamma", 1.0),
+        "DT": read_diffusivity("DT"),
         "phi": nfb.create_phi(rt, "U"),
     }
     n_cells = fields["T"].size()
@@ -95,6 +112,11 @@ def serve(case_dir: Path, executor: str) -> None:
         expanded = div_scheme(scheme, field)
         if expanded is None:
             return fv_schemes
+        if any(_is_number(token) for token in expanded.split()):
+            # a limiter coefficient only reaches NeoN as a number when parsed from the
+            # dictionary, so such schemes are staged under div<field>_<scheme>
+            div_schemes = nn.Dictionary(fv_schemes.subDict("divSchemes"))
+            return div_schemes.get_token_list(f"div{field}_{scheme}")
         return nn.TokenList(expanded.split())
 
     def explicit_scalar(op: Any, schemes: Any) -> np.ndarray:
@@ -214,6 +236,15 @@ def serve(case_dir: Path, executor: str) -> None:
         rau, _ = nfb.compute_rau_and_hbya(eqn)
         return _to_numpy(rau.internal_vector())
 
+    def relaxed_convection_diagonal(alpha: float) -> np.ndarray:
+        """1/rAU of the div(phi, U) equation after ``nfb.relax(system, U, alpha)``."""
+        div = nn.ExpressionVector(rt.executor) + nn.imp.div(fields["phi"], fields["U"])
+        eqn = nfb.PDESolverVec3(div, fields["U"], rt)
+        eqn.assemble()
+        nfb.relax(eqn.linear_system(), fields["U"], alpha)
+        rau, _ = nfb.compute_rau_and_hbya(eqn)
+        return 1.0 / _to_numpy(rau.internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -225,6 +256,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ("field.reload", ("U",)): lambda s, d: reload_field(
             "U", lambda: nfb.read_vector_volume_field(rt, "U")
         ),
+        ("field.reload", ("DT",)): lambda s, d: reload_field("DT", lambda: read_diffusivity("DT")),
         ("field.reload", ("rAU",)): lambda s, d: reload_field(
             "rAU", lambda: nfb.read_scalar_volume_field(rt, "rAU")
         ),
@@ -241,6 +273,7 @@ def serve(case_dir: Path, executor: str) -> None:
         ("imp.div.flux", ("phi", "T")): lambda s, d: div_flux(),
         ("exp.ddtCorr", ("U", "phi")): lambda s, d: ddt_corr(s),
         ("imp.div.rAU", ("phi", "U")): lambda s, d: convection_rau(s),
+        ("imp.div.relax.A", ("phi", "U")): lambda s, d: relaxed_convection_diagonal(float(s)),
         ("refcounts", ()): lambda s, d: input_refcounts(s),
         ("exp.grad.schemes", ("T",)): lambda s, d: _to_numpy(
             nfb.exp.grad(fields["T"], fv_schemes).internal_vector()
@@ -262,6 +295,9 @@ def serve(case_dir: Path, executor: str) -> None:
         ),
         ("exp.laplacian", ("Gamma", "U")): lambda s, d: explicit_vector(
             nn.exp.laplacian(fields["Gamma"], fields["U"]), fv_schemes
+        ),
+        ("exp.laplacian", ("DT", "T")): lambda s, d: explicit_scalar(
+            nn.exp.laplacian(fields["DT"], fields["T"]), nn.TokenList(s.split())
         ),
         ("imp.div", ("phi", "T")): lambda s, d: implicit_scalar(
             nn.imp.div(fields["phi"], fields["T"]), fields["T"], div_tokens(s, "T")

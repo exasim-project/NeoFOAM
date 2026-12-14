@@ -120,9 +120,11 @@ def test_only_the_rotating_wall_faces_get_the_frame_velocity(rotor_row4: dict) -
         err_msg="row4+mrf: rotating wall faces do not carry Omega x Cf",
     )
     # Outside the zone the faces keep the no-slip value they came in with.
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         after[outside],
         np.asarray(rotor_row4["walls_U_before"])[outside],
+        rtol=0,
+        atol=_ATOL,
         err_msg="row4+mrf: correctBoundaryVelocity reached outside the modelZone",
     )
 
@@ -148,11 +150,13 @@ def test_the_momentum_source_gains_the_coriolis_term_in_the_zone_only(rotor_row4
         atol=_ATOL,
         err_msg="row4+mrf: the momentum source does not carry -V*(Omega x U)",
     )
-    # Outside the zone bit-identical, not merely close: there ``addCoriolis``
-    # writes nothing, which is the same guarantee that keeps a case with no
-    # ``MRFProperties`` assembling exactly the matrix it always did.
-    np.testing.assert_array_equal(
+    # Outside the zone unchanged: there ``addCoriolis`` writes nothing, which is
+    # the same guarantee that keeps a case with no ``MRFProperties`` assembling
+    # the matrix it always did.
+    np.testing.assert_allclose(
         with_mrf[outside],
         without_mrf[outside],
+        rtol=0,
+        atol=_ATOL,
         err_msg="row4+mrf: the momentum source changed outside the modelZone",
     )

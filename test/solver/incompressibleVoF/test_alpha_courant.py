@@ -14,9 +14,9 @@ damBreak tutorial for five fixed time steps, parses the ``Interface Courant
 Number mean: ... max: ...`` line the solver prints at the top of every step, and
 re-evaluates the Python function on exactly the state that line was computed
 from (``alpha.water`` + ``phi`` read back from the matching time directory, the
-run's fixed ``deltaT`` re-imposed). The only disagreement possible is the log's
-6 significant digits, hence ``rtol=1e-5``; the fields themselves are written
-``binary`` and read back bit-identical.
+run's fixed ``deltaT`` re-imposed). The log prints 16 digits (``writePrecision``)
+and the fields are written ``binary`` and read back unchanged, so ``rtol=1e-5``
+is far above round-off.
 
 That reference is sharp about the thing worth pinning: the mask is
 ``interfaceProperties::nearInterface()`` on **cell** values, applied outside the
@@ -43,7 +43,7 @@ within a process).
 
 End-to-end, the consequence of this number — the adaptive-dt sequence it drives
 — is already covered by ``test_damBreak_comparison.py``, which requires field
-agreement with interFoam/interIsoFoam to 1e-10 and would diverge on the first
+agreement with interFoam/interIsoFoam to 1e-8 and would diverge on the first
 differing step.
 """
 

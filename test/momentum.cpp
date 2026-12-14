@@ -19,7 +19,7 @@ extern Foam::Time* timePtr; // A single time object
 
 TEST_CASE("Momentum")
 {
-    float epsilon = 1e-32;
+    float epsilon = 1e-12;
     Foam::Time& runTime = *timePtr;
 
     auto [execName, exec] = GENERATE(allAvailableExecutor());

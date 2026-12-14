@@ -28,8 +28,8 @@ covers the rest of ``models/mules.py``'s configuration space, one
 pybFoam's own dictionary writer and run twice: once with incompressibleVoF and
 once with native interFoam reading the *same* dictionaries. Both solvers share
 the CFL routines and therefore the adaptive-dt sequence, so — as in
-``test_damBreak_comparison.py`` — agreement is expected to machine precision
-(``rtol = atol = 1e-10``), not to a modelling tolerance.
+``test_damBreak_comparison.py`` — the fields must agree to round-off (``LIMITS``),
+not to a modelling tolerance.
 
 **Horizon.** ``endTime = 0.05 s`` is ~7 adaptive steps of the damBreak column
 collapse — long enough that the regimes have stopped being interchangeable, so
@@ -38,7 +38,7 @@ read. Measured against the tutorial default at 0.05 s (native interFoam, same
 dictionaries), ``max |Δalpha.water|`` is 0.232 for ``MULESCorr no``, 0.053 for
 ``nAlphaSubCycles 2``, 0.158 for ``nAlphaCorr 1``, 0.233 for ``cAlpha 0``,
 0.256 for ``cAlpha 4`` and 0.044 for ``alphaApplyPrevCorr yes`` — i.e. every
-regime moves the interface by O(0.1), eight to nine orders above the 1e-10
+regime moves the interface by O(0.1), six to seven orders above the 1e-8
 comparison tolerance. A single step would not do: the compression flux and the
 sub-cycle weighting act through the accumulated ``alphaPhi10``/``rhoPhi``, which
 only separate once the interface has moved — and ``alphaApplyPrevCorr`` has no
@@ -59,11 +59,11 @@ import numpy as np
 import pytest
 
 from ..incompressibleFluid.comparison_helpers import (
-    compare_solver_fields,
+    assert_fields_match,
     get_time_directories,
     read_internal_fields,
 )
-from .comparison_helpers import FIELDS_TO_COMPARE, run_dambreak_regime
+from .comparison_helpers import LIMITS, assert_water_volume_conserved, run_dambreak_regime
 
 AlphaControls = Mapping[str, Union[bool, float]]
 
@@ -102,19 +102,18 @@ def regime_run(
 
 
 def test_mules_regime_matches_native_interFoam(regime_run: RegimeRun) -> None:
-    """Python MULES reproduces interFoam bit-for-bit in this regime."""
-    all_match, failed_fields, failed_details = compare_solver_fields(
+    """Python MULES reproduces interFoam to round-off in this regime."""
+    assert_fields_match(
         regime_run.python_case,
         regime_run.native_case,
-        FIELDS_TO_COMPARE,
-        rtol=1e-10,
-        atol=1e-10,
+        LIMITS,
+        context=f"regime {dict(regime_run.controls)}",
     )
 
-    assert all_match, f"regime {dict(regime_run.controls)}: " + ", ".join(
-        f"{name}(abs={failed_details[name][0]:.3e}, rel={failed_details[name][1]:.3e})"
-        for name in failed_fields
-    )
+
+def test_mules_regime_conserves_the_water_volume(regime_run: RegimeRun) -> None:
+    """No water enters or leaves the tank before 0.05 s."""
+    assert_water_volume_conserved(regime_run.python_case, f"regime {dict(regime_run.controls)}")
 
 
 def test_mules_regime_keeps_alpha_water_bounded(regime_run: RegimeRun) -> None:

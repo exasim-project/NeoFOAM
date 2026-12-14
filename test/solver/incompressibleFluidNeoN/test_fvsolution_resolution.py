@@ -7,23 +7,29 @@ Both lookups accept an OpenFOAM regex keyword. ``map_solver_settings`` converts
 the ``solvers`` entry a field resolves to into its Ginkgo form in place, and
 ``create_fields`` calls it once per mapped field — so one regex entry is reached
 several times and must not be converted twice (the conversion consumes
-``maxIter``). ``lookup_field_relaxation`` reads the pressure under-relaxation
-factor from ``relaxationFactors.fields`` only.
+``maxIter``). The pressure under-relaxation factor comes from
+``relaxationFactors.fields`` only, through the PIMPLE slice's typed
+``relaxationFactors`` (``load_relaxation_factors`` + ``field_factor``).
 
-Both are pure functions of a ``NeoN::Dictionary``, so they run in-process. The
-dictionaries are built with the NeoN API — NeoFOAM exposes no Python-level
-OpenFOAM->NeoN conversion — and mirror ``cases/regexSolverKeys``, whose on-disk
-behaviour ``test_regex_fvsolution_keys`` covers with a real run.
+All run in-process. ``map_solver_settings`` is a pure function of a
+``NeoN::Dictionary``, built with the NeoN API — NeoFOAM exposes no Python-level
+OpenFOAM->NeoN conversion — mirroring ``cases/regexSolverKeys``, whose on-disk
+behaviour ``test_regex_fvsolution_keys`` covers with a real run. The relaxation
+factors load from that case on disk.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import neon._neon as nn  # NeoN Python bindings
 import pytest
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
+    PimpleFvSolution,
+)
 
 # The committed case's ``maxIter 1000`` is also the count the conversion inserts by
 # default, so a re-converted entry would be indistinguishable; 250 keeps it visible.
@@ -51,23 +57,7 @@ def _solvers() -> Any:
     return solvers
 
 
-def _fv_solution_with_relaxation() -> Any:
-    """``relaxationFactors`` of ``cases/regexSolverKeys``: equations and fields."""
-    equations = nn.Dictionary()
-    equations.insert_double(_REGEX_SOLVER_KEY, 0.7)
-    equations.insert_int("UFinal", 1)
-
-    fields = nn.Dictionary()
-    fields.insert_double("p", 0.3)
-    fields.insert_int("pFinal", 1)
-
-    relaxation_factors = nn.Dictionary()
-    relaxation_factors.insert_dict("equations", equations)
-    relaxation_factors.insert_dict("fields", fields)
-
-    fv_solution = nn.Dictionary()
-    fv_solution.insert_dict("relaxationFactors", relaxation_factors)
-    return fv_solution
+_CASES = Path(__file__).parent / "cases"
 
 
 @pytest.mark.parametrize("field", ["U", "k", "epsilon"])
@@ -207,31 +197,31 @@ def test_one_entry_reached_by_several_fields_is_converted_once() -> None:
 
 def test_field_relaxation_reads_the_fields_entry() -> None:
     """Off the final iteration, p relaxes by its ``relaxationFactors.fields`` value."""
-    fv_solution = _fv_solution_with_relaxation()
+    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
 
-    assert nfb.lookup_field_relaxation(fv_solution, "p", False) == 0.3
+    assert factors.field_factor("p", False) == 0.3
 
 
 def test_field_relaxation_prefers_the_int_valued_final_entry() -> None:
-    """On the final iteration ``pFinal`` wins; cases write it as an int the lookup coerces."""
-    fv_solution = _fv_solution_with_relaxation()
+    """On the final iteration ``pFinal`` wins; cases write it as an int the model coerces."""
+    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
 
-    assert nfb.lookup_field_relaxation(fv_solution, "p", True) == 1.0
+    assert factors.field_factor("p", True) == 1.0
 
 
 @pytest.mark.parametrize("final_iter", [False, True])
 def test_field_relaxation_ignores_the_equations_entry(final_iter: bool) -> None:
     """U is relaxed as an *equation*, never as a field; reading both would relax it twice."""
-    fv_solution = _fv_solution_with_relaxation()
+    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
 
-    assert nfb.lookup_field_relaxation(fv_solution, "U", final_iter) == 1.0
+    assert factors.field_factor("U", final_iter) == 1.0
 
 
 def test_field_relaxation_without_an_entry_is_a_no_op() -> None:
     """A field nothing covers relaxes by 1.0 — OpenFOAM's "no entry, no relax"."""
-    fv_solution = _fv_solution_with_relaxation()
+    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "regexSolverKeys")
 
-    assert nfb.lookup_field_relaxation(fv_solution, "k", False) == 1.0
+    assert factors.field_factor("k", False) == 1.0
 
 
 def test_field_relaxation_with_a_malformed_relaxationfactors_is_a_no_op() -> None:
@@ -240,7 +230,6 @@ def test_field_relaxation_with_a_malformed_relaxationfactors_is_a_no_op() -> Non
     Without the isDict guard a typo in fvSolution kills the run mid-solve, where
     OpenFOAM would only ignore it.
     """
-    fv_solution = nn.Dictionary()
-    fv_solution.insert_string("relaxationFactors", "0.3")
+    factors = PimpleFvSolution.load_relaxation_factors(_CASES / "malformedRelaxationFactors")
 
-    assert nfb.lookup_field_relaxation(fv_solution, "p", False) == 1.0
+    assert factors.field_factor("p", False) == 1.0

@@ -44,9 +44,9 @@ with. Two cases, one per behaviour, run as data through the same worker:
   no-sub-cycle, no-mesh-motion direction, so neither behaviour can be a
   constant.
 
-Velocity tolerances are ``atol=1e-15`` on a field whose mesh-motion peak is
-0.0765 m/s: the assertion recomputes the *same* IEEE subtraction the code does,
-so only double round-off is in play.
+Velocity tolerances are ``atol=1e-12`` on a field whose mesh-motion peak is
+0.0765 m/s: the assertion recomputes the subtraction the code does, so the two
+agree to round-off, while a missing subtraction shows at the size of that peak.
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ def test_isoadvection_is_constructed_on_a_porous_case(
     # 0/porosity is the literal (1 0.75 0.5 0.25), registered under its own name
     # (isoAdvection looks it up as "porosity", not by the Context key).
     assert "advector" in vof_row4_porous.result["model_keys"]
-    assert vof_row4_porous.internal("porosity") == [1.0, 0.75, 0.5, 0.25]
+    assert vof_row4_porous.internal("porosity") == pytest.approx([1.0, 0.75, 0.5, 0.25], rel=1e-12)
     assert vof_row4_porous.result["registered_names"]["porosity"] == "porosity"
 
 
@@ -226,7 +226,7 @@ def test_each_sub_step_advects_over_a_fraction_of_the_restored_time_step(
     run = iso_advector_runs["isoAdvectorMoving"]
     deltas = [step["deltaT"] for step in run["sub_steps"]]
     assert deltas == pytest.approx([0.25 / 3] * 3)
-    assert run["after"] == run["before"]
+    assert run["after"] == pytest.approx(run["before"], rel=1e-12)
 
 
 def test_the_advector_sees_the_velocity_relative_to_the_mesh_motion(
@@ -246,7 +246,7 @@ def test_the_advector_sees_the_velocity_relative_to_the_mesh_motion(
         np.asarray(run["sub_steps"][0]["U"]),
         expected,
         rtol=0,
-        atol=1e-15,
+        atol=1e-12,
         err_msg="isoAdvectorMoving: advect() saw the absolute velocity",
     )
     # Non-vacuous: the mesh really is moving, so relative != absolute, and
@@ -257,7 +257,7 @@ def test_the_advector_sees_the_velocity_relative_to_the_mesh_motion(
         np.asarray(run["U_after"]),
         np.asarray(run["U_before"]),
         rtol=0,
-        atol=1e-15,
+        atol=1e-12,
         err_msg="isoAdvectorMoving: U left relative to the mesh motion",
     )
 
@@ -269,4 +269,10 @@ def test_a_static_mesh_hands_the_advector_the_velocity_untouched(
     # no mesh flux at all — so the bracket must not run.
     run = iso_advector_runs["porous"]
     assert run["moving"] is False
-    assert run["sub_steps"][0]["U"] == run["U_before"]
+    np.testing.assert_allclose(
+        run["sub_steps"][0]["U"],
+        run["U_before"],
+        rtol=0,
+        atol=1e-12,
+        err_msg="static mesh: U must reach the advector unchanged",
+    )

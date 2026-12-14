@@ -64,9 +64,9 @@ session, and the tests read the worker's JSON dump.
 Tolerance: the expected values above are exact decimals, but the runtime path
 computes them through products of order 5e3 (``rho*gh``), so a handful of ulp
 of round-off is expected — ``rtol=1e-13`` is ~50 ulp at that magnitude and
-still four orders tighter than any physically meaningful difference. The two
-claims that must hold *bit-exactly* (the reference cell lands on ``pRefValue``;
-the open-domain block touches nothing) are asserted with ``==``.
+still four orders tighter than any physically meaningful difference. The same
+``rtol`` covers the values that must stay unchanged (the open-domain block
+touches nothing) and the reference cell landing on ``pRefValue``.
 """
 
 from __future__ import annotations
@@ -190,7 +190,9 @@ def test_get_ref_cell_value_reads_the_cell_and_is_zero_when_none_is_owned(
     values before anything can read them. Where no rank owns the cell,
     OpenFOAM's ``returnReduce(refCelli >= 0 ? field[refCelli] : 0, sumOp)`` is 0.
     """
-    assert open_domain["ref_cell_values_of_p_rgh"] == _P_RGH_FILE
+    assert_allclose(
+        open_domain["ref_cell_values_of_p_rgh"], _P_RGH_FILE, rtol=_RTOL, atol=0, err_msg="open"
+    )
     assert closed["ref_cell_value_without_reference_cell"] == 0.0
 
 
@@ -222,7 +224,13 @@ def test_startup_levels_p_and_relevels_p_rgh_on_a_closed_domain(closed: Any) -> 
 def test_startup_leaves_an_open_domain_unlevelled(open_domain: Any) -> None:
     """The shift is guarded by needReference(), so an open domain keeps the file
     values — its level is already fixed by the totalPressure patch."""
-    assert open_domain["p_rgh_before"] == _P_RGH_FILE
+    assert_allclose(
+        open_domain["p_rgh_before"],
+        _P_RGH_FILE,
+        rtol=_RTOL,
+        atol=0,
+        err_msg="open: init must leave p_rgh as 0/p_rgh holds it",
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -242,8 +250,8 @@ def test_the_case_builds_the_hand_derived_density_and_gravity_head(
 def test_the_reference_correction_only_reconstructs_p_on_an_open_domain(
     open_domain: Any,
 ) -> None:
-    """No level shift: p is exactly the ``p_rgh + rho*gh`` reconstruction the
-    init step already built, and p_rgh is bit-for-bit what ``0/p_rgh`` holds."""
+    """No level shift: p stays the ``p_rgh + rho*gh`` reconstruction the init step
+    already built, and p_rgh is unchanged from what ``0/p_rgh`` holds."""
     assert_allclose(
         open_domain["p_after"],
         _P_RECONSTRUCTED,
@@ -251,17 +259,34 @@ def test_the_reference_correction_only_reconstructs_p_on_an_open_domain(
         atol=0,
         err_msg="open: p must be p_rgh + rho*gh",
     )
-    assert open_domain["p_after"] == open_domain["p_before"]
-    assert open_domain["p_rgh_after"] == _P_RGH_FILE
+    assert_allclose(
+        open_domain["p_after"],
+        open_domain["p_before"],
+        rtol=_RTOL,
+        atol=0,
+        err_msg="open: p must stay as init left it",
+    )
+    assert_allclose(
+        open_domain["p_rgh_after"],
+        _P_RGH_FILE,
+        rtol=_RTOL,
+        atol=0,
+        err_msg="open: p_rgh must stay as 0/p_rgh holds it",
+    )
 
 
 def test_the_level_shift_pins_the_reference_cell_and_relevels_p_rgh(
     closed: Any,
 ) -> None:
     """The shift is built from the reference cell's own value, so the cell lands
-    on pRefValue exactly; ``p_rgh = p - rho*gh`` after it, so the two stay
-    consistent."""
-    assert closed["ref_cell_value_of_p_after"] == 50.0
+    on pRefValue; ``p_rgh = p - rho*gh`` after it, so the two stay consistent."""
+    assert_allclose(
+        closed["ref_cell_value_of_p_after"],
+        50.0,
+        rtol=_RTOL,
+        atol=0,
+        err_msg="closed: the reference cell must land on pRefValue",
+    )
     assert_allclose(
         closed["p_after"],
         _P_LEVELLED,

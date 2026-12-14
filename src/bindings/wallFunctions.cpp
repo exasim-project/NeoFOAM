@@ -12,7 +12,8 @@
 //   * epsilon_wall_production    — near-wall production (G) override,
 //   * pin_epsilon_wall_cells / pin_omega_wall_cells — the near-wall matrix-cell
 //                                  pin (the cell half of manipulateMatrix),
-//   * refresh_omega_wall_cells   — the cell-write half of updateCoeffs (D2).
+//   * refresh_epsilon_wall_cells — epsilonWallFunction::updateCoeffs (cells and faces),
+//   * refresh_omega_wall_cells   — omegaWallFunction::updateCoeffs (cells and faces, D2).
 // Top-level (neofoam) only; the NeoN submodule is untouched.
 
 #include <nanobind/nanobind.h>
@@ -51,6 +52,89 @@ using NeoN::scalar;
 
 namespace NeoFOAM::bindings
 {
+
+namespace
+{
+
+struct WallCellValues
+{
+    NeoN::Vector<scalar> cornerWeight; // 1/(wall-function faces of the cell), 0 off the wall
+    NeoN::Vector<scalar> values;       // corner-weighted wall-function value per cell
+};
+
+// epsilon0 of epsilonWallFunction::calculate (STEPWISE blender, lowRe off):
+//   epsilon0 = Cmu^0.75 k^1.5 / (kappa y),
+// corner-weight-averaged over the wall faces touching each cell.
+WallCellValues epsilonWallCellValues(
+    const fvcc::VolumeField<scalar>& epsilon,
+    const fvcc::VolumeField<scalar>& k,
+    const fvcc::VolumeField<scalar>& nearWallDist,
+    const nf::RunTime& rt,
+    double cmu,
+    double kappa
+)
+{
+    const auto& exec = rt.exec;
+    const auto& mesh = rt.nfMesh;
+    const scalar Cmu75 = Kokkos::pow(static_cast<scalar>(cmu), scalar(0.75));
+    const scalar kappa_ = static_cast<scalar>(kappa);
+    const auto epsilonBCs = epsilon.boundaryConditions();
+    const auto faceOwnersV = mesh.boundaryMesh().faceOwners().view();
+    const auto yBoundaryV = nearWallDist.boundaryData().value().view();
+    const auto kInternalV = k.internalVector().view();
+    const auto nCells = static_cast<localIdx>(mesh.nCells());
+
+    WallCellValues result {
+        NeoN::Vector<scalar>(exec, nCells, scalar(0)),
+        NeoN::Vector<scalar>(exec, nCells, scalar(0))
+    };
+    auto cwBuild = result.cornerWeight.view();
+    for (localIdx patchID = 0; patchID < static_cast<localIdx>(epsilonBCs.size()); ++patchID)
+    {
+        if (epsilonBCs[static_cast<NeoN::sizeType>(patchID)].name() != "epsilonWallFunction")
+            continue;
+        NeoN::parallelFor(
+            exec,
+            epsilon.boundaryData().range(patchID),
+            NEON_LAMBDA(const localIdx i) {
+                Kokkos::atomic_add(&cwBuild[faceOwnersV[i]], scalar(1));
+            },
+            "epsilonWallCellValues::countFaces"
+        );
+    }
+    NeoN::parallelFor(
+        exec,
+        {0, nCells},
+        NEON_LAMBDA(const localIdx c) {
+            if (cwBuild[c] > scalar(0)) cwBuild[c] = scalar(1) / cwBuild[c];
+        },
+        "epsilonWallCellValues::invertCount"
+    );
+    const auto cornerWeightV = result.cornerWeight.view();
+    auto valuesV = result.values.view();
+    NeoN::fence(exec);
+
+    for (localIdx patchID = 0; patchID < static_cast<localIdx>(epsilonBCs.size()); ++patchID)
+    {
+        if (epsilonBCs[static_cast<NeoN::sizeType>(patchID)].name() != "epsilonWallFunction")
+            continue;
+        NeoN::parallelFor(
+            exec,
+            epsilon.boundaryData().range(patchID),
+            NEON_LAMBDA(const localIdx i) {
+                const auto owner = faceOwnersV[i];
+                const scalar y = yBoundaryV[i];
+                const scalar kc = Kokkos::max(kInternalV[owner], scalar(0));
+                const scalar eLog = Cmu75 * Kokkos::pow(kc, scalar(1.5)) / (kappa_ * y);
+                Kokkos::atomic_add(&valuesV[owner], cornerWeightV[owner] * eLog);
+            },
+            "epsilonWallCellValues::accumulate"
+        );
+    }
+    return result;
+}
+
+} // namespace
 
 void registerWallFunctions(nb::module_& m)
 {
@@ -284,79 +368,21 @@ void registerWallFunctions(nb::module_& m)
            double kappa)
         {
             // OpenFOAM's epsilonWallFunction::manipulateMatrix pins the near-wall CELL
-            // epsilon to the log-law value (STEPWISE blender, lowRe off):
-            //   epsilon0 = Cmu^0.75 k^1.5 / (kappa y),
-            // corner-weight-averaged over the wall faces touching each cell. The BC only
-            // sets the wall *face*; this is the cell half. Mirrors the omegaWallFunction
-            // pin in kOmegaSST::correct.
-            const auto& exec = rt.exec;
-            const auto& mesh = rt.nfMesh;
-            const scalar Cmu75 = Kokkos::pow(static_cast<scalar>(cmu), scalar(0.75));
-            const scalar kappa_ = static_cast<scalar>(kappa);
-            const auto epsilonBCs = epsilon.boundaryConditions();
-            const auto faceOwnersV = mesh.boundaryMesh().faceOwners().view();
-            const auto yBoundaryV = nearWallDist.boundaryData().value().view();
-            const auto kInternalV = k.internalVector().view();
-            const auto nCells = static_cast<localIdx>(mesh.nCells());
-
-            // cornerWeight[c] = 1/(count of epsilonWallFunction faces on cell c), else 0.
-            NeoN::Vector<scalar> cornerWeight(exec, nCells, scalar(0));
-            auto cwBuild = cornerWeight.view();
-            for (localIdx patchID = 0; patchID < static_cast<localIdx>(epsilonBCs.size());
-                 ++patchID)
-            {
-                if (epsilonBCs[static_cast<NeoN::sizeType>(patchID)].name()
-                    != "epsilonWallFunction")
-                    continue;
-                const auto [start, end] = epsilon.boundaryData().range(patchID);
-                NeoN::parallelFor(
-                    exec,
-                    {start, end},
-                    NEON_LAMBDA(const localIdx i) {
-                        Kokkos::atomic_add(&cwBuild[faceOwnersV[i]], scalar(1));
-                    },
-                    "pin_epsilon_wall_cells::countFaces"
-                );
-            }
-            NeoN::parallelFor(
-                exec,
-                {0, nCells},
-                NEON_LAMBDA(const localIdx c) {
-                    if (cwBuild[c] > scalar(0)) cwBuild[c] = scalar(1) / cwBuild[c];
-                },
-                "pin_epsilon_wall_cells::invertCount"
-            );
-            const auto cornerWeightV = cornerWeight.view();
-
-            NeoN::Vector<scalar> mask(exec, nCells, scalar(0));
-            NeoN::Vector<scalar> values(exec, nCells, scalar(0));
+            // epsilon to the log-law value; the BC only sets the wall *face*, this is the
+            // cell half. Mirrors the omegaWallFunction pin in kOmegaSST::correct.
+            const auto wallCells = epsilonWallCellValues(epsilon, k, nearWallDist, rt, cmu, kappa);
+            const auto cornerWeightV = wallCells.cornerWeight.view();
+            NeoN::Vector<scalar> mask(rt.exec, wallCells.cornerWeight.size(), scalar(0));
             auto maskV = mask.view();
-            auto valuesV = values.view();
-            NeoN::fence(exec);
-
-            for (localIdx patchID = 0; patchID < static_cast<localIdx>(epsilonBCs.size());
-                 ++patchID)
-            {
-                if (epsilonBCs[static_cast<NeoN::sizeType>(patchID)].name()
-                    != "epsilonWallFunction")
-                    continue;
-                const auto [start, end] = epsilon.boundaryData().range(patchID);
-                NeoN::parallelFor(
-                    exec,
-                    {start, end},
-                    NEON_LAMBDA(const localIdx i) {
-                        const auto owner = faceOwnersV[i];
-                        const scalar cw = cornerWeightV[owner];
-                        const scalar y = yBoundaryV[i];
-                        const scalar kc = Kokkos::max(kInternalV[owner], scalar(0));
-                        const scalar eLog = Cmu75 * Kokkos::pow(kc, scalar(1.5)) / (kappa_ * y);
-                        Kokkos::atomic_add(&valuesV[owner], cw * eLog);
-                        maskV[owner] = scalar(1);
-                    },
-                    "pin_epsilon_wall_cells::accumulate"
-                );
-            }
-            epsPde.setConstraintsOwned(mask, values);
+            NeoN::parallelFor(
+                rt.exec,
+                {0, static_cast<localIdx>(mask.size())},
+                NEON_LAMBDA(const localIdx c) {
+                    if (cornerWeightV[c] > scalar(0)) maskV[c] = scalar(1);
+                },
+                "pin_epsilon_wall_cells::mask"
+            );
+            epsPde.setConstraintsOwned(mask, wallCells.values);
         },
         "epsilon_pde"_a,
         "epsilon"_a,
@@ -366,6 +392,60 @@ void registerWallFunctions(nb::module_& m)
         "cmu"_a = 0.09,
         "kappa"_a = 0.41,
         "Pin the epsilon equation's near-wall cells to the epsilonWallFunction log-law value"
+    );
+
+    m.def(
+        "refresh_epsilon_wall_cells",
+        [](fvcc::VolumeField<scalar>& epsilon,
+           const fvcc::VolumeField<scalar>& k,
+           const fvcc::VolumeField<scalar>& nearWallDist,
+           const nf::RunTime& rt,
+           double cmu,
+           double kappa)
+        {
+            // epsilonWallFunction::updateCoeffs, which kEpsilon::correct calls before it
+            // builds epsEqn: the near-wall CELLS and the wall FACES take epsilon0 of the
+            // current k, so the sink, the laplacian's wall value and the ddt all see it.
+            const auto wallCells = epsilonWallCellValues(epsilon, k, nearWallDist, rt, cmu, kappa);
+            const auto [cornerWeightV, valuesV] = views(wallCells.cornerWeight, wallCells.values);
+            auto epsilonInternalV = epsilon.internalVector().view();
+            NeoN::parallelFor(
+                rt.exec,
+                {0, static_cast<localIdx>(wallCells.values.size())},
+                NEON_LAMBDA(const localIdx c) {
+                    if (cornerWeightV[c] > scalar(0)) epsilonInternalV[c] = valuesV[c];
+                },
+                "refresh_epsilon_wall_cells::cells"
+            );
+            const auto faceOwnersV = rt.nfMesh.boundaryMesh().faceOwners().view();
+            auto [value, refValue] =
+                views(epsilon.boundaryData().value(), epsilon.boundaryData().refValue());
+            const auto epsilonBCs = epsilon.boundaryConditions();
+            for (localIdx patchID = 0; patchID < static_cast<localIdx>(epsilonBCs.size());
+                 ++patchID)
+            {
+                if (epsilonBCs[static_cast<NeoN::sizeType>(patchID)].name()
+                    != "epsilonWallFunction")
+                    continue;
+                NeoN::parallelFor(
+                    rt.exec,
+                    epsilon.boundaryData().range(patchID),
+                    NEON_LAMBDA(const localIdx i) {
+                        value[i] = valuesV[faceOwnersV[i]];
+                        refValue[i] = valuesV[faceOwnersV[i]];
+                    },
+                    "refresh_epsilon_wall_cells::faces"
+                );
+            }
+        },
+        "epsilon"_a,
+        "k"_a,
+        "near_wall_dist"_a,
+        "runtime"_a,
+        "cmu"_a = 0.09,
+        "kappa"_a = 0.41,
+        "Set near-wall epsilon cells and epsilonWallFunction faces to epsilon0 of the current k"
+        " (epsilonWallFunction::updateCoeffs)"
     );
 
     m.def(
@@ -564,6 +644,25 @@ void registerWallFunctions(nb::module_& m)
                 },
                 "refresh_omega_wall_cells::write"
             );
+            // updateCoeffs also sets the wall faces to omega0 of their cell
+            // (omegaWallFunctionFvPatchScalarField.C:169), which grad(omega) in CDkOmega and
+            // the omega laplacian read.
+            auto [value, refValue] =
+                views(omega.boundaryData().value(), omega.boundaryData().refValue());
+            for (localIdx patchID = 0; patchID < static_cast<localIdx>(omegaBCs.size()); ++patchID)
+            {
+                if (omegaBCs[static_cast<NeoN::sizeType>(patchID)].name() != "omegaWallFunction")
+                    continue;
+                NeoN::parallelFor(
+                    exec,
+                    omega.boundaryData().range(patchID),
+                    NEON_LAMBDA(const localIdx i) {
+                        value[i] = valuesV[faceOwnersV[i]];
+                        refValue[i] = valuesV[faceOwnersV[i]];
+                    },
+                    "refresh_omega_wall_cells::faces"
+                );
+            }
         },
         "omega"_a,
         "k"_a,
@@ -573,8 +672,8 @@ void registerWallFunctions(nb::module_& m)
         "beta1"_a = 0.075,
         "cmu"_a = 0.09,
         "kappa"_a = 0.41,
-        "Refresh near-wall omega CELL values to the omegaWallFunction omega0 (current k)"
-        " — the cell-write half of updateCoeffs (removes the D2 lag)"
+        "Refresh near-wall omega cells and omegaWallFunction faces to omega0 of the current k"
+        " (omegaWallFunction::updateCoeffs; removes the D2 lag)"
     );
 }
 

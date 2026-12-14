@@ -6,7 +6,7 @@
 A save diffs the config against the file as the config's class reads it back and
 writes only what changed, by literal key. A regex entry (``"(U|nuTilda)"``, a
 ``".*"`` patch) is never a key of a config, so no save touches it, and an untouched
-load -> save leaves the file byte for byte as it was: comments, layout and quoting
+load -> save leaves the file as it was: comments, layout and quoting
 included. The configs are the incompressibleFluid ones, loaded from real cases.
 """
 
@@ -38,9 +38,7 @@ def _config_class(name: str) -> type:
         (_CASES / "pattern_boundary", "UFieldConfig"),
     ],
 )
-def test_save_leaves_an_untouched_file_byte_identical(
-    tmp_path: Path, case: Path, config: str
-) -> None:
+def test_save_leaves_an_untouched_file_unchanged(tmp_path: Path, case: Path, config: str) -> None:
     case_dir = Path(shutil.copytree(case, tmp_path / "case"))
     loaded = _config_class(config).load(case_dir=case_dir)
     path = case_dir / loaded.file_name

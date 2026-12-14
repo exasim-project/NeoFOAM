@@ -660,7 +660,7 @@ def test_undeclared_name_is_no_key_of_the_config() -> None:
     assert config.relaxationFactors.equations == {"UFinal": 1.0, "U": 0.7}
 
 
-def test_saving_an_unedited_factor_leaves_the_file_byte_identical(tmp_path: Path) -> None:
+def test_saving_an_unedited_factor_leaves_the_file_unchanged(tmp_path: Path) -> None:
     case = Path(shutil.copytree(_PATTERN_KEYS_CASE, tmp_path / "case"))
     before = (case / "system" / "fvSolution").read_bytes()
 
@@ -680,6 +680,43 @@ def test_saving_an_edited_factor_writes_it_literal_beside_the_regex_entry(tmp_pa
     assert [str(key) for key in equations.keys()] == ["(U|k|epsilon)", "UFinal", "U"]
     assert equations.get[float]("U") == pytest.approx(0.5)
     assert equations.get[float]("k") == pytest.approx(0.7)
+
+
+# ---------------------------------------------------------------------------
+# field_factor — relaxation is optional: only an explicit entry counts, and on the
+# final iteration only ``<name>Final`` (no fallback to ``<name>``)
+# ---------------------------------------------------------------------------
+
+_RELAXATION_CASES = Path(__file__).parent / "cases" / "relaxationFactors"
+
+_FIELD_FACTORS = Model("FieldFactors").config(fvSolution)
+_FIELD_FACTORS.relax("p", "T", "p_rgh", "k", kind="fields")
+
+
+@pytest.mark.parametrize(
+    ("case", "name", "final_iter", "factor"),
+    [
+        ("fieldEntries", "p", False, 0.3),
+        ("fieldEntries", "p", True, 0.9),
+        ("fieldEntries", "T", False, 0.7),
+        ("fieldEntries", "T", True, 1.0),
+        ("fieldEntries", "p_rgh", False, 0.5),
+        ("fieldEntries", "p_rgh", True, 0.5),
+        ("fieldEntries", "k", False, 1.0),
+        ("fieldEntries", "k", True, 1.0),
+        ("flatLayout", "p", False, 1.0),
+        ("flatLayout", "p", True, 1.0),
+        ("noRelaxationFactors", "p", False, 1.0),
+        ("noRelaxationFactors", "p", True, 1.0),
+    ],
+)
+def test_field_factor_reads_only_the_explicit_entry_of_the_iteration(
+    case: str, name: str, final_iter: bool, factor: float
+) -> None:
+    """``T`` has no ``TFinal``, ``k`` only the ``default``; ``"p_rgh.*"`` covers both names."""
+    factors = _FIELD_FACTORS.load_relaxation_factors(_RELAXATION_CASES / case)
+
+    assert factors.field_factor(name, final_iter) == factor
 
 
 def test_fvsolution_solver_fields_are_the_added_fields() -> None:

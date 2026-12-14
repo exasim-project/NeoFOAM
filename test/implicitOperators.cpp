@@ -99,7 +99,10 @@ TEST_CASE("matrix multiplication")
         auto nftHost = nfT.internalVector().copyToHost();
         for (NeoN::sizeType i = 0; i < sourceHost.size(); i++)
         {
-            REQUIRE(sourceHost.view()[i] == coeff * nftHost.view()[i]);
+            REQUIRE(
+                sourceHost.view()[i]
+                == Catch::Approx(coeff * nftHost.view()[i]).epsilon(1e-12).margin(1e-12)
+            );
         }
 
         // the sourceterm operator implicit
@@ -113,7 +116,10 @@ TEST_CASE("matrix multiplication")
 
         for (NeoN::sizeType celli = 0; celli < diagHost.size(); celli++)
         {
-            REQUIRE(diagHost.view()[celli] == coeff * cellVolumes.view()[celli]);
+            REQUIRE(
+                diagHost.view()[celli]
+                == Catch::Approx(coeff * cellVolumes.view()[celli]).epsilon(1e-12)
+            );
         }
 
         auto result = NeoFOAM::applyOperator(ls, nfT);

@@ -251,6 +251,9 @@ def correct_epsilon(
     # ``ddt`` reads epsilon's previous-time value; seed it (old := current) so the
     # first step's ddt is (epsilon - epsilon_0)/dt, matching OpenFOAM's oldTime.
     nn.rotate_old_times(epsilon)
+    # kEpsilon.C calls epsilon's updateCoeffs before building epsEqn: the near-wall cells
+    # and wall faces take the wall-function value of the current k.
+    nfb.refresh_epsilon_wall_cells(epsilon, k, kEpsilon_nearWallDist, neon_runtime)
     # Bind every intermediate to a local: the NeoN implicit operators hold
     # references (not ownership) to their operand fields, so a temporary consumed
     # inline would be GC'd before solve() and read freed memory.

@@ -49,6 +49,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import InitStep, field, model
@@ -200,13 +201,20 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     """
 
     def create_p(context: dict[str, object]) -> nn.ScalarVolumeField:
-        return nfb.read_scalar_volume_field(context["_neon_runtime"], "p")
+        return cast(
+            nn.ScalarVolumeField, nfb.read_scalar_volume_field(context["_neon_runtime"], "p")
+        )
 
     def create_u(context: dict[str, object]) -> nn.VectorVolumeField:
-        return nfb.read_vector_volume_field(context["_neon_runtime"], "U")
+        return cast(
+            nn.VectorVolumeField, nfb.read_vector_volume_field(context["_neon_runtime"], "U")
+        )
 
     def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
-        return nfb.create_phi(context["_neon_runtime"], "U")
+        return cast(nn.ScalarSurfaceField, nfb.create_phi(context["_neon_runtime"], "U"))
+
+    def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
+        return PimpleFvSolution.load_relaxation_factors()
 
     def create_pimple_state(context: dict[str, object]) -> PimpleState:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
@@ -234,6 +242,7 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         field("U", create_u, depends_on=["_neon_runtime"], write=True),
         field("phi", create_phi, depends_on=["_neon_runtime", "fields.U"]),
         model("pimple_state", create_pimple_state, depends_on=["_neon_runtime"]),
+        model("field_relaxation", create_field_relaxation),
         model(
             "pressure_reference",
             create_pressure_reference,
@@ -360,7 +369,8 @@ def continuity(
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     UEqn: nfb.PDESolverVec3,
-    prev_p: nn.ScalarVector,
+    prev_p: nfb.ScalarFieldRelaxationSnapshot,
+    field_relaxation: Model[RelaxationFactors],
     pimple_state: Model[PimpleState],
     schemes: Model[nn.Dictionary],
     pressure_reference: Model[PressureReference],
@@ -398,6 +408,8 @@ def continuity(
                 p,
                 rt,
             )
+            # nfb.flux adds back the stored non-orthogonal correction
+            pEqn.keep_face_flux_correction()
             pEqn.set_final_iter(final_iter)
 
             if needs_ref:
@@ -413,12 +425,11 @@ def continuity(
             if state.piso.final_non_orthogonal_iter():
                 phi[:] = phiHbyA - nfb.flux(pEqn)
 
-        nfb.apply_field_relaxation(
+        nfb.relax(
             p,
             prev_p,
-            nfb.lookup_field_relaxation(rt.fv_solution_dict, p.name, final_iter),
+            field_relaxation.field_factor(p.name, final_iter),
         )
-        p.correct_boundary_conditions()
 
         sum_local, global_err = nfb.compute_continuity_error(phi, rt)
         state.cumulative_cont_err += global_err

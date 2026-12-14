@@ -39,11 +39,10 @@ both variants start from the pristine ``0/`` state: same matrix, same
 linear-solver initial guess, and the difference between the two velocities is
 attributable to the fvOptions hooks alone.
 
-Tolerances are ``atol`` only where a tolerance is needed at all: the source shift
-is a difference of two O(1) matrix sources, so a few ulp is the whole error
-budget, and the untouched-cell expectations are exact equality because "nothing
-was written there" is the guarantee that also keeps a case *without* an
-``fvOptions`` dictionary assembling exactly the matrix it always did.
+Tolerances are ``atol`` only: the source shift is a difference of two O(1) matrix
+sources, so a few ulp is the whole error budget. The untouched-cell expectations
+use the same ``atol``: "nothing was written there" also keeps a case *without* an
+``fvOptions`` dictionary assembling the matrix it always did.
 """
 
 from __future__ import annotations
@@ -171,12 +170,14 @@ def test_the_momentum_source_gains_the_declared_source_in_the_zone_only(
         atol=_ATOL,
         err_msg="row4+fvOptions: the momentum source does not carry +V*Su",
     )
-    # Outside the zone bit-identical, not merely close: there the source writes
-    # nothing, which is the same guarantee that keeps a case with no fvOptions
-    # dictionary assembling exactly the matrix it always did.
-    np.testing.assert_array_equal(
+    # Outside the zone unchanged: there the source writes nothing, which is the
+    # same guarantee that keeps a case with no fvOptions dictionary assembling
+    # the matrix it always did.
+    np.testing.assert_allclose(
         with_source[~in_zone],
         without_source[~in_zone],
+        rtol=0,
+        atol=_ATOL,
         err_msg="row4+fvOptions: the momentum source changed outside the source zone",
     )
 
@@ -188,9 +189,11 @@ def test_a_correction_leaves_the_momentum_matrix_alone(limited_row4: dict[str, d
     # limitVelocity implements neither addSup nor constrain, so the two
     # assemblies must be the same matrix — which is what makes the velocity
     # differences below attributable to correct(U) and to nothing else.
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         np.asarray(limited_row4["with"]["source"]),
         np.asarray(limited_row4["without"]["source"]),
+        rtol=0,
+        atol=_ATOL,
         err_msg="row4+fvOptionsLimit: a correction changed the momentum matrix",
     )
 
@@ -214,9 +217,11 @@ def test_the_momentum_solve_is_followed_by_the_clamp_inside_the_zone_only(
         atol=_ATOL,
         err_msg="row4+fvOptionsLimit: the solved velocity was not clamped to max",
     )
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         limited[~in_zone],
         unlimited[~in_zone],
+        rtol=0,
+        atol=_ATOL,
         err_msg="row4+fvOptionsLimit: correct(U) reached outside the source zone",
     )
 

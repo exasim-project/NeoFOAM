@@ -12,7 +12,7 @@ each array result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
 
 Field values come from the tests: ``field.set`` copies a pushed numpy array
 into the field's ``internalField``, corrects the boundary conditions, and
-persists ``0/<name>`` (``writePrecision 17`` — bit-identical round-trip) so
+persists ``0/<name>`` (``writePrecision 17`` — round-trips unchanged) so
 the neon workers can reload exactly the same values. ``flux.update``
 re-derives ``phi = fvc::flux(U)`` from the current ``U``.
 
@@ -74,6 +74,12 @@ def _matrix_apply(matrix: Any, psi: Any) -> np.ndarray:
     return a[:, None] * x - h if x.ndim == 2 else a * x - h
 
 
+def _relaxed_diagonal(matrix: Any, alpha: float) -> np.ndarray:
+    """A() of the matrix after fvMatrix::relax(alpha): the relaxed diagonal per unit volume."""
+    matrix.relax(alpha)
+    return _internal(matrix.A())
+
+
 def _generate_mesh(case_dir: Path, runtime: Any) -> None:
     """Generate constant/polyMesh from system/blockMeshDict, in process."""
     block_dict = pyf.dictionary.read(str(case_dir / "system" / "blockMeshDict"))
@@ -107,6 +113,7 @@ def run(case_dir: Path) -> None:
     t = volScalarField.read_field(mesh, "T")
     u = volVectorField.read_field(mesh, "U")
     gamma = volScalarField.read_field(mesh, "Gamma")
+    dt = volScalarField.read_field(mesh, "DT")
     rau = volScalarField.read_field(mesh, "rAU")
     ratu = volScalarField.read_field(mesh, "rAtU")
     phi = pyf.createPhi(u)
@@ -117,11 +124,13 @@ def run(case_dir: Path) -> None:
         ("field.get", ("T",)): lambda s, d: np.array(t.internalField()),
         ("field.get", ("U",)): lambda s, d: np.array(u.internalField()),
         ("field.get", ("Gamma",)): lambda s, d: np.array(gamma.internalField()),
+        ("field.get", ("DT",)): lambda s, d: np.array(dt.internalField()),
         ("field.get", ("rAU",)): lambda s, d: np.array(rau.internalField()),
         ("field.get", ("rAtU",)): lambda s, d: np.array(ratu.internalField()),
         ("field.set", ("T",)): lambda s, d: _set_field(t, d),
         ("field.set", ("U",)): lambda s, d: _set_field(u, d),
         ("field.set", ("Gamma",)): lambda s, d: _set_field(gamma, d),
+        ("field.set", ("DT",)): lambda s, d: _set_field(dt, d),
         ("field.set", ("rAU",)): lambda s, d: _set_field(rau, d),
         ("field.set", ("rAtU",)): lambda s, d: _set_field(ratu, d),
         ("flux.update", ("U",)): lambda s, d: phi.assign(fvc.flux(u)),
@@ -141,11 +150,15 @@ def run(case_dir: Path) -> None:
         ),
         ("fvc.laplacian", ("Gamma", "T")): lambda s, d: _internal(fvc.laplacian(gamma, t)),
         ("fvc.laplacian", ("Gamma", "U")): lambda s, d: _internal(fvc.laplacian(gamma, u)),
+        ("fvc.laplacian", ("DT", "T")): lambda s, d: _internal(fvc.laplacian(dt, t, scheme=s)),
         ("fvm.div", ("phi", "T")): lambda s, d: _matrix_apply(
             fvScalarMatrix(fvm.div(phi, t, scheme=div_scheme(s, "T"))), t
         ),
         ("fvm.div", ("phi", "U")): lambda s, d: _matrix_apply(
             fvVectorMatrix(fvm.div(phi, u, scheme=div_scheme(s, "U"))), u
+        ),
+        ("fvm.div.relax.A", ("phi", "U")): lambda s, d: _relaxed_diagonal(
+            fvVectorMatrix(fvm.div(phi, u)), float(s)
         ),
         ("fvm.div.flux", ("phi", "T")): lambda s, d: _internal(
             fvScalarMatrix(fvm.div(phi, t)).flux()

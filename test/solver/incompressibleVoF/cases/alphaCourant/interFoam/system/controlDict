@@ -24,8 +24,7 @@ FoamFile
 // the log. writeControl/writeInterval write every step, so each printed
 // "Interface Courant Number" line has the time directory it was computed from
 // sitting on disk. writeFormat is binary: the fields are then read back
-// bit-identical to the state interFoam used, leaving the log's 6 significant
-// digits as the only source of disagreement.
+// unchanged from the state interFoam used. The log prints with writePrecision.
 
 application     interFoam;
 
@@ -47,7 +46,7 @@ purgeWrite      0;
 
 writeFormat     binary;
 
-writePrecision  6;
+writePrecision  16;
 
 writeCompression off;
 

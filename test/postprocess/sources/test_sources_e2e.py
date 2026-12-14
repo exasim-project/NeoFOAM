@@ -25,7 +25,7 @@ both packages, so it is imported by its package path rather than copied. The
 reference read of ``p`` gets its own process again via ``CaseDir.read_field``.
 
 **Tolerances.** ``_RTOL`` is the ASCII round-trip of the written ``0.003/p`` at
-the helper's ``writePrecision 12``, with two decades of headroom. The probe's
+the helper's ``writePrecision 16``, with several decades of headroom. The probe's
 end points lie *on* a wall, where ``cellPoint`` interpolation returns the
 boundary condition itself and not a weighted sum, so those are compared with an
 absolute tolerance that only covers the CSV round-trip.
@@ -58,7 +58,7 @@ _LID_CELLS = slice(6, 9)
 #: The last written time of the run below.
 _LAST_TIME = "0.003"
 
-#: See the module docstring: ASCII round-trip of ``writePrecision 12``.
+#: See the module docstring: ASCII round-trip of ``writePrecision 16``.
 _RTOL = 1e-10
 
 #: The probe's end points sit on a wall, so their value is the BC verbatim.

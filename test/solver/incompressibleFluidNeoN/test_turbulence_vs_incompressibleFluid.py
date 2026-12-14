@@ -6,7 +6,7 @@
 Runs the framework ``incompressibleFluidNeoN`` solver — whose turbulence is the
 pure-Python NeoN ModelSpec family (laminar / kEpsilon / SpalartAllmaras /
 kOmegaSST) — and the trusted pybFoam ``incompressibleFluid`` solver on
-byte-identical copies of the seeded ``cases/turbulentBox`` case, then compares
+identical copies of the seeded ``cases/turbulentBox`` case, then compares
 the final internal fields (velocity, pressure and the turbulence fields the
 model owns) cell-by-cell.
 

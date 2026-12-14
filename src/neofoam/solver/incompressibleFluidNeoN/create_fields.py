@@ -166,7 +166,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             return cast(nfb.RunTime, ctx["_neon_runtime"])
 
         def create_schemes(ctx: dict[str, object]) -> nn.Dictionary:
-            return cast(nfb.RunTime, ctx["_neon_runtime"]).fv_schemes_dict
+            return cast(nn.Dictionary, cast(nfb.RunTime, ctx["_neon_runtime"]).fv_schemes_dict)
 
         def alias_mesh(ctx: dict[str, object]) -> nfb.MeshAdapter:
             # The adapter's MeshAdapter *is* a Foam::fvMesh (see runtime.cpp), so
@@ -179,7 +179,10 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             # Volume nu for the explicit dev2 viscous-stress term (nuEff/nut
             # come from the turbulence model below).
             rt = ctx["_neon_runtime"]
-            return nfb.create_uniform_volume_field(rt, "nu", nfb.read_transport_viscosity(rt))
+            return cast(
+                nn.ScalarVolumeField,
+                nfb.create_uniform_volume_field(rt, "nu", nfb.read_transport_viscosity(rt)),
+            )
 
         def create_turbulence(ctx: dict[str, object]) -> NeoNHandle:
             # Runtime-selected turbulence model (per constant/turbulenceProperties):

@@ -627,7 +627,7 @@ def continuity(
 
         # adjustPhi balances the global flux, which only means anything relative to
         # the mesh motion — hence the bracket. It stays behind the same
-        # needReference() guard native uses: the pair is not bit-exact.
+        # needReference() guard native uses: the pair restores phiHbyA only to round-off.
         if needsRef:
             fvc.makeRelative(phiHbyA, U)
         pyf.adjustPhi(phiHbyA, U, p_rgh)

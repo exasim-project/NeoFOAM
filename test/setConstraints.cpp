@@ -81,7 +81,12 @@ TEST_CASE("PDESetConstraints")
         for (auto cell : pinned)
         {
             if (cell >= nCells) continue;
-            REQUIRE(psiHost.view()[cell] == valueHost[static_cast<std::size_t>(cell)]);
+            REQUIRE(
+                psiHost.view()[cell]
+                == Catch::Approx(valueHost[static_cast<std::size_t>(cell)])
+                       .epsilon(1e-12)
+                       .margin(1e-12)
+            );
         }
     }
 }

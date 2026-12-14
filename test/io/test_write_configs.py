@@ -7,7 +7,7 @@
 so multi-owner files (e.g. ``constant/transportProperties`` from both
 ``TransportPropertiesConfig`` and ``BoussinesqConfig``) keep every contribution.
 An existing file is edited entry by entry against what each config reads back
-from it, so regex keys survive and an untouched case is left byte-identical; the
+from it, so regex keys survive and an untouched case is left unchanged; the
 edit cases are copies of ``cases/regex_keys`` and of pitzDaily, whose
 ``"(U|nuTilda)"`` solver key is the realistic pattern. Writing goes through pybFoam.
 """
@@ -250,7 +250,7 @@ def _solvers(case: Path) -> Any:
 
 
 @pytest.mark.parametrize("file", ["system/fvSolution", "system/fvSchemes"])
-def test_write_configs_leaves_an_untouched_case_byte_identical(tmp_path: Path, file: str) -> None:
+def test_write_configs_leaves_an_untouched_case_unchanged(tmp_path: Path, file: str) -> None:
     """pitzDaily spells ``"(U|nuTilda)"`` and ``"dotInterpolate(S,U_0)"`` as quoted regex keys."""
     case = _copied(_PITZ_DAILY, tmp_path)
     before = (case / file).read_bytes()

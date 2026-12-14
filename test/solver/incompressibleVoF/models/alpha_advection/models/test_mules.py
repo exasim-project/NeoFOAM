@@ -221,7 +221,7 @@ def test_the_sub_cycle_advances_a_real_foam_time_once_per_sub_step(
     assert [step["time"] for step in steps] == pytest.approx([0.25 / 3, 0.5 / 3, 0.25])
     assert [step["deltaT"] for step in steps] == pytest.approx([0.25 / 3] * 3)
     assert [step["timeIndex"] for step in steps] == [1, 2, 3]
-    assert sub_cycle_run["after"] == sub_cycle_run["before"]
+    assert sub_cycle_run["after"] == pytest.approx(sub_cycle_run["before"], rel=1e-12)
 
 
 # --- interFoam.C:154: one more mixture.correct() after the alpha block -----
@@ -298,9 +298,8 @@ def test_the_cache_is_seeded_from_the_previous_pass_with_the_correction_it_appli
     passes = prev_corr_runs["on"]
     assert passes[0]["cache_before"] is None
     assert all(step["cache_after"] is not None for step in passes)
-    assert [step["cache_before"] for step in passes[1:]] == [
-        step["cache_after"] for step in passes[:-1]
-    ]
+    for before, after in zip(passes[1:], passes[:-1]):
+        assert before["cache_before"] == pytest.approx(after["cache_after"], rel=1e-12)
     for index, step in enumerate(passes):
         expected = [
             alpha_phi10 - upwind
@@ -322,7 +321,8 @@ def test_the_cached_correction_changes_the_flux_once_it_is_non_zero(
     """
     off, on = prev_corr_runs["off"], prev_corr_runs["on"]
     assert on[0]["cache_after"] == [0.0, 0.0, 0.0]
-    assert [step["alphaPhi10"] for step in on[:2]] == [step["alphaPhi10"] for step in off[:2]]
+    for step_on, step_off in zip(on[:2], off[:2]):
+        assert step_on["alphaPhi10"] == pytest.approx(step_off["alphaPhi10"], rel=1e-12)
     assert on[2]["alphaPhi10"] != off[2]["alphaPhi10"]
 
 

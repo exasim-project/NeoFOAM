@@ -44,7 +44,7 @@ import pytest
 from solver.incompressibleFluid.case_presets import lid_driven_cavity
 from solver.incompressibleFluid.solved_case import CAVITY_TEMPLATE
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, from_template
+from neofoam.tooling.casebuild import CaseDir, block_mesh, configs, from_template, patch
 
 _DRIVER = Path(__file__).parent / "_sampling_driver.py"
 
@@ -66,7 +66,10 @@ _SPEED_RTOL = 1e-8
 def sampled(tmp_path_factory: pytest.TempPathFactory) -> dict[str, float]:
     """Every pipeline of ``_sampling_driver`` evaluated once on a meshed cavity."""
     case: CaseDir = (
-        from_template(CAVITY_TEMPLATE) | configs(*lid_driven_cavity()) | block_mesh()
+        from_template(CAVITY_TEMPLATE)
+        | configs(*lid_driven_cavity())
+        | patch("system/controlDict", writePrecision=16)
+        | block_mesh()
     ).build_at(tmp_path_factory.mktemp("sampling") / "cavity")
     out = case.path / "sampled.json"
 

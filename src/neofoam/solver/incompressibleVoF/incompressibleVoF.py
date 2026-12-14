@@ -70,7 +70,7 @@ def compute_alpha_courant_number(
     A pure-Python transcription of OpenFOAM's ``alphaCourantNo.H``: like the flow
     CFL number but the per-cell face-flux sum is masked to near-interface *cells*
     (``interfaceProperties::nearInterface()``) before the reduction. The ``pos0``
-    mask is exactly 0/1, so the result is bitwise-identical to the native routine.
+    mask is exactly 0/1, so the result matches the native routine to round-off.
 
     Returns ``(alphaCoNum, meanAlphaCo)``.
     """

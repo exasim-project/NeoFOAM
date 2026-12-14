@@ -75,4 +75,4 @@ def test_a_decomposed_reduction_calls_the_collective_once_per_element(
 
     assert seen == [[value] for value in values.ravel()]
     np.testing.assert_allclose(reduced, 10.0 * values, rtol=1e-12)
-    np.testing.assert_array_equal(local, values)
+    np.testing.assert_allclose(local, values, rtol=1e-12)

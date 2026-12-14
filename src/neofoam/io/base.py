@@ -164,7 +164,7 @@ class BaseConfig(BaseModel):
         An existing OpenFOAM file is diffed against the entries it spells: only
         changed entries are written, by their literal key (one the file lacks only
         if this config set it explicitly), so regex entries survive and an
-        unchanged config leaves the file byte-identical.
+        unchanged config leaves the file as it was.
 
         Args:
             case_dir: Directory to save the configuration file or explicit file path

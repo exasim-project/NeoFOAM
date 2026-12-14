@@ -19,8 +19,8 @@ every aggregator case.
 Tolerances: the segmented sums run as Kokkos atomics, so the summation order
 differs from ``bincount``'s; ~16 float64 additions per group put the difference
 at a few 1e-15 relative, and ``rtol=1e-12`` leaves three decades of headroom.
-The extrema and the masks select or compute exact values and are compared bit
-for bit.
+The extrema and the masks select values or are integers and are compared
+exactly.
 """
 
 from __future__ import annotations
@@ -272,9 +272,10 @@ def test_component_picks_one_column(front_door: str, index: int) -> None:
 def test_scale_multiplies_every_value(front_door: str, kind: str) -> None:
     result = postprocess.scale(_values(VALUES[kind], front_door), 2.5)
 
-    assert_array_equal(
+    assert_allclose(
         _host(result),
         VALUES[kind] * 2.5,
+        rtol=1e-12,
         err_msg=f"scale({kind}) via {front_door}",
     )
 

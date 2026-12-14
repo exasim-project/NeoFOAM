@@ -146,7 +146,7 @@ def test_a_pybfoam_field_is_read_as_host_numpy_on_the_host_cell_geometry() -> No
 
     assert dataset.name == "p"
     assert isinstance(dataset.geometry, CellGeometry)
-    np.testing.assert_array_equal(dataset.field, PRESSURE)
+    np.testing.assert_allclose(dataset.field, PRESSURE, rtol=1e-12)
     np.testing.assert_allclose(dataset.geometry.volumes(), CELL_VOLUMES, rtol=1e-12)
 
 

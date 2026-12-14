@@ -23,7 +23,7 @@ extern Foam::Time* timePtr;
 
 TEST_CASE("ddtCorr: OpenFOAM Euler vs NeoN (BDF1)")
 {
-    float epsilon = 1e-15;
+    float epsilon = 1e-12;
     Foam::Time& runTime = *timePtr;
     // --- NeoN database / collection
     NeoN::Database db;

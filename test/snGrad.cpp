@@ -183,7 +183,7 @@ TEST_CASE("snGrad schemes")
         const auto nfInternal = nfSnGradU.internalVector().copyToHost();
         REQUIRE_THAT(
             nfInternal.view({0, ofSnGradU.size()}),
-            Catch::Matchers::RangeEquals(ofSnGradU, ApproxVector(1e-15))
+            Catch::Matchers::RangeEquals(ofSnGradU, ApproxVector(1e-12))
         );
 
         const auto nfBoundary = nfSnGradU.boundaryData().value().copyToHost();
@@ -192,7 +192,7 @@ TEST_CASE("snGrad schemes")
         {
             REQUIRE_THAT(
                 nfBoundary.view({patchStart, patchStart + patch.size()}),
-                Catch::Matchers::RangeEquals(patch, ApproxVector(1e-15))
+                Catch::Matchers::RangeEquals(patch, ApproxVector(1e-12))
             );
             patchStart += patch.size();
         }

@@ -7,8 +7,8 @@ This is the property that made the seam safe to add to the shared NeoN
 algorithms: a case that activates no rotating-frame model must assemble exactly
 the equations ``simpleAlgorithm`` / ``pimpleAlgorithm`` wrote before the hooks
 existed. For ``terms`` that means an ``Expression`` carrying no operator at all
-(``size() == 0``), which is what makes ``+ ext.terms(U)`` a bit-identical
-addition to the momentum sum; for ``predicted_flux`` it means the very flux
+(``size() == 0``), which is what makes ``+ ext.terms(U)`` leave the momentum
+sum unchanged; for ``predicted_flux`` it means the very flux
 object the algorithm passed in (asserted by identity, not equality).
 
 The fields here are real ``VolumeField``s on a single-cell mesh, not stand-ins:
