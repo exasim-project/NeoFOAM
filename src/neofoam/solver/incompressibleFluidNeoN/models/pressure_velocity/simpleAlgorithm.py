@@ -186,13 +186,17 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     """Lazy initializers for the NeoN SIMPLE state (see pimpleAlgorithm)."""
 
     def create_p(context: dict[str, object]) -> nn.ScalarVolumeField:
-        return nfb.read_scalar_volume_field(context["_neon_runtime"], "p")
+        return cast(
+            nn.ScalarVolumeField, nfb.read_scalar_volume_field(context["_neon_runtime"], "p")
+        )
 
     def create_u(context: dict[str, object]) -> nn.VectorVolumeField:
-        return nfb.read_vector_volume_field(context["_neon_runtime"], "U")
+        return cast(
+            nn.VectorVolumeField, nfb.read_vector_volume_field(context["_neon_runtime"], "U")
+        )
 
     def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
-        return nfb.create_phi(context["_neon_runtime"], "U")
+        return cast(nn.ScalarSurfaceField, nfb.create_phi(context["_neon_runtime"], "U"))
 
     def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
         return SimpleFvSolution.load_relaxation_factors()

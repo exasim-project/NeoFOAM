@@ -28,6 +28,8 @@ Example::
         return nn.exp.source(my_runtime.acceleration(U))
 """
 
+from typing import cast
+
 import neon._neon as nn  # NeoN Python bindings
 
 from neofoam.framework.model import Extension, Kind, fold
@@ -73,7 +75,7 @@ def terms(U: nn.VectorVolumeField, contributions: list[object]) -> nn.Expression
     term that belongs on native's right-hand side (``== source``) returns
     ``negated(term)``.
     """
-    return fold(zero_expression(U), contributions)
+    return cast(nn.ExpressionVector, fold(zero_expression(U), contributions))
 
 
 @momentum_extension.defines
@@ -97,6 +99,7 @@ def predicted_flux(phiHbyA: nn.ScalarSurfaceField) -> nn.ScalarSurfaceField:
     compose the way native stacks the calls; a contribution returning ``None``
     passes the flux through untouched.
     """
+    return phiHbyA
 
 
 @pressure_extension.defines
