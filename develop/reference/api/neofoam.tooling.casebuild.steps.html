@@ -659,13 +659,27 @@
         <article role="main" id="furo-main-content">
           <section id="module-neofoam.tooling.casebuild.steps">
 <span id="neofoam-tooling-casebuild-steps"></span><h1>neofoam.tooling.casebuild.steps<a class="headerlink" href="#module-neofoam.tooling.casebuild.steps" title="Link to this heading">¶</a></h1>
-<p>The built-in case-build steps: <code class="docutils literal notranslate"><span class="pre">patch</span></code>, <code class="docutils literal notranslate"><span class="pre">configs</span></code> (meshing lives in <code class="docutils literal notranslate"><span class="pre">meshing.py</span></code>).</p>
+<p>The built-in case-build steps: <code class="docutils literal notranslate"><span class="pre">patch</span></code>, <code class="docutils literal notranslate"><span class="pre">write</span></code>, <code class="docutils literal notranslate"><span class="pre">copy</span></code>, <code class="docutils literal notranslate"><span class="pre">configs</span></code>.</p>
 <p>Each is a free function returning a <a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.Step" title="neofoam.tooling.casebuild.pipeline.Step"><code class="xref py py-data docutils literal notranslate"><span class="pre">Step</span></code></a>
-(<code class="docutils literal notranslate"><span class="pre">Callable[[CaseDir],</span> <span class="pre">None]</span></code>) so it can be injected into a pipeline with <code class="docutils literal notranslate"><span class="pre">|</span></code>.</p>
+(<code class="docutils literal notranslate"><span class="pre">Callable[[CaseDir],</span> <span class="pre">None]</span></code>) so it can be injected into a pipeline with <code class="docutils literal notranslate"><span class="pre">|</span></code>.
+Meshing steps live in <code class="docutils literal notranslate"><span class="pre">meshing.py</span></code>.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="neofoam.tooling.casebuild.steps.configs">
 <span class="sig-prename descclassname"><span class="pre">neofoam.tooling.casebuild.steps.</span></span><span class="sig-name descname"><span class="pre">configs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">instances</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BaseModel</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir" title="neofoam.tooling.casebuild.pipeline.CaseDir"><span class="pre">CaseDir</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/tooling/casebuild/steps.html#configs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.tooling.casebuild.steps.configs" title="Link to this definition">¶</a></dt>
 <dd><p>Write pydantic case configs to disk via <a class="reference internal" href="neofoam.io.write_configs.html#neofoam.io.write_configs" title="neofoam.io.write_configs"><code class="xref py py-func docutils literal notranslate"><span class="pre">neofoam.io.write_configs()</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neofoam.tooling.casebuild.steps.copy">
+<span class="sig-prename descclassname"><span class="pre">neofoam.tooling.casebuild.steps.</span></span><span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">src</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rel_dest</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir" title="neofoam.tooling.casebuild.pipeline.CaseDir"><span class="pre">CaseDir</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/tooling/casebuild/steps.html#copy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.tooling.casebuild.steps.copy" title="Link to this definition">¶</a></dt>
+<dd><p>Copy the file or directory <em>src</em> to <em>rel_dest</em> in the case.</p>
+<p>Use it for a committed file the pipeline’s start lacks: an own-geometry
+<code class="docutils literal notranslate"><span class="pre">blockMeshDict</span></code>, an STL, a YAML declaration. A file replaces the one at
+<em>rel_dest</em>; a directory is merged into <em>rel_dest</em>, so <code class="docutils literal notranslate"><span class="pre">copy(overlay,</span> <span class="pre">&quot;.&quot;)</span></code>
+lays an overlay directory over the whole case:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">copy</span><span class="p">(</span><span class="n">CASES</span> <span class="o">/</span> <span class="s2">"duct"</span> <span class="o">/</span> <span class="s2">"system"</span> <span class="o">/</span> <span class="s2">"blockMeshDict"</span><span class="p">,</span> <span class="s2">"system/blockMeshDict"</span><span class="p">)</span>
+</pre></div>
+</div>
 </dd></dl>
 
 <dl class="py function">
@@ -681,9 +695,30 @@ dotted keys addressing sub-dicts, e.g.
 <code class="docutils literal notranslate"><span class="pre">patch(&quot;system/fvSolution&quot;,</span> <span class="pre">**{&quot;PIMPLE.nCorrectors&quot;:</span> <span class="pre">2})</span></code>; a double-quoted
 regex key is one literal segment, dots included, and addresses that regex
 entry itself (<code class="docutils literal notranslate"><span class="pre">patch(...,</span> <span class="pre">**{'relaxationFactors.equations.&quot;(U|k)&quot;':</span> <span class="pre">0.7})</span></code>);
-a bare key addresses only the literal entry. Removing an absent key is a
+a bare key addresses only the literal entry. Regex keys stay patchable for the
+existing cases that use them; templates hold none. Removing an absent key is a
 no-op. The file’s format (OpenFOAM / JSON / YAML) is chosen by suffix –
 see <code class="xref py py-class docutils literal notranslate"><span class="pre">neofoam.io.DictFile</span></code>.</p>
+<p>The file must exist: a misspelt path fails here instead of creating a file
+the solver never reads. Create a file with <a class="reference internal" href="#neofoam.tooling.casebuild.steps.write" title="neofoam.tooling.casebuild.steps.write"><code class="xref py py-func docutils literal notranslate"><span class="pre">write()</span></code></a> or <a class="reference internal" href="#neofoam.tooling.casebuild.steps.copy" title="neofoam.tooling.casebuild.steps.copy"><code class="xref py py-func docutils literal notranslate"><span class="pre">copy()</span></code></a>.</p>
+<p>An OpenFOAM file is read with its macros expanded and written back whole, so
+patching one that holds a <code class="docutils literal notranslate"><span class="pre">$var</span></code> or a <code class="docutils literal notranslate"><span class="pre">#include</span></code>-style directive raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of silently inlining it: templates spell every entry out.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neofoam.tooling.casebuild.steps.write">
+<span class="sig-prename descclassname"><span class="pre">neofoam.tooling.casebuild.steps.</span></span><span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rel_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">content</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">object</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir" title="neofoam.tooling.casebuild.pipeline.CaseDir"><span class="pre">CaseDir</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/tooling/casebuild/steps.html#write"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.tooling.casebuild.steps.write" title="Link to this definition">¶</a></dt>
+<dd><p>Write the whole file at <em>rel_path</em>, replacing it if it exists.</p>
+<p>Use it for a file the start of the pipeline lacks (<code class="docutils literal notranslate"><span class="pre">constant/dynamicMeshDict</span></code>,
+<code class="docutils literal notranslate"><span class="pre">system/fvOptions</span></code>) or one a test replaces as a whole; <a class="reference internal" href="#neofoam.tooling.casebuild.steps.patch" title="neofoam.tooling.casebuild.steps.patch"><code class="xref py py-func docutils literal notranslate"><span class="pre">patch()</span></code></a> edits
+entries of an existing file, <a class="reference internal" href="#neofoam.tooling.casebuild.steps.copy" title="neofoam.tooling.casebuild.steps.copy"><code class="xref py py-func docutils literal notranslate"><span class="pre">copy()</span></code></a> brings a committed one. A <code class="docutils literal notranslate"><span class="pre">str</span></code> is
+written as it is. A mapping is written as the entries of a new dictionary, keyed
+as in <a class="reference internal" href="#neofoam.tooling.casebuild.steps.patch" title="neofoam.tooling.casebuild.steps.patch"><code class="xref py py-func docutils literal notranslate"><span class="pre">patch()</span></code></a>; an OpenFOAM file gets a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> header (<code class="docutils literal notranslate"><span class="pre">class</span>
+<span class="pre">dictionary</span></code>), which a <code class="docutils literal notranslate"><span class="pre">FoamFile</span></code> entry of the mapping replaces:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">write</span><span class="p">(</span><span class="s2">"constant/dynamicMeshDict"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"dynamicFvMesh"</span><span class="p">:</span> <span class="s2">"staticFvMesh"</span><span class="p">})</span>
+</pre></div>
+</div>
 </dd></dl>
 
 </section>
@@ -745,7 +780,9 @@ see <code class="xref py py-class docutils literal notranslate"><span class="pre
             <ul>
 <li><a class="reference internal" href="#">neofoam.tooling.casebuild.steps</a><ul>
 <li><a class="reference internal" href="#neofoam.tooling.casebuild.steps.configs"><code class="docutils literal notranslate"><span class="pre">configs()</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.tooling.casebuild.steps.copy"><code class="docutils literal notranslate"><span class="pre">copy()</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.tooling.casebuild.steps.patch"><code class="docutils literal notranslate"><span class="pre">patch()</span></code></a></li>
+<li><a class="reference internal" href="#neofoam.tooling.casebuild.steps.write"><code class="docutils literal notranslate"><span class="pre">write()</span></code></a></li>
 </ul>
 </li>
 </ul>

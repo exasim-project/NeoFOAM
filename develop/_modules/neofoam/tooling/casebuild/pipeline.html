@@ -669,6 +669,12 @@
 
 <span class="sd">    base = (from_template(src) | mesh()).build_at(tmp / "base")</span>
 <span class="sd">    variant = (base | patch("system/controlDict", endTime=0.1)).build_at(tmp / "variant")</span>
+
+<span class="sd">A reusable set of modifications is a pipeline of steps started from :func:`empty`;</span>
+<span class="sd">``a | b`` appends ``b``'s steps to ``a``::</span>
+
+<span class="sd">    short_run = empty() | patch("system/controlDict", endTime=0.1)</span>
+<span class="sd">    case = (from_template(src) | short_run).build_at(tmp)</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -698,20 +704,19 @@
 
     <span class="n">path</span><span class="p">:</span> <span class="n">Path</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__or__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="s2">"Step"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__or__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="s2">"Step"</span><span class="p">,</span> <span class="s2">"Pipeline"</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Fork: a new pipeline that copies this case, then applies *step*."""</span>
-        <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_copy_from</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">),</span> <span class="p">(</span><span class="n">step</span><span class="p">,))</span>
+        <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_copy_from</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">))</span> <span class="o">|</span> <span class="n">step</span>
 
 <div class="viewcode-block" id="CaseDir.read_field">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir.read_field">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">read_field</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">time</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latest"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"np.ndarray[Any, Any]"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Read field *name*'s internal field back as a numpy array.</span>
 
-<span class="sd">        Delegates to :func:`neofoam.tooling.casebuild.reader.read_field`, which runs</span>
-<span class="sd">        the read in a fresh subprocess (constructing ``Foam::Time`` twice in one</span>
-<span class="sd">        interpreter corrupts OpenFOAM global state). Imported lazily so ``pipeline.py``</span>
-<span class="sd">        stays free of numpy/subprocess at module top — reading is a separate concern</span>
-<span class="sd">        from building.</span>
+<span class="sd">        A one-field :func:`neofoam.tooling.casebuild.open_fields`, read in this</span>
+<span class="sd">        process; use ``open_fields`` to read several fields of one time. Imported</span>
+<span class="sd">        lazily so ``pipeline.py`` stays free of numpy/pybFoam at module top — reading</span>
+<span class="sd">        is a separate concern from building.</span>
 <span class="sd">        """</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.reader</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_field</span>  <span class="c1"># noqa: PLC0415  # reader cycle</span>
 
@@ -733,9 +738,18 @@
     <span class="n">start</span><span class="p">:</span> <span class="n">Start</span>
     <span class="n">steps</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Step</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__or__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="n">Step</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return a new pipeline with *step* appended."""</span>
-        <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">start</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">steps</span> <span class="o">+</span> <span class="p">(</span><span class="n">step</span><span class="p">,))</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__or__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Step</span><span class="p">,</span> <span class="s2">"Pipeline"</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return a new pipeline with *step*, or the steps of an ``empty()`` pipeline, appended."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">Pipeline</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">start</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">steps</span> <span class="o">+</span> <span class="p">(</span><span class="n">step</span><span class="p">,))</span>
+        <span class="k">if</span> <span class="n">step</span><span class="o">.</span><span class="n">start</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">_skeleton</span><span class="p">:</span>
+            <span class="c1"># Only empty() runs nothing on a case that already exists: a template or a</span>
+            <span class="c1"># fork composed here would overwrite the steps before it.</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"only a pipeline that starts from empty() composes onto another; "</span>
+                <span class="s2">"bring a template's files in with copy(src, dest)"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">start</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">steps</span> <span class="o">+</span> <span class="n">step</span><span class="o">.</span><span class="n">steps</span><span class="p">)</span>
 
 <div class="viewcode-block" id="Pipeline.build_at">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.Pipeline.build_at">[docs]</a>
@@ -758,16 +772,17 @@
     <span class="k">return</span> <span class="n">start</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_skeleton</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Create the bare ``system/``, ``constant/`` and ``0/`` directories."""</span>
+    <span class="k">for</span> <span class="n">sub</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"system"</span><span class="p">,</span> <span class="s2">"constant"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">):</span>
+        <span class="p">(</span><span class="n">dest</span> <span class="o">/</span> <span class="n">sub</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="empty">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.empty">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">empty</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Pipeline</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Start from a bare skeleton — ``system/``, ``constant/``, ``0/`` and nothing else."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">sub</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"system"</span><span class="p">,</span> <span class="s2">"constant"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">):</span>
-            <span class="p">(</span><span class="n">dest</span> <span class="o">/</span> <span class="n">sub</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">start</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_skeleton</span><span class="p">)</span></div>
 
 
 

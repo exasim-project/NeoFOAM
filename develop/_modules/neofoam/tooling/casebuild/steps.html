@@ -654,25 +654,61 @@
 <span></span><span class="c1"># SPDX-License-Identifier: GPL-3.0-or-later</span>
 <span class="c1"># SPDX-FileCopyrightText: 2026 NeoFOAM authors</span>
 
-<span class="sd">"""The built-in case-build steps: ``patch``, ``configs`` (meshing lives in ``meshing.py``).</span>
+<span class="sd">"""The built-in case-build steps: ``patch``, ``write``, ``copy``, ``configs``.</span>
 
 <span class="sd">Each is a free function returning a :data:`~neofoam.tooling.casebuild.pipeline.Step`</span>
 <span class="sd">(``Callable[[CaseDir], None]``) so it can be injected into a pipeline with ``|``.</span>
+<span class="sd">Meshing steps live in ``meshing.py``.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">DictFile</span><span class="p">,</span> <span class="n">write_configs</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io.strategies.openfoam_strategy</span><span class="w"> </span><span class="kn">import</span> <span class="n">foam_header</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.pipeline</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">Step</span>
 
 <span class="c1"># One address segment: a double-quoted OpenFOAM regex key, or a run without dots.</span>
 <span class="n">_SEGMENT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'"[^"]*"|[^.]+'</span><span class="p">)</span>
+
+<span class="c1"># Comments and quoted strings (regex keys among them), which may hold a "$" or "#" as text.</span>
+<span class="n">_COMMENT_OR_STRING</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'//[^\n]*|/\*.*?\*/|"(?:</span><span class="se">\\</span><span class="s1">.|[^"</span><span class="se">\\</span><span class="s1">])*"'</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span><span class="p">)</span>
+
+<span class="c1"># Outside comments and strings, OpenFOAM reads a "$" or "#" that a non-space follows as a</span>
+<span class="c1"># variable, a directive or a verbatim block ("$..a", "${...}", "#include", "#{"); refusing</span>
+<span class="c1"># them all keeps the scanner from having to list the forms.</span>
+<span class="n">_MACRO</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[$#]\S+"</span><span class="p">)</span>
+
+<span class="c1"># A quoted keyword is read the same way when it starts with "$" or "#" ("$a" 2; or "#?q" 4;),</span>
+<span class="c1"># unlike a quoted value. A keyword starts the file or follows a ";", "{" or "}".</span>
+<span class="n">_QUOTED_MACRO_KEY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'(?:\A|[;</span><span class="si">{}</span><span class="s1">])\s*("[$#](?:</span><span class="se">\\</span><span class="s1">.|[^"</span><span class="se">\\</span><span class="s1">])*")'</span><span class="p">)</span>
+
+<span class="c1">#: What an empty file of a native format holds; any other suffix is an OpenFOAM dictionary.</span>
+<span class="n">_EMPTY_NATIVE</span> <span class="o">=</span> <span class="p">{</span><span class="s2">".json"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{}</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="s2">".yaml"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">".yml"</span><span class="p">:</span> <span class="s2">""</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_require_no_macro</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise if the OpenFOAM file at *path* holds a macro, which a rewrite expands or aborts on."""</span>
+    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">_EMPTY_NATIVE</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">_COMMENT_OR_STRING</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span>
+        <span class="k">lambda</span> <span class="n">found</span><span class="p">:</span> <span class="n">found</span><span class="o">.</span><span class="n">group</span><span class="p">()</span> <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">group</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s1">'"'</span><span class="p">)</span> <span class="k">else</span> <span class="s2">" "</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
+    <span class="p">)</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">_QUOTED_MACRO_KEY</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="n">bare</span> <span class="o">=</span> <span class="n">_MACRO</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">_COMMENT_OR_STRING</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">" "</span><span class="p">,</span> <span class="n">text</span><span class="p">))</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span> <span class="k">else</span> <span class="n">bare</span><span class="o">.</span><span class="n">group</span><span class="p">()</span> <span class="k">if</span> <span class="n">bare</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: holds </span><span class="si">{</span><span class="n">found</span><span class="si">!r}</span><span class="s2">, which OpenFOAM expands or aborts on when patch "</span>
+            <span class="s2">"rewrites the file; write the entries out in the template"</span>
+        <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_addr</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
@@ -702,20 +738,97 @@
 <span class="sd">    ``patch("system/fvSolution", **{"PIMPLE.nCorrectors": 2})``; a double-quoted</span>
 <span class="sd">    regex key is one literal segment, dots included, and addresses that regex</span>
 <span class="sd">    entry itself (``patch(..., **{'relaxationFactors.equations."(U|k)"': 0.7})``);</span>
-<span class="sd">    a bare key addresses only the literal entry. Removing an absent key is a</span>
+<span class="sd">    a bare key addresses only the literal entry. Regex keys stay patchable for the</span>
+<span class="sd">    existing cases that use them; templates hold none. Removing an absent key is a</span>
 <span class="sd">    no-op. The file's format (OpenFOAM / JSON / YAML) is chosen by suffix --</span>
 <span class="sd">    see :class:`neofoam.io.DictFile`.</span>
+
+<span class="sd">    The file must exist: a misspelt path fails here instead of creating a file</span>
+<span class="sd">    the solver never reads. Create a file with :func:`write` or :func:`copy`.</span>
+
+<span class="sd">    An OpenFOAM file is read with its macros expanded and written back whole, so</span>
+<span class="sd">    patching one that holds a ``$var`` or a ``#include``-style directive raises</span>
+<span class="sd">    ``ValueError`` instead of silently inlining it: templates spell every entry out.</span>
 <span class="sd">    """</span>
     <span class="n">merged</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">overrides</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">}</span>
     <span class="n">removals</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">remove</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">d</span> <span class="o">=</span> <span class="n">DictFile</span><span class="p">(</span><span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">rel_path</span><span class="p">)</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">rel_path</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: patch edits an existing file; create it with write() or copy()"</span>
+            <span class="p">)</span>
+        <span class="n">_require_no_macro</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">DictFile</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">merged</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="n">d</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">_addr</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="n">value</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">removals</span><span class="p">:</span>
             <span class="n">d</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">_addr</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
         <span class="n">d</span><span class="o">.</span><span class="n">write</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">step</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_empty_text</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The text of an empty dictionary file at *path*: OpenFOAM's starts with its header."""</span>
+    <span class="n">native</span> <span class="o">=</span> <span class="n">_EMPTY_NATIVE</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">native</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">native</span>
+    <span class="n">entries</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">;</span><span class="se">\n</span><span class="s2">"</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">foam_header</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"FoamFile</span><span class="se">\n{{\n</span><span class="si">{</span><span class="n">entries</span><span class="si">}</span><span class="se">}}\n</span><span class="s2">"</span>
+
+
+<div class="viewcode-block" id="write">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.steps.html#neofoam.tooling.casebuild.steps.write">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="n">rel_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write the whole file at *rel_path*, replacing it if it exists.</span>
+
+<span class="sd">    Use it for a file the start of the pipeline lacks (``constant/dynamicMeshDict``,</span>
+<span class="sd">    ``system/fvOptions``) or one a test replaces as a whole; :func:`patch` edits</span>
+<span class="sd">    entries of an existing file, :func:`copy` brings a committed one. A ``str`` is</span>
+<span class="sd">    written as it is. A mapping is written as the entries of a new dictionary, keyed</span>
+<span class="sd">    as in :func:`patch`; an OpenFOAM file gets a ``FoamFile`` header (``class</span>
+<span class="sd">    dictionary``), which a ``FoamFile`` entry of the mapping replaces::</span>
+
+<span class="sd">        write("constant/dynamicMeshDict", {"dynamicFvMesh": "staticFvMesh"})</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">rel_path</span>
+        <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">_empty_text</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+        <span class="n">patch</span><span class="p">(</span><span class="n">rel_path</span><span class="p">,</span> <span class="n">content</span><span class="p">)(</span><span class="n">case</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">step</span></div>
+
+
+
+<div class="viewcode-block" id="copy">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.steps.html#neofoam.tooling.casebuild.steps.copy">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">copy</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">rel_dest</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Copy the file or directory *src* to *rel_dest* in the case.</span>
+
+<span class="sd">    Use it for a committed file the pipeline's start lacks: an own-geometry</span>
+<span class="sd">    ``blockMeshDict``, an STL, a YAML declaration. A file replaces the one at</span>
+<span class="sd">    *rel_dest*; a directory is merged into *rel_dest*, so ``copy(overlay, ".")``</span>
+<span class="sd">    lays an overlay directory over the whole case::</span>
+
+<span class="sd">        copy(CASES / "duct" / "system" / "blockMeshDict", "system/blockMeshDict")</span>
+<span class="sd">    """</span>
+    <span class="n">source</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">src</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">dest</span> <span class="o">=</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="n">rel_dest</span>
+        <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copytree</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">dirs_exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="n">dest</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">step</span></div>
 
