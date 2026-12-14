@@ -11,7 +11,7 @@ import pybFoam as pyf
 from pydantic import TypeAdapter, ValidationError
 
 from neofoam import neofoam_bindings as nfb
-from neofoam.io.strategies.openfoam_strategy import foam_key
+from neofoam.io import to_neon
 from neofoam.linear_solvers import SOLVERS, Keyed, RunsOnGinkgo, find_plugin
 from neofoam.linear_solvers.ginkgo.solvers import check_config_file
 
@@ -40,22 +40,6 @@ def _read_block(settings: Any) -> dict[str, Any]:
     return {key: _read_leaf(settings, key) for key in settings.keys()}
 
 
-def _to_neon(values: dict[str, Any], target: Any) -> Any:
-    """``target`` filled with ``values``, keeping each value's type."""
-    inserters = {
-        str: target.insert_string,
-        int: target.insert_int,
-        float: target.insert_double,
-        bool: target.insert_bool,
-    }
-    for key, value in values.items():
-        if isinstance(value, dict):
-            target.insert_dict(key, _to_neon(value, type(target)()))
-        else:
-            inserters[type(value)](key, value)
-    return target
-
-
 def _ginkgo_block(settings: Any) -> Optional[RunsOnGinkgo]:
     """The Ginkgo plugin of one block, ``None`` for a block left to the mapper as written."""
     if settings.contains("configFile"):
@@ -76,24 +60,13 @@ def _ginkgo_block(settings: Any) -> Optional[RunsOnGinkgo]:
         return None
 
 
-def _selected_keys(solvers: Any, fields: tuple[str, ...]) -> list[str]:
-    """The keys of ``solvers`` that ``fields`` select, each once, as OpenFOAM selects them."""
-    keys = list(solvers.keys())
-    # pybFoam matches a name as OpenFOAM does: the literal key, else the last regex key
-    # (a quoted one). Each key holds its position, which gives the NeoN key back.
-    index = pyf.dictionary()
-    for position, key in enumerate(keys):
-        index.set(foam_key(key), position)
-    return list(dict.fromkeys(keys[index.get[int](name)] for name in fields if index.found(name)))
-
-
 def build_neon_solver_settings(solvers: Any, fields: Iterable[str]) -> None:
     """Convert the ``solvers`` entries of ``fields`` to NeoN solver dictionaries, in place.
 
     Call it once at NeoN solver start with the fields the solver reads. The block each
-    of them selects (its own key, else the regex key OpenFOAM matches it by) is read as
-    the Ginkgo plugin it names, an OpenFOAM name as its equivalent (``openfoam_aliases``),
-    and becomes that plugin's ``as_ginkgo_json``.
+    of them has under its literal name (NeoN holds no regex keys; a field without one
+    is skipped) is read as the Ginkgo plugin it names, an OpenFOAM name as its
+    equivalent (``openfoam_aliases``), and becomes that plugin's ``as_ginkgo_json``.
     The deprecated NeoN mapper finishes the entry each field selects: the controls as
     Ginkgo criteria, the report label and, for a block without a Ginkgo plugin, the
     translation. The file is not touched. A ``configFile`` anywhere but alone on
@@ -106,9 +79,11 @@ def build_neon_solver_settings(solvers: Any, fields: Iterable[str]) -> None:
     """
     fields = tuple(fields)
     distributed = bool(pyf.Pstream.parRun()) and int(pyf.Pstream.nProcs()) > 1
-    for key in _selected_keys(solvers, fields):
-        block = _ginkgo_block(solvers.subDict(key))
+    for field in fields:
+        if not solvers.contains(field):
+            continue
+        block = _ginkgo_block(solvers.subDict(field))
         if block is not None:
-            solvers.insert_dict(key, _to_neon(block.as_ginkgo_json(distributed), type(solvers)()))
+            solvers.insert_dict(field, to_neon(block.as_ginkgo_json(distributed), type(solvers)()))
     for field in fields:
         nfb.map_solver_settings(solvers, field)

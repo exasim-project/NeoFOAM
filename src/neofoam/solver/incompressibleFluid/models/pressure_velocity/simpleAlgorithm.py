@@ -31,6 +31,7 @@ from pybFoam import (
 
 from neofoam import telemetry
 from neofoam.algorithms import PressureReference
+from neofoam.algorithms.pressure_reference import PressureReferenceConfig
 from neofoam.fields import (
     CalculatedBC,
     CyclicBC,
@@ -59,6 +60,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label
 
 from ..incompressibleFluidModel import Model
 from .control_factory import create_simple_control
@@ -72,11 +74,10 @@ SimpleFvSolution = simple.config(fvSolution)
 
 # Optional SIMPLE control keys read straight from ``system/fvSolution`` by
 # ``setRefCell`` — a closed domain needs a pressure reference.
-SimpleFvSolution.add_controls("SIMPLE", pRefCell=int, pRefValue=float)
+SimpleFvSolution.add_controls("SIMPLE", pRefCell=Label, pRefValue=float)
 
 # Declared so ``configurations(solver)`` and the MCP export the key set.
-# Loading is unaffected: its runtime is built without ``instantiate`` and never
-# auto-loads its configs — ``control_factory`` drives instantiation.
+# The runtime loads it with the spec's other configs (``PressureVelocityAlgorithm``).
 simple.config(SimpleAlgorithmConfig)
 
 # 0/<name> field declarations SIMPLE owns (same arm sets as PIMPLE).
@@ -124,7 +125,7 @@ class ViscousStress(Protocol):
 
 
 @simple.build
-def build(self: Any) -> list[Any]:
+def build(self: Any, controls: SimpleAlgorithmConfig) -> list[Any]:
     """Lazy initializers for SIMPLE state (non-field bits only).
 
     ``U`` / ``p`` are auto-synthesized from the ``simple.field(...)``
@@ -143,9 +144,8 @@ def build(self: Any) -> list[Any]:
         p = context["fields.p"]
         mesh = context["mesh"]
 
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        algo_dict = fv_solution.subDict("SIMPLE")
-        pRefCell, pRefValue = pyf.setRefCell(p, algo_dict)
+        reference = PressureReferenceConfig.load(subdict=("SIMPLE",))
+        pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict())
 
         mesh.setFluxRequired(pyf.Word("p"))
         # ``needs_ref`` is the same boolean pEqn.H queries off the field,
@@ -158,7 +158,7 @@ def build(self: Any) -> list[Any]:
 
     return [
         field("phi", create_phi, depends_on=["fields.U"], write=True),
-        model("simple_control", create_simple_control, depends_on=["mesh"]),
+        model("simple_control", lambda _ctx: create_simple_control(controls), depends_on=["mesh"]),
         model("cumulativeContErr", create_cumulative_cont_err),
         model(
             "pressure_reference",

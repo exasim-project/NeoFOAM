@@ -3,12 +3,12 @@
 
 """The SIMPLE control block, read into the per-run loop state without a case.
 
-``_build_simple_state`` is everything ``create_simple_state`` does once the
-runtime has handed it the converted ``system/fvSolution`` (mirroring
+``_build_simple_state`` is everything ``create_simple_state`` does once
+``SimpleAlgorithmConfig`` has read the case's ``SIMPLE`` block (mirroring
 ``cases/pitzDailySteady/solution/simplec``): the SIMPLEC ``consistent`` switch
 that selects the rAtU pressure correction, the non-orthogonal corrector count,
-and momentumPredictor. It is a pure function of a ``NeoN::Dictionary``, hence
-in-process — see ``test_pimpleAlgorithm`` for why the dictionaries are built.
+and momentumPredictor. It is a pure function of that config, hence in-process;
+the config is built from the block's entries as the file spells them.
 
 That the consistent branch is numerically right, not merely selected, is checked
 by ``test_steady_vs_incompressibleFluid`` against the pybFoam backend.
@@ -18,25 +18,17 @@ from __future__ import annotations
 
 from typing import Any, Union
 
-import neon._neon as nn  # NeoN Python bindings
 import pytest
 
+from neofoam.foam.algorithm_configs import SimpleAlgorithmConfig
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.simpleAlgorithm import (
     _build_simple_state,
 )
 
 
-def _fv_solution(**simple_entries: Union[int, str]) -> Any:
-    """An fvSolution dictionary whose SIMPLE block carries ``simple_entries``."""
-    simple = nn.Dictionary()
-    for key, value in simple_entries.items():
-        if isinstance(value, int):
-            simple.insert_int(key, value)
-        else:
-            simple.insert_string(key, value)
-    fv_solution = nn.Dictionary()
-    fv_solution.insert_dict("SIMPLE", simple)
-    return fv_solution
+def _fv_solution(**simple_entries: Union[int, str]) -> SimpleAlgorithmConfig:
+    """The ``SIMPLE`` block config carrying ``simple_entries``."""
+    return SimpleAlgorithmConfig.from_dict(simple_entries)
 
 
 def _non_orthogonal_passes(piso: Any) -> int:

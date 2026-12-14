@@ -8,11 +8,9 @@
 
 
 #include "NeoFOAM/compatibility/fvSolution.hpp"
-#include "NeoFOAM/datastructures/runTime.hpp"
 
 #include <algorithm>
 #include <map>
-#include <regex>
 #include <set>
 
 #include <NeoN/core/logging.hpp>
@@ -66,66 +64,27 @@ FvSolutionKeyNotFound::FvSolutionKeyNotFound(
     , availableKeys_(availableKeys)
 {}
 
-bool keyMatches(const std::string& key, const std::string& name)
-{
-    if (key == name) return true;
-
-    // Only a quoted keyword is a regular expression (see NeoFOAM::dictKey); regex_match
-    // requires the whole name to match, as Foam::dictionary's pattern lookup does.
-    // std::regex rather than Foam::regExp: the latter is a typedef for regExpCxx, the
-    // same std::regex underneath, but constructing one aborts against OpenFOAM 2512 on
-    // macOS -- going direct drops the OpenFOAM symbol without changing the semantics.
-    if (key.size() < 2 || key.front() != '"' || key.back() != '"') return false;
-    return std::regex_match(name, std::regex(key.substr(1, key.size() - 2)));
-}
-
-std::optional<std::string> matchKey(const NeoN::Dictionary& dict, const std::string& name)
-{
-    if (dict.contains(name)) return name;
-
-    std::vector<std::string> matches;
-    for (const auto& key : sortedKeys(dict))
-    {
-        if (keyMatches(key, name)) matches.push_back(key);
-    }
-
-    if (matches.empty()) return std::nullopt;
-    if (matches.size() > 1)
-    {
-        throw std::runtime_error(
-            "Several fvSolution keys match the field '" + name + "': " + join(matches)
-            + "\nOpenFOAM resolves this by file order, which the NeoN dictionary does not "
-              "keep - spell out the entry for '"
-            + name + "' instead."
-        );
-    }
-    return matches.front();
-}
-
 bool hasSolverSettings(const NeoN::Dictionary& solvers, const std::string& field)
 {
-    const auto key = matchKey(solvers, field);
-    return key && solvers.isDict(*key);
+    return solvers.contains(field) && solvers.isDict(field);
 }
 
 NeoN::Dictionary& solverSettings(NeoN::Dictionary& solvers, const std::string& field)
 {
-    const auto key = matchKey(solvers, field);
-    if (!key)
+    if (!solvers.contains(field))
     {
         throw FvSolutionKeyNotFound(field, "system/fvSolution/solvers", sortedKeys(solvers));
     }
-    return solvers.subDict(*key);
+    return solvers.subDict(field);
 }
 
 const NeoN::Dictionary& solverSettings(const NeoN::Dictionary& solvers, const std::string& field)
 {
-    const auto key = matchKey(solvers, field);
-    if (!key)
+    if (!solvers.contains(field))
     {
         throw FvSolutionKeyNotFound(field, "system/fvSolution/solvers", sortedKeys(solvers));
     }
-    return solvers.subDict(*key);
+    return solvers.subDict(field);
 }
 
 void mapSolverSettings(NeoN::Dictionary& solvers, const std::string& field)
@@ -674,13 +633,9 @@ static std::optional<NeoN::scalar> lookupRelaxation(
     { return d.isType<int>(k) ? NeoN::scalar(d.get<int>(k)) : d.get<NeoN::scalar>(k); };
 
     // On the final iteration only <field>Final counts, with no fallback to <field>, as in
-    // OpenFOAM's GeometricField::select(). matchKey honours OpenFOAM regex keys, e.g.
-    // "(k|omega|epsilon).*" covering both `epsilon` and `epsilonFinal`. A `default` entry is
-    // ignored: relaxation is optional.
-    if (const auto key = matchKey(sub, finalIter ? field + "Final" : field))
-    {
-        return asScalar(sub, *key);
-    }
+    // OpenFOAM's GeometricField::select(). A `default` entry is ignored: relaxation is optional.
+    const std::string key = finalIter ? field + "Final" : field;
+    if (sub.contains(key)) return asScalar(sub, key);
     return std::nullopt;
 }
 
@@ -694,17 +649,6 @@ std::optional<NeoN::scalar>
 lookupFieldRelaxation(const NeoN::Dictionary& fvSolution, const std::string& field, bool finalIter)
 {
     return lookupRelaxation(fvSolution, "fields", field, finalIter);
-}
-
-void createMappedFvSolutionDicts(RunTime& rt)
-{
-    auto& solverDict = rt.fvSolutionDict.subDict("solvers");
-    solverSettings(solverDict, "p") = mapFvSolution(solverSettings(solverDict, "p"));
-    solverSettings(solverDict, "U") = mapFvSolution(solverSettings(solverDict, "U"));
-    for (const std::string field : {"pFinal", "UFinal"})
-    {
-        mapSolverSettings(solverDict, field);
-    }
 }
 
 } // namespace NeoFOAM

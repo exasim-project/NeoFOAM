@@ -11,6 +11,7 @@ import neon._neon as nn  # NeoN Python bindings
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.io import Dictionary
 from neofoam.solver.pisoControl import PisoControl
 
 
@@ -29,12 +30,11 @@ class NeoIcoFoam:
 
         rt = nfb.create_adapter_run_time(runTime)
 
-        piso_dict = rt.fv_solution_dict.subDict("PISO")
+        piso_dict = Dictionary(rt.fv_solution_dict)["PISO"]
         piso = PisoControl(
-            n_correctors=piso_dict.get_int("nCorrectors"),
-            n_non_orthogonal_correctors=piso_dict.get_int("nNonOrthogonalCorrectors"),
-            momentum_predictor=piso_dict.get_string("momentumPredictor").lower()
-            in ("yes", "true", "on", "1"),
+            n_correctors=piso_dict.get[int]("nCorrectors"),
+            n_non_orthogonal_correctors=piso_dict.get[int]("nNonOrthogonalCorrectors"),
+            momentum_predictor=piso_dict.get[bool]("momentumPredictor"),
         )
 
         # Map OpenFOAM dictionaries to NeoN equivalents

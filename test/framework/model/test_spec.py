@@ -13,15 +13,17 @@ callable storage.
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 
 from neofoam.fields.bc import FixedValueBC, NoSlipBC
 from neofoam.fields.decl import FieldDecl
 from neofoam.fields.value_types import Scalar, Vector
+from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import lazy
 from neofoam.framework.model import Model, ModelRuntime, ModelSpec
+from neofoam.io import BaseConfig
 
 
 def test_model_spec_stores_name() -> None:
@@ -308,3 +310,22 @@ def test_wrap_operation_rejects_a_runtime_without_a_dependency_resolver() -> Non
 
     with pytest.raises(AttributeError, match="dependency_resolver"):
         spec.wrap_operation(lambda: None, SimpleNamespace())
+
+
+class _GainConfig(BaseConfig):
+    gain: float = 3.0
+
+
+def _scale(gain: _GainConfig, x: Annotated[Any, "fields"]) -> FieldUpdates:
+    return FieldUpdates({"x": x * gain.gain})
+
+
+def test_wrap_operation_injects_a_config_by_type() -> None:
+    """An ``@operation_collection`` body wraps its ops itself; configs still arrive by type."""
+    spec = Model("collects")
+    runtime = ModelRuntime(spec=spec, name="collects", config=_GainConfig())
+    ctx = Context(fields={"x": 2.0}, models={}, mesh={})
+
+    spec.wrap_operation(_scale, runtime)(ctx)
+
+    assert ctx.fields["x"] == pytest.approx(6.0)  # 2 * 3

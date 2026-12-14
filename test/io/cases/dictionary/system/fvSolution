@@ -1,0 +1,45 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Dictionary test input: one entry of every kind Dictionary reads.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+
+solvers
+{
+    p
+    {
+        solver          PCG;
+        tolerance       1e-06;
+        relTol          0.05;
+    }
+
+    "(U|k|epsilon)"
+    {
+        solver          smoothSolver;
+        tolerance       1e-05;
+    }
+
+    "alpha.water.*"
+    {
+        nAlphaCorr      2;
+        MULESCorr       yes;
+    }
+}
+
+PIMPLE
+{
+    nCorrectors              2;
+    momentumPredictor        no;
+    consistent               on;
+    pRefPoint                (0 0 0.1);
+}
+
+gradSchemes
+{
+    default         Gauss linear;
+}

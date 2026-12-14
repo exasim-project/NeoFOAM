@@ -14,6 +14,10 @@ lookup. A config-typed parameter has to coexist with the marker annotations
 every other parameter uses (``Annotated[..., "models"]`` / ``"fields"``), so the
 wrapper hands the non-config remainder to the shared ``DependencyResolver`` — the
 turbulence closures declare both kinds in one signature.
+
+A module with ``from __future__ import annotations`` hands the injector string
+annotations; they are evaluated against the function's module, and one that
+cannot be evaluated raises instead of silently dropping the config parameter.
 """
 
 from types import SimpleNamespace
@@ -96,3 +100,31 @@ def test_runtime_config_wrapper_injects_config_alongside_marker_parameters() -> 
     wrapper(ctx)
 
     assert ctx.fields["x"] == pytest.approx(9.0)  # (2 + 1) * 3
+
+
+def _gain_op_with_string_annotation(coeffs: "GainConfig", x: Annotated[Any, "fields"]) -> Any:
+    """The annotation a module with ``from __future__ import annotations`` leaves behind."""
+    return FieldUpdates({"x": x * coeffs.gain})
+
+
+def test_a_string_annotation_is_injected() -> None:
+    runtime = SimpleNamespace(config=GainConfig())
+    wrapper = _create_runtime_config_wrapper(
+        _gain_op_with_string_annotation,
+        _discover_configs_from_signature(_gain_op_with_string_annotation),
+        runtime,
+    )
+    ctx = Context(fields={"x": 2.0}, models={}, mesh={})
+
+    wrapper(ctx)
+
+    assert ctx.fields["x"] == pytest.approx(6.0)  # 2 * 3
+
+
+def _op_with_unresolvable_annotation(coeffs: "UndefinedConfig") -> None:  # type: ignore[name-defined]  # noqa: F821
+    """A type imported only under ``TYPE_CHECKING`` looks like this at run time."""
+
+
+def test_an_unresolvable_annotation_raises_naming_the_parameter() -> None:
+    with pytest.raises(TypeError, match="'coeffs'.*UndefinedConfig"):
+        _discover_configs_from_signature(_op_with_unresolvable_annotation)

@@ -21,16 +21,20 @@ from typing import Any, Callable, Optional, Union
 
 import pybFoam as pyf
 
+from neofoam.io.dictionary import Dictionary
+
 __all__ = [
     "Value",
     "Unreadable",
     "Leaf",
     "foam_case",
+    "mentions",
     "set_foam_case",
     "read_section",
     "read_entry",
     "read_keys",
     "read_toplevel",
+    "section_keys",
 ]
 
 #: What ``argList`` sets when a solver starts, and OpenFOAM's path tags expand from.
@@ -207,3 +211,58 @@ def read_toplevel(path: Path, key: str) -> Optional[Leaf]:
     if not root.found(key):
         return None
     return _leaf(lambda: root.get[str](key))
+
+
+def section_keys(path: Path, section: str) -> list[str]:
+    """The keys of ``section`` as the file spells them, a regex key quoted, sorted.
+
+    Use it to name what a section holds in an error, e.g. when no entry covers a
+    field; :func:`mentions` answers whether one does. Empty without the section.
+    Reads the file with pybFoam on each call.
+
+    Example::
+
+        section_keys(case_dir / "system/fvSolution", "solvers")  # ['".*Final"', 'p']
+    """
+    root: Any = pyf.dictionary.read(str(path))  # pybFoam dictionary: dynamic access
+    if not root.isDict(section):
+        return []
+    # pybFoam hands a regex key back as a Pattern; quoting it is how it is written.
+    return sorted(k if isinstance(k, str) else f'"{k}"' for k in root.subDict(section).keys())
+
+
+_KeyPath = tuple[str, ...]
+
+
+def mentions(path: Path, keys: set[_KeyPath]) -> bool:
+    """True when the OpenFOAM dict at ``path`` mentions one of ``keys``.
+
+    A key is a path from the file's root, as :func:`neofoam.io.case_spec.own_keys`
+    returns them. Keys match as OpenFOAM matches them, so a pattern key counts like a
+    literal one:
+    ``"(U|k|epsilon)"`` mentions ``solvers.epsilon``, as it gives that block when the
+    slice loads. Reads the file with pybFoam on each call; no keys is ``False`` without
+    reading it.
+
+    Example::
+
+        mentions(case_dir / "system/fvSolution", {("solvers", "pFinal")})
+    """
+    return _any_key(path, keys, lambda node, name: name in node)
+
+
+def _any_key(path: Path, keys: set[_KeyPath], has: Callable[[Dictionary, str], bool]) -> bool:
+    """True when ``has`` finds one of ``keys`` in the dict at ``path``, level by level."""
+    if not keys:
+        return False
+    root = Dictionary(pyf.dictionary.read(str(path)))
+    return any(_finds(root, key, has) for key in keys)
+
+
+def _finds(node: Dictionary, key: _KeyPath, has: Callable[[Dictionary, str], bool]) -> bool:
+    """True when ``has`` finds every level of ``key``, each but the last a sub-dict."""
+    for part in key[:-1]:
+        if not has(node, part) or not isinstance(node[part], Dictionary):
+            return False
+        node = node[part]
+    return has(node, key[-1])

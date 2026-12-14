@@ -64,7 +64,7 @@ def test_each_config_binds_to_its_block_of_fvsolution() -> None:
 def test_pimple_defaults_are_the_ones_pimple_control_read_applies() -> None:
     config = PimpleAlgorithmConfig.load(case_dir=_DEFAULTS, validate=False)
     assert config.nOuterCorrectors == 1
-    assert config.nCorrectors == 2
+    assert config.nCorrectors == 1
     assert config.nNonOrthogonalCorrectors == 0
     assert config.momentumPredictor is True
     assert config.turbCorr is True

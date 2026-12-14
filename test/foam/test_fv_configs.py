@@ -240,14 +240,14 @@ def test_fvsolution_add_can_leave_the_final_variant_optional() -> None:
     assert "UFinal" not in inst.solvers
 
 
-#: A solver block as the OpenFOAM reader hands it over: every leaf is text.
+#: A solver block as the OpenFOAM reader hands it over: every leaf as pybFoam types it.
 _BLOCK_AS_READ = {
     "solver": "smoothSolver",
     "smoother": "symGaussSeidel",
-    "tolerance": "1e-13",
-    "relTol": "0.1",
-    "maxIter": "50",
-    "nSweeps": "2",
+    "tolerance": 1e-13,
+    "relTol": 0.1,
+    "maxIter": 50,
+    "nSweeps": 2,
 }
 
 
@@ -268,7 +268,7 @@ def test_fvsolution_solver_block_loads_its_standard_controls_as_numbers() -> Non
         "tolerance": 1e-13,
         "relTol": 0.1,
         "maxIter": 50,
-        "nSweeps": "2",
+        "nSweeps": 2,
     }
     assert [type(block[key]) for key in ("tolerance", "relTol", "maxIter")] == [float, float, int]
 

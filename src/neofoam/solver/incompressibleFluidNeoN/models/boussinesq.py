@@ -323,6 +323,7 @@ def _update_rhok_field(
 @boussinesq.operation(operation_number="2.5", depends_on=["momentum"])
 @BoussinesqFvSchemes.add(ddt="default", div="div(phi,T)", laplacian="default")
 @BoussinesqFvSolution.add("T")
+@BoussinesqFvSolution.relax("T", kind="equations")
 def solve_energy(
     T: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,

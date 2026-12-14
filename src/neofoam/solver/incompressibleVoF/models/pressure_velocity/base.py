@@ -10,11 +10,11 @@ fresh runtime of the PIMPLE spec. Ported to the SolverSpec/ModelSpec API in
 """
 
 import warnings
+from pathlib import Path
 from typing import Any
 
-import pybFoam as pyf
-
 from neofoam.framework.model import ModelRuntime
+from neofoam.io import mentions
 
 from .pimpleAlgorithm import pimple
 
@@ -34,12 +34,11 @@ class PressureVelocityAlgorithm:
     @classmethod
     def detect_and_create(cls) -> ModelRuntime:
         """Detect the algorithm from fvSolution: a fresh runtime of the PIMPLE spec."""
-        fv_solution = pyf.dictionary.read("system/fvSolution")
-        if not fv_solution.found("PIMPLE"):
+        if not mentions(Path("system/fvSolution"), {("PIMPLE",)}):
             warnings.warn(
                 "No PIMPLE dict found in fvSolution. incompressibleVoF always "
                 "uses PIMPLE. Continuing with default PIMPLE settings.",
                 stacklevel=2,
             )
 
-        return ModelRuntime(spec=pimple, name=pimple.name, config=None)
+        return pimple.instantiate(Path("."))

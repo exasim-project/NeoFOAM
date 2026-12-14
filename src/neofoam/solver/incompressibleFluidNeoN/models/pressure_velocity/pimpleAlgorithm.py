@@ -26,9 +26,11 @@ lives on :class:`PimpleState` (``ctx.models["pimple_state"]``);
 ``continuity`` through ``FieldUpdates`` (never write-flagged).
 """
 
-from typing import Annotated, Callable, Optional, cast
+from pathlib import Path
+from typing import Annotated, Any, Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
+from pydantic import create_model
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms import PressureReference
@@ -49,6 +51,7 @@ from neofoam.fields import (
     ZeroGradientBC,
 )
 from neofoam.foam import fvSchemes, fvSolution
+from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
 from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
@@ -61,6 +64,8 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import Label, mentions
+from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
 
@@ -77,15 +82,28 @@ pimple = ModelSpec("Pimple")
 PimpleFvSchemes = pimple.config(fvSchemes)
 PimpleFvSolution = pimple.config(fvSolution)
 
-# Optional PIMPLE control keys: the corrector counts the loop reads, and the
-# pressure reference ``set_ref_cell`` reads: a closed domain (no fixed-pressure
-# BC) needs one; an open domain doesn't.
+# The residuals ``nfb.PimpleControl`` converges on; declared so a regex key
+# (``"(p|U)"``) resolves to them by name when the NeoN fvSolution is filled.
+_ResidualControl = create_model(
+    "ResidualControl",
+    U=(Optional[Any], None),
+    p=(Optional[Any], None),
+    # with Boussinesq buoyancy
+    T=(Optional[Any], None),
+    p_rgh=(Optional[Any], None),
+)
+
+# Optional PIMPLE control keys: the corrector counts the loop reads, the
+# residuals the outer loop converges on, and the pressure reference
+# ``set_ref_cell`` reads: a closed domain (no fixed-pressure BC) needs one; an
+# open domain doesn't.
 PimpleFvSolution.add_controls(
     "PIMPLE",
-    nOuterCorrectors=int,
-    nCorrectors=int,
-    nNonOrthogonalCorrectors=int,
-    pRefCell=int,
+    nOuterCorrectors=Label,
+    nCorrectors=Label,
+    nNonOrthogonalCorrectors=Label,
+    residualControl=Annotated[dict[str, Any], DeclaredEntries(_ResidualControl)],
+    pRefCell=Label,
     pRefValue=float,
 )
 
@@ -131,23 +149,7 @@ pimple.field(
 )
 
 
-def _read_int(d: nn.Dictionary, key: str, default: int) -> int:
-    return int(d.get_int(key)) if d.contains(key) else default
-
-
-def _read_switch(d: nn.Dictionary, key: str, default: bool) -> bool:
-    """Read an OpenFOAM on/off switch from a converted NeoN dictionary.
-
-    The OpenFOAM→NeoN dict conversion stores switch words (``yes``/``no``)
-    as strings; a wrong-typed ``get_*`` is fatal in NeoN (no catchable
-    exception), so this must read the string directly.
-    """
-    if not d.contains(key):
-        return default
-    return d.get_string(key).strip().lower() in ("yes", "true", "on", "1")
-
-
-def _control_block_name(fv_solution: nn.Dictionary) -> str:
+def _control_block_name(fv_solution: Path) -> str:
     """Pick the fvSolution block the pressure-velocity control is read from.
 
     Mirrors the pybFoam control factory: a pisoFoam case ships ``PISO`` (a
@@ -156,7 +158,7 @@ def _control_block_name(fv_solution: nn.Dictionary) -> str:
     this selection.
     """
     for name in ("PIMPLE", "PISO"):
-        if fv_solution.contains(name):
+        if mentions(fv_solution, {(name,)}):
             return name
     raise ValueError(
         "incompressibleFluidNeoN: system/fvSolution has neither a PIMPLE "
@@ -245,26 +247,25 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
 
     def create_pimple_state(context: dict[str, object]) -> PimpleState:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
-        # momentumPredictor defaults to true (OpenFOAM solutionControl); the outer
-        # loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
-        fv_solution = rt.fv_solution_dict
-        control_dict = fv_solution.subDict(_control_block_name(fv_solution))
+        # The outer loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
+        block = _control_block_name(Path("system/fvSolution"))
+        controls = PimpleAlgorithmConfig.load(subdict=(block,))
         piso = PisoControl(
-            n_correctors=_read_int(control_dict, "nCorrectors", 1),
-            n_non_orthogonal_correctors=_read_int(control_dict, "nNonOrthogonalCorrectors", 0),
-            momentum_predictor=_read_switch(control_dict, "momentumPredictor", True),
+            n_correctors=controls.nCorrectors,
+            n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
+            momentum_predictor=controls.momentumPredictor,
         )
         return PimpleState(
             nfb.PimpleControl(rt.fv_solution_dict),
             piso,
-            _read_switch(control_dict, "finalOnLastPimpleIterOnly", False),
+            controls.finalOnLastPimpleIterOnly,
         )
 
     def create_pressure_reference(context: dict[str, object]) -> PressureReference:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
         # Same block as the corrector counts: a pisoFoam case would otherwise
         # abort with *Entry 'PIMPLE' not found in fvSolution*.
-        algorithm = _control_block_name(rt.fv_solution_dict)
+        algorithm = _control_block_name(Path("system/fvSolution"))
         return _pressure_reference(rt, algorithm, _uses_boussinesq(self))
 
     return [

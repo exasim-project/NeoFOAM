@@ -34,10 +34,12 @@ from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.extension i
     pressure_extension,
     zero_expression,
 )
+from neofoam.solver.neon_runtime import ensure_neon_initialized
 
 
 def single_cell_fields() -> tuple[Any, Any]:
     """A vector and a scalar ``VolumeField``, one cell, serial executor."""
+    ensure_neon_initialized(["test_extension"])  # Kokkos aborts on a field built before init
     executor = nn.SerialExecutor()
     mesh = nn.create_single_cell_mesh(executor)
     return nn.VectorVolumeField(executor, "U", mesh), nn.ScalarVolumeField(executor, "p", mesh)

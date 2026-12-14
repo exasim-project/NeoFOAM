@@ -3,12 +3,15 @@
 
 """BaseConfig — Pydantic model with automatic IO strategy registration."""
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import ClassVar, Optional, Type, TypeVar, Union
+from typing import Any, ClassVar, Optional, Type, TypeVar, Union, cast
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from neofoam.io.dictfile import DictFile
+from neofoam.io.dictionary import Dictionary
+from neofoam.io.strategies.openfoam_strategy import _read_fields, _to_python
 from neofoam.io.validation_types import (
     IOMetadata,
     ValidationErrors,
@@ -23,6 +26,9 @@ class BaseConfig(BaseModel):
     Subclasses decorated with ``@IOStrategy`` get an ``io_config``
     class variable of type :class:`IOMetadata`.
     """
+
+    # pybFoam types a word spelled as a number (``1``) as a number; a str field takes it.
+    model_config = ConfigDict(coerce_numbers_to_str=True)
 
     io_config: ClassVar[Optional[IOMetadata]] = None
 
@@ -68,6 +74,7 @@ class BaseConfig(BaseModel):
         file: Optional[str] = None,
         validate: bool = True,
         encoding: str = "utf-8",
+        subdict: Optional[tuple[str, ...]] = None,
     ) -> T:
         """Load configuration from file via :class:`~neofoam.io.DictFile`.
 
@@ -84,6 +91,11 @@ class BaseConfig(BaseModel):
                       ``pydantic.ValidationError`` on failure (default: True)
             file: Optional filename override. When provided, resolves relative
                   to ``case_dir`` instead of using the registered default path.
+            subdict: Optional sub-dict path that replaces the registered one, for
+                  a block whose name is known only at run time. Each level is
+                  found as OpenFOAM finds it, so a regex key matches::
+
+                      AlphaSubCyclesConfig.load(subdict=("solvers", "alpha.water"))
 
         Returns:
             Configuration instance loaded from file
@@ -94,7 +106,26 @@ class BaseConfig(BaseModel):
             pydantic.ValidationError: If validate=True and data has errors
         """
         path = cls._resolve_path(case_dir, file)
-        return DictFile(path).fill(cls, validate=validate)
+        return DictFile(path).fill(cls, validate=validate, subdict=subdict)
+
+    @classmethod
+    def from_dict(
+        cls: Type[T], data: Union[Dictionary, Mapping[str, Any]], *, validate: bool = True
+    ) -> T:
+        """Build this config from an in-memory dictionary instead of its file.
+
+        Use it where the block's location is only known at run time (a solver dict
+        picked by field name) or the dictionary is already in memory (a NeoN runtime
+        dict); :meth:`load` reads the declared file and sub-dict. Leaves are coerced
+        as :meth:`load` does, so ``yes``/``no`` and dimensioned scalars read the same::
+
+            controls = SimpleAlgorithmConfig.from_dict(Dictionary(fv_solution)["SIMPLE"])
+        """
+        raw = _to_python(data, cls) if isinstance(data, Dictionary) else dict(data)
+        fields = _read_fields(cls, raw)
+        if validate:
+            return cls.model_validate(fields)
+        return cast(T, cls.model_construct(**fields))
 
     @property
     def configs(self) -> list["BaseConfig"]:

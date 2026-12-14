@@ -3,8 +3,9 @@
 
 """Tests for the incompressibleVoF PIMPLE control factory.
 
-The factory reads the ``PIMPLE`` subdict of ``system/fvSolution`` from the cwd,
-so each test chdirs into a real case directory (dict-reading tests load real
+The factory builds the control from the ``PIMPLE`` subdict of
+``system/fvSolution`` that the pressure-velocity runtime loads from the cwd, so
+each test chdirs into a real case directory (dict-reading tests load real
 OpenFOAM case files, never a dict-as-string). The synthetic PIMPLE dicts are
 forks of ``cases/pimple`` built by the package conftest's ``pimple_case``
 fixture from :data:`~conftest.PIMPLE_VARIANTS`; that case lives one package up
@@ -35,21 +36,33 @@ import pytest
 from pydantic import ValidationError
 
 from neofoam.algorithms.solution_loop.control import PimpleControl
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.base import (
+    PressureVelocityAlgorithm,
+)
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory import (
     FrozenFlowControl,
+    VofPimpleAlgorithmConfig,
     create_pimple_control,
 )
 
 _CASES = Path(__file__).parents[2] / "cases"
 
 
-def test_missing_ncorrectors_defaults_to_two(
+def _loaded_controls() -> VofPimpleAlgorithmConfig:
+    """The PIMPLE block the runtime loads from the case in the cwd."""
+    controls: VofPimpleAlgorithmConfig = (
+        PressureVelocityAlgorithm.detect_and_create().config.vof_pimple_algorithm_config
+    )
+    return controls
+
+
+def test_missing_ncorrectors_defaults_to_one(
     monkeypatch: pytest.MonkeyPatch, pimple_case: Callable[[str], Path]
 ) -> None:
-    """Absent nCorrectors falls back to 2 — the smallest valid PISO count."""
+    """Absent nCorrectors falls back to 1 — ``pimpleControl.C``'s ``getOrDefault``."""
     monkeypatch.chdir(pimple_case("defaults"))
-    control = create_pimple_control({})
-    assert control.nCorrectors == 2
+    control = create_pimple_control(_loaded_controls())
+    assert control.nCorrectors == 1
     assert control.momentumPredictor() is False
 
 
@@ -57,7 +70,7 @@ def test_all_pimple_keys_are_read(
     monkeypatch: pytest.MonkeyPatch, pimple_case: Callable[[str], Path]
 ) -> None:
     monkeypatch.chdir(pimple_case("full"))
-    control = create_pimple_control({})
+    control = create_pimple_control(_loaded_controls())
     assert control.nOuterCorrectors == 2
     assert control.nCorrectors == 3
     assert control.nNonOrthogonalCorrectors == 1
@@ -71,7 +84,7 @@ def test_real_interfoam_case_with_single_corrector_builds(
     """The real damBreakPorousBaffle case (nCorrectors 1) builds the control
     instead of raising the old ``nCorrectors >= 2`` error."""
     monkeypatch.chdir(_CASES / "interFoam_damBreakPorousBaffle")
-    control = create_pimple_control({})
+    control = create_pimple_control(_loaded_controls())
     assert isinstance(control, PimpleControl)
     assert control.nCorrectors == 1
     assert control.nOuterCorrectors == 3
@@ -97,7 +110,7 @@ def test_turb_on_final_iter_only_places_the_correction_where_the_case_asks(
     expected_turb_corr: list[bool],
 ) -> None:
     monkeypatch.chdir(pimple_case(case_name))
-    control = create_pimple_control({})
+    control = create_pimple_control(_loaded_controls())
     assert control.turbOnFinalIterOnly is turb_on_final_iter_only
     assert [control.loop() and control.turbCorr() for _ in range(3)] == expected_turb_corr
 
@@ -108,7 +121,7 @@ def test_frozen_flow_skips_pressure_velocity_and_the_turbulence(
     """frozenFlow yes with the -1 sentinel counts builds a FrozenFlowControl
     (no PimpleControl, no ValidationError) that switches the solve off."""
     monkeypatch.chdir(_CASES / "interIsoFoam_discInConstantFlow")
-    control = create_pimple_control({})
+    control = create_pimple_control(_loaded_controls())
     # No PimpleControl is built, so the -1 sentinels never hit its ge=1 bound.
     assert isinstance(control, FrozenFlowControl)
     # The outer loop still runs exactly one pass (so alpha advection runs once
@@ -129,4 +142,4 @@ def test_frozen_flow_no_with_negative_correctors_still_raises(
     the ge=1/ge=0 bounds must still reject them (the fix must not mask typos)."""
     monkeypatch.chdir(pimple_case("negative_correctors"))
     with pytest.raises(ValidationError):
-        create_pimple_control({})
+        create_pimple_control(_loaded_controls())

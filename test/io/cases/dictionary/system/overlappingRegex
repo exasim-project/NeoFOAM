@@ -1,0 +1,24 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Two regex keys that both match "kFinal"; OpenFOAM takes the later one
+  (as in lagrangian/MPPICFoam/injectionChannel).
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      overlappingRegex;
+}
+
+solvers
+{
+    "(U|k|omega).*"
+    {
+        relTol          0.1;
+    }
+
+    "(U|k|omega).*Final"
+    {
+        relTol          0;
+    }
+}

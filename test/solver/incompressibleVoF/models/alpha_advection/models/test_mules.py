@@ -164,6 +164,20 @@ def test_read_alpha_controls_falls_back_to_defaults_for_missing_keys(
     assert read_alpha_controls("alpha.water") == expected
 
 
+@pytest.mark.parametrize("word", ["y", "t", "on", "true"])
+def test_read_alpha_controls_accepts_every_switch_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, word: str
+) -> None:
+    """``MULESCorr`` is a ``Foam::Switch``: every spelling OpenFOAM accepts reads as on."""
+    shutil.copytree(_CASES / "damBreak_mules", tmp_path, dirs_exist_ok=True)
+    fv_solution_path = tmp_path / "system" / "fvSolution"
+    text = fv_solution_path.read_text()
+    fv_solution_path.write_text(text.replace("MULESCorr       yes;", f"MULESCorr       {word};"))
+
+    monkeypatch.chdir(tmp_path)
+    assert read_alpha_controls("alpha.water") == (2, 1, True, False)
+
+
 @pytest.fixture(scope="module")
 def alpha_phi_un_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Run the VoF pipeline on the base case and one ``alpha_advection`` call."""

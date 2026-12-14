@@ -269,8 +269,7 @@ PIMPLE_VARIANTS: dict[str, tuple[dict[str, object], list[str]]] = {
     # The same case with the one key that puts the turbulence correction back
     # into every outer corrector.
     "turb_every_outer": ({"turbOnFinalIterOnly": False}, []),
-    # No nCorrectors: the factory must default to 2 (the PISO pressure
-    # correction needs at least two corrector iterations).
+    # No nCorrectors: the factory must default to 1, as pimpleControl.C does.
     "defaults": ({"nOuterCorrectors": 1}, ["nCorrectors"]),
     # All PIMPLE control keys set explicitly (damBreak-style values).
     "full": (

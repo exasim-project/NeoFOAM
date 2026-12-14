@@ -15,8 +15,6 @@ import re
 from pathlib import Path
 from typing import Any, Optional, Union
 
-import pybFoam as pyf
-
 from neofoam.framework.solver.configurations import configurations, model_catalog
 from neofoam.framework.validation.registry import (
     CaseContext,
@@ -29,6 +27,7 @@ from neofoam.io.dictread import (
     Unreadable,
     Value,
     foam_case,
+    mentions,
     read_entry,
     read_keys,
     read_section,
@@ -365,8 +364,7 @@ def _without_final(fv_solution: Path, fields: set[str]) -> set[str]:
     """The ``fields`` no solver entry gives a ``<field>Final``, looked up as OpenFOAM does."""
     if not fields:
         return set()
-    solvers = pyf.dictionary.read(str(fv_solution)).subDict("solvers")
-    return {name for name in fields if not solvers.found(f"{name}Final")}
+    return {name for name in fields if not mentions(fv_solution, {("solvers", f"{name}Final")})}
 
 
 def check_pimple_final(ctx: CaseContext) -> list[Finding]:

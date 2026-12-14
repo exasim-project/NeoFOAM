@@ -101,15 +101,15 @@ def test_load_case_returns_the_existing_solver_blocks_as_written(case: Path) -> 
             },
             {
                 "solver": "Cg",
-                "preconditioner": {"type": "Multigrid", "nCellsInCoarsestLevel": "20"},
-                "tolerance": "1e-08",
-                "relTol": "0.01",
+                "preconditioner": {"type": "Multigrid", "nCellsInCoarsestLevel": 20},
+                "tolerance": 1e-08,
+                "relTol": 0.01,
             },
         ),
         (
             "U",
             {"solver": "Bicgstab", "preconditioner": "Ilu", "relTol": 0.1},
-            {"solver": "Bicgstab", "preconditioner": "Ilu", "relTol": "0.1"},
+            {"solver": "Bicgstab", "preconditioner": "Ilu", "relTol": 0.1},
         ),
     ],
 )
@@ -160,7 +160,7 @@ def test_save_case_keeps_the_pattern_keys_of_an_edited_case(pattern_keys_case: P
     assert _solver_keys(pattern_keys_case) == ["p", "pFinal", "(U|k|epsilon)", "(U|k|epsilon)Final"]
     assert after == {
         **before,
-        "p": {"solver": "Cg", "preconditioner": "Ic", "tolerance": "1e-07", "relTol": "0.01"},
+        "p": {"solver": "Cg", "preconditioner": "Ic", "tolerance": 1e-07, "relTol": 0.01},
     }
 
 
@@ -218,7 +218,7 @@ def test_save_case_leaves_a_coupled_block_alone_when_another_is_edited(tmp_path:
 
     after = _on_disk(case)
     assert (after["p"]["relTol"], after["U"], after["UFinal"]) == (
-        "0.01",
+        0.01,
         before["U"],
         before["UFinal"],
     )
