@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""CLI surface: ``--no-preprocess`` gating, ``preprocess`` and plugin loading.
+"""CLI surface: ``--no-preprocess`` gating, ``preprocess``, ``study setup`` and plugin loading.
 
 Plugin entry points are replaced by an on-disk test solver that records its argv, so
 no case runs; a fresh Typer group keeps the real ``solver`` group untouched.
 """
 
 import os
+import runpy
+import shutil
 import sys
 from collections.abc import Iterator
 from importlib import metadata
@@ -21,6 +23,7 @@ from typer.testing import CliRunner
 import neofoam.tools.run as run_mod
 from neofoam.cli.app import _add_plugin_commands, _add_plugin_solvers, app
 from neofoam.core.entry_points import CLI_GROUP, PLUGIN_GROUP, SOLVER_GROUP
+from neofoam.io import DictFile
 from neofoam.solver.incompressibleFluid.create_fields import create_init
 from neofoam.tooling.casebuild import copy
 from neofoam.tools.run import run_preprocess
@@ -29,6 +32,7 @@ from neofoam.tools.run import run_preprocess
 PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
 CASE = LAMINAR_BOX | copy(PREPROCESS_INPUTS, ".")
 PLUGIN_MODULES = Path(__file__).parent / "cases" / "plugin_modules"
+MESH_STUDY = Path(__file__).parents[1] / "tooling" / "study" / "cases" / "mesh_study"
 
 
 @pytest.fixture
@@ -143,6 +147,34 @@ def test_preprocess_command_runs_pipeline_only(tmp_path: Path) -> None:
         assert "U" not in ctx.fields
     finally:
         os.chdir(cwd)
+
+
+@pytest.fixture
+def exported_study(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The mesh study exported to ``<copy>/work`` (the cwd), its tet run ``coarse`` meshed.
+
+    The tet run's outputs are its template's shape and kind, as its ``cp`` steps copy them.
+    """
+    study = shutil.copytree(MESH_STUDY, tmp_path / "mesh_study")
+    runpy.run_path(str(study / "study.py"), run_name="study")["study"].export(study / "work")
+    coarse = study / "work" / "runs" / "tet" / "coarse"
+    shutil.copytree(study / "mesh" / "tet" / "shape", coarse / "mesh")
+    shutil.copy(coarse / "mesh" / "kind", coarse / "kind")
+    monkeypatch.chdir(study / "work")
+    return study / "work"
+
+
+def test_study_setup_command_sets_up_a_run_from_its_row_and_takes(exported_study: Path) -> None:
+    result = CliRunner().invoke(app, ["study", "setup", "study.json", "solve", "r2"])
+    assert result.exit_code == 0, result.output
+    run = exported_study / "runs" / "solve" / "r2"
+    settings = DictFile(run / "system" / "settings")
+    assert (settings.get[float]("endTime"), (run / "kind").read_text()) == (1.0, "tet mesh\n")
+
+
+def test_study_setup_command_rejects_an_id_of_no_row_before_writing(exported_study: Path) -> None:
+    result = CliRunner().invoke(app, ["study", "setup", "study.json", "solve", "r9"])
+    assert (result.exit_code, (exported_study / "runs" / "solve").exists()) == (1, False)
 
 
 @pytest.mark.usefixtures("plugin_modules")

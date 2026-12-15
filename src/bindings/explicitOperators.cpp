@@ -8,6 +8,8 @@
 //     what test/operators.cpp does with read() + explicitOperation().
 //   - exp_div: dsl::exp::div(flux, VolumeField<Vec3>) — the _neon module
 //     only binds the scalar explicit div overloads.
+//   - evaluate / residual: the same for a sum of explicit operators and for an
+//     assembled linear system, returned as a new vector.
 //   - evaluate_implicit: assemble the operator into a fresh linear system and
 //     return the matrix-vector residual A·x − b, the volume-integrated
 //     equivalent of the explicit operation (cf. applyOperator/operator& in
@@ -19,7 +21,9 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 
+#include <algorithm>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 // NeoN headers
@@ -31,6 +35,7 @@
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/dsl/coeff.hpp"
 #include "NeoN/dsl/explicit.hpp"
+#include "NeoN/dsl/expression.hpp"
 #include "NeoN/dsl/implicit.hpp"
 #include "NeoN/dsl/spatialOperator.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
@@ -182,6 +187,47 @@ void evaluateExplicit(
     NeoN::fill(result, NeoN::zero<ValueType>());
     op.read(NeoN::Input {schemes});
     op.explicitOperation(result);
+}
+
+/* @brief The sum of the explicit spatial operators of @p expr as a new vector, per cell volume. */
+template<typename ValueType>
+NeoN::Vector<ValueType> evaluateExpression(
+    NeoN::dsl::Expression<ValueType>& expr,
+    const NeoN::UnstructuredMesh& mesh,
+    const NeoN::Dictionary& schemes
+)
+{
+    // explicitOperation() skips all other operators without a word.
+    const auto isExplicit = [](const auto& op)
+    { return op.getType() == NeoN::dsl::Operator::Type::Explicit; };
+    if (!expr.temporalOperators().empty()
+        || !std::ranges::all_of(expr.spatialOperators(), isExplicit))
+    {
+        throw std::invalid_argument(
+            "evaluate() takes explicit spatial operators only; for implicit and ddt operators "
+            "assemble a PDESolver and use residual()"
+        );
+    }
+    expr.read(schemes);
+    return expr.explicitOperation(mesh.nCells());
+}
+
+/* @brief A·x − b of an assembled system as a new vector (volume-integrated). */
+template<typename ValueType>
+NeoN::Vector<ValueType> residual(
+    const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
+    const NeoN::Vector<ValueType>& x
+)
+{
+    if (x.exec() != system.exec() || x.size() != system.rhs().size())
+    {
+        throw std::invalid_argument(
+            "residual(): x needs one value per row, on the executor of the linear system"
+        );
+    }
+    NeoN::Vector<ValueType> result(x.exec(), x.size());
+    NeoN::la::computeResidual(system.matrix(), system.rhs(), x, result);
+    return result;
 }
 
 template<typename ValueType, typename SchemeType>
@@ -353,6 +399,38 @@ void registerExplicitOperators(nb::module_& m)
         "schemes"_a,
         "result"_a,
         "Evaluate an explicit vector operator with raw scheme tokens"
+    );
+
+    // New vectors with the sum of explicit operators / the residual of an assembled system.
+    m.def(
+        "evaluate",
+        &evaluateExpression<NeoN::scalar>,
+        "expr"_a,
+        "mesh"_a,
+        "schemes"_a,
+        "The sum of explicit scalar operators; schemes looked up in the fvSchemes dict"
+    );
+    m.def(
+        "evaluate",
+        &evaluateExpression<NeoN::Vec3>,
+        "expr"_a,
+        "mesh"_a,
+        "schemes"_a,
+        "The sum of explicit vector operators; schemes looked up in the fvSchemes dict"
+    );
+    m.def(
+        "residual",
+        &residual<NeoN::scalar>,
+        "system"_a,
+        "x"_a,
+        "A·x − b of an assembled scalar system (volume-integrated)"
+    );
+    m.def(
+        "residual",
+        &residual<NeoN::Vec3>,
+        "system"_a,
+        "x"_a,
+        "A·x − b of an assembled vector system (volume-integrated)"
     );
 
     // -------------------------------------------------------------------

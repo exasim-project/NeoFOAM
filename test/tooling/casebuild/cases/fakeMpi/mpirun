@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 NeoFOAM authors
+# A stand-in for mpirun: records its arguments in mpirun.argv, then runs the program once.
+printf '%s\n' "$@" > mpirun.argv
+shift 2
+exec "$@"

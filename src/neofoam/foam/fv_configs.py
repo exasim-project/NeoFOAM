@@ -28,7 +28,7 @@ import functools
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Callable, ClassVar, Iterable, Literal, Optional, Union
+from typing import Annotated, Any, Callable, ClassVar, Iterable, Literal, Optional, Union, cast
 
 from pydantic import (
     BaseModel,
@@ -782,7 +782,9 @@ class fvSolution(BaseConfig):
             DeclaredEntries(_declared_entries(declared)),
             required,
         ]
-        cls.model_fields["solvers"] = FieldInfo(annotation=Optional[blocks], default=None)
+        cls.model_fields["solvers"] = FieldInfo(
+            annotation=cast(Any, Optional[blocks]), default=None
+        )
         _rebuild_sections(cls)
 
         def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -814,7 +816,7 @@ class fvSolution(BaseConfig):
         cls._declared_relaxation = declared
         factors: Any = _relaxation_factors(declared)
         cls.model_fields["relaxationFactors"] = FieldInfo(
-            annotation=Optional[factors], default=None
+            annotation=cast(Any, Optional[factors]), default=None
         )
         _rebuild_sections(cls)
 
