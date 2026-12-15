@@ -11,7 +11,7 @@ from typing import Optional, Union
 from pydantic import ConfigDict, Field, ValidationError, model_validator
 from typing_extensions import Self
 
-from neofoam.io import OF, BaseConfig, DictFile, IOStrategy
+from neofoam.io import OF, BaseConfig, IOStrategy
 
 from .equation import AlphaControls
 
@@ -124,14 +124,15 @@ def read_mules_alpha_controls(
 
         controls = read_mules_alpha_controls("alpha.water")
     """
-    solvers = DictFile(Path(case_dir) / "system" / "fvSolution").subDict("solvers")
-    if not solvers.found(alpha_name):
+    try:
+        controls = MulesAlphaControls.load(
+            case_dir=case_dir, file="system/fvSolution", subdict=("solvers", alpha_name)
+        )
+    except KeyError as err:
         raise KeyError(
             f"system/fvSolution/solvers has no entry for {alpha_name!r}; MULES needs "
             "nAlphaCorr, nAlphaSubCycles and cAlpha from it"
-        )
-    try:
-        controls = solvers.subDict(alpha_name).fill(MulesAlphaControls)
+        ) from err
     except ValidationError as err:
         raise ValueError(f"system/fvSolution/solvers/{alpha_name}: {err}") from err
     _refuse_extra_compression(alpha_name, controls)
