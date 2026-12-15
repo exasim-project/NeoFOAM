@@ -3,7 +3,7 @@
 
 """incompressibleVoFNeoN restarted from a write time continues the run it was written by.
 
-``tutorials/damBreak`` (blockMesh + setFields, ``sigma 0``, fixed ``deltaT 1e-3``, Serial)
+``DAM_BREAK`` (the tutorial meshed and set, ``sigma 0``, fixed ``deltaT 1e-3``, Serial)
 runs to ``t = 0.02`` in one go, and to ``t = 0.01`` followed by a restart from that
 directory (``startFrom latestTime``) to ``t = 0.02``. ``writeFormat binary`` writes the
 doubles exactly, so the restart reads the state the first run left. interFoam writes
@@ -16,89 +16,61 @@ operations on the same doubles, so the fields agree to round-off (``_RTOL``, 1e-
 sum over 3,000 cells).
 """
 
-import subprocess
-import sys
-from pathlib import Path
-
 import numpy as np
 import pytest
+from _helpers import Run, run_solver
+from _templates.control import run_for
 
-from neofoam.io import DictFile
+from neofoam.tooling.casebuild import Pipeline, patch
 
-from ..incompressibleFluid.comparison_helpers import read_internal_fields, setup_case
+from .dam_break import DAM_BREAK, DIAGONAL_ALPHA, DIAGONAL_P_RGH, sigma
 
-_TUTORIAL = Path(__file__).parents[3] / "tutorials" / "damBreak"
 _FIELDS = ["alpha.water", "p_rgh", "U"]
 _RTOL = 1e-12
 
 
-def _staged(case: Path, end_time: float) -> Path:
-    setup_case(_TUTORIAL, case, end_time, write_interval=0.01, run_setfields=True)
-    transport = DictFile(case / "constant" / "transportProperties")
-    transport.set("sigma", 0)
-    transport.write()
-    control = DictFile(case / "system" / "controlDict")
-    control.set("adjustTimeStep", "no")
-    control.set("deltaT", 1e-3)
-    control.set("writeFormat", "binary")
-    control.set("executor", "Serial")
-    control.write()
+def _dam_break(end_time: float) -> Pipeline:
     # test_damBreak_comparison's matrix solvers: NeoN's Ic for DIC fails on this matrix.
-    solution = DictFile(case / "system" / "fvSolution")
-    for name in ("p_rgh", "p_rghFinal"):
-        solution.set(("solvers", name, "preconditioner"), "diagonal")
-    solution.set(("solvers", '"alpha.water.*"', "solver"), "PBiCGStab")
-    solution.set(("solvers", '"alpha.water.*"', "preconditioner"), "diagonal")
-    solution.write()
-    return case
-
-
-def _solve(case: Path, log_name: str) -> None:
-    log_path = case / log_name
-    with log_path.open("w") as log:
-        completed = subprocess.run(
-            [sys.executable, "-m", "neofoam.cli.app", "solver", "incompressiblevofneon"],
-            cwd=case,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            timeout=600,
-        )
-    assert completed.returncode == 0, f"{case}: {log_path.read_text()[-4000:]}"
+    return (
+        DAM_BREAK
+        | run_for(end_time, 0.01, writeFormat="binary")
+        | patch("system/controlDict", adjustTimeStep=False, deltaT=1e-3, executor="Serial")
+        | sigma(0)
+        | DIAGONAL_P_RGH
+        | DIAGONAL_ALPHA
+    )
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
-    """The continuous run to 0.02 and the one restarted at 0.01."""
+def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Run, Run, Run]:
+    """The continuous run to 0.02, the first run to 0.01 and its restart to 0.02."""
     work_dir = tmp_path_factory.mktemp("restart")
-    continuous = _staged(work_dir / "continuous", end_time=0.02)
-    _solve(continuous, "log.continuous")
-    restarted = _staged(work_dir / "restarted", end_time=0.01)
-    _solve(restarted, "log.first")
-    control = DictFile(restarted / "system" / "controlDict")
-    control.set("startFrom", "latestTime")
-    control.set("endTime", 0.02)
-    control.write()
-    _solve(restarted, "log.restart")
-    return continuous, restarted
+    continuous = run_solver(
+        "incompressibleVoFNeoN", _dam_break(0.02).build_at(work_dir / "continuous")
+    )
+    first = run_solver("incompressibleVoFNeoN", _dam_break(0.01).build_at(work_dir / "first"))
+    restart_case = (
+        first.case | patch("system/controlDict", startFrom="latestTime", endTime=0.02)
+    ).build_at(work_dir / "restart")
+    restarted = run_solver("incompressibleVoFNeoN", restart_case)
+    return continuous, first, restarted
 
 
-def test_the_first_run_writes_phi(runs: tuple[Path, Path]) -> None:
-    _, restarted = runs
+def test_the_first_run_writes_phi(runs: tuple[Run, Run, Run]) -> None:
+    _, first, _ = runs
 
-    assert (restarted / "0.01" / "phi").is_file()
+    assert (first.case.path / "0.01" / "phi").is_file()
 
 
-def test_the_restart_reproduces_the_continuous_run(runs: tuple[Path, Path]) -> None:
-    continuous, restarted = runs
-
-    ours = read_internal_fields(restarted, restarted / "0.02", _FIELDS)
-    expected = read_internal_fields(continuous, continuous / "0.02", _FIELDS)
+def test_the_restart_reproduces_the_continuous_run(runs: tuple[Run, Run, Run]) -> None:
+    continuous, _, restarted = runs
 
     for name in _FIELDS:
+        expected = getattr(continuous.at(0.02), name)
         np.testing.assert_allclose(
-            ours[name],
-            expected[name],
+            getattr(restarted.at(0.02), name),
+            expected,
             rtol=_RTOL,
-            atol=_RTOL * float(np.abs(expected[name]).max()),
+            atol=_RTOL * float(np.abs(expected).max()),
             err_msg=f"damBreak restarted at 0.01, {name} at 0.02",
         )

@@ -3,7 +3,7 @@
 
 """incompressibleVoFNeoN's surface tension against native interFoam on a stationary 2-D droplet.
 
-The case (``cases/stationaryDroplet``) is a 2 mm water cylinder in air at the centre of an
+The case (``STATIONARY_DROPLET``) is a 2 mm water cylinder in air at the centre of an
 8 mm box, 40 x 40 cells (R/dx = 10), without gravity, ``sigma 0.07``. The walls are noSlip /
 fixedFluxPressure; the top is the open ``atmosphere`` with patch types NeoN and OpenFOAM
 evaluate identically (``p_rgh`` fixedValue 0, ``U`` zeroGradient), which also gives p_rgh its
@@ -26,20 +26,16 @@ The fields cannot agree to round-off: the linear solvers stop at different itera
 OpenFOAM), and the spurious currents are the velocity's whole content.
 """
 
-import shutil
-import subprocess
-import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_solver
 
-from neofoam.io import DictFile
+from neofoam.tooling.casebuild import CaseDir, patch, run
 
-from ..incompressibleFluid.comparison_helpers import read_internal_fields
+from .vof_neon_cases import STATIONARY_DROPLET
 
-_CASE = Path(__file__).parent / "cases" / "stationaryDroplet"
 _END_TIME = "0.004"
 _SIGMA = 0.07
 _THICKNESS = 2e-4  # the one-cell z extent of the blockMeshDict
@@ -72,54 +68,29 @@ class _Comparison:
     rel_l2: dict[str, float]
 
 
-def _run(command: list[str], case: Path, log_name: str) -> None:
-    log_path = case / f"log.{log_name}"
-    with log_path.open("w") as log:
-        completed = subprocess.run(
-            command,
-            cwd=case,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            timeout=1200,
-        )
-    assert completed.returncode == 0, (
-        f"{log_name} failed in {case}:\n{log_path.read_text()[-4000:]}"
-    )
-
-
-def _staged(work_dir: Path) -> Path:
-    """The meshed case with the cut initial alpha.water and the cell centres in 0/C."""
-    case = work_dir / "base"
-    shutil.copytree(_CASE, case)
-    shutil.copytree(case / "0.orig", case / "0")
-    for command in (["blockMesh"], ["setAlphaField"], ["postProcess", "-func", "writeCellCentres"]):
-        _run(command, case, command[0])
-    return case
-
-
 def _radius(alpha: np.ndarray) -> float:
     """The radius of the water cylinder that ``alpha`` holds."""
     cell_volume = 8e-3 * 8e-3 * _THICKNESS / alpha.size
     return float(np.sqrt(alpha.sum() * cell_volume / (np.pi * _THICKNESS)))
 
 
-def _droplet_measures(case: Path, centres: np.ndarray, radius: float) -> _Measures:
+def _droplet_measures(case: CaseDir, centres: np.ndarray, radius: float) -> _Measures:
     """The Laplace pressure and the peak |U| at the end time."""
-    fields = read_internal_fields(case, case / _END_TIME, ["p_rgh", "U"])
-    p_rgh, velocity = fields["p_rgh"], fields["U"]
+    p_rgh, velocity = (case.read_field(name, time=_END_TIME) for name in ("p_rgh", "U"))
     distance = np.linalg.norm(centres[:, :2] - _CENTRE, axis=1)
     jump = p_rgh[distance < 0.5 * radius].mean() - p_rgh[distance > 1.5 * radius].mean()
     return _Measures(float(jump), float(np.linalg.norm(velocity, axis=1).max()))
 
 
-def _rel_l2(case: Path, native: Path) -> dict[str, float]:
-    names = list(_CEILINGS)
-    ours = read_internal_fields(case, case / _END_TIME, names)
-    theirs = read_internal_fields(native, native / _END_TIME, names)
-    return {
-        name: float(np.linalg.norm(ours[name] - theirs[name]) / np.linalg.norm(theirs[name]))
-        for name in names
-    }
+def _rel_l2(case: CaseDir, native: CaseDir) -> dict[str, float]:
+    rel_l2: dict[str, float] = {}
+    for name in _CEILINGS:
+        ours, theirs = (
+            case.read_field(name, time=_END_TIME),
+            native.read_field(name, time=_END_TIME),
+        )
+        rel_l2[name] = float(np.linalg.norm(ours - theirs) / np.linalg.norm(theirs))
+    return rel_l2
 
 
 @pytest.fixture(scope="module", params=["Serial", "CPU", "GPU"])
@@ -128,23 +99,22 @@ def droplet(
 ) -> _Comparison:
     """The droplet run with incompressibleVoFNeoN on the executor and with interFoam."""
     executor: str = request.param
-    base = _staged(tmp_path_factory.mktemp(f"droplet_{executor}"))
-    neon, native = base.parent / "neon", base.parent / "interFoam"
-    shutil.copytree(base, neon)
-    shutil.copytree(base, native)
-    control = DictFile(neon / "system" / "controlDict")
-    control.set("executor", executor)
-    control.write()
-    initial = read_internal_fields(base, base / "0", ["C", "alpha.water"])
-    radius = _radius(initial["alpha.water"])
+    # interFoam ignores the executor.
+    case = (
+        STATIONARY_DROPLET
+        | run("postProcess", "-func", "writeCellCentres")
+        | patch("system/controlDict", executor=executor)
+    ).build_at(tmp_path_factory.mktemp(f"droplet_{executor}") / "base")
+    centres, alpha = (case.read_field(name, time="0") for name in ("C", "alpha.water"))
+    radius = _radius(alpha)
 
-    _run([sys.executable, "-m", "neofoam.cli.app", "solver", "incompressiblevofneon"], neon, "neon")
-    _run(["interFoam"], native, "interFoam")
+    neon = run_solver("incompressibleVoFNeoN", case, timeout=1200).case
+    native = run_solver("interFoam", case, timeout=1200).case
 
     comparison = _Comparison(
         executor=executor,
-        neon=_droplet_measures(neon, initial["C"], radius),
-        native=_droplet_measures(native, initial["C"], radius),
+        neon=_droplet_measures(neon, centres, radius),
+        native=_droplet_measures(native, centres, radius),
         laplace=_SIGMA / radius,
         rel_l2=_rel_l2(neon, native),
     )

@@ -6,45 +6,44 @@
 The typed schemes know OpenFOAM's common interpolations only; interFoam cases also use
 ``interfaceCompression`` (alpha) and the vector limiters (momentum). Such a case must stop
 naming ``system/fvSchemes`` and the entry, while a missing entry stays the validation error
-that names it. ``tutorials/damBreak``'s fvSchemes with one entry changed through ``DictFile``.
+that names it. damBreak's fvSchemes (``DAM_BREAK_DICTS``) with one entry patched or removed.
 """
 
-import shutil
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from neofoam.io import DictFile
 from neofoam.solver.incompressibleVoFNeoN.models._schemes import _load_schemes
 from neofoam.solver.incompressibleVoFNeoN.models.alpha_advection.mules import MulesFvSchemes
 from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSchemes,
 )
+from neofoam.tooling.casebuild import Step, patch
 
-_CASE = Path(__file__).parents[4] / "tutorials" / "damBreak"
+from ...incompressibleVoF.dam_break import DAM_BREAK_DICTS
 
-# The slice, the edited fvSchemes entry and its value (None removes it), the error, its text.
-VARIANTS: dict[str, tuple[Any, tuple[str, str], Optional[str], type[Exception], str]] = {
+# The slice, the fvSchemes edit, the error and its text.
+VARIANTS: dict[str, tuple[Any, Step, type[Exception], str]] = {
     "interfaceCompression_alpha": (
         MulesFvSchemes,
-        ("divSchemes", "div(phi,alpha)"),
-        "Gauss interfaceCompression vanLeer 1",
+        patch(
+            "system/fvSchemes",
+            {"divSchemes.div(phi,alpha)": "Gauss interfaceCompression vanLeer 1"},
+        ),
         NotImplementedError,
         "system/fvSchemes .*divSchemes/div\\(phi,alpha\\)",
     ),
     "limitedLinearV_momentum": (
         PimpleFvSchemes,
-        ("divSchemes", "div(rhoPhi,U)"),
-        "Gauss limitedLinearV 1",
+        patch("system/fvSchemes", {"divSchemes.div(rhoPhi,U)": "Gauss limitedLinearV 1"}),
         NotImplementedError,
         "system/fvSchemes .*divSchemes/div\\(rhoPhi,U\\)",
     ),
     "momentum_missing": (
         PimpleFvSchemes,
-        ("divSchemes", "div(rhoPhi,U)"),
-        None,
+        patch("system/fvSchemes", remove=["divSchemes.div(rhoPhi,U)"]),
         ValidationError,
         "div\\(rhoPhi,U\\)",
     ),
@@ -55,15 +54,8 @@ VARIANTS: dict[str, tuple[Any, tuple[str, str], Optional[str], type[Exception], 
 def test_load_schemes_refuses_an_unreadable_case(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    schemes_slice, entry, value, error, text = VARIANTS[name]
-    shutil.copytree(_CASE, tmp_path / "case")
-    schemes = DictFile(tmp_path / "case" / "system" / "fvSchemes")
-    if value is None:
-        schemes.remove(entry)
-    else:
-        schemes.set(entry, value)
-    schemes.write()
-    monkeypatch.chdir(tmp_path / "case")
+    schemes_slice, edit, error, text = VARIANTS[name]
+    monkeypatch.chdir((DAM_BREAK_DICTS | edit).build_at(tmp_path / "case").path)
 
     with pytest.raises(error, match=text):
         _load_schemes(schemes_slice)

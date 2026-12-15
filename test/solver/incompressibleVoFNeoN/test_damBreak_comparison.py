@@ -3,11 +3,11 @@
 
 """incompressibleVoFNeoN against native interFoam on ``tutorials/damBreak``, per executor.
 
-Both cases are the tutorial (blockMesh + setFields) with ``sigma 0`` (gravity alone; the
-``sigma`` variant keeps the tutorial's 0.07) and a fixed ``deltaT 1e-3`` (the adaptive step is
-``test_damBreak_adaptive_time_step``'s), so both take the same 50 steps to ``t = 0.05``,
-compared every 0.01. The NeoN solver runs in a subprocess per executor: Kokkos and
-``Foam::Time`` initialise once per process.
+The case is the tutorial (``DAM_BREAK``, meshed, the water column set) with ``sigma 0``
+(gravity alone; the ``sigma`` variant keeps the tutorial's 0.07) and a fixed ``deltaT 1e-3``
+(the adaptive step is ``test_damBreak_adaptive_time_step``'s), so both take the same 50 steps
+to ``t = 0.05``, compared every 0.01. The NeoN solver runs in a subprocess per executor:
+Kokkos and ``Foam::Time`` initialise once per process.
 
 Both solvers use a diagonal instead of the tutorial's DIC ``p_rgh`` preconditioner. NeoN
 maps DIC to Ginkgo's ``Ic``. Its ParIc factorisation takes the square root of the
@@ -69,18 +69,22 @@ makes ``pimple.loop()`` store the previous iterate. A solver that skipped the re
 by far more than the ceilings.
 """
 
-import sys
 from pathlib import Path
-from typing import Callable, NamedTuple, Optional
 
 import pytest
+from _helpers import run_solver
+from _templates.control import run_for
 
-from neofoam.io import DictFile
+from neofoam.tooling.casebuild import Pipeline, empty, patch
 
-from .dam_break_comparison import (
-    SubjectSolver,
-    run_dambreak_comparison,
-    set_common_atmosphere,
+from .dam_break import (
+    COMMON_ATMOSPHERE,
+    DAM_BREAK,
+    DIAGONAL_ALPHA,
+    DIAGONAL_P_RGH,
+    above_ceilings,
+    rel_l2_per_write_time,
+    sigma,
 )
 
 _END_TIME = 0.05
@@ -99,7 +103,9 @@ _COMMON_BC_CEILINGS = {"alpha.water": 5.9e-6, "p_rgh": 3.6e-6, "U": 7.8e-4}
 _SIGMA_CEILINGS = {"alpha.water": 6.7e-6, "p_rgh": 3.4e-6, "U": 8.8e-4}
 
 # p_rgh makes pimple.loop() store p_rgh's previous iterate; p_rghFinal relaxes.
-_P_RGH_FINAL_RELAXED = {"p_rgh": 0.5, "p_rghFinal": 0.7}
+_P_RGH_FINAL_RELAXED = patch(
+    "system/fvSolution", {"relaxationFactors.fields": {"p_rgh": 0.5, "p_rghFinal": 0.7}}
+)
 
 # commonBCs with p_rghFinal 0.7, measured the same way: alpha.water 3.67e-7, p_rgh 1.17e-6,
 # U 1.25e-4 (x3). Without nfb.relax the same run differs by 2.9e-2, 5.0e-2 and 0.97; with
@@ -107,57 +113,22 @@ _P_RGH_FINAL_RELAXED = {"p_rgh": 0.5, "p_rghFinal": 0.7}
 # (0.5 before) by 2.2e-3, 3.6e-3 and 6.8e-2.
 _RELAXED_CEILINGS = {"alpha.water": 1.1e-6, "p_rgh": 3.5e-6, "U": 3.8e-4}
 
-
-class _Variant(NamedTuple):
-    """One comparison: atmosphere BCs, sigma, ddt(alpha), ceilings, p_rgh field factors."""
-
-    common_bcs: bool
-    sigma: float
-    ddt_alpha: Optional[str]
-    ceilings: dict[str, float]
-    p_rgh_relaxation: Optional[dict[str, float]] = None
-
-
-VARIANTS = {
-    "tutorialBCs": _Variant(False, 0, None, _CEILINGS),
-    "commonBCs": _Variant(True, 0, None, _COMMON_BC_CEILINGS),
-    "commonBCs_sigma": _Variant(True, 0.07, None, _SIGMA_CEILINGS),
+# Each comparison: its steps on top of the fixed-step, sigma 0 case, and its ceilings.
+VARIANTS: dict[str, tuple[Pipeline, dict[str, float]]] = {
+    "tutorialBCs": (empty(), _CEILINGS),
+    "commonBCs": (COMMON_ATMOSPHERE, _COMMON_BC_CEILINGS),
+    "commonBCs_sigma": (COMMON_ATMOSPHERE | sigma(0.07), _SIGMA_CEILINGS),
     # See the docstring: CrankNicolson gives commonBCs' fields, so commonBCs' ceilings.
-    "commonBCs_CrankNicolson": _Variant(True, 0, "CrankNicolson 0.9", _COMMON_BC_CEILINGS),
-    "commonBCs_p_rghFinal_relaxed": _Variant(
-        True, 0, None, _RELAXED_CEILINGS, _P_RGH_FINAL_RELAXED
+    "commonBCs_CrankNicolson": (
+        COMMON_ATMOSPHERE
+        | patch("system/fvSchemes", {("ddtSchemes", "ddt(alpha)"): "CrankNicolson 0.9"}),
+        _COMMON_BC_CEILINGS,
+    ),
+    "commonBCs_p_rghFinal_relaxed": (
+        COMMON_ATMOSPHERE | _P_RGH_FINAL_RELAXED,
+        _RELAXED_CEILINGS,
     ),
 }
-
-
-def _prepare(executor: str, variant: _Variant) -> Callable[[Path], None]:
-    """sigma, fixed deltaT, the NeoN executor (interFoam ignores it), common matrix solvers."""
-
-    def prepare(case: Path) -> None:
-        if variant.common_bcs:
-            set_common_atmosphere(case)
-        if variant.ddt_alpha is not None:
-            schemes = DictFile(case / "system" / "fvSchemes")
-            schemes.set(("ddtSchemes", "ddt(alpha)"), variant.ddt_alpha)
-            schemes.write()
-        transport = DictFile(case / "constant" / "transportProperties")
-        transport.set("sigma", variant.sigma)
-        transport.write()
-        control = DictFile(case / "system" / "controlDict")
-        control.set("adjustTimeStep", "no")
-        control.set("deltaT", _DELTA_T)
-        control.set("executor", executor)
-        control.write()
-        solution = DictFile(case / "system" / "fvSolution")
-        for name in ("p_rgh", "p_rghFinal"):
-            solution.set(("solvers", name, "preconditioner"), "diagonal")
-        solution.set(("solvers", '"alpha.water.*"', "solver"), "PBiCGStab")
-        solution.set(("solvers", '"alpha.water.*"', "preconditioner"), "diagonal")
-        for name, factor in (variant.p_rgh_relaxation or {}).items():
-            solution.set(("relaxationFactors", "fields", name), factor)
-        solution.write()
-
-    return prepare
 
 
 @pytest.mark.parametrize("name", list(VARIANTS))
@@ -165,16 +136,21 @@ def _prepare(executor: str, variant: _Variant) -> Callable[[Path], None]:
 def test_damBreak_matches_interFoam_within_the_solver_tolerance(
     executor: str, name: str, tmp_path: Path
 ) -> None:
-    variant = VARIANTS[name]
-    run_dambreak_comparison(
-        tutorial_name="damBreak",
-        native_solver="interFoam",
-        work_dir=tmp_path / f"damBreak_neon_{executor}_{name}",
-        times=(_END_TIME, _WRITE_INTERVAL),
-        subject=SubjectSolver(
-            name="incompressibleVoFNeoN",
-            command=[sys.executable, "-m", "neofoam.cli.app", "solver", "incompressiblevofneon"],
-            prepare_case=_prepare(executor, variant),
-            rel_l2_ceilings=variant.ceilings,
-        ),
-    )
+    variant, ceilings = VARIANTS[name]
+    case = (
+        DAM_BREAK
+        | run_for(_END_TIME, _WRITE_INTERVAL)
+        # interFoam ignores the executor.
+        | patch("system/controlDict", adjustTimeStep=False, deltaT=_DELTA_T, executor=executor)
+        | sigma(0)
+        | DIAGONAL_P_RGH
+        | DIAGONAL_ALPHA
+        | variant
+    ).build_at(tmp_path / f"damBreak_{executor}_{name}")
+
+    neon = run_solver("incompressibleVoFNeoN", case, timeout=1200)
+    native = run_solver("interFoam", case, timeout=1200)
+
+    rel_l2 = rel_l2_per_write_time(neon, native, list(ceilings), _END_TIME)
+    exceeded = above_ceilings(rel_l2, ceilings)
+    assert not exceeded, f"damBreak/{executor}/{name} vs interFoam: " + "; ".join(exceeded)

@@ -9,7 +9,7 @@ pins the NeoN ``internal`` source; this module pins the VoF solver's seam — th
 the adapter's mesh on ``Context.mesh`` for the cell geometry, and that the tables name the
 solver's registry fields (``alpha1``, not the on-disk ``alpha.water``).
 
-**The case.** ``cases/stationaryDroplet`` (40 x 40 cells, ``setAlphaField`` cuts the droplet)
+**The case.** ``STATIONARY_DROPLET`` (40 x 40 cells, ``setAlphaField`` cuts the droplet)
 run for three steps of its ``deltaT 2e-5`` on Serial with a write every step, so the last time
 directory and the last CSV row describe the same state. ``cases/postprocess_yaml`` overlays the
 declaration; without it the run must create no ``postProcessing/`` directory. NeoN/Kokkos and
@@ -23,15 +23,12 @@ headroom over a sum of 1600 such values.
 
 from __future__ import annotations
 
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import run_solver
 from numpy.testing import assert_allclose
 
 from neofoam.framework.context import Context
@@ -39,10 +36,10 @@ from neofoam.framework.model import ModelRuntime
 from neofoam.framework.operations import Operation, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import execution_graph
-from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, copy, empty, patch
 
-from ..incompressibleFluid.comparison_helpers import read_internal_fields
 from ..incompressibleFluid.solved_case import read_table
+from .vof_neon_cases import STATIONARY_DROPLET
 
 _CASES = Path(__file__).parent / "cases"
 
@@ -56,62 +53,26 @@ _END_TIME = "6e-05"
 _RTOL = 1e-9
 
 
-def _run(command: list[str], case: CaseDir) -> None:
-    completed = subprocess.run(
-        command,
-        cwd=str(case.path),
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
-    assert completed.returncode == 0, (
-        f"{command[0]} failed in {case.path}:\n"
-        f"{completed.stdout[-2000:]}\n{completed.stderr[-2000:]}"
-    )
-
-
-def _overlay(source: Path) -> Any:
-    """Copy a checked-in declaration directory over the built case."""
-
-    def step(case: CaseDir) -> None:
-        shutil.copytree(source, case.path, dirs_exist_ok=True)
-
-    return step
-
-
-def _initial_fields(case: CaseDir) -> None:
-    shutil.copytree(case.path / "0.orig", case.path / "0", dirs_exist_ok=True)
-    _run(["setAlphaField"], case)
-
-
-def _solved_droplet(path: Path, *declarations: Path) -> CaseDir:
-    """The droplet meshed, cut, overlaid with *declarations* and solved for three steps."""
-    pipeline = from_template(_CASES / "stationaryDroplet") | patch(
-        "system/controlDict", endTime=_END_TIME, writeControl="timeStep", writeInterval=1
-    )
-    for declaration in declarations:
-        pipeline = pipeline | _overlay(declaration)
-    case = (pipeline | block_mesh() | _initial_fields).build_at(path)
-    _run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleVoFNeoN import run; run(['incompressibleVoFNeoN'])",
-        ],
-        case,
-    )
-    return case
+def _solved_droplet(path: Path, declaration: Pipeline) -> CaseDir:
+    """The droplet with *declaration* on it, solved for three steps."""
+    case = (
+        STATIONARY_DROPLET
+        | patch("system/controlDict", endTime=_END_TIME, writeControl="timeStep", writeInterval=1)
+        | declaration
+    ).build_at(path)
+    return run_solver("incompressibleVoFNeoN", case).case
 
 
 def _written(case: CaseDir, field_name: str) -> np.ndarray:
-    """The internal field at the end time, read in a fresh interpreter with a deadline."""
-    return read_internal_fields(case.path, case.path / _END_TIME, [field_name])[field_name]
+    """The internal field at the end time."""
+    return case.read_field(field_name, time=_END_TIME)
 
 
 @pytest.fixture(scope="module")
 def droplet_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
     return _solved_droplet(
-        tmp_path_factory.mktemp("postprocess") / "droplet", _CASES / "postprocess_yaml"
+        tmp_path_factory.mktemp("postprocess") / "droplet",
+        empty() | copy(_CASES / "postprocess_yaml", "."),
     )
 
 
@@ -154,7 +115,7 @@ def test_the_max_table_names_its_columns(droplet_with_tables: CaseDir) -> None:
 
 
 def test_a_case_without_a_declaration_writes_no_post_processing(tmp_path: Path) -> None:
-    case = _solved_droplet(tmp_path / "droplet")
+    case = _solved_droplet(tmp_path / "droplet", empty())
 
     assert not (case.path / "postProcessing").exists()
 

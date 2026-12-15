@@ -7,11 +7,10 @@ The case wizard prefills every config of ``configurations(incompressibleVoFNeoN)
 ``default_values`` and writes them with ``write_configs``. The starters must hold what the
 solver requires and refuses: ``momentumPredictor no``, the alpha controls with ``cAlpha``,
 the Gauss vanLeer/linear alpha schemes and a linear interpolation. The rest of the case is
-``tutorials/damBreak``. Only dictionaries are read; the checks that need the mesh are the
+``DAM_BREAK_DICTS``. Only dictionaries are read; the checks that need the mesh are the
 solver runs' (``test_closed_domain_is_refused``, ``test_damBreak_comparison``).
 """
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -19,7 +18,7 @@ import pytest
 from neofoam.algorithms.mules import read_mules_alpha_controls
 from neofoam.algorithms.mules.neon import NeoNMulesControls, read_neon_mules_controls
 from neofoam.framework.solver.configurations import configurations
-from neofoam.io import default_values, write_configs
+from neofoam.io import default_values
 from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import incompressibleVoFNeoN
 from neofoam.solver.incompressibleVoFNeoN.models._schemes import _check_linear_interpolation
 from neofoam.solver.incompressibleVoFNeoN.models.alpha_advection.mules import MulesFvSchemes
@@ -30,26 +29,29 @@ from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorit
     PimpleVoFControls,
     _read_controls,
 )
+from neofoam.tooling.casebuild import CaseDir, configs
 
-_TUTORIAL = Path(__file__).parents[3] / "tutorials" / "damBreak"
+from ..incompressibleVoF.dam_break import DAM_BREAK_DICTS
+
 _PREFILLED = ("system/fvSolution", "system/fvSchemes")
+
+
+def _without_prefilled(case: CaseDir) -> None:
+    for name in _PREFILLED:
+        (case.path / name).unlink()
 
 
 @pytest.fixture
 def starter_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """damBreak with fvSolution and fvSchemes written from the declared configs' starters."""
-    case = tmp_path / "case"
-    shutil.copytree(_TUTORIAL, case)
-    for name in _PREFILLED:
-        (case / name).unlink()
     starters = [
         cls.model_validate(default_values(cls))
         for cls in configurations(incompressibleVoFNeoN)
         if cls.io_config is not None and cls.io_config.file in _PREFILLED
     ]
-    write_configs(starters, case)
-    monkeypatch.chdir(case)
-    return case
+    case = (DAM_BREAK_DICTS | _without_prefilled | configs(*starters)).build_at(tmp_path / "case")
+    monkeypatch.chdir(case.path)
+    return case.path
 
 
 def test_starter_pimple_block_runs_the_corrector_counts(starter_case: Path) -> None:
