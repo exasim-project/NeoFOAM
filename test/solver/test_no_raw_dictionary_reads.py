@@ -30,17 +30,6 @@ _EXEMPT_LINES: dict[tuple[str, str], str] = {
         "solver/incompressibleFluidNeoN/neon_fv_solution.py",
         "f\"available keys: {', '.join(section_keys(path, 'solvers'))}\"",
     ): "error message only",
-    # startFrom/startTime pick the time directory whose p the MRF check reads; no
-    # controlDict config holds startFrom yet, and TimeControlConfig's startTime
-    # default 0 would pick a directory OpenFOAM refuses to start from.
-    (
-        "solver/incompressibleFluidNeoN/models/mrf.py",
-        'selector = getattr(read_toplevel(_CONTROL_DICT, "startFrom"), "text", None)',
-    ): "no config holds startFrom",
-    (
-        "solver/incompressibleFluidNeoN/models/mrf.py",
-        'value = getattr(read_toplevel(_CONTROL_DICT, "startTime"), "text", None)',
-    ): "an absent startTime must stay absent",
 }
 _RAW_READ = re.compile(
     r"\bDictionary\(|\b(?:pyf|pybFoam)\.dictionary\.read\b|\bDictFile\("

@@ -35,8 +35,9 @@ import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.fields import schema_for
 from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import Model
-from neofoam.io import OF, BaseConfig, IOStrategy, read_toplevel
+from neofoam.io import OF, BaseConfig, IOStrategy
 
+from ..configs import ControlDictConfig
 from .pressure_velocity.base import PressureVelocityAlgorithm
 from .pressure_velocity.extension import momentum_extension, pressure_extension
 from .pressure_velocity.simpleAlgorithm import simple
@@ -45,7 +46,6 @@ __all__ = ["MRFPropertiesConfig", "mrf"]
 
 # Case-relative: the solver runs with the case directory as its working directory.
 _MRF_PROPERTIES = "constant/MRFProperties"
-_CONTROL_DICT = Path("system/controlDict")
 # The marker createDynamicFvMesh.H keys off, as neofoam.foam.initialization.new_mesh
 # does: a case carrying it selects a moving mesh, a case without it a static one.
 _DYNAMIC_MESH_DICT = Path("constant/dynamicMeshDict")
@@ -111,7 +111,9 @@ def _start_time_pressure() -> Path:
     """The ``p`` file this run reads, per ``system/controlDict``'s ``startFrom``."""
     # Not hardcoded ``0/p``: a restart reads a later directory, and a caller that
     # found no file would wave through the configuration it exists to block.
-    selector = getattr(read_toplevel(_CONTROL_DICT, "startFrom"), "text", None)
+    # Unvalidated: this check only needs the start time, not a complete controlDict.
+    control = ControlDictConfig.load(validate=False)
+    selector = control.startFrom
     times = sorted(
         (d for d in Path().iterdir() if d.is_dir() and d.name.replace(".", "", 1).isdigit()),
         key=lambda d: float(d.name),
@@ -122,9 +124,10 @@ def _start_time_pressure() -> Path:
     elif times and selector == "firstTime":
         start = times[0]
     elif selector == "startTime":
-        value = getattr(read_toplevel(_CONTROL_DICT, "startTime"), "text", None)
+        # startTime defaults to 0 in the config; only a written entry selects a directory.
+        written = "startTime" in control.model_fields_set
         start = next(
-            (d for d in times if value is not None and float(d.name) == float(value)), None
+            (d for d in times if written and float(d.name) == float(control.startTime)), None
         )
     if start is None or not (start / "p").is_file():
         raise ValueError(
