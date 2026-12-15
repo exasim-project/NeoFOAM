@@ -22,8 +22,6 @@ with its script replaced or removed.
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -36,12 +34,14 @@ from neofoam.fields.bc import EmptyBC, FixedValueBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (
     CaseDir,
     Dim,
+    Step,
     box,
     copy,
     empty,
     field,
     from_template,
     patch,
+    run,
     write,
 )
 from neofoam.tools import available_tools
@@ -87,18 +87,6 @@ _NONUNIFORM_VALUE = re.compile(
 )
 
 
-def _stage(dest: Path) -> Path:
-    return _CASE.build_at(dest).path
-
-
-def _openfoam_reference(dest: Path) -> Path:
-    """A copy of the case initialised by the real OpenFOAM utility."""
-    case = _stage(dest)
-    for utility in ("blockMesh", "setAlphaField"):
-        subprocess.run([utility, "-case", str(case)], check=True, capture_output=True)
-    return case
-
-
 def _cell_values(case: Path) -> np.ndarray[Any, Any]:
     """The cell values of ``0/alpha.water``."""
     return CaseDir(case).read_field("alpha.water", time="0")
@@ -111,12 +99,8 @@ def _wall_values(case: Path) -> np.ndarray[Any, Any]:
     return np.array(match.group(1).split(), dtype=float)
 
 
-def _script_without_set_alpha(case: Path) -> None:
-    shutil.copytree(NO_FUNCTION, case, dirs_exist_ok=True)
-
-
-def _no_script(case: Path) -> None:
-    (case / "system" / "setAlphaField.py").unlink()
+def _no_script(case: CaseDir) -> None:
+    (case.path / "system" / "setAlphaField.py").unlink()
 
 
 def test_set_alpha_field_is_registered() -> None:
@@ -135,14 +119,14 @@ def test_set_alpha_field_is_registered() -> None:
 def test_preprocess_matches_the_openfoam_utility(
     tmp_path: Path, values: Callable[[Path], np.ndarray[Any, Any]], what: str
 ) -> None:
-    reference = _openfoam_reference(tmp_path / "reference")
-    case = _stage(tmp_path / "case")
+    reference = (_CASE | run("blockMesh") | run("setAlphaField")).build_at(tmp_path / "reference")
+    case = _CASE.build_at(tmp_path / "case").path
 
     run_preprocess(["preprocess", "-case", str(case)])
 
     assert_allclose(
         values(case),
-        values(reference),
+        values(reference.path),
         rtol=0,
         atol=1e-12,
         err_msg=f"cases/set_alpha_field: {what}",
@@ -170,18 +154,15 @@ def test_preprocess_leaves_a_restarted_runs_alpha_alone(tmp_path: Path) -> None:
     ("break_script", "message"),
     [
         pytest.param(
-            _script_without_set_alpha,
+            copy(NO_FUNCTION, "."),
             r"must define a function set_alpha\(mesh\)",
             id="no_set_alpha_function",
         ),
         pytest.param(_no_script, r"no system/setAlphaField\.py", id="no_script"),
     ],
 )
-def test_preprocess_names_a_broken_script(
-    tmp_path: Path, break_script: Callable[[Path], None], message: str
-) -> None:
-    case = _stage(tmp_path / "case")
-    break_script(case)
+def test_preprocess_names_a_broken_script(tmp_path: Path, break_script: Step, message: str) -> None:
+    case = (_CASE | break_script).build_at(tmp_path / "case").path
 
     with pytest.raises(ValueError, match=message):
         run_preprocess(["preprocess", "-case", str(case)])
