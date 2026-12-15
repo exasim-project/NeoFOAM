@@ -29,6 +29,7 @@
 // NeoN headers
 #include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/input.hpp"
+#include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
@@ -212,9 +213,9 @@ NeoN::Vector<ValueType> evaluateExpression(
     return expr.explicitOperation(mesh.nCells());
 }
 
-/* @brief A·x − b of an assembled system as a new vector (volume-integrated). */
+/* @brief A·x − b of the local block of an assembled system as a new vector (volume-integrated). */
 template<typename ValueType>
-NeoN::Vector<ValueType> residual(
+NeoN::Vector<ValueType> localResidual(
     const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
     const NeoN::Vector<ValueType>& x
 )
@@ -227,6 +228,62 @@ NeoN::Vector<ValueType> residual(
     }
     NeoN::Vector<ValueType> result(x.exec(), x.size());
     NeoN::la::computeResidual(system.matrix(), system.rhs(), x, result);
+    return result;
+}
+
+/* @brief A·x − b of an assembled system without processor faces (volume-integrated). */
+template<typename ValueType>
+NeoN::Vector<ValueType> residual(
+    const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
+    const NeoN::Vector<ValueType>& x
+)
+{
+    // A plain vector has no neighbour-rank values, so the processor-face block would be dropped.
+    if (system.offDiagonalMatrix().nNonZeros() > 0)
+    {
+        throw std::invalid_argument(
+            "residual(): the system couples to other ranks; pass the field, whose processor "
+            "patches hold the neighbour values"
+        );
+    }
+    return localResidual(system, x);
+}
+
+/* @brief A·psi − b of an assembled system, including the processor-face block, whose neighbour
+ * values are the processor-patch values of psi (volume-integrated).
+ */
+template<typename ValueType>
+NeoN::Vector<ValueType> fieldResidual(
+    const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
+    const fvcc::VolumeField<ValueType>& psi
+)
+{
+    auto result = localResidual(system, psi.internalVector());
+    const auto& mesh = psi.mesh();
+    const auto nProcFaces = mesh.nProcBoundaryFaces();
+    if (nProcFaces == 0) return result;
+
+    const auto nBoundaryFaces = mesh.nBoundaryFaces();
+    // offDiagonalMatrix stores its values sorted by row; rowOrder maps a processor face to its slot
+    const auto [coeffs, rowOrder, owners, neighbourValues] = NeoN::views(
+        system.offDiagonalMatrix().values(),
+        mesh.boundaryMesh().getRowOrderWriteIndex(),
+        mesh.boundaryMesh().faceOwners(),
+        psi.boundaryData().value()
+    );
+    auto res = result.view();
+    NeoN::parallelFor(
+        result.exec(),
+        {0, nProcFaces},
+        NEON_LAMBDA(const NeoN::localIdx procFacei) {
+            const auto bfacei = nBoundaryFaces + procFacei;
+            Kokkos::atomic_add(
+                &res[owners[bfacei]],
+                coeffs[rowOrder[procFacei]] * neighbourValues[bfacei]
+            );
+        },
+        "residualProcFaces"
+    );
     return result;
 }
 
@@ -431,6 +488,20 @@ void registerExplicitOperators(nb::module_& m)
         "system"_a,
         "x"_a,
         "A·x − b of an assembled vector system (volume-integrated)"
+    );
+    m.def(
+        "residual",
+        &fieldResidual<NeoN::scalar>,
+        "system"_a,
+        "psi"_a,
+        "A·psi − b of an assembled scalar system, processor faces included (volume-integrated)"
+    );
+    m.def(
+        "residual",
+        &fieldResidual<NeoN::Vec3>,
+        "system"_a,
+        "psi"_a,
+        "A·psi − b of an assembled vector system, processor faces included (volume-integrated)"
     );
 
     // -------------------------------------------------------------------
