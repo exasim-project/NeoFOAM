@@ -8,7 +8,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Callable, Optional
+from typing import Annotated, Any, Optional
 
 import neon._neon as nn
 from pydantic import field_validator
@@ -37,10 +37,11 @@ from neofoam.foam.schemes import Euler
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import Model
-from neofoam.framework.operations import Operation, Operations, SequentialOp
-from neofoam.framework.types import OperationMetadata
 from neofoam.io import OF, IOStrategy
 from neofoam.io.dictread import Leaf, read_section
+from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
+    p_rgh_equation,
+)
 from neofoam.solver.incompressibleVoF.configs import TurbulencePropertiesConfig
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory import (
     VofPimpleAlgorithmConfig,
@@ -428,7 +429,7 @@ def build(self: Any) -> list[Any]:
     ]
 
 
-@pimpleVoFNeoN.operation(operation_number="1.8")
+@pimpleVoFNeoN.operation()
 def rotate_old_times(
     U: Any,
     mixture: Annotated[MixtureFields, "models"],
@@ -449,7 +450,7 @@ def rotate_old_times(
     return FieldUpdates({})
 
 
-@pimpleVoFNeoN.operation(operation_number="2.1")
+@pimpleVoFNeoN.operation()
 @PimpleFvSchemes.add(
     ddt="ddt(rho,U)",
     div=["div(rhoPhi,U)", "div(((rho*nuEff)*dev2(T(grad(U)))))"],
@@ -490,21 +491,6 @@ def momentum(
     return FieldUpdates({"UEqn": UEqn, "grad_u": grad_u, "U": U})
 
 
-def _p_rgh_equation(
-    p_rgh: Any, rAUf: Any, phiHbyA: Any, reference: PressureReference, runtime: Any
-) -> Any:
-    """The p_rgh equation of pEqn.H, pinned in the reference cell on a closed domain."""
-    p_rghEqn = nfb.PDESolverScalar(
-        nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime
-    )
-    # nfb.flux adds back the stored non-orthogonal correction.
-    p_rghEqn.keep_face_flux_correction()
-    if reference.needs_ref:
-        # pEqn.H's setReference: pinned at p_rgh's current value, pRefValue levels p later.
-        p_rghEqn.set_reference(reference.cell, nfb.cell_value(p_rgh, reference.cell))
-    return p_rghEqn
-
-
 def _store_prev_iter(p_rgh: Any, factor: float) -> Optional[nfb.ScalarFieldRelaxationSnapshot]:
     """pimple.loop()'s storePrevIter: a snapshot of p_rgh only when it is relaxed."""
     return nfb.field_relaxation_snapshot(p_rgh) if factor != 1 else None
@@ -529,7 +515,7 @@ def _report_continuity_errors(phi: Any, pimple_state: PimpleVoFState) -> None:
     )
 
 
-@pimpleVoFNeoN.operation(operation_number="2.2", depends_on=["momentum"])
+@pimpleVoFNeoN.operation(depends_on=["momentum"])
 @PimpleFvSchemes.add(
     laplacian="laplacian(rAUf,p_rgh)",
     interpolation=["flux(U)", *_LINEAR_INTERPOLATIONS],
@@ -567,7 +553,7 @@ def continuity(
         # After phig: the fixedFluxPressure gradient balances the face-force flux at the walls.
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
         for non_orthogonal in range(n_non_orthogonal + 1):
-            p_rghEqn = _p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, runtime)
+            p_rghEqn = p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, runtime)
             final_non_orthogonal = non_orthogonal == n_non_orthogonal
             # p_rgh.select(pimple.finalInnerIter()): p_rghFinal on the very last solve only.
             p_rghEqn.set_final_iter(corrector == n_correctors - 1 and final_non_orthogonal)
@@ -588,7 +574,7 @@ def continuity(
     return FieldUpdates({"U": U, "phi": phi, "p_rgh": p_rgh, "p": pressure_fields.p})
 
 
-@pimpleVoFNeoN.operation(operation_number="1.9")
+@pimpleVoFNeoN.operation()
 def frame_gravity(
     pressure_fields: Annotated[PressureFields, "models"],
     pimple_state: Annotated[PimpleVoFState, "models"],
@@ -598,29 +584,3 @@ def frame_gravity(
         pimple_state.runtime.t, pressure_fields.gh, pressure_fields.ghf
     )
     return FieldUpdates({})
-
-
-def _sequential(func: Callable[..., Any], name: str, depends_on: list[str]) -> Operation:
-    return Operation(
-        func=SequentialOp(func),
-        metadata=OperationMetadata(
-            op_name=name, depends_on=depends_on, shape="box", color="lightblue"
-        ),
-    )
-
-
-@pimpleVoFNeoN.operation_collection
-def collected_operations(self: Any) -> Operations:
-    """Expose ``frame_gravity``, ``rotate_old_times``, ``momentum`` and ``continuity``."""
-    model_ops = Operations()
-    model_ops.add(
-        _sequential(pimpleVoFNeoN.wrap_operation(frame_gravity, self), "frame_gravity", [])
-    )
-    model_ops.add(
-        _sequential(pimpleVoFNeoN.wrap_operation(rotate_old_times, self), "rotate_old_times", [])
-    )
-    model_ops.add(_sequential(pimpleVoFNeoN.wrap_operation(momentum, self), "momentum", []))
-    model_ops.add(
-        _sequential(pimpleVoFNeoN.wrap_operation(continuity, self), "continuity", ["momentum"])
-    )
-    return model_ops

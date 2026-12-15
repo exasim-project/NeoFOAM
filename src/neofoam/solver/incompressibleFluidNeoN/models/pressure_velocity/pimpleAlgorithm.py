@@ -625,7 +625,7 @@ def continuity_boussinesq(
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
 
         while state.piso.correct_non_orthogonal():
-            pEqn = _p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, rt)
+            pEqn = p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, rt)
             pEqn.set_final_iter(final_outer and state.piso.final_inner_iter())
             stats = pEqn.solve()
             p_res = p_res or (stats.entries[0].initial_residual, stats.entries[0].final_residual)
@@ -651,14 +651,24 @@ def continuity_boussinesq(
     return FieldUpdates({"U": U, "p": p, "p_rgh": p_rgh, "phi": phi})
 
 
-def _p_rgh_equation(
+def p_rgh_equation(
     p_rgh: nn.ScalarVolumeField,
     rAUf: nn.ScalarSurfaceField,
     phiHbyA: nn.ScalarSurfaceField,
     reference: PressureReference,
     runtime: nfb.RunTime,
 ) -> nfb.PDESolverScalar:
-    """The p_rgh equation of pEqn.H, pinned in the reference cell when p needs a reference."""
+    """The p_rgh equation of pEqn.H, pinned in the reference cell when p needs a reference.
+
+    Use it for every buoyant pressure solve on NeoN (Boussinesq here, the VoF PIMPLE of
+    incompressibleVoFNeoN); build a fresh one per non-orthogonal corrector, it keeps the
+    face-flux correction that ``nfb.flux`` adds back.
+
+    Example::
+
+        p_rghEqn = p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, runtime)
+        p_rghEqn.solve()
+    """
     pEqn = nfb.PDESolverScalar(nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime)
     # nfb.flux adds back the stored non-orthogonal correction
     pEqn.keep_face_flux_correction()
