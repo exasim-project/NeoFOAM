@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any, Optional
 
 import neon._neon as nn
-from pydantic import field_validator
+from pydantic import BaseModel, field_validator
 
 import neofoam.neofoam_bindings as nfb
 from neofoam.algorithms import PressureReference
@@ -31,6 +31,7 @@ from neofoam.fields import (
     SymmetryPlaneBC,
     Vector,
     ZeroGradientBC,
+    schema_for,
 )
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.schemes import Euler
@@ -38,7 +39,6 @@ from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import Model
 from neofoam.io import OF, IOStrategy
-from neofoam.io.dictread import Leaf, read_section
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     p_rgh_equation,
 )
@@ -114,7 +114,7 @@ class VofNeoNPimpleAlgorithmConfig(VofPimpleAlgorithmConfig):
 
 pimpleVoFNeoN.config(VofNeoNPimpleAlgorithmConfig)
 
-pimpleVoFNeoN.field(
+_U_FIELD = pimpleVoFNeoN.field(
     "U",
     dimensions=[0, 1, -1, 0, 0, 0, 0],
     value_type=Vector,
@@ -257,12 +257,13 @@ def _check_schemes() -> None:
     _check_linear_interpolation(schemes, _LINEAR_INTERPOLATIONS)
 
 
-def _is_no_flux_patch(patch: dict[str, Leaf]) -> bool:
+def _is_no_flux_patch(patch: BaseModel) -> bool:
     """Whether a U patch carries no flux: a no-flux type or ``fixedValue uniform (0 0 0)``."""
-    patch_type = getattr(patch.get("type"), "text", None)
+    patch_type = getattr(patch, "type", None)
     if patch_type in _NO_FLUX_U_TYPES:
         return True
-    tokens = getattr(patch.get("value"), "text", "").replace("(", " ").replace(")", " ").split()
+    value = getattr(patch, "value", None)
+    tokens = value.replace("(", " ").replace(")", " ").split() if isinstance(value, str) else []
     # Only plain zeros ("0", "-0", "0.0") count; anything else may be a nonzero velocity.
     return (
         patch_type == "fixedValue"
@@ -279,9 +280,11 @@ def _check_no_boundary_flux(u_file: Path) -> None:
     pressure equation of a closed domain has an inconsistent source. Conservatively only
     the no-flux types and a zero ``fixedValue`` pass, whatever the flux would sum to.
     """
+    # schema_for synthesizes the class at run time, so mypy sees a plain BaseConfig.
+    u_field: Any = schema_for(_U_FIELD).load(case_dir=u_file)
     open_patches = {
-        name: getattr(patch.get("type"), "text", None)
-        for name, patch in read_section(u_file, "boundaryField").items()
+        name: getattr(patch, "type", None)
+        for name, patch in u_field.boundaryField.items()
         if not _is_no_flux_patch(patch)
     }
     if open_patches:
