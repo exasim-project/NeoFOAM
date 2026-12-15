@@ -19,13 +19,14 @@ under one ``mpirun`` and dumps what every binding raised. ``mpirun`` and
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from .conftest import _stage_case
+from neofoam.tooling.casebuild import run
+
+from .conftest import _sharp_sphere
 
 _WORKER = Path(__file__).parent / "_neon_parallel_worker.py"
 _NPROCS = 2
@@ -54,20 +55,19 @@ EXPECTED_ERRORS = {
 }
 
 
-def _run(command: list[str], case: Path) -> None:
-    result = subprocess.run(command, cwd=case, capture_output=True, text=True, timeout=300)
-    assert result.returncode == 0, (
-        f"{command} failed in {case}:\n{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
-    )
-
-
 @pytest.fixture(scope="module")
 def errors(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, str | None]]:
     """Mesh and decompose the case, probe the bindings on two ranks, return both dumps."""
-    case = _stage_case("cartesian_nx5", tmp_path_factory.mktemp("parallel") / "case")
-    _run(["blockMesh"], case)
-    _run(["decomposePar"], case)
-    _run(["mpirun", "-np", str(_NPROCS), sys.executable, str(_WORKER), str(case)], case)
+    case = (
+        (
+            _sharp_sphere("cartesian_nx5")
+            | run("blockMesh")
+            | run("decomposePar")
+            | run(sys.executable, str(_WORKER), ".", np=_NPROCS)
+        )
+        .build_at(tmp_path_factory.mktemp("parallel") / "case")
+        .path
+    )
     return [
         json.loads((case / f"parallel_errors_{rank}.json").read_text()) for rank in range(_NPROCS)
     ]
