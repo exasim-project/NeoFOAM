@@ -27,57 +27,39 @@ per process: each backend runs in its own worker.
 
 from __future__ import annotations
 
-import shutil
-import subprocess
+import functools
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pytest
+from _helpers import run_worker
 from numpy.testing import assert_allclose
+
+from neofoam.tooling.casebuild import from_template, run
 
 CASE = Path(__file__).parents[1] / "vof" / "cases" / "discUniformFlow"
 WORKER = Path(__file__).parent / "_old_time_worker.py"
-TIMEOUT = 600.0
 
 CRANK_NICOLSON_FACTORS = [3.0, 5.0, 9.0]
 OLD_ALPHA_FACTORS = [1.0, 1.0, 0.25, 0.2, 0.25, 0.25, 0.05, 0.25]
 
-
-class _Probes:
-    """Each backend's worker run once per module, in one meshed copy of the case."""
-
-    def __init__(self, tmp_path_factory: pytest.TempPathFactory) -> None:
-        self._case = tmp_path_factory.mktemp("oldTime") / "case"
-        shutil.copytree(CASE, self._case)
-        neofoam = Path(sys.executable).with_name("neofoam")
-        completed = subprocess.run(
-            [str(neofoam), "preprocess", str(self._case)],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-        )
-        assert completed.returncode == 0, completed.stdout[-4000:] + completed.stderr[-4000:]
-        self._results: dict[str, dict[str, np.ndarray]] = {}
-
-    def run(self, backend: str) -> dict[str, np.ndarray]:
-        if backend not in self._results:
-            out = self._case / f"{backend}.npz"
-            completed = subprocess.run(
-                [sys.executable, str(WORKER), str(self._case), backend, str(out)],
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-            )
-            assert completed.returncode == 0, completed.stdout[-4000:] + completed.stderr[-4000:]
-            with np.load(out) as saved:
-                self._results[backend] = dict(saved)
-        return self._results[backend]
+_Probes = Callable[[str], dict[str, np.ndarray]]
 
 
 @pytest.fixture(scope="module")
 def probes(tmp_path_factory: pytest.TempPathFactory) -> _Probes:
-    return _Probes(tmp_path_factory)
+    """Each backend's worker run once per module, in one meshed copy of the case."""
+    case = (
+        from_template(CASE) | run(str(Path(sys.executable).with_name("neofoam")), "preprocess", ".")
+    ).build_at(tmp_path_factory.mktemp("oldTime") / "case")
+
+    @functools.cache
+    def run_backend(backend: str) -> dict[str, np.ndarray]:
+        return {key: np.array(value) for key, value in run_worker(WORKER, case, backend).items()}
+
+    return run_backend
 
 
 @pytest.mark.parametrize("backend", ["openfoam", "neon"])
@@ -85,7 +67,7 @@ def test_crank_nicolson_flux_blends_with_phi_at_the_start_of_the_step(
     probes: _Probes, backend: str
 ) -> None:
     """``phi.oldTime()`` is refreshed once per step, at its first access."""
-    result = probes.run(backend)
+    result = probes(backend)
 
     expected = np.multiply.outer(CRANK_NICOLSON_FACTORS, result["phi0"])
     assert_allclose(result["phi_cn"], expected, rtol=1e-14, atol=0, err_msg=backend)
@@ -96,7 +78,7 @@ def test_sub_steps_advance_every_pass_from_the_old_time_alpha(
     probes: _Probes, backend: str
 ) -> None:
     """A second pass restarts from the old time; sub-cycling restores it afterwards."""
-    result = probes.run(backend)
+    result = probes(backend)
 
     expected = np.multiply.outer(OLD_ALPHA_FACTORS, result["alpha0"])
     assert_allclose(result["old_alpha"], expected, rtol=1e-14, atol=0, err_msg=backend)

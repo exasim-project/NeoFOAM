@@ -9,27 +9,34 @@ OpenFOAM's own regex dict-key matching (``found``/``subDict`` default to
 ``keyType::REGEX`` — see ``dictionary.H``), so the real damBreak
 ``"alpha.water.*"`` entry is found for ``alpha_name="alpha.water"``.
 
-- ``cases/damBreak_mules/system/fvSolution`` is the real interFoam damBreak
-  fvSolution (``nAlphaCorr 2; nAlphaSubCycles 1; MULESCorr yes;``) — used
-  as-is for the all-keys-present case and to prove the regex resolution.
-- The keys-absent cases are derived from that same real file at test time via
-  pybFoam's own ``dictionary.read``/``remove``/``write`` (TEST_STYLE rule 3:
-  vary content through the format's reader/writer, never text-patch a copy).
+- The ``system/fvSolution`` of ``incompressibleVoF``'s damBreak template is the real
+  interFoam damBreak fvSolution (``nAlphaCorr 2; nAlphaSubCycles 1; MULESCorr yes;``) —
+  read as-is for the all-keys-present case and to prove the regex resolution.
+- The other cases are copies of that template with entries set or removed by casebuild's
+  ``patch`` (TEST_STYLE rule 3: vary content through the format's reader/writer).
 
 ``alpha_ddt_off_centring`` takes only the values a case would supply, so its
 decision table needs no mesh. The live ``system/fvSchemes`` read is covered in
 ``test/solver/incompressibleVoF/models/alpha_advection/models/test_mules.py``.
 """
 
-import shutil
 from pathlib import Path
 
 import pytest
-from pybFoam import dictionary
+from solver.incompressibleVoF.dam_break import alpha_controls
 
 from neofoam.algorithms.mules import AlphaControls, alpha_ddt_off_centring, read_alpha_controls
+from neofoam.tooling.casebuild import Step, from_template, patch
 
-_CASES = Path(__file__).parent / "cases"
+_DAM_BREAK = Path(__file__).parents[2] / "solver" / "incompressibleVoF" / "cases" / "damBreak"
+
+
+def _case_with(*edits: Step, tmp_path: Path) -> Path:
+    """The damBreak template with *edits*, built in *tmp_path*."""
+    pipeline = from_template(_DAM_BREAK)
+    for edit in edits:
+        pipeline = pipeline | edit
+    return pipeline.build_at(tmp_path / "case").path
 
 
 def test_read_alpha_controls_resolves_the_regex_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -38,7 +45,7 @@ def test_read_alpha_controls_resolves_the_regex_key(monkeypatch: pytest.MonkeyPa
     ``alphaApplyPrevCorr`` is not one of them: the damBreak tutorial leaves it
     out, so it comes back at alphaControls.H's ``false``.
     """
-    monkeypatch.chdir(_CASES / "damBreak_mules")
+    monkeypatch.chdir(_DAM_BREAK)
 
     assert read_alpha_controls("alpha.water") == AlphaControls(2, 1, True, False)
 
@@ -48,7 +55,7 @@ def test_read_alpha_controls_defaults_a_phase_without_a_solver_dict(
 ) -> None:
     """``alpha.oil`` doesn't match the ``"alpha.water.*"`` regex key at all -> the
     'no solver dict' branch -> the documented defaults."""
-    monkeypatch.chdir(_CASES / "damBreak_mules")
+    monkeypatch.chdir(_DAM_BREAK)
 
     assert read_alpha_controls("alpha.oil") == AlphaControls(1, 1, False, False)
 
@@ -84,21 +91,17 @@ def test_read_alpha_controls_falls_back_to_defaults_for_missing_keys(
     expected: AlphaControls,
 ) -> None:
     """Per-key defaulting: each key removed from a copy of the real
-    ``"alpha.water.*"`` entry (via pybFoam's own reader/writer) falls back to
+    ``"alpha.water.*"`` entry (casebuild's ``patch``) falls back to
     its documented default while the remaining, still-present keys keep the
     file's values."""
-    shutil.copytree(_CASES / "damBreak_mules", tmp_path, dirs_exist_ok=True)
-    fv_solution_path = tmp_path / "system" / "fvSolution"
+    removed = [f'solvers."alpha.water.*".{key}' for key in keys_to_remove]
+    case = _case_with(
+        alpha_controls(**entries_to_set),
+        patch("system/fvSolution", remove=removed),
+        tmp_path=tmp_path,
+    )
 
-    fv_solution = dictionary.read(str(fv_solution_path))
-    alpha_dict = fv_solution.subDict("solvers").subDict("alpha.water")
-    for key, value in entries_to_set.items():
-        alpha_dict.set(key, value)
-    for key in keys_to_remove:
-        alpha_dict.remove(key)
-    fv_solution.write(str(fv_solution_path))
-
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.chdir(case)
     assert read_alpha_controls("alpha.water") == expected
 
 
@@ -107,12 +110,7 @@ def test_read_alpha_controls_accepts_every_switch_spelling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, word: str
 ) -> None:
     """``MULESCorr`` is a ``Foam::Switch``: every spelling OpenFOAM accepts reads as on."""
-    shutil.copytree(_CASES / "damBreak_mules", tmp_path, dirs_exist_ok=True)
-    fv_solution_path = tmp_path / "system" / "fvSolution"
-    text = fv_solution_path.read_text()
-    fv_solution_path.write_text(text.replace("MULESCorr       yes;", f"MULESCorr       {word};"))
-
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.chdir(_case_with(alpha_controls(MULESCorr=word), tmp_path=tmp_path))
     assert read_alpha_controls("alpha.water") == AlphaControls(2, 1, True, False)
 
 
@@ -121,12 +119,7 @@ def test_read_alpha_controls_rejects_compression_it_does_not_implement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str
 ) -> None:
     """A nonzero isotropic or shear compression coefficient is an error, not ignored."""
-    shutil.copytree(_CASES / "damBreak_mules", tmp_path, dirs_exist_ok=True)
-    fv_solution_path = tmp_path / "system" / "fvSolution"
-    fv_solution = dictionary.read(str(fv_solution_path))
-    fv_solution.subDict("solvers").subDict("alpha.water").set(key, 0.5)
-    fv_solution.write(str(fv_solution_path))
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.chdir(_case_with(alpha_controls(**{key: 0.5}), tmp_path=tmp_path))
 
     with pytest.raises(NotImplementedError, match=key):
         read_alpha_controls("alpha.water")
