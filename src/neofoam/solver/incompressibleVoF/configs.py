@@ -26,7 +26,7 @@ None of these change the solve: they are declared on the solver spec purely so
 files the C++ backend then reads.
 """
 
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import (
     BaseModel,
@@ -35,7 +35,9 @@ from pydantic import (
     SerializationInfo,
     field_serializer,
     field_validator,
+    model_validator,
 )
+from typing_extensions import Self
 
 from neofoam.algorithms.solution_loop.config import TimeControlConfig
 from neofoam.io import OF, BaseConfig, IOStrategy
@@ -61,14 +63,22 @@ class ControlDictConfig(TimeControlConfig):
     opt-in ``courant`` / ``max_delta_t`` models), VoF's ``set_time_step`` re-reads
     ``adjustTimeStep`` / ``maxCo`` / ``maxAlphaCo`` / ``maxDeltaT`` from
     ``controlDict`` every step (the dual flow/interface Courant limiter is core to
-    interFoam), so they live here with interFoam-typical defaults.
+    interFoam), so they live here with interFoam-typical defaults. ``maxAlphaCo`` has
+    none: ``alphaCourantNo.H`` reads it without one, so ``adjustTimeStep yes`` requires it.
     """
 
     application: str = "interFoam"
     adjustTimeStep: bool = False
     maxCo: float = 1.0
-    maxAlphaCo: float = 1.0
+    maxAlphaCo: Optional[float] = None
     maxDeltaT: float = 1.0
+
+    @model_validator(mode="after")
+    def _require_max_alpha_co(self) -> Self:
+        """``adjustTimeStep yes`` needs ``maxAlphaCo``, as ``alphaCourantNo.H`` reads it."""
+        if self.adjustTimeStep and self.maxAlphaCo is None:
+            raise ValueError("adjustTimeStep yes requires 'maxAlphaCo' in system/controlDict")
+        return self
 
 
 class PhaseTransport(BaseModel):
