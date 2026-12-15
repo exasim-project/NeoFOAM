@@ -6,7 +6,7 @@
 
 """interFoam's adaptive time step on NeoN, as limits on the solution loop."""
 
-from typing import Any
+from typing import Any, cast
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.algorithms.solution_loop.interfaces import (
@@ -38,7 +38,9 @@ def _courant_limit(alpha1: Any, phi: Any, deltaT: float, cfg: ControlDictConfig)
     co_num, alpha_co_num = _courant_numbers(alpha1, phi, deltaT)
     print(f"Courant Number max: {co_num!r}", flush=True)
     print(f"Interface Courant Number max: {alpha_co_num!r}", flush=True)
-    max_delta_t_factor = min(cfg.maxCo / (co_num + SMALL), cfg.maxAlphaCo / (alpha_co_num + SMALL))
+    # The model is active only once create_fields validated that the case sets maxAlphaCo.
+    max_alpha_co = cast(float, cfg.maxAlphaCo)
+    max_delta_t_factor = min(cfg.maxCo / (co_num + SMALL), max_alpha_co / (alpha_co_num + SMALL))
     return max_delta_t_factor * float(deltaT)
 
 

@@ -18,7 +18,6 @@ from neofoam.framework.initialization import (
 )
 from neofoam.framework.initialization import model as init_model
 from neofoam.framework.model import ModelRuntime
-from neofoam.io import DictFile
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.postprocess import postProcess
 from neofoam.solver.incompressibleFluidNeoN.create_fields import neon_runtime_steps
@@ -50,12 +49,9 @@ _NEON_STRESS_KEY = "div((nuEff*dev2(T(grad(U)))))"
 
 def _time_step_models(case_dir: Path) -> list[ModelRuntime]:
     """With ``adjustTimeStep yes``: the Courant limits and, if the case sets it, maxDeltaT."""
-    if not ControlDictConfig.load(case_dir=case_dir, validate=False).adjustTimeStep:
+    # Validated: adjustTimeStep yes needs maxAlphaCo, which has no default.
+    if not ControlDictConfig.load(case_dir=case_dir).adjustTimeStep:
         return []
-    # alphaCourantNo.H reads maxAlphaCo without a default; ControlDictConfig's 1.0 is
-    # incompressibleVoF's, so the key itself is checked.
-    if not DictFile(case_dir / "system" / "controlDict").found("maxAlphaCo"):
-        raise ValueError("adjustTimeStep yes requires 'maxAlphaCo' in system/controlDict")
     models = [adaptiveTimeStepNeoN.instantiate(case_dir, adaptiveTimeStepNeoN.name)]
     if maxDeltaT.run_detect():
         models.append(maxDeltaT.instantiate(case_dir, maxDeltaT.name))
