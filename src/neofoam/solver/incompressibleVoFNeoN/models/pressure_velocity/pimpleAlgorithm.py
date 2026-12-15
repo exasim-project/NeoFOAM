@@ -11,7 +11,7 @@ from typing import Annotated, Any, Callable, Optional
 
 import neon._neon as nn
 
-from neofoam import neofoam_bindings as nfb
+import neofoam.neofoam_bindings as nfb
 from neofoam.fields import (
     CalculatedBC,
     CyclicBC,

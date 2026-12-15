@@ -12,8 +12,6 @@ from neofoam.foam import fvSchemes
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import model
 from neofoam.framework.model import Model, ModelRuntime
-from neofoam.framework.operations import Operation, Operations, SequentialOp
-from neofoam.framework.types import OperationMetadata
 
 from ..alpha_advection.mules import MixtureFields
 from ..interface import gradAlphaInterface
@@ -50,7 +48,7 @@ def build(self: Any) -> list[Any]:
     ]
 
 
-@surfaceForcesNeoN.operation(operation_number="2.05", name="surface_forces")
+@surfaceForcesNeoN.operation(name="surface_forces")
 @SurfaceForcesFvSchemes.add(
     # snGrad(rho) is declared with the pressure equation's phig. calculateK takes
     # grad(alpha1) under the nHat scheme (declared with MULES) and names it nHat, so its face
@@ -74,21 +72,6 @@ def surface_forces_update(
     state = ForceState(alpha1, mixture.rho, pressure_fields.ghf, interface)
     surface_forces.update(state, neon_runtime)
     return FieldUpdates({})
-
-
-@surfaceForcesNeoN.operation_collection
-def collected_operations(self: Any) -> Operations:
-    """Expose ``surface_forces``."""
-    model_ops = Operations()
-    model_ops.add(
-        Operation(
-            func=SequentialOp(surfaceForcesNeoN.wrap_operation(surface_forces_update, self)),
-            metadata=OperationMetadata(
-                op_name="surface_forces", depends_on=[], shape="box", color="lightyellow"
-            ),
-        )
-    )
-    return model_ops
 
 
 class SurfaceForcesVoFNeoN:

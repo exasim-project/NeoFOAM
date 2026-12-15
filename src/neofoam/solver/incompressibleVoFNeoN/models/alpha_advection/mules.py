@@ -40,8 +40,6 @@ from neofoam.foam.schemes import GaussDiv, Linear, VanLeer
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import Model
-from neofoam.framework.operations import Operation, Operations, SequentialOp
-from neofoam.framework.types import OperationMetadata
 
 from .._schemes import _check_linear_interpolation, _load_schemes
 
@@ -261,7 +259,7 @@ def _advance_alpha(state: MulesNeoNState, mixture: MixtureFields) -> None:
     mixture.rhoPhi.assign(rho_phi_sum)
 
 
-@mulesNeoN.operation(operation_number="2.0")
+@mulesNeoN.operation()
 @MulesFvSchemes.add(ddt="ddt(alpha)", div=["div(phi,alpha)", "div(phirb,alpha)"], grad="nHat")
 @MulesFvSolution.add("alpha.water", backend="ginkgo")
 def alpha_advection(
@@ -280,18 +278,3 @@ def alpha_advection(
     return FieldUpdates(
         {"alpha1": mixture.alpha1, "rho": rho, "nu": mixture.nu, "rhoPhi": mixture.rhoPhi}
     )
-
-
-@mulesNeoN.operation_collection
-def collected_operations(self: Any) -> Operations:
-    """Expose ``alpha_advection`` (the collection path bypasses the default wrapping)."""
-    model_ops = Operations()
-    model_ops.add(
-        Operation(
-            func=SequentialOp(mulesNeoN.wrap_operation(alpha_advection, self)),
-            metadata=OperationMetadata(
-                op_name="alpha_advection", depends_on=[], shape="box", color="lightgreen"
-            ),
-        )
-    )
-    return model_ops
