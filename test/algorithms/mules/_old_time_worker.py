@@ -6,18 +6,17 @@
 The ops are built as production builds them: the openfoam ones on the case's
 two-phase mixture, the neon ones from the case's MULES controls.
 
-Usage: ``python _old_time_worker.py <case-dir> <openfoam|neon> <out.npz>``
+Arguments, through ``_helpers.run_worker`` in the meshed case: ``<openfoam|neon>``.
 """
 
-import os
 import sys
-from pathlib import Path
 from typing import Any
 
 import neon._neon as nn
 import numpy as np
 import pybFoam as pyf
 import pybFoam.multiphase as multiphase
+from _worker import emit
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.algorithms.mules import (
@@ -136,21 +135,21 @@ def _old_time_sequence(runtime: pyf.Time, probe: Any) -> list[np.ndarray]:
     return olds
 
 
-def _main(case: Path, backend: str, out: Path) -> None:
-    os.chdir(case)
+def _main(backend: str) -> None:
     arg_list = pyf.argList(["oldTimeWorker", "-noFunctionObjects"])
     runtime = pyf.Time(arg_list)
     probe = _OpenFOAMProbe(runtime) if backend == "openfoam" else _NeoNProbe(runtime)
     fluxes = _crank_nicolson_sequence(runtime, probe)
     olds = _old_time_sequence(runtime, probe)
-    np.savez(
-        out,
-        phi0=probe.phi0(),
-        phi_cn=np.array(fluxes),
-        alpha0=probe.alpha0(),
-        old_alpha=np.array(olds),
+    emit(
+        {
+            "phi0": probe.phi0().tolist(),
+            "phi_cn": np.array(fluxes).tolist(),
+            "alpha0": probe.alpha0().tolist(),
+            "old_alpha": np.array(olds).tolist(),
+        }
     )
 
 
 if __name__ == "__main__":
-    _main(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))
+    _main(sys.argv[1])
