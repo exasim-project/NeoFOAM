@@ -3,95 +3,86 @@
 
 """``read_neon_mules_controls``: the kernel controls, and the settings the NeoN kernels refuse.
 
-``cases/damBreak_mules`` holds the interFoam damBreak ``fvSolution`` and ``fvSchemes``
-(``cAlpha 1``, ``nLimiterIter 5``, vanLeer/linear alpha schemes, a Gauss linear gradient),
-which the kernels implement. Each refused variant changes one entry of a copy through
-``DictFile``, OpenFOAM's own reader/writer, and must fail naming that entry. Only
+``incompressibleVoF``'s damBreak template holds the interFoam damBreak ``fvSolution`` and
+``fvSchemes`` (``cAlpha 1``, ``nLimiterIter 5``, vanLeer/linear alpha schemes, a Gauss linear
+gradient), which the kernels implement. Each refused variant changes entries of a copy with
+casebuild's ``patch`` and must fail naming that entry. Only
 dictionaries are read, so no mesh or NeoN runtime is needed.
 """
 
-import shutil
 from pathlib import Path
-from typing import Any
 
 import pytest
+from solver.incompressibleVoF.dam_break import alpha_controls
 
 from neofoam.algorithms.mules import read_mules_alpha_controls
 from neofoam.algorithms.mules.neon import NeoNMulesControls, read_neon_mules_controls
-from neofoam.io import DictFile
+from neofoam.tooling.casebuild import Pipeline, Step, empty, from_template, patch
 
-_CASE = Path(__file__).parent / "cases" / "damBreak_mules"
-_ALPHA = ("solvers", '"alpha.water.*"')
+_DAM_BREAK = Path(__file__).parents[2] / "solver" / "incompressibleVoF" / "cases" / "damBreak"
 
-# (file, entry, value) edits per variant, applied in order.
-_Edits = list[tuple[str, tuple[str, ...], Any]]
 
-REFUSED: dict[str, tuple[_Edits, str]] = {
+def _schemes(section: str, key: str, scheme: str) -> Step:
+    return patch("system/fvSchemes", {(section, key): scheme})
+
+
+REFUSED: dict[str, tuple[Pipeline | Step, str]] = {
     "upwind_alpha": (
-        [("fvSchemes", ("divSchemes", "div(phi,alpha)"), "Gauss upwind")],
+        _schemes("divSchemes", "div(phi,alpha)", "Gauss upwind"),
         "div\\(phi,alpha\\)",
     ),
     "upwind_alpha_without_compression": (
-        [
-            ("fvSolution", (*_ALPHA, "cAlpha"), 0),
-            ("fvSchemes", ("divSchemes", "div(phi,alpha)"), "Gauss upwind"),
-        ],
+        empty()
+        | alpha_controls(cAlpha=0)
+        | _schemes("divSchemes", "div(phi,alpha)", "Gauss upwind"),
         "div\\(phi,alpha\\)",
     ),
     "compression_scheme": (
-        [("fvSchemes", ("divSchemes", "div(phirb,alpha)"), "Gauss interfaceCompression")],
+        _schemes("divSchemes", "div(phirb,alpha)", "Gauss interfaceCompression"),
         "div\\(phirb,alpha\\)",
     ),
     "least_squares_gradient": (
-        [("fvSchemes", ("gradSchemes", "default"), "leastSquares")],
+        _schemes("gradSchemes", "default", "leastSquares"),
         "gradSchemes/default",
     ),
     "least_squares_nHat": (
-        [("fvSchemes", ("gradSchemes", "nHat"), "leastSquares")],
+        _schemes("gradSchemes", "nHat", "leastSquares"),
         "gradSchemes/nHat",
     ),
-    "localEuler": ([("fvSchemes", ("ddtSchemes", "default"), "localEuler")], "localEuler"),
-    "extremaCoeff": ([("fvSolution", (*_ALPHA, "extremaCoeff"), 0.5)], "extremaCoeff"),
+    "localEuler": (_schemes("ddtSchemes", "default", "localEuler"), "localEuler"),
+    "extremaCoeff": (alpha_controls(extremaCoeff=0.5), "extremaCoeff"),
     "boundaryExtremaCoeff": (
-        [("fvSolution", (*_ALPHA, "boundaryExtremaCoeff"), 0.5)],
+        alpha_controls(boundaryExtremaCoeff=0.5),
         "boundaryExtremaCoeff",
     ),
-    "smoothLimiter": ([("fvSolution", (*_ALPHA, "smoothLimiter"), 0.5)], "smoothLimiter"),
+    "smoothLimiter": (alpha_controls(smoothLimiter=0.5), "smoothLimiter"),
 }
 
-ACCEPTED: dict[str, tuple[_Edits, NeoNMulesControls]] = {
-    "damBreak": ([], NeoNMulesControls(1.0, 5)),
+ACCEPTED: dict[str, tuple[Pipeline | Step, NeoNMulesControls]] = {
+    "damBreak": (empty(), NeoNMulesControls(1.0, 5)),
     # Without compression div(phirb,alpha) is never formed.
     "compression_scheme_without_compression": (
-        [
-            ("fvSolution", (*_ALPHA, "cAlpha"), 0),
-            ("fvSchemes", ("divSchemes", "div(phirb,alpha)"), "Gauss interfaceCompression"),
-        ],
+        empty()
+        | alpha_controls(cAlpha=0)
+        | _schemes("divSchemes", "div(phirb,alpha)", "Gauss interfaceCompression"),
         NeoNMulesControls(0.0, 5),
     ),
     # nHat is the gradient the interface normal reads; it overrides the default.
     "linear_nHat_over_least_squares_default": (
-        [
-            ("fvSchemes", ("gradSchemes", "default"), "leastSquares"),
-            ("fvSchemes", ("gradSchemes", "nHat"), "Gauss linear"),
-        ],
+        empty()
+        | _schemes("gradSchemes", "default", "leastSquares")
+        | _schemes("gradSchemes", "nHat", "Gauss linear"),
         NeoNMulesControls(1.0, 5),
     ),
     "CrankNicolson": (
-        [("fvSchemes", ("ddtSchemes", "ddt(alpha)"), "CrankNicolson 0.9")],
+        _schemes("ddtSchemes", "ddt(alpha)", "CrankNicolson 0.9"),
         NeoNMulesControls(1.0, 5),
     ),
 }
 
 
-def _case_with(edits: _Edits, tmp_path: Path) -> Path:
-    case = tmp_path / "case"
-    shutil.copytree(_CASE, case)
-    for file_name, entry, value in edits:
-        dict_file = DictFile(case / "system" / file_name)
-        dict_file.set(entry, value)
-        dict_file.write()
-    return case
+def _case_with(edits: Pipeline | Step, tmp_path: Path) -> Path:
+    return (from_template(_DAM_BREAK) | edits).build_at(tmp_path / "case").path
 
 
 @pytest.mark.parametrize("name", list(REFUSED))

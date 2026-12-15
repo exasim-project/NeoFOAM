@@ -8,15 +8,15 @@ advected by the uniform velocity ``(1, 0.5, 0)`` for 40 steps of 0.005 (cell
 Courant number 0.16 in x), written at 0.1 and 0.2. The walls carry zero
 velocity, so ``phi = fvc::flux(U)`` is zero on the boundary: the box is closed
 and the alpha volume must stay constant. The disc stays clear of the walls.
-The ``inletOutlet_*`` regimes open the box through the dictionary writer: the
+The ``inletOutlet_*`` regimes open the box with casebuild's ``patch``: the
 walls carry the flow's velocity, so it enters through the left and bottom sides
 and leaves through the right and top, alpha is ``inletOutlet`` on all of them,
 and the disc starts at (0.75, 0.6) (``system/discDict``), so part of it leaves
 the box by the end time; their volume is not conserved. ``neofoam preprocess``
 meshes each staged case once per module and sets the disc through the case's
 ``system/setAlphaField.py``; every run gets its own copy.
-Each regime changes one MULES control of that case through pybFoam's
-dictionary writer; two also add advectorVoF's ``isoAdvector`` dict, which
+Each regime changes one MULES control of that case with ``patch``; some also add
+advectorVoF's ``isoAdvector`` dict, which
 makes the flux time-dependent (``phi = phi0*cos(...)``, ``period`` /
 ``spirallingFlow``, the flow reversed at ``reverseTime``) — the period of
 0.3 and the spiralling time of 0.15 turn the flow around within the run.
@@ -91,12 +91,12 @@ from pathlib import Path
 from typing import Union
 
 import numpy as np
-import pybFoam as pyf
 import pytest
+from _helpers import run_worker
 from numpy.testing import assert_allclose
 
 from neofoam.algorithms.vof import AdvectionResult, advect_in_subprocess
-from neofoam.io import DictFile
+from neofoam.tooling.casebuild import CaseDir, Pipeline, empty, from_template, patch, run
 
 CASE = Path(__file__).parent / "cases" / "discUniformFlow"
 REFERENCE_WORKER = Path(__file__).parent / "_incompressible_vof_alpha_worker.py"
@@ -185,70 +185,46 @@ NEON_ATOL = {
 EXECUTORS = ["Serial", "CPU", "GPU"]
 
 
-def _stage(regime: str, dest: Path) -> Path:
-    """Copy the case, mesh it, and apply the regime through the dictionary writers."""
-    shutil.copytree(CASE, dest)
-    if regime in INLET_OUTLET_REGIMES:
-        _open_box(dest)
-    _preprocess(dest)
+#: The walls carry the flow's velocity and alpha is ``inletOutlet`` on them (empty air where
+#: the flux enters, zero gradient where it leaves); the disc starts near the outflow.
+_OPEN_BOX = (
+    empty()
+    | patch("0/U", {"boundaryField.walls.value": "uniform (1 0.5 0)"})
+    | patch(
+        "0/alpha.water",
+        {
+            "boundaryField.walls": {
+                "type": "inletOutlet",
+                "inletValue": "uniform 0",
+                "value": "uniform 0",
+            }
+        },
+    )
+    | patch("system/discDict", centre=INLET_OUTLET_DISC_CENTRE)
+)
+
+
+def _regime(regime: str) -> Pipeline:
+    """The case, meshed by ``neofoam preprocess``, with the regime's dictionary entries."""
     alpha_controls, control_dict_entries = REGIMES[regime]
-    fv_solution = pyf.dictionary.read(str(dest / "system" / "fvSolution"))
-    alpha_dict = fv_solution.subDict("solvers").subDict("alpha.water")
-    for key, value in alpha_controls.items():
-        alpha_dict.set(key, value)
+    fv_solution = {f'solvers."alpha.water.*".{key}': value for key, value in alpha_controls.items()}
     if regime in FLUX_MODULATION:
-        # subDictOrAdd hands out a copy: fill a dictionary and set it as a whole.
-        modulation = pyf.dictionary()
-        for key, value in FLUX_MODULATION[regime].items():
-            modulation.set(key, value)
-        fv_solution.set("isoAdvector", modulation)
-    fv_solution.write(str(dest / "system" / "fvSolution"))
-    control_dict = pyf.dictionary.read(str(dest / "system" / "controlDict"))
-    for key, value in control_dict_entries.items():
-        control_dict.set(key, value)
-    control_dict.write(str(dest / "system" / "controlDict"))
-    # A scheme spec is two tokens, which DictFile writes verbatim.
-    fv_schemes = DictFile(dest / "system" / "fvSchemes")
-    for key, value in DDT_SCHEMES.get(regime, {}).items():
-        fv_schemes.set(("ddtSchemes", key), value)
-    fv_schemes.write()
-    return dest
-
-
-def _open_box(case: Path) -> None:
-    """Let the flow through the walls, alpha ``inletOutlet``, the disc near the outflow."""
-    velocity = DictFile(case / "0" / "U")
-    velocity.set(("boundaryField", "walls", "value"), "uniform (1 0.5 0)")
-    velocity.write()
-    alpha = DictFile(case / "0" / "alpha.water")
-    # inletOutlet takes its type from the sign of phi per face: empty air where
-    # the flux enters, zero gradient where it leaves.
-    alpha.set(
-        ("boundaryField", "walls"),
-        {"type": "inletOutlet", "inletValue": "uniform 0", "value": "uniform 0"},
+        fv_solution["isoAdvector"] = FLUX_MODULATION[regime]
+    ddt_schemes = {("ddtSchemes", key): value for key, value in DDT_SCHEMES.get(regime, {}).items()}
+    pipeline = from_template(CASE) | (_OPEN_BOX if regime in INLET_OUTLET_REGIMES else empty())
+    return (
+        pipeline
+        | run(str(Path(sys.executable).with_name("neofoam")), "preprocess", ".")
+        | patch("system/fvSolution", fv_solution)
+        | patch("system/controlDict", control_dict_entries)
+        | patch("system/fvSchemes", ddt_schemes)
     )
-    alpha.write()
-    disc = DictFile(case / "system" / "discDict")
-    disc.set("centre", INLET_OUTLET_DISC_CENTRE)
-    disc.write()
 
 
-def _preprocess(case: Path) -> None:
-    neofoam = Path(sys.executable).with_name("neofoam")
-    completed = subprocess.run(
-        [str(neofoam), "preprocess", str(case)], capture_output=True, text=True, timeout=TIMEOUT
-    )
-    assert completed.returncode == 0, completed.stdout[-4000:] + completed.stderr[-4000:]
-
-
-def _run_worker(arguments: list[str], out: Path) -> AdvectionResult:
-    """Run a worker script that saves ``times`` and ``alpha`` to ``out``."""
-    completed = subprocess.run(
-        [sys.executable, *arguments, str(out)], capture_output=True, text=True, timeout=TIMEOUT
-    )
-    assert completed.returncode == 0, completed.stdout[-4000:] + completed.stderr[-4000:]
-    with np.load(out) as saved:
-        return AdvectionResult(saved["times"], saved["alpha"], np.empty(0))
+def _run_worker(worker: Path, case: Path, *args: str) -> AdvectionResult:
+    """Run a worker that emits ``times`` and ``alpha``."""
+    result = run_worker(worker, case, *args, timeout=TIMEOUT)
+    return AdvectionResult(np.array(result["times"]), np.array(result["alpha"]), np.empty(0))
 
 
 @functools.cache
@@ -266,23 +242,9 @@ def _gpu_available() -> bool:
     return probe.returncode == 0
 
 
-def _run_incompressible_vof(case: Path) -> AdvectionResult:
-    """incompressibleVoF's alpha solve, the flow frozen (``_incompressible_vof_alpha_worker``)."""
-    return _run_worker([str(REFERENCE_WORKER), str(case)], case / "reference.npz")
-
-
 def _run_two_passes(case: Path, backend: str, rescale: Union[float, None]) -> AdvectionResult:
     """The backend on Serial with two alpha solves per step (``_two_pass_worker.py``)."""
-    arguments = [str(TWO_PASS_WORKER), str(case), backend, "Serial", str(rescale).lower()]
-    return _run_worker(arguments, case / "twoPasses.npz")
-
-
-def _without_flux_modulation(case: Path) -> Path:
-    """``case`` with its ``isoAdvector`` dict removed: the flux is held constant."""
-    fv_solution = pyf.dictionary.read(str(case / "system" / "fvSolution"))
-    fv_solution.remove("isoAdvector")
-    fv_solution.write(str(case / "system" / "fvSolution"))
-    return case
+    return _run_worker(TWO_PASS_WORKER, case, backend, "Serial", str(rescale).lower())
 
 
 @pytest.fixture(scope="module")
@@ -292,7 +254,7 @@ def stage(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
 
     def copy(regime: str) -> Path:
         if regime not in staged:
-            staged[regime] = _stage(regime, tmp_path_factory.mktemp(regime) / "case")
+            staged[regime] = _regime(regime).build_at(tmp_path_factory.mktemp(regime) / "case").path
         destination = tmp_path_factory.mktemp(regime) / "case"
         shutil.copytree(staged[regime], destination)
         return destination
@@ -318,7 +280,7 @@ def test_openfoam_backend_reproduces_incompressible_vof_alpha(
     stage: Callable[[str], Path], regime: str
 ) -> None:
     """The openfoam backend advances alpha exactly as incompressibleVoF's alpha solve does."""
-    reference = _run_incompressible_vof(stage(regime))
+    reference = _run_worker(REFERENCE_WORKER, stage(regime))
 
     result = advect_in_subprocess(stage(regime), "openfoam", timeout=TIMEOUT)
 
@@ -371,12 +333,11 @@ def test_openfoam_backend_time_dependent_flux_matches_prescribed_velocity(
 ) -> None:
     """``isoAdvector { period }`` scales the flux as a velocity ``U0 cos(2 pi t/period)`` does."""
     regime = "explicit_period_adaptive"
-    velocity_case = _without_flux_modulation(stage(regime))
+    # Without its isoAdvector dict the case holds the flux constant.
+    velocity_case = stage(regime)
+    patch("system/fvSolution", remove=["isoAdvector"])(CaseDir(velocity_case))
     period = str(FLUX_MODULATION[regime]["period"])
-    reference = _run_worker(
-        [str(VELOCITY_WORKER), str(velocity_case), period, *map(str, U0)],
-        velocity_case / "velocity.npz",
-    )
+    reference = _run_worker(VELOCITY_WORKER, velocity_case, period, *map(str, U0))
 
     result = advect_in_subprocess(stage(regime), "openfoam", timeout=TIMEOUT)
 
