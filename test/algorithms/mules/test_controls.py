@@ -129,3 +129,12 @@ def test_declared_controls_starter_is_a_valid_dict() -> None:
     starter = MulesAlphaControlsConfig.model_validate(MulesAlphaControlsConfig.form_defaults())
 
     assert starter.alpha_water.loop_controls() == AlphaControls(1, 1, False, False)
+
+
+def test_declared_controls_validate_their_own_dump() -> None:
+    """The MCP's load_case dumps the field by name and save_case validates that dump."""
+    loaded = MulesAlphaControlsConfig.load(case_dir=_DAM_BREAK)
+
+    revalidated = MulesAlphaControlsConfig.model_validate(loaded.model_dump())
+
+    assert revalidated == loaded
