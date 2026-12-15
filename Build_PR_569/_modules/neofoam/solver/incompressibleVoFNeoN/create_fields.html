@@ -723,7 +723,6 @@
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.initialization</span><span class="w"> </span><span class="kn">import</span> <span class="n">model</span> <span class="k">as</span> <span class="n">init_model</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModelRuntime</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">DictFile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.linear_solvers.ginkgo.neon</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_neon_solver_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.postprocess</span><span class="w"> </span><span class="kn">import</span> <span class="n">postProcess</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.solver.incompressibleFluidNeoN.create_fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">neon_runtime_steps</span>
@@ -755,12 +754,9 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_time_step_models</span><span class="p">(</span><span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ModelRuntime</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""With ``adjustTimeStep yes``: the Courant limits and, if the case sets it, maxDeltaT."""</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">ControlDictConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">adjustTimeStep</span><span class="p">:</span>
+    <span class="c1"># Validated: adjustTimeStep yes needs maxAlphaCo, which has no default.</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">ControlDictConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">)</span><span class="o">.</span><span class="n">adjustTimeStep</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">[]</span>
-    <span class="c1"># alphaCourantNo.H reads maxAlphaCo without a default; ControlDictConfig's 1.0 is</span>
-    <span class="c1"># incompressibleVoF's, so the key itself is checked.</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">DictFile</span><span class="p">(</span><span class="n">case_dir</span> <span class="o">/</span> <span class="s2">"system"</span> <span class="o">/</span> <span class="s2">"controlDict"</span><span class="p">)</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="s2">"maxAlphaCo"</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"adjustTimeStep yes requires 'maxAlphaCo' in system/controlDict"</span><span class="p">)</span>
     <span class="n">models</span> <span class="o">=</span> <span class="p">[</span><span class="n">adaptiveTimeStepNeoN</span><span class="o">.</span><span class="n">instantiate</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">adaptiveTimeStepNeoN</span><span class="o">.</span><span class="n">name</span><span class="p">)]</span>
     <span class="k">if</span> <span class="n">maxDeltaT</span><span class="o">.</span><span class="n">run_detect</span><span class="p">():</span>
         <span class="n">models</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">maxDeltaT</span><span class="o">.</span><span class="n">instantiate</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">maxDeltaT</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>

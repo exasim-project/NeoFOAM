@@ -746,7 +746,8 @@ config load) and yields <code class="xref py py-class docutils literal notransla
 <dd><p>Every solved field needs a <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;Final</span></code> entry — grouped keys expanded.</p>
 <p>Skipped for a steady case — one whose <code class="docutils literal notranslate"><span class="pre">system/fvSolution</span></code> declares SIMPLE and
 neither PIMPLE nor PISO. <code class="docutils literal notranslate"><span class="pre">Final</span></code> settings exist for the final outer iteration and
-a steady run has none, so demanding them there false-fails every steady case.</p>
+a steady run has none, so demanding them there false-fails every steady case.
+<code class="docutils literal notranslate"><span class="pre">U</span></code> needs none with <code class="docutils literal notranslate"><span class="pre">momentumPredictor</span> <span class="pre">no</span></code>: UEqn.H then never solves it.</p>
 <p>Base solver keys are expanded to individual fields (<code class="docutils literal notranslate"><span class="pre">&quot;(U|k|epsilon)&quot;</span></code> gives
 <code class="docutils literal notranslate"><span class="pre">U</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code> and <code class="docutils literal notranslate"><span class="pre">epsilon</span></code>); each needs an entry pybFoam finds for
 <code class="docutils literal notranslate"><span class="pre">&lt;field&gt;Final</span></code>, matched as OpenFOAM matches keys, so a per-field <code class="docutils literal notranslate"><span class="pre">UFinal</span></code>, a
