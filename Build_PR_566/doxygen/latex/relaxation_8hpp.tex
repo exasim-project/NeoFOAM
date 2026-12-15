@@ -1,0 +1,25 @@
+\doxysection{/home/runner/work/\+Neo\+FOAM/\+Neo\+FOAM/include/\+Neo\+FOAM/relaxation.hpp File Reference}
+\hypertarget{relaxation_8hpp}{}\label{relaxation_8hpp}\index{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp@{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/relaxation.hpp}}
+{\ttfamily \#include "{}Neo\+N/core/primitives/scalar.\+hpp"{}}\newline
+{\ttfamily \#include "{}Neo\+N/core/vector/vector.\+hpp"{}}\newline
+{\ttfamily \#include "{}Neo\+N/finite\+Volume/cell\+Centred/fields/volume\+Field.\+hpp"{}}\newline
+{\ttfamily \#include "{}Neo\+N/linear\+Algebra/linear\+System.\+hpp"{}}\newline
+\doxysubsubsection*{Classes}
+\begin{DoxyCompactItemize}
+\item 
+struct \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Neo\+FOAM\+::\+Field\+Relaxation\+Snapshot$<$ Value\+Type $>$}}
+\begin{DoxyCompactList}\small\item\em The previous iterate of a field\+: its internal and boundary values. \end{DoxyCompactList}\end{DoxyCompactItemize}
+\doxysubsubsection*{Namespaces}
+\begin{DoxyCompactItemize}
+\item 
+namespace \mbox{\hyperlink{namespaceNeoFOAM}{Neo\+FOAM}}
+\end{DoxyCompactItemize}
+\doxysubsubsection*{Functions}
+\begin{DoxyCompactItemize}
+\item 
+{\footnotesize template$<$typename Matrix\+Value\+Type , typename RHSValue\+Type $>$ }\\void \mbox{\hyperlink{namespaceNeoFOAM_a9075b6af349e52f641b6be4ef32f76c3}{Neo\+FOAM\+::relax}} (Neo\+N\+::la\+::\+Linear\+System$<$ Matrix\+Value\+Type, RHSValue\+Type $>$ \&ls, const Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ RHSValue\+Type $>$ \&psi, Neo\+N\+::scalar alpha)
+\begin{DoxyCompactList}\small\item\em Equation under-\/relaxation of an assembled system, as Open\+FOAM\textquotesingle{}s fv\+Matrix\+::relax(alpha). \end{DoxyCompactList}\item 
+{\footnotesize template$<$typename Value\+Type $>$ }\\\mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}$<$ Value\+Type $>$ \mbox{\hyperlink{namespaceNeoFOAM_a93023b6eafdf8a9e5d9d3dcd61e45e88}{Neo\+FOAM\+::field\+Relaxation\+Snapshot}} (const Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ \&psi)
+\begin{DoxyCompactList}\small\item\em Copy psi\textquotesingle{}s internal and boundary values, on its executor, as the previous iterate. \end{DoxyCompactList}\item 
+{\footnotesize template$<$typename Value\+Type $>$ }\\void \mbox{\hyperlink{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e}{Neo\+FOAM\+::relax}} (Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Value\+Type $>$ \&psi, const \mbox{\hyperlink{structNeoFOAM_1_1FieldRelaxationSnapshot}{Field\+Relaxation\+Snapshot}}$<$ Value\+Type $>$ \&prev, Neo\+N\+::scalar alpha)
+\begin{DoxyCompactList}\small\item\em Field under-\/relaxation, as Open\+FOAM\textquotesingle{}s Geometric\+Field\+::relax(alpha). \end{DoxyCompactList}\end{DoxyCompactItemize}
