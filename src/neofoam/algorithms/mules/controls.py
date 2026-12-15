@@ -88,6 +88,9 @@ class MulesAlphaControlsConfig(BaseConfig):
         spec.config(MulesAlphaControlsConfig)
     """
 
+    # By name too: load_case dumps the field as alpha_water, which save_case validates.
+    model_config = ConfigDict(populate_by_name=True)
+
     alpha_water: MulesAlphaControls = Field(alias="alpha.water")
 
     @classmethod
