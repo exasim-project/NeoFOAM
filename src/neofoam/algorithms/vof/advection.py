@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Optional, Protocol
+from typing import Literal, Optional, Protocol, cast
 
 import numpy as np
 import pybFoam as pyf
@@ -329,7 +329,8 @@ def run_time_loop(
 
         result = run_time_loop(runtime, TwoSolves(create_transport(runtime, "openfoam")))
     """
-    controls = ControlDictConfig.load(validate=False)
+    # Validated: adjustTimeStep yes needs maxAlphaCo, which has no default.
+    controls = ControlDictConfig.load()
     modulation = FluxModulation.read()
     volumes = transport.cell_volumes()
     times = [runtime.value()]
@@ -358,6 +359,6 @@ def _set_delta_t(runtime: pyf.Time, transport: AlphaTransport, controls: Control
     co_num, alpha_co_num = transport.courant_numbers(runtime.deltaTValue())
     factor = min(
         controls.maxCo / (co_num + _SMALL),
-        controls.maxAlphaCo / (alpha_co_num + _SMALL),
+        cast(float, controls.maxAlphaCo) / (alpha_co_num + _SMALL),
     )
     runtime.setDeltaT(min(factor * runtime.deltaTValue(), controls.maxDeltaT))
