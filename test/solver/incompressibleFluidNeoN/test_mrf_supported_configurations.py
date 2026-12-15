@@ -106,6 +106,11 @@ UNSUPPORTED: dict[str, tuple[Pipeline, str]] = {
         | patch("1/p", {'boundaryField."yM.*"': {"type": "fixedFluxPressure"}}),
         '1/p patch(es) "yM.*" use fixedFluxPressure',
     ),
+    # Without the entry, startTime's default 0 must not select 0/p.
+    "startTimeMissing": (
+        empty() | patch("system/controlDict", startFrom="startTime", remove=["startTime"]),
+        "cannot locate the 'p' field this case starts from",
+    ),
     "dynamicMesh": (
         empty()
         | write(
