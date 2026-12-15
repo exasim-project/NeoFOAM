@@ -26,15 +26,16 @@ Example::
 """
 
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 import neon._neon as nn  # NeoN Python bindings
 from pydantic import ConfigDict
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
+from neofoam.fields import schema_for
 from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import Model
-from neofoam.io import OF, BaseConfig, IOStrategy, read_section, read_toplevel
+from neofoam.io import OF, BaseConfig, IOStrategy, read_toplevel
 
 from .pressure_velocity.base import PressureVelocityAlgorithm
 from .pressure_velocity.extension import momentum_extension, pressure_extension
@@ -48,6 +49,8 @@ _CONTROL_DICT = Path("system/controlDict")
 # The marker createDynamicFvMesh.H keys off, as neofoam.foam.initialization.new_mesh
 # does: a case carrying it selects a moving mesh, a case without it a static one.
 _DYNAMIC_MESH_DICT = Path("constant/dynamicMeshDict")
+# The p of the SIMPLE algorithm MRF runs with: its schema reads the patches of the start time.
+_P_FIELD = next(decl for decl in simple.field_decls if decl.name == "p")
 
 
 @IOStrategy(OF(_MRF_PROPERTIES))
@@ -139,10 +142,12 @@ def _reject_fixed_flux_pressure() -> None:
     # has the boundary condition but nothing to update its refGrad, so under MRF
     # the patch would silently behave as zeroGradient — a separate feature.
     pressure = _start_time_pressure()
+    # schema_for synthesizes the class at run time, so mypy sees a plain BaseConfig.
+    p_field: Any = schema_for(_P_FIELD).load(case_dir=pressure)
     offending = [
         patch
-        for patch, leaves in read_section(pressure, "boundaryField").items()
-        if getattr(leaves.get("type"), "text", None) == "fixedFluxPressure"
+        for patch, condition in p_field.boundaryField.items()
+        if getattr(condition, "type", None) == "fixedFluxPressure"
     ]
     if offending:
         raise ValueError(
