@@ -718,6 +718,8 @@
 <span class="sd">is declared for them here.</span>
 <span class="sd">"""</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.solution_loop.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimeControlConfig</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">OF</span><span class="p">,</span> <span class="n">IOStrategy</span>
 
@@ -738,7 +740,10 @@
 <span class="sd">    models (``courant`` / ``maxDeltaT``), written only when those are active.</span>
 <span class="sd">    """</span>
 
-    <span class="n">application</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"neoPimpleFoam"</span></div>
+    <span class="n">application</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"neoPimpleFoam"</span>
+    <span class="c1"># Optional: the MRF check uses it to find the start-time p; an absent entry</span>
+    <span class="c1"># must stay absent so that check refuses rather than guessing ``0``.</span>
+    <span class="n">startFrom</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">"firstTime"</span><span class="p">,</span> <span class="s2">"startTime"</span><span class="p">,</span> <span class="s2">"latestTime"</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 </pre></div>
         </article>
