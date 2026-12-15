@@ -1,0 +1,216 @@
+\doxysection{buoyancy.\+hpp}
+\hypertarget{buoyancy_8hpp_source}{}\label{buoyancy_8hpp_source}\index{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/buoyancy.hpp@{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/buoyancy.hpp}}
+\mbox{\hyperlink{buoyancy_8hpp}{Go to the documentation of this file.}}
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00001}00001\ \textcolor{comment}{//\ SPDX-\/FileCopyrightText:\ 2026\ NeoFOAM\ authors}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00002}00002\ \textcolor{comment}{//\ SPDX-\/License-\/Identifier:\ GPL-\/3.0-\/or-\/later}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00004}00004\ \textcolor{preprocessor}{\#pragma\ once}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00005}00005\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00006}00006\ \textcolor{preprocessor}{\#include\ <memory>}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00008}00008\ \textcolor{preprocessor}{\#include\ "{}NeoN/core/primitives/vec3.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00009}00009\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00010}00010\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00012}00012\ \textcolor{preprocessor}{\#include\ "{}\mbox{\hyperlink{runTime_8hpp}{NeoFOAM/datastructures/runTime.hpp}}"{}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00014}00014\ \textcolor{comment}{//\ interFoam's\ face\ forces\ and\ buoyant\ pressure-\/velocity\ terms,\ rounded\ as\ OpenFOAM\ rounds\ them.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00016}00016\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoFOAM}{NeoFOAM}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00017}00017\ \{}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00019}00019\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{nnfvcc}}\ =\ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{NeoN::finiteVolume::cellCentred}};}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00021}00021\ \textcolor{comment}{/*\ @brief\ gh/ghf\ of\ a\ domain\ in\ an\ accelerating\ frame,\ e.g.\ a\ braking\ road\ tanker.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00022}00022\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00023}00023\ \textcolor{comment}{\ *\ @detail\ The\ fluid\ sees\ g\_eff(t)\ =\ g\ -\/\ a(t),\ with\ a(t)\ the\ Function1<vector>\ \`{}acceleration`\ of}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00024}00024\ \textcolor{comment}{\ *\ constant/frameAcceleration\ (the\ frame's\ acceleration\ in\ the\ inertial\ frame);\ g\ and\ hRef\ as\ gh.H}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00025}00025\ \textcolor{comment}{\ *\ reads\ them.\ update\ sets\ gh\ =\ (g\_eff(t)\ \&\ C)\ -\/\ ghRef(g\_eff(t))\ and\ ghf\ likewise\ on\ the\ face}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00026}00026\ \textcolor{comment}{\ *\ centres,\ internal\ and\ boundary\ values\ (the\ cell\ and\ internal\ face\ centres\ copied\ to\ the}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00027}00027\ \textcolor{comment}{\ *\ executor\ once).\ Without\ that\ file\ the\ head}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00028}00028\ \textcolor{comment}{\ *\ is\ gh.H's\ constant\ one,\ timeVarying()\ is\ false\ and\ update\ does\ nothing;\ a\ file\ that\ is\ there}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00029}00029\ \textcolor{comment}{\ *\ must\ read\ as\ a\ dictionary\ with\ \`{}acceleration`,\ else\ construction\ fails.\ Processor\ patches}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00030}00030\ \textcolor{comment}{\ *\ throw.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00031}00031\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00032}\mbox{\hyperlink{classNeoFOAM_1_1FrameGravity}{00032}}\ \textcolor{keyword}{class\ }\mbox{\hyperlink{classNeoFOAM_1_1FrameGravity}{FrameGravity}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00033}00033\ \{}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00034}00034\ \textcolor{keyword}{public}:}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00036}\mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_a1bf88b807c6484577d163580e6c1be1a}{00036}}\ \ \ \ \ \textcolor{keyword}{explicit}\ \mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_a1bf88b807c6484577d163580e6c1be1a}{FrameGravity}}(\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{RunTime}}\&\ rt);}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00037}\mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_ae75bccc86807ffb1c92ad825597ad67c}{00037}}\ \ \ \ \ \mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_ae75bccc86807ffb1c92ad825597ad67c}{\string~FrameGravity}}();}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00039}00039\ \ \ \ \ \textcolor{comment}{/*\ @brief\ Whether\ constant/frameAcceleration\ exists,\ i.e.\ update\ changes\ gh/ghf.\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00040}\mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_af1051cd09dc6af5b872f1f03f8ab5588}{00040}}\ \ \ \ \ \textcolor{keywordtype}{bool}\ \mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_af1051cd09dc6af5b872f1f03f8ab5588}{timeVarying}}()\ \textcolor{keyword}{const};}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00042}00042\ \ \ \ \ \textcolor{comment}{/*\ @brief\ gh\ and\ ghf\ for\ g\_eff(@p\ t),\ in\ place;\ fields\ of\ the\ runtime's\ mesh.\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00043}\mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_a2ef194d9588ab3cddbb95f424fadd219}{00043}}\ \ \ \ \ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{classNeoFOAM_1_1FrameGravity_a2ef194d9588ab3cddbb95f424fadd219}{update}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00044}00044\ \ \ \ \ \ \ \ \ NeoN::scalar\ t,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00045}00045\ \ \ \ \ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ gh,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00046}00046\ \ \ \ \ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ ghf}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00047}00047\ \ \ \ \ )\ \textcolor{keyword}{const};}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00049}00049\ \textcolor{keyword}{private}:}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00051}00051\ \ \ \ \ \textcolor{keyword}{struct\ }Impl;}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00052}00052\ \ \ \ \ std::unique\_ptr<Impl>\ impl\_;}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00053}00053\ \};}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00055}00055\ \textcolor{comment}{/*\ @brief\ The\ gravity\ face\ force\ -\/ghf*snGrad(rho)\ of\ interFoam's\ UEqn.H\ /\ pEqn.H,\ into\ @p\ force.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00056}00056\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00057}00057\ \textcolor{comment}{\ *\ @detail\ Use\ it\ for\ the\ gravity\ part\ of\ \`{}mixture.surfaceTensionForce()\ -\/\ ghf*fvc::snGrad(rho)`;}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00058}00058\ \textcolor{comment}{\ *\ surfaceTensionFaceForce\ computes\ the\ first\ term,\ and\ their\ sum\ is\ the\ face\ force\ that}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00059}00059\ \textcolor{comment}{\ *\ buoyancyFlux\ and\ buoyantMomentumFlux\ take.\ These\ functions\ require\ a\ mesh\ without\ processor}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00060}00060\ \textcolor{comment}{\ *\ patches\ and\ operands\ on\ one\ mesh\ (std::invalid\_argument\ otherwise);\ the\ Boussinesq\ solver's}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00061}00061\ \textcolor{comment}{\ *\ parallel-\/capable\ terms\ (gh/ghf,\ pressureVelocityCoupling.hpp)\ round\ as\ NeoN\ does\ instead.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00062}00062\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00063}00063\ \textcolor{comment}{\ *\ snGrad\ follows\ fvc::snGrad\ with\ the\ snGradSchemes\ entry\ for\ rho:\ "{}uncorrected"{},\ or\ "{}corrected"{}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00064}00064\ \textcolor{comment}{\ *\ with\ the\ non-\/orthogonal\ correction\ from\ grad(rho)\ under\ "{}Gauss\ linear"{}\ (other\ schemes\ throw).}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00065}00065\ \textcolor{comment}{\ *\ Internal\ faces\ use\ OpenFOAM's\ nonOrthDeltaCoeffs\ and\ weights\ (foamGeometry),\ so\ Serial\ matches}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00066}00066\ \textcolor{comment}{\ *\ OpenFOAM\ bit\ for\ bit;\ boundary\ faces\ take\ the\ patch\ snGrad\ (see\ buoyantMomentumFlux),\ which}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00067}00067\ \textcolor{comment}{\ *\ for\ rho's\ calculated\ patches\ is\ deltaCoeffs*(rho\_b\ -\/\ rho\_P).\ The\ correction's\ Gauss\ gradient}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00068}00068\ \textcolor{comment}{\ *\ is\ summed\ atomically\ on\ CPU\ (threads)\ and\ GPU,\ so\ there\ the\ result\ varies\ from\ run\ to\ run\ in}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00069}00069\ \textcolor{comment}{\ *\ the\ last\ bits.\ Processor\ patches\ throw;\ so\ does\ @p\ force\ being\ @p\ ghf}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00070}00070\ \textcolor{comment}{\ *\ (std::invalid\_argument),\ since\ snGrad(rho)\ is\ written\ into\ @p\ force\ before\ ghf\ is\ read.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00071}00071\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00072}00072\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00073}00073\ \textcolor{comment}{\ *\ NeoFOAM::gravityFaceForce(rt,\ ghf,\ rho,\ force);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00074}00074\ \textcolor{comment}{\ *\ NeoFOAM::surfaceTensionFaceForce(rt,\ sigmaK,\ alpha1,\ surfaceTension);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00075}00075\ \textcolor{comment}{\ *\ NeoFOAM::linearCombination(1.0,\ force,\ 1.0,\ surfaceTension,\ force);\ //\ UEqn.H's\ faceForce}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00076}00076\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00077}00077\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00078}\mbox{\hyperlink{namespaceNeoFOAM_a3fcdb23875122fbf22873b10f34eee15}{00078}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a3fcdb23875122fbf22873b10f34eee15}{gravityFaceForce}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00079}00079\ \ \ \ \ \mbox{\hyperlink{structNeoFOAM_1_1RunTime}{RunTime}}\&\ rt,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00080}00080\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ ghf,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00081}00081\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ rho,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00082}00082\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ force}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00083}00083\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00084}00084\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00085}00085\ \textcolor{comment}{/*\ @brief\ interfaceProperties::surfaceTensionForce,\ interpolate(sigmaK)*snGrad(alpha1),\ into}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00086}00086\ \textcolor{comment}{\ *\ @p\ force.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00087}00087\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00088}00088\ \textcolor{comment}{\ *\ @detail\ Use\ it\ for\ the\ CSF\ surface\ tension\ part\ of\ UEqn.H's\ face\ force,\ with\ K\ from}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00089}00089\ \textcolor{comment}{\ *\ interfaceCurvature;\ without\ surface\ tension,\ gravityFaceForce\ alone\ is\ the\ face\ force.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00090}00090\ \textcolor{comment}{\ *\ @p\ sigmaK\ is\ sigma*K\ on\ cells\ and\ boundary\ faces.\ interpolate\ is\ linear\ with}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00091}00091\ \textcolor{comment}{\ *\ OpenFOAM's\ weights\ (boundary:\ the\ patch\ values\ of\ sigmaK);\ the\ interpolationSchemes\ entry\ for}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00092}00092\ \textcolor{comment}{\ *\ sigmaK\ (or\ the\ default)\ must\ be\ linear,\ other\ schemes\ throw.\ snGrad(alpha1)\ as\ in}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00093}00093\ \textcolor{comment}{\ *\ gravityFaceForce\ (atomic\ gradient\ sums\ included),\ with\ the\ snGradSchemes\ entry\ for\ alpha1.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00094}00094\ \textcolor{comment}{\ *\ Processor\ patches\ throw.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00095}00095\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00096}00096\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00097}00097\ \textcolor{comment}{\ *\ NeoFOAM::interfaceCurvature(nHatf,\ K);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00098}00098\ \textcolor{comment}{\ *\ NeoFOAM::linearCombination(sigma,\ K,\ 0.0,\ K,\ sigmaK);\ //\ sigma*K}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00099}00099\ \textcolor{comment}{\ *\ NeoFOAM::surfaceTensionFaceForce(rt,\ sigmaK,\ alpha1,\ force);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00100}00100\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00101}00101\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00102}\mbox{\hyperlink{namespaceNeoFOAM_ab32f541793984a5e84df1cf58c778074}{00102}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_ab32f541793984a5e84df1cf58c778074}{surfaceTensionFaceForce}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00103}00103\ \ \ \ \ \mbox{\hyperlink{structNeoFOAM_1_1RunTime}{RunTime}}\&\ rt,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00104}00104\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ sigmaK,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00105}00105\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha1,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00106}00106\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ force}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00107}00107\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00109}00109\ \textcolor{comment}{/*\ @brief\ pEqn.H's\ buoyancy\ flux\ phig\ =\ force*rAUf*magSf\ (internal\ and\ boundary\ faces).}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00110}00110\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00111}00111\ \textcolor{comment}{\ *\ @detail\ Use\ it\ once\ per\ pressure\ corrector,\ after\ rAUf\ =\ interpolate(rAU):\ phig\ enters}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00112}00112\ \textcolor{comment}{\ *\ phiHbyA,\ constrainPressure\ and\ updateVelocityBuoyantSplit.\ @p\ force\ is\ the\ face\ force:}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00113}00113\ \textcolor{comment}{\ *\ gravityFaceForce's\ result,\ plus\ surfaceTensionFaceForce's.\ Never\ writes\ @p\ force\ or\ @p\ rAUf.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00114}00114\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00115}00115\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00116}00116\ \textcolor{comment}{\ *\ NeoFOAM::gravityFaceForce(rt,\ ghf,\ rho,\ force);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00117}00117\ \textcolor{comment}{\ *\ NeoFOAM::buoyancyFlux(force,\ rAUf,\ phig);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00118}00118\ \textcolor{comment}{\ *\ NeoFOAM::linearCombination(1.0,\ phiHbyA,\ 1.0,\ phig,\ phiHbyA);\ //\ pEqn.H's\ phiHbyA\ +=\ phig}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00119}00119\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00120}00120\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00121}\mbox{\hyperlink{namespaceNeoFOAM_a64d9be81f7448f7e5d888bba90901bd7}{00121}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a64d9be81f7448f7e5d888bba90901bd7}{buoyancyFlux}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00122}00122\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ force,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00123}00123\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ rAUf,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00124}00124\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ phig}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00125}00125\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00127}00127\ \textcolor{comment}{/*\ @brief\ UEqn.H's\ momentum-\/source\ face\ flux\ (force\ -\/\ snGrad(p\_rgh))*magSf,\ into\ @p\ flux.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00128}00128\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00129}00129\ \textcolor{comment}{\ *\ @detail\ Use\ it\ for\ the\ momentum\ predictor:\ fvc::reconstruct\ of\ it\ (see\ reconstruct)\ is\ the}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00130}00130\ \textcolor{comment}{\ *\ right-\/hand\ side\ of\ \`{}UEqn\ ==\ reconstruct(...)`.\ snGrad(p\_rgh)\ as\ in\ gravityFaceForce,\ except\ that}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00131}00131\ \textcolor{comment}{\ *\ the\ boundary\ takes\ the\ patch\ snGrad\ by\ type:\ refGrad\ on\ fixedGradient\ and\ fixedFluxPressure}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00132}00132\ \textcolor{comment}{\ *\ patches\ (OpenFOAM's\ fixedGradient::snGrad\ returns\ the\ gradient),\ deltaCoeffs*(p\_b\ -\/\ p\_P)}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00133}00133\ \textcolor{comment}{\ *\ elsewhere.\ @p\ flux\ must\ not\ be\ @p\ force\ (std::invalid\_argument):\ snGrad(p\_rgh)\ is\ written\ into\ it}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00134}00134\ \textcolor{comment}{\ *\ first.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00135}00135\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00136}00136\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00137}00137\ \textcolor{comment}{\ *\ NeoFOAM::buoyantMomentumFlux(rt,\ force,\ p\_rgh,\ flux);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00138}00138\ \textcolor{comment}{\ *\ NeoFOAM::reconstruct(flux,\ momentumSource);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00139}00139\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00140}00140\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00141}\mbox{\hyperlink{namespaceNeoFOAM_a56e48a3d66e6612ad644899803437f87}{00141}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a56e48a3d66e6612ad644899803437f87}{buoyantMomentumFlux}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00142}00142\ \ \ \ \ \mbox{\hyperlink{structNeoFOAM_1_1RunTime}{RunTime}}\&\ rt,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00143}00143\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ force,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00144}00144\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ p\_rgh,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00145}00145\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ \mbox{\hyperlink{namespaceNeoFOAM_a0d9937816ddfe9d997066890d86705a3}{flux}}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00146}00146\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00148}00148\ \textcolor{comment}{/*\ @brief\ fvc::reconstruct(ssf)\ into\ @p\ out,\ as\ OpenFOAM\ evaluates\ it.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00149}00149\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00150}00150\ \textcolor{comment}{\ *\ @detail\ Use\ it\ where\ interFoam\ calls\ fvc::reconstruct\ on\ a\ mesh\ without\ processor\ patches;}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00151}00151\ \textcolor{comment}{\ *\ NeoN's\ reconstruct\ handles\ processor\ patches\ but\ sums\ atomically\ and\ regularises\ 2-\/D\ meshes}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00152}00152\ \textcolor{comment}{\ *\ differently.\ inv(surfaceSum(SfHat*Sf))\ \&\ surfaceSum(SfHat*ssf)\ with\ SfHat\ =\ Sf/magSf,\ the\ full}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00153}00153\ \textcolor{comment}{\ *\ (non-\/symmetric)\ tensor\ and\ Tensor::safeInv's\ handling\ of\ 2-\/D\ meshes.\ Every\ cell\ gathers\ its}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00154}00154\ \textcolor{comment}{\ *\ faces\ in\ fvc::surfaceSum's\ order\ (cellFaces),\ without\ atomics,\ so\ the\ result\ is\ OpenFOAM's\ on}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00155}00155\ \textcolor{comment}{\ *\ Serial\ and\ CPU\ bit\ for\ bit\ and\ reproducible\ on\ the\ GPU.\ Boundary\ values\ are\ the\ owner-\/cell}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00156}00156\ \textcolor{comment}{\ *\ values\ (extrapolatedCalculated).\ Processor\ patches\ throw.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00157}00157\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00158}00158\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00159}00159\ \textcolor{comment}{\ *\ NeoFOAM::reconstruct(phi,\ U);\ //\ U\ from\ the\ face\ flux\ phi}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00160}00160\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00161}00161\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00162}\mbox{\hyperlink{namespaceNeoFOAM_a8b9de99e3a8b247b837625c484127162}{00162}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a8b9de99e3a8b247b837625c484127162}{reconstruct}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00163}00163\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ ssf,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00164}00164\ \ \ \ \ nnfvcc::VolumeField<NeoN::Vec3>\&\ out}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00165}00165\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00167}00167\ \textcolor{comment}{/*\ @brief\ interFoam's\ velocity\ correction\ U\ =\ HbyA\ +\ rAU*reconstruct(numeratorFlux/rAUf).}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00168}00168\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00169}00169\ \textcolor{comment}{\ *\ @detail\ pEqn.H's\ \`{}U\ =\ HbyA\ +\ rAU()*fvc::reconstruct((phig\ -\/\ p\_rghEqn.flux())/rAUf)`,\ with}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00170}00170\ \textcolor{comment}{\ *\ @p\ numeratorFlux\ =\ phig\ -\/\ p\_rghEqn.flux().\ Use\ it\ to\ match\ interFoam's\ rounding\ on\ a\ mesh}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00171}00171\ \textcolor{comment}{\ *\ without\ processor\ patches;\ updateVelocityBuoyant\ (pressureVelocityCoupling.hpp)\ takes\ the}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00172}00172\ \textcolor{comment}{\ *\ same\ operands\ but\ reconstructs\ with\ NeoN's\ operator,\ which\ also\ handles\ processor\ patches.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00173}00173\ \textcolor{comment}{\ *\ This\ one\ reconstructs\ as\ OpenFOAM\ does\ (see\ reconstruct),\ divides\ by\ @p\ rAUf\ face\ by\ face}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00174}00174\ \textcolor{comment}{\ *\ inside\ the\ gather,\ so\ no\ surface\ field\ is\ allocated,\ and\ throws\ on\ processor\ patches.\ Only}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00175}00175\ \textcolor{comment}{\ *\ the\ internal\ values\ of\ @p\ U\ are\ written:\ call\ U.correctBoundaryConditions()\ afterwards,\ as}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00176}00176\ \textcolor{comment}{\ *\ pEqn.H\ does.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00177}00177\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00178}00178\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00179}00179\ \textcolor{comment}{\ *\ NeoFOAM::linearCombination(1.0,\ phiHbyA,\ -\/1.0,\ phi,\ numeratorFlux);\ //\ p\_rghEqn.flux()}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00180}00180\ \textcolor{comment}{\ *\ NeoFOAM::linearCombination(1.0,\ phig,\ -\/1.0,\ numeratorFlux,\ numeratorFlux);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00181}00181\ \textcolor{comment}{\ *\ NeoFOAM::updateVelocityBuoyantSplit(hByA,\ rAU,\ numeratorFlux,\ rAUf,\ U);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00182}00182\ \textcolor{comment}{\ *\ U.correctBoundaryConditions();}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00183}00183\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00184}00184\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00185}\mbox{\hyperlink{namespaceNeoFOAM_afa14a45978f143fe802f35052eaab6f1}{00185}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_afa14a45978f143fe802f35052eaab6f1}{updateVelocityBuoyantSplit}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00186}00186\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::Vec3>\&\ hByA,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00187}00187\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ rAU,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00188}00188\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ numeratorFlux,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00189}00189\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ rAUf,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00190}00190\ \ \ \ \ nnfvcc::VolumeField<NeoN::Vec3>\&\ U}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00191}00191\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00193}00193\ \textcolor{comment}{/*\ @brief\ The\ static\ pressure\ p\ ==\ p\_rgh\ +\ rho*gh\ of\ pEqn.H\ (internal\ and\ boundary\ values).}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00194}00194\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00195}00195\ \textcolor{comment}{\ *\ @detail\ Use\ it\ after\ the\ last\ pressure\ corrector\ of\ a\ time\ step,\ once\ p\_rgh\ is\ solved\ and}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00196}00196\ \textcolor{comment}{\ *\ corrected.\ Without\ the\ pressure-\/reference\ levelling\ pEqn.H\ adds\ when\ p\_rgh\ needs\ a}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00197}00197\ \textcolor{comment}{\ *\ reference:\ on\ a\ closed\ domain,\ level\ p\ and\ p\_rgh\ afterwards.}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00198}00198\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00199}00199\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00200}00200\ \textcolor{comment}{\ *\ NeoFOAM::updateStaticPressure(p\_rgh,\ rho,\ gh,\ p);}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00201}00201\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00202}00202\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00203}\mbox{\hyperlink{namespaceNeoFOAM_a582db528d28e92b1c6848398ca9c3f29}{00203}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a582db528d28e92b1c6848398ca9c3f29}{updateStaticPressure}}(}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00204}00204\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ p\_rgh,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00205}00205\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ rho,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00206}00206\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ gh,}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00207}00207\ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ p}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00208}00208\ );}
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{buoyancy_8hpp_source_l00210}00210\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+
+\end{DoxyCode}
