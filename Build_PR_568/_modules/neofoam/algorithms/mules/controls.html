@@ -687,7 +687,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">ValidationError</span><span class="p">,</span> <span class="n">model_validator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing_extensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Self</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">OF</span><span class="p">,</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">DictFile</span><span class="p">,</span> <span class="n">IOStrategy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">OF</span><span class="p">,</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">IOStrategy</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.equation</span><span class="w"> </span><span class="kn">import</span> <span class="n">AlphaControls</span>
 
@@ -772,6 +772,9 @@
 <span class="sd">        spec.config(MulesAlphaControlsConfig)</span>
 <span class="sd">    """</span>
 
+    <span class="c1"># By name too: load_case dumps the field as alpha_water, which save_case validates.</span>
+    <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">populate_by_name</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
     <span class="n">alpha_water</span><span class="p">:</span> <span class="n">MulesAlphaControls</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">alias</span><span class="o">=</span><span class="s2">"alpha.water"</span><span class="p">)</span>
 
 <div class="viewcode-block" id="MulesAlphaControlsConfig.form_defaults">
@@ -811,14 +814,15 @@
 
 <span class="sd">        controls = read_mules_alpha_controls("alpha.water")</span>
 <span class="sd">    """</span>
-    <span class="n">solvers</span> <span class="o">=</span> <span class="n">DictFile</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"system"</span> <span class="o">/</span> <span class="s2">"fvSolution"</span><span class="p">)</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="s2">"solvers"</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">solvers</span><span class="o">.</span><span class="n">found</span><span class="p">(</span><span class="n">alpha_name</span><span class="p">):</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">controls</span> <span class="o">=</span> <span class="n">MulesAlphaControls</span><span class="o">.</span><span class="n">load</span><span class="p">(</span>
+            <span class="n">case_dir</span><span class="o">=</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">file</span><span class="o">=</span><span class="s2">"system/fvSolution"</span><span class="p">,</span> <span class="n">subdict</span><span class="o">=</span><span class="p">(</span><span class="s2">"solvers"</span><span class="p">,</span> <span class="n">alpha_name</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">KeyError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"system/fvSolution/solvers has no entry for </span><span class="si">{</span><span class="n">alpha_name</span><span class="si">!r}</span><span class="s2">; MULES needs "</span>
             <span class="s2">"nAlphaCorr, nAlphaSubCycles and cAlpha from it"</span>
-        <span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">controls</span> <span class="o">=</span> <span class="n">solvers</span><span class="o">.</span><span class="n">subDict</span><span class="p">(</span><span class="n">alpha_name</span><span class="p">)</span><span class="o">.</span><span class="n">fill</span><span class="p">(</span><span class="n">MulesAlphaControls</span><span class="p">)</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">err</span>
     <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"system/fvSolution/solvers/</span><span class="si">{</span><span class="n">alpha_name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">err</span>
     <span class="n">_refuse_extra_compression</span><span class="p">(</span><span class="n">alpha_name</span><span class="p">,</span> <span class="n">controls</span><span class="p">)</span>

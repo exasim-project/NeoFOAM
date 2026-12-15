@@ -690,7 +690,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span><span class="p">,</span> <span class="n">cast</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
@@ -1031,7 +1031,8 @@
 
 <span class="sd">        result = run_time_loop(runtime, TwoSolves(create_transport(runtime, "openfoam")))</span>
 <span class="sd">    """</span>
-    <span class="n">controls</span> <span class="o">=</span> <span class="n">ControlDictConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">validate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="c1"># Validated: adjustTimeStep yes needs maxAlphaCo, which has no default.</span>
+    <span class="n">controls</span> <span class="o">=</span> <span class="n">ControlDictConfig</span><span class="o">.</span><span class="n">load</span><span class="p">()</span>
     <span class="n">modulation</span> <span class="o">=</span> <span class="n">FluxModulation</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
     <span class="n">volumes</span> <span class="o">=</span> <span class="n">transport</span><span class="o">.</span><span class="n">cell_volumes</span><span class="p">()</span>
     <span class="n">times</span> <span class="o">=</span> <span class="p">[</span><span class="n">runtime</span><span class="o">.</span><span class="n">value</span><span class="p">()]</span>
@@ -1061,7 +1062,7 @@
     <span class="n">co_num</span><span class="p">,</span> <span class="n">alpha_co_num</span> <span class="o">=</span> <span class="n">transport</span><span class="o">.</span><span class="n">courant_numbers</span><span class="p">(</span><span class="n">runtime</span><span class="o">.</span><span class="n">deltaTValue</span><span class="p">())</span>
     <span class="n">factor</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span>
         <span class="n">controls</span><span class="o">.</span><span class="n">maxCo</span> <span class="o">/</span> <span class="p">(</span><span class="n">co_num</span> <span class="o">+</span> <span class="n">_SMALL</span><span class="p">),</span>
-        <span class="n">controls</span><span class="o">.</span><span class="n">maxAlphaCo</span> <span class="o">/</span> <span class="p">(</span><span class="n">alpha_co_num</span> <span class="o">+</span> <span class="n">_SMALL</span><span class="p">),</span>
+        <span class="n">cast</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">controls</span><span class="o">.</span><span class="n">maxAlphaCo</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">alpha_co_num</span> <span class="o">+</span> <span class="n">_SMALL</span><span class="p">),</span>
     <span class="p">)</span>
     <span class="n">runtime</span><span class="o">.</span><span class="n">setDeltaT</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">factor</span> <span class="o">*</span> <span class="n">runtime</span><span class="o">.</span><span class="n">deltaTValue</span><span class="p">(),</span> <span class="n">controls</span><span class="o">.</span><span class="n">maxDeltaT</span><span class="p">))</span>
 </pre></div>
