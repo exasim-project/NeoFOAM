@@ -470,17 +470,21 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
                  // inflow, read from phi and U in the BoundaryContext. Only p0 needs translating
                  // -- it arrives as the token list "uniform <value>", and the BC wants a plain
                  // scalar, same as inletValue above. A solver that does not pass a
-                 // BoundaryContext gets the documented fallback: a fixedValue at p0.
+                 // BoundaryContext gets the documented fallback: a fixedValue at p0. On a patch
+                 // without faces (a rank of a decomposed run) p0 arrives as
+                 // `nonuniform List<scalar> 0()`; insertUniformValue reads that as zero.
                  dict.insert("type", std::string("totalPressure"));
                  if constexpr (std::is_same<type_primitive_t, NeoN::scalar>::value)
                  {
                      if (dict.contains("p0"))
                      {
-                         NeoN::TokenList tokenList = dict.template get<NeoN::TokenList>("p0");
-                         if (tokenList.size() > 1)
-                         {
-                             dict.insert("p0", detail::tokenAsScalar(tokenList, 1));
-                         }
+                         detail::insertUniformValue<type_primitive_t>(
+                             dict,
+                             "p0",
+                             "p0",
+                             activePatchName,
+                             activeFoamPatch
+                         );
                      }
                  }
              }},
