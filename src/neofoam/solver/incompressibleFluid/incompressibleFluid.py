@@ -20,6 +20,7 @@ from typing import Annotated, Any, Optional, Union
 from pybFoam import Info
 
 from neofoam import telemetry
+from neofoam.foam.parallel import abort_parallel_run_on_uncaught_error
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.operations import (
@@ -213,6 +214,7 @@ def run(
     for the duration of the solve so C++ ``Info`` output ends up there
     instead of the calling process's stdout.
     """
+    abort_parallel_run_on_uncaught_error()
     redirect = log_file is not None
     saved_fd: Optional[int] = None
     if redirect:

@@ -74,6 +74,14 @@ void registerUtility(nb::module_& m)
         "dict"_a,
         "Map OpenFOAM scheme names to NeoN equivalents"
     );
+
+    // A rank that raised must take the whole job down: left to itself it reaches
+    // MPI_Finalize in ~argList while the other ranks wait in their next collective.
+    m.def(
+        "abort_parallel_run",
+        &Foam::UPstream::abort,
+        "End every rank of the MPI run with MPI_Abort (exit code 1); only valid under -parallel"
+    );
 }
 
 } // namespace NeoFOAM::bindings
