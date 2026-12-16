@@ -543,7 +543,7 @@ void KEpsilon::correct(
         auto spEpsV = spEpsilon_.internalVector().view();
         NeoN::parallelFor(
             exec_,
-            {0, static_cast<NeoN::localIdx>(k.internalVector().size())},
+            {0, k.nOwned()},
             NEON_LAMBDA(const NeoN::localIdx i) {
                 const scalar divU = divUV[i];
                 const scalar suspK = (scalar(2) / scalar(3)) * divU;
@@ -636,7 +636,7 @@ void KEpsilon::correct(
         auto spKView = spK_.internalVector().view();
         NeoN::parallelFor(
             exec_,
-            {0, static_cast<localIdx>(epsilon.internalVector().size())},
+            {0, epsilon.nOwned()},
             NEON_LAMBDA(const localIdx i) {
                 const scalar kI = Kokkos::max(kV[i], rootVSmall);
                 spKView[i] = epsV[i] / kI;

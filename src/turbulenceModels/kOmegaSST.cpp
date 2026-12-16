@@ -440,7 +440,7 @@ void KOmegaSST::correct(
         auto spKView = spKTmp_.internalVector().view();
         NeoN::parallelFor(
             exec_,
-            {0, static_cast<localIdx>(omega.internalVector().size())},
+            {0, omega.nOwned()},
             NEON_LAMBDA(const localIdx i) { spKView[i] = betaStar * omegaView[i]; },
             "kOmegaSST::updateSpKFromNewOmega"
         );
@@ -626,17 +626,19 @@ void KOmegaSST::calcDiffusivities(const nnfvcc::VolumeField<scalar>& nut)
 void KOmegaSST::reserveScratch()
 {
     const auto nc = static_cast<NeoN::localIdx>(mesh_.nCells());
+    // the volume fields hold the owned cells and the ghost cells behind them
+    const auto ncg = nc + static_cast<NeoN::localIdx>(mesh_.nGhostCells());
     auto ensure = [](auto& vec, NeoN::localIdx n)
     {
         if (vec.size() != n) vec.resize(n);
     };
-    ensure(gradKTmp_.internalVector(), nc);
-    ensure(gradOmegaTmp_.internalVector(), nc);
-    ensure(F1Tmp_.internalVector(), nc);
-    ensure(PkTmp_.internalVector(), nc);
-    ensure(spKTmp_.internalVector(), nc);
-    ensure(omegaSourceTmp_.internalVector(), nc);
-    ensure(spOmegaTmp_.internalVector(), nc);
+    ensure(gradKTmp_.internalVector(), ncg);
+    ensure(gradOmegaTmp_.internalVector(), ncg);
+    ensure(F1Tmp_.internalVector(), ncg);
+    ensure(PkTmp_.internalVector(), ncg);
+    ensure(spKTmp_.internalVector(), ncg);
+    ensure(omegaSourceTmp_.internalVector(), ncg);
+    ensure(spOmegaTmp_.internalVector(), ncg);
     // plain per-cell Vectors, rebuilt (filled) every correct()
     ensure(omegaWallValueTmp_, nc);
     ensure(omegaWallMaskTmp_, nc);

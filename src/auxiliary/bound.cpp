@@ -20,7 +20,7 @@ bool bound(
 
     const auto exec = vsf.exec();
     const auto& mesh = vsf.mesh();
-    const auto nCells = vsf.internalVector().size();
+    const auto nCells = mesh.nCells(); // the owned cells, not the ghost cells behind them
 
     auto vsfV = vsf.internalVector().view();
 

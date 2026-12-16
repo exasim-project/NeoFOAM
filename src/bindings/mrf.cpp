@@ -128,7 +128,13 @@ fvcc::VolumeField<Vec3> toNeoNVolume(const nf::RunTime& rt, const Foam::volVecto
         rt.nfMesh,
         fvcc::createCalculatedBCs<fvcc::VolumeBoundary<Vec3>>(rt.nfMesh)
     );
-    out.internalVector() = nf::fromFoamField(rt.exec, in.primitiveField());
+    // the owned cells; the ghost cells behind them are filled by the halo exchange
+    const auto owned = nf::fromFoamField(rt.exec, in.primitiveField());
+    NeoN::setContainer(
+        out.internalVector(),
+        owned.view(),
+        {0, static_cast<localIdx>(owned.size())}
+    );
     const localIdx nBnd = out.boundaryData().value().size();
     out.boundaryData().value() =
         nf::fromFoamField(rt.exec, flattenBoundary<Foam::vector>(in.boundaryField(), nBnd));
@@ -143,7 +149,13 @@ fvcc::VolumeField<scalar> toNeoNVolume(const nf::RunTime& rt, const Foam::volSca
         rt.nfMesh,
         fvcc::createCalculatedBCs<fvcc::VolumeBoundary<scalar>>(rt.nfMesh)
     );
-    out.internalVector() = nf::fromFoamField(rt.exec, in.primitiveField());
+    // the owned cells; the ghost cells behind them are filled by the halo exchange
+    const auto owned = nf::fromFoamField(rt.exec, in.primitiveField());
+    NeoN::setContainer(
+        out.internalVector(),
+        owned.view(),
+        {0, static_cast<localIdx>(owned.size())}
+    );
     const localIdx nBnd = out.boundaryData().value().size();
     out.boundaryData().value() =
         nf::fromFoamField(rt.exec, flattenBoundary<Foam::scalar>(in.boundaryField(), nBnd));

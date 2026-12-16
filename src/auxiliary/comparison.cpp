@@ -5,6 +5,7 @@
 #include "NeoFOAM/auxiliary/comparison.hpp"
 #include "NeoFOAM/auxiliary/typeConversion.hpp"
 #include "NeoFOAM/auxiliary/convert.hpp"
+#include "NeoN/core/vector/vectorFreeFunctions.hpp"
 
 namespace NeoFOAM
 {
@@ -38,7 +39,7 @@ bool operator==(
     const Foam::GeometricField<OT, Foam::fvPatchField, Foam::volMesh>& of
 )
 {
-    if (nf.internalVector() != of.internalField())
+    if (NeoN::take(nf.internalVector(), {0, nf.nOwned()}) != of.internalField())
     {
         return false;
     }

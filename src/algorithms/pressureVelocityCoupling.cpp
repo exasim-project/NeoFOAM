@@ -165,8 +165,7 @@ scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell)
 {
     // Only a decomposed case has cells on other ranks, which pass -1 as setRefCell gives them.
     const bool distributed = field.mesh().boundaryMesh().isDistributed();
-    if (cell >= static_cast<NeoN::localIdx>(field.internalVector().size())
-        || (cell < 0 && !distributed))
+    if (cell >= static_cast<NeoN::localIdx>(field.mesh().nCells()) || (cell < 0 && !distributed))
     {
         throw std::out_of_range(
             "cell_value: cell " + std::to_string(cell) + " is not a cell of '" + field.name + "'"

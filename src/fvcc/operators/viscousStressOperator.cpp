@@ -52,7 +52,7 @@ VolumeField<Tensor> computeDevStress(
     // dev2(M)_ij = M_ij - (2/3)*tr(M)*delta_ij
     // (gradU^T)_ij = gradU_ji  =>  tr(gradU^T) = tr(gradU)
 
-    // Internal cells
+    // The owned cells; the processor faces read the neighbour stress from the boundary values below
     {
         const auto [gradUV, nuV, nutV, tauV] = views(
             gradU.internalVector(),
@@ -63,7 +63,7 @@ VolumeField<Tensor> computeDevStress(
 
         parallelFor(
             exec,
-            {0, static_cast<localIdx>(gradU.internalVector().size())},
+            {0, gradU.nOwned()},
             NEON_LAMBDA(const localIdx i) {
                 const scalar nuEff = nuV[i] + nutV[i];
                 const Tensor& g = gradUV[i];
