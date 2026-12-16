@@ -315,7 +315,8 @@ void registerFieldFactories(nb::module_& m)
                 refCell,
                 refValue
             );
-            bool needs = solvedField.needReference() && refCell >= 0;
+            // needReference is the same on every rank; refCell is -1 on all but its owner.
+            bool needs = solvedField.needReference();
             return {static_cast<int>(refCell), refValue, needs};
         },
         "runtime"_a,
@@ -323,7 +324,8 @@ void registerFieldFactories(nb::module_& m)
         "piso_dict"_a = std::string("PISO"),
         "solved_field_name"_a = std::string(),
         "Get (refCell, refValue, needsReference) from fvSolution: the <field_name>RefCell/"
-        "RefValue entries, needed when solved_field_name (default field_name) needs a reference"
+        "RefValue entries, needed when solved_field_name (default field_name) needs a reference; "
+        "in parallel refCell is -1 on every rank but its owner"
     );
 
     m.def(

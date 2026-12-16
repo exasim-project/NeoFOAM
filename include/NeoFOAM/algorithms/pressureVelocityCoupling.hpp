@@ -75,10 +75,11 @@ void updateVelocityBuoyant(
 nnfvcc::SurfaceField<scalar>
 snGrad(const nnfvcc::VolumeField<scalar>& field, const NeoN::Dictionary& fvSchemes);
 
-/* @brief The value of one cell of this rank, as OpenFOAM's getRefCellValue on its owner.
+/* @brief The value of one cell, as OpenFOAM's getRefCellValue: summed over the ranks.
  *
+ * In a parallel run every rank calls it, the owner with its local cell and the others with -1.
  * Reads the single value on the field's executor, so a device field is not copied to the host.
- * @throws std::out_of_range if cell is not a cell of the field
+ * @throws std::out_of_range if cell is not a cell of the field, or negative in a serial run
  */
 scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell);
 

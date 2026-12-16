@@ -8,6 +8,10 @@
 #include "NeoN/core/error.hpp"
 #include "NeoN/core/input.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#ifdef NF_WITH_MPI_SUPPORT
+#include "NeoN/core/mpi/environment.hpp"
+#include "NeoN/core/mpi/operators.hpp"
+#endif
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
 #include "NeoN/core/vector/vector.hpp"
@@ -159,7 +163,10 @@ void updateVelocityBuoyant(
 
 scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell)
 {
-    if (cell < 0 || cell >= field.internalVector().size())
+    // Only a decomposed case has cells on other ranks, which pass -1 as setRefCell gives them.
+    const bool distributed = field.mesh().boundaryMesh().isDistributed();
+    if (cell >= static_cast<NeoN::localIdx>(field.internalVector().size())
+        || (cell < 0 && !distributed))
     {
         throw std::out_of_range(
             "cell_value: cell " + std::to_string(cell) + " is not a cell of '" + field.name + "'"
@@ -167,12 +174,23 @@ scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell)
     }
     const auto values = field.internalVector().view();
     scalar value = 0.0;
-    NeoN::parallelReduce(
-        field.exec(),
-        {cell, cell + 1},
-        NEON_LAMBDA(const NeoN::localIdx celli, scalar& sum) { sum += values[celli]; },
-        value
-    );
+    if (cell >= 0)
+    {
+        NeoN::parallelReduce(
+            field.exec(),
+            {cell, cell + 1},
+            NEON_LAMBDA(const NeoN::localIdx celli, scalar& sum) { sum += values[celli]; },
+            value
+        );
+    }
+#ifdef NF_WITH_MPI_SUPPORT
+    // getRefCellValue: the other ranks pass cell -1 and contribute 0 to the sum.
+    if (distributed)
+    {
+        NeoN::mpi::Environment env;
+        MPI_Allreduce(MPI_IN_PLACE, &value, 1, NeoN::mpi::getType<scalar>(), MPI_SUM, env.comm());
+    }
+#endif
     return value;
 }
 
@@ -507,8 +525,11 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
     // non-orthogonal meshes. Reusing the stored value (rather than recomputing from the post-solve
     // p) is what makes the closure exact, and avoids an extra snGrad evaluation. Null pointer ⇒
     // orthogonal / uncorrected scheme ⇒ no correction.
+    // NeoN stores it for the internal faces, then the processor faces.
     const auto& ffcPtr = ls.faceFluxCorrection();
-    const bool hasCorrection = (ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces);
+    const auto nProcFaces = mesh.nProcBoundaryFaces();
+    const bool hasCorrection =
+        (ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces + nProcFaces);
     // A corrected laplacian always allocates the correction storage, but fills it only when
     // the system opted in; a flux rebuilt without it silently breaks continuity.
     if (ffcPtr != nullptr && !hasCorrection)
@@ -561,7 +582,6 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
     // Processor-boundary faces: proc patch sits at the tail of boundaryData().value()
     // starting at index nBoundaryFaces. Indexed directly as [0, nProcFaces) to stay
     // within the boundary-data buffer (phi.internalVector() only covers internal faces).
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
     if (nProcFaces > 0)
     {
         const auto nlValues = ls.offDiagonalMatrix().values().view();
@@ -578,7 +598,9 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
                 // coupling only for a symmetric (laplacian) term
                 auto coupling = nlValues[rowOrderV[procFacei]];
                 auto pGhost = pBoundV[bfacei];
-                bvalue[bfacei] = coupling * pGhost - mValue.values[bfacei] * internalP[own];
+                scalar corrFlux = hasCorrection ? ffc[nInternalFaces + procFacei] : scalar(0);
+                bvalue[bfacei] =
+                    coupling * pGhost - mValue.values[bfacei] * internalP[own] + corrFlux;
             }
         );
     }
