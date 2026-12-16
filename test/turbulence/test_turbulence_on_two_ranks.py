@@ -61,20 +61,7 @@ def _by_centre(dumps: list[Path]) -> dict[str, np.ndarray]:
     return {name: np.concatenate([dump[name] for dump in loaded])[order] for name in names}
 
 
-@pytest.mark.parametrize(
-    "backend",
-    [
-        "native",
-        pytest.param(
-            "python",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="field arithmetic results (nut + nu) have no exchanged ghost cells, "
-                "so their interpolation refuses on two ranks",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("backend", ["native", "python"])
 @pytest.mark.parametrize("model", ["kOmegaSST", "kEpsilon"])
 @pytest.mark.parametrize("executor", ["Serial", "CPU", "GPU"])
 def test_turbulence_on_two_ranks_equals_serial(
