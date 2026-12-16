@@ -5,9 +5,11 @@
 
 Started in the case directory as ``mpirun -np 2 python _neon_parallel_worker.py <executor>``;
 every rank reads ``alpha`` and ``U`` on its subdomain, whose mesh has a processor patch,
-evaluates each VoF binding and the OpenFOAM expression it stands for, and saves both,
-internal then patch values in patch order (the processor patch last, as in NeoN), to
-``parallel_<rank>.npz`` (``<binding>`` and ``<binding>_ref``). The MULES bindings run last,
+evaluates each VoF binding and the OpenFOAM expression it stands for, and saves both in
+NeoN's order to ``parallel_<rank>.npz``: a surface field's internal faces, its processor
+faces and then its physical patches in patch order; a volume field's owned cells and its
+physical patches (the processor values are the neighbour rank's ghost cells)
+(``<binding>`` and ``<binding>_ref``). The MULES bindings run last,
 one explicit solve and one correction from the case's alpha, each saving the new alpha and
 the limited flux.
 """
@@ -53,6 +55,22 @@ def _foam(mesh: Any, field: Any) -> np.ndarray:
         [np.asarray(field.internalField()).reshape(-1)]
         + [np.asarray(field[name]).reshape(-1) for name in patches]
     )
+
+
+def _neon_order(mesh: Any, values: np.ndarray, *, surface: bool) -> np.ndarray:
+    """``_foam``'s values in NeoN's order: the processor patches after the internal faces of a
+    surface field, and dropped from a volume field, whose ghost cells Python does not see."""
+    patches = [patch for patch in _patches(mesh) if patch.size() > 0]
+    n_internal = mesh.nInternalFaces() if surface else mesh.nCells()
+    width = values.size // (n_internal + sum(patch.size() for patch in patches))
+    rows = values.reshape(-1, width)
+    blocks: dict[bool, list[np.ndarray]] = {True: [], False: []}
+    start = n_internal
+    for patch in patches:
+        blocks[bool(patch.coupled())].append(rows[start : start + patch.size()])
+        start += patch.size()
+    processor = blocks[True] if surface else []
+    return np.concatenate([rows[:n_internal], *processor, *blocks[False]]).reshape(-1)
 
 
 def _foam_nhatf(mesh: Any, alpha: Any) -> np.ndarray:
@@ -230,6 +248,12 @@ def _run(executor: str) -> None:
     phi = nfb.create_phi(rt, "U")
     out = nfb.read_vector_volume_field(rt, "UScratch")
     actual = _neon_values(rt, alpha, phi, out) | _neon_mules(rt, phi)
+    volumes = {"interface_curvature", "reconstruct"}
+    cells = {"update_velocity_buoyant_split", "mules_explicit_solve", "mules_correct"}
+    expected = {
+        name: value if name in cells else _neon_order(mesh, value, surface=name not in volumes)
+        for name, value in expected.items()
+    }
     rank = pyf.Pstream.myProcNo()
     arrays: dict[str, Any] = actual | {f"{name}_ref": value for name, value in expected.items()}
     np.savez(Path.cwd() / f"parallel_{rank}.npz", **arrays)

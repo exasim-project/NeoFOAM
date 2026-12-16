@@ -29,7 +29,8 @@ void interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf, fvcc::VolumeFie
         nHatf.boundaryData().value(),
         mesh.cellVolumes()
     );
-    const localIdx nInternal = mesh.nInternalFaces();
+    // the internal and processor faces, see CellFaces; a processor face's owner is the cell
+    const localIdx nInternal = mesh.nInternalFaces() + static_cast<localIdx>(mesh.nProcFaces());
     auto curvature = K.internalVector().view();
     // fvc::surfaceIntegrate gathered per cell: cellFaces lists each cell's faces in the order
     // surfaceIntegrate visits them (internal faces, then boundary faces), so the sum rounds as

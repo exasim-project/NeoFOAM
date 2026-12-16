@@ -157,7 +157,7 @@ KOmegaSST::KOmegaSST(
           exec,
           "gradU",
           mesh,
-          fvcc::createCalculatedProcBCs<nnfvcc::VolumeBoundary<Tensor>>(mesh)
+          fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<Tensor>>(mesh)
       )
     , gradKTmp_(exec, "gradK", mesh, fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<Vec3>>(mesh))
     , gradOmegaTmp_(

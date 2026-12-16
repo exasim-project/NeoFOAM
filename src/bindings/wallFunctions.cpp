@@ -30,7 +30,8 @@
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 
 // OpenFOAM headers
-#include "wallDist.H"     // Foam::wallDist for read_wall_distance
+#include "wallDist.H" // Foam::wallDist for read_wall_distance
+#include "processorFvPatch.H"
 #include "nearWallDist.H" // Foam::nearWallDist — built by pybFoam, read by build_near_wall_dist
 
 // NeoFOAM headers
@@ -179,12 +180,14 @@ void registerWallFunctions(nb::module_& m)
             );
             const auto nBF = static_cast<Foam::label>(nearWallDist.boundaryData().value().size());
             // Patch order, face order — the boundary ordering constructFrom uses for
-            // volume fields, which is what the NeoN boundary ranges expect.
+            // volume fields, which is what the NeoN boundary ranges expect. The processor
+            // patches are internal faces of the NeoN mesh.
             Foam::scalarField bval(nBF, Foam::scalar(0));
             Foam::label bi = 0;
             forAll(y, patchi)
             {
                 const auto& yp = y[patchi];
+                if (Foam::isA<Foam::processorFvPatch>(yp.patch())) continue;
                 forAll(yp, i)
                 {
                     bval[bi++] = yp[i];

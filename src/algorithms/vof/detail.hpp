@@ -6,6 +6,7 @@
 #include "NeoN/core/primitives/scalar.hpp"
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/fields/haloExchange.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 #include "NeoN/mesh/unstructured/haloMap.hpp"
 #include "NeoN/mesh/unstructured/unstructuredMesh.hpp"
 
@@ -36,22 +37,24 @@ KOKKOS_INLINE_FUNCTION ValueType coupledFaceValue(scalar w, ValueType valueP, Va
     return (1.0 - w) * valueN + w * valueP;
 }
 
-// The neighbour rank's values of @p cells, one per processor face: what OpenFOAM's
-// patchNeighbourField returns for a cell quantity a kernel computes itself.
+// Fills the ghost cells of @p cells, the entries behind its nCells owned cells, with the neighbour
+// rank's values: what OpenFOAM's patchNeighbourField returns for a cell quantity a kernel computes
+// itself.
 template<typename ValueType>
-NeoN::Vector<ValueType>
-ghostCellValues(const NeoN::UnstructuredMesh& mesh, const NeoN::Vector<ValueType>& cells)
+void exchangeGhostTail(const NeoN::UnstructuredMesh& mesh, NeoN::Vector<ValueType>& cells)
 {
-    NeoN::HaloExchange<ValueType> exchange(cells.exec());
 #ifdef NF_WITH_MPI_SUPPORT
-    exchange.start(NeoN::cellHaloMap(mesh), cells.view());
+    const auto nCells = static_cast<NeoN::localIdx>(mesh.nCells());
+    const auto nGhost = static_cast<NeoN::localIdx>(mesh.nGhostCells());
+    if (nGhost == 0) return;
+    NeoN::HaloExchange<ValueType> exchange(cells.exec());
+    exchange.start(NeoN::cellHaloMap(mesh), cells.view(), cells.view().subview(nCells, nGhost));
+    exchange.finish();
 #endif
-    return exchange.halo();
 }
 
-// Fills the ghost cells of @p field, and the processor-face slots that copy them, with the
-// neighbour rank's values, whatever the field's patch types: for a cell quantity a kernel has just
-// computed into the owned cells.
+// Fills the ghost cells of @p field with the neighbour rank's values, whatever the field's patch
+// types: for a cell quantity a kernel has just computed into the owned cells.
 template<typename FieldType>
 void exchangeGhostCells(FieldType& field)
 {
@@ -60,8 +63,7 @@ void exchangeGhostCells(FieldType& field)
     field.boundaryData().startHaloExchange(
         NeoN::cellHaloMap(mesh),
         field.internalVector().view(),
-        field.ghostView(),
-        static_cast<NeoN::localIdx>(mesh.nProcBoundaryFaces())
+        field.ghostView()
     );
     field.boundaryData().waitAll();
 #endif

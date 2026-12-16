@@ -320,7 +320,6 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
             // alphat from k, nu and the wall distance.
             {"alphatJayatillekeWallFunction",
              [](auto& dict) { dict.insert("type", std::string("calculated")); }},
-            {"processor", [](auto& dict) { dict.insert("type", std::string("processor")); }},
             {"extrapolatedCalculated",
              [](auto& dict) { dict.insert("type", std::string("calculated")); }},
             {"empty", [](auto& dict) { dict.insert("type", std::string("empty")); }},
@@ -608,7 +607,7 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
 
     int patchi = 0;
     std::vector<fvcc::VolumeBoundary<type_primitive_t>> bcs;
-    // do non processor first
+    // the physical patches; the processor patches are internal faces of the NeoN mesh
     for (const auto bName : bDict.toc())
     {
         Foam::dictionary patchDict = bDict.subDict(bName);
@@ -617,18 +616,6 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
         {
             NeoN::Dictionary neoPatchDict = convert(patchDict);
             if (bcType == "fixedValue") insertPatchValues(bName, neoPatchDict);
-            applyVolInserter(bName, bcType, neoPatchDict);
-            bcs.emplace_back(nfMesh, neoPatchDict, patchi);
-            patchi++;
-        }
-    }
-    for (const auto bName : bDict.toc())
-    {
-        Foam::dictionary patchDict = bDict.subDict(bName);
-        std::string bcType = patchDict.get<Foam::word>("type");
-        if (bcType == "processor")
-        {
-            NeoN::Dictionary neoPatchDict = convert(patchDict);
             applyVolInserter(bName, bcType, neoPatchDict);
             bcs.emplace_back(nfMesh, neoPatchDict, patchi);
             patchi++;
@@ -677,7 +664,6 @@ auto readSurfaceBoundaryConditions(
              dict.insert("fixedValue", type_primitive_t {});
          }},
         {"calculated", [](auto& dict) { dict.insert("type", std::string("calculated")); }},
-        {"processor", [](auto& dict) { dict.insert("type", std::string("processor")); }},
         {"empty", [](auto& dict) { dict.insert("type", std::string("empty")); }},
         {"symmetryPlane", [](auto& dict) { dict.insert("type", std::string("symmetry")); }},
         {"symmetry", [](auto& dict) { dict.insert("type", std::string("symmetry")); }}
@@ -712,18 +698,6 @@ auto readSurfaceBoundaryConditions(
             patchi++;
         }
     }
-    for (const auto& bName : bDict.toc())
-    {
-        Foam::dictionary patchDict = bDict.subDict(bName);
-        std::string bcType = patchDict.get<Foam::word>("type");
-        if (bcType == "processor")
-        {
-            NeoN::Dictionary neoPatchDict;
-            applySurfaceInserter(bName, bcType, neoPatchDict);
-            bcs.push_back(fvcc::SurfaceBoundary<type_primitive_t>(uMesh, neoPatchDict, patchi));
-            patchi++;
-        }
-    }
     return bcs;
 }
 
@@ -748,18 +722,16 @@ auto constructFrom(
             owned.view(),
             {0, static_cast<NeoN::localIdx>(owned.size())}
         );
-        std::size_t nBnd = 0;
-        forAll(in.boundaryField(), patchi)
-        {
-            nBnd += in.boundaryField()[patchi].size();
-        }
-
+        // the physical patches; the processor patches' values are the ghost cells, which
+        // correctBoundaryConditions() exchanges
+        const std::size_t nBnd = nfMesh.boundaryMesh().offset().back();
         Foam::Field<FoamValueType> bval(nBnd);
 
         Foam::label bi = 0;
         forAll(in.boundaryField(), patchi)
         {
             const auto& pin = in.boundaryField()[patchi];
+            if (Foam::isA<Foam::processorFvPatch>(pin.patch())) continue;
             forAll(pin, i)
             {
                 // IMPORTANT:
@@ -782,53 +754,33 @@ auto constructFrom(
         ContainerType out(exec, in.name(), nfMesh, readSurfaceBoundaryConditions(nfMesh, in));
 
         const std::size_t nInt = nfMesh.nInternalFaces();
+        const std::size_t nProc = nfMesh.nProcFaces();
         const std::size_t nBnd = nfMesh.boundaryMesh().offset().back();
 
         NF_DINFO("Internal: " + std::to_string(nInt) + ", Boundary: " + std::to_string(nBnd));
 
-        Foam::Field<FoamComponentType> internalData(nInt);
+        // the internal faces, then the processor patches' faces in patch order, as the NeoN mesh
+        // orders them; the physical patches are the boundary
+        Foam::Field<FoamComponentType> internalData(nInt + nProc);
         Foam::Field<FoamComponentType> bval(nBnd);
-
-        // Internal faces only: [0, nInt)
-        forAll(in, facei)
+        for (std::size_t facei = 0; facei < nInt; ++facei)
         {
-            if (static_cast<std::size_t>(facei) < nInt)
-            {
-                internalData[facei] = in[facei];
-            }
+            internalData[facei] = in[facei];
         }
 
-        // Boundary faces in patch order: [0, nBnd)
+        Foam::label pi = static_cast<Foam::label>(nInt);
         Foam::label bi = 0;
-        // Pass 1 — non-processor patches.
         forAll(in.boundaryField(), patchi)
         {
             const auto& pin = in.boundaryField()[patchi];
-            if (pin.patch().type() == "processor")
-            {
-                continue;
-            }
+            const bool processor = Foam::isA<Foam::processorFvPatch>(pin.patch());
             forAll(pin, facei)
             {
-                bval[bi] = pin[facei];
-                ++bi;
-            }
-        }
-        // Pass 2 — processor patches (proc tail of the boundary range).
-        forAll(in.boundaryField(), patchi)
-        {
-            const auto& pin = in.boundaryField()[patchi];
-            if (pin.patch().type() != "processor")
-            {
-                continue;
-            }
-            forAll(pin, facei)
-            {
-                bval[bi] = pin[facei];
-                ++bi;
+                (processor ? internalData[pi++] : bval[bi++]) = pin[facei];
             }
         }
 
+        NF_ASSERT_EQUAL(static_cast<std::size_t>(pi), nInt + nProc);
         NF_ASSERT_EQUAL(static_cast<std::size_t>(bi), nBnd);
 
         out.internalVector() = fromFoamField(exec, internalData);

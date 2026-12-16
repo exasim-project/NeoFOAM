@@ -257,12 +257,7 @@ KEpsilon::KEpsilon(
           mesh,
           fvcc::createCalculatedBCs<nnfvcc::SurfaceBoundary<scalar>>(mesh)
       )
-    , gradU_(
-          exec,
-          "gradU",
-          mesh,
-          fvcc::createCalculatedProcBCs<nnfvcc::VolumeBoundary<Tensor>>(mesh)
-      )
+    , gradU_(exec, "gradU", mesh, fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<Tensor>>(mesh))
     , Pk_(exec, "Pk", mesh, fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<scalar>>(mesh))
     , spK_(exec, "spK", mesh, fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<scalar>>(mesh))
     , epsilonSource_(

@@ -408,10 +408,10 @@ SpalartAllmarasDDES::SpalartAllmarasDDES(
           exec,
           "gradU",
           mesh,
-          // Proc-aware calculated BCs: gradU's processor tail must hold the NEIGHBOUR cell gradient
-          // (filled by correctBoundaryConditions after gradTensor) so the proc-face viscous stress
-          // in divDevReff interpolates the correct far-side gradient across the rank boundary.
-          fvcc::createCalculatedProcBCs<nnfvcc::VolumeBoundary<Tensor>>(mesh)
+          // gradU's ghost cells must hold the NEIGHBOUR cell gradient (exchanged by
+          // correctBoundaryConditions after gradTensor) so the proc-face viscous stress in
+          // divDevReff interpolates the correct far-side gradient across the rank boundary.
+          fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<Tensor>>(mesh)
       )
     , nuEff_(exec, "nuEff", mesh, fvcc::createCalculatedBCs<nnfvcc::SurfaceBoundary<scalar>>(mesh))
     , nuTildaEff_(
@@ -578,8 +578,8 @@ const nnfvcc::VolumeField<Tensor>& SpalartAllmarasDDES::gradU() const { return g
 void SpalartAllmarasDDES::updateGradU(const nnfvcc::VolumeField<Vec3>& U)
 {
     gradUOp_->gradTensor(U, gradU_, NeoN::dsl::Coeff {});
-    // Exchange the neighbour-cell gradient into gradU's processor tail (proc patches carry the
-    // processor BC; physical patches are 'calculated' no-ops, so their boundary gradient is kept).
+    // Exchange the neighbour-cell gradient into gradU's ghost cells (physical patches are
+    // 'calculated' no-ops, so their boundary gradient is kept).
     gradU_.correctBoundaryConditions();
 }
 

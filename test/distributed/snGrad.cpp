@@ -52,21 +52,15 @@ TEST_CASE("Distributed snGrad schemes")
     auto nfU = nf::constructFrom(rt.exec, nfMesh, ofU);
 
     // Verify the processor-patch halo directly: constructFrom() runs
-    // nfU.correctBoundaryConditions() → setProcBoundaryValue (seeds owner) then the batched
-    // processor-halo exchange, so nfU.boundaryData().value() proc-tail must equal OpenFOAM's
-    // processor-patch value (the neighbour cell value), NOT the owner value. This checks the
-    // processor-halo exchange independently of any snGrad scheme.
+    // nfU.correctBoundaryConditions() exchanges the ghost cells, so nfU's ghost cells must equal
+    // OpenFOAM's processor-patch value (the neighbour cell value), NOT the owner value. This
+    // checks the halo exchange independently of any snGrad scheme.
     {
-        Foam::label nNonProcBndFaces = 0;
-        forAll(ofU.boundaryField(), patchi)
-        {
-            if (ofU.boundaryField()[patchi].patch().type() != "processor")
-                nNonProcBndFaces += ofU.boundaryField()[patchi].size();
-        }
-        auto haloH = nfU.boundaryData().value().copyToHost();
+        // the ghost cells, behind the owned cells in processor-patch order
+        auto haloH = nfU.internalVector().copyToHost();
         auto haloView = haloH.view();
 
-        std::size_t haloIdx = static_cast<std::size_t>(nNonProcBndFaces);
+        std::size_t haloIdx = static_cast<std::size_t>(nfU.nOwned());
         double worstVsNei = 0.0;
         forAll(ofU.boundaryField(), patchi)
         {

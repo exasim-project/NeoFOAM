@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 #include "NeoFOAM/algorithms/vof/twoPhaseMixture.hpp"
 #include "detail.hpp"
@@ -213,18 +214,23 @@ void linearInterpolate(
         "twoPhase::linearInterpolate"
     );
     const auto vB = vf.boundaryData().value().view();
-    const auto bOwn = mesh.boundaryMesh().faceOwners().view();
-    const auto bWeights = mesh.boundaryMesh().weights().view();
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     auto oB = out.boundaryData().value().view();
     NeoN::parallelFor(
         vf.exec(),
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) {
-            oB[bf] =
-                bf < nBoundaryFaces ? vB[bf] : coupledFaceValue(bWeights[bf], vI[bOwn[bf]], vB[bf]);
-        },
+        {0, mesh.nBoundaryFaces()},
+        NEON_LAMBDA(const localIdx bf) { oB[bf] = vB[bf]; },
         "twoPhase::linearInterpolateBoundary"
+    );
+    // a processor face interpolates with the ghost cell like a coupled patch
+    NeoN::requireGhostCells(vf, NeoN::ghostFaceAddressing(mesh));
+    const localIdx nInternal = mesh.nInternalFaces();
+    NeoN::parallelFor(
+        vf.exec(),
+        {nInternal, nInternal + static_cast<localIdx>(mesh.nProcFaces())},
+        NEON_LAMBDA(const localIdx f) {
+            oI[f] = coupledFaceValue(weights[f], vI[own[f]], vI[nei[f]]);
+        },
+        "twoPhase::linearInterpolateProcessor"
     );
 }
 

@@ -4,8 +4,53 @@
 #include "NeoFOAM/auxiliary/writers.hpp"
 #include "NeoN/core/vector/vectorFreeFunctions.hpp"
 
+#include "processorFvPatch.H"
+
 namespace NeoFOAM
 {
+
+namespace
+{
+
+/* @brief copies the patch values of a NeoN field into the boundary of an OpenFOAM field.
+ *
+ * The physical patches come from the boundary data, in order; a processor patch's values are the
+ * entries of @p values behind @p tailStart, one per processor face: the ghost cells of a volume
+ * field or the processor faces of a surface field.
+ */
+template<typename FoamBoundary, typename ValueType>
+void copyBoundary(
+    FoamBoundary& foamBoundary,
+    const NeoN::BoundaryData<ValueType>& boundaryData,
+    const NeoN::Vector<ValueType>& values,
+    NeoN::localIdx tailStart
+)
+{
+    boundaryData.waitAll();
+    const auto boundaryHost = boundaryData.value().copyToHost();
+    const auto valuesHost = values.copyToHost();
+    NeoN::localIdx physicalPatch = 0;
+    NeoN::localIdx tail = tailStart;
+    forAll(foamBoundary, patchi)
+    {
+        auto& foamFieldPatch = foamBoundary[patchi];
+        if (Foam::isA<Foam::processorFvPatch>(foamFieldPatch.patch()))
+        {
+            forAll(foamFieldPatch, bfacei)
+            {
+                foamFieldPatch[bfacei] = convert(valuesHost.view()[tail++]);
+            }
+            continue;
+        }
+        const auto [start, end] = boundaryData.range(physicalPatch++);
+        forAll(foamFieldPatch, bfacei)
+        {
+            foamFieldPatch[bfacei] = convert(boundaryHost.view()[start + bfacei]);
+        }
+    }
+}
+
+}
 
 void write(const NeoN::scalarVector& sf, const Foam::fvMesh& mesh, const std::string fieldName)
 {
@@ -81,16 +126,12 @@ void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& 
             NeoN::take(volField.internalVector(), {0, volField.nOwned()}),
             regField->ref()
         );
-        auto hostBCValue = volField.boundaryData().value().copyToHost();
-        forAll(regField->boundaryField(), patchi)
-        {
-            auto& foamFieldPatch = regField->boundaryFieldRef()[patchi];
-            [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-            forAll(foamFieldPatch, bfacei)
-            {
-                foamFieldPatch[bfacei] = hostBCValue.view()[start + bfacei];
-            }
-        }
+        copyBoundary(
+            regField->boundaryFieldRef(),
+            volField.boundaryData(),
+            volField.internalVector(),
+            volField.nOwned()
+        );
         regField->write();
         return;
     }
@@ -117,18 +158,12 @@ void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& 
         foamField.ref()
     );
 
-    auto hostBCValue = volField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei] = hostBCValue.view()[start + bfacei];
-        }
-    }
+    copyBoundary(
+        foamField.boundaryFieldRef(),
+        volField.boundaryData(),
+        volField.internalVector(),
+        volField.nOwned()
+    );
     foamField.write();
 }
 
@@ -142,18 +177,12 @@ void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& me
             NeoN::take(volField.internalVector(), {0, volField.nOwned()}),
             regField->ref()
         );
-        auto hostBCValue = volField.boundaryData().value().copyToHost();
-        forAll(regField->boundaryField(), patchi)
-        {
-            auto& foamFieldPatch = regField->boundaryFieldRef()[patchi];
-            [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-            forAll(foamFieldPatch, bfacei)
-            {
-                foamFieldPatch[bfacei][0] = hostBCValue.view()[start + bfacei][0];
-                foamFieldPatch[bfacei][1] = hostBCValue.view()[start + bfacei][1];
-                foamFieldPatch[bfacei][2] = hostBCValue.view()[start + bfacei][2];
-            }
-        }
+        copyBoundary(
+            regField->boundaryFieldRef(),
+            volField.boundaryData(),
+            volField.internalVector(),
+            volField.nOwned()
+        );
         regField->write();
         return;
     }
@@ -177,20 +206,12 @@ void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& me
         foamField.ref()
     );
 
-    auto hostBCValue = volField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei][0] = hostBCValue.view()[start + bfacei][0];
-            foamFieldPatch[bfacei][1] = hostBCValue.view()[start + bfacei][1];
-            foamFieldPatch[bfacei][2] = hostBCValue.view()[start + bfacei][2];
-        }
-    }
+    copyBoundary(
+        foamField.boundaryFieldRef(),
+        volField.boundaryData(),
+        volField.internalVector(),
+        volField.nOwned()
+    );
     foamField.write();
 }
 
@@ -211,21 +232,21 @@ void write(
         mesh,
         Foam::dimensionedScalar(dimensions, Foam::Zero)
     );
-    // split storage: internalVector() is nInternalFaces; primitiveFieldRef() is the same size
-    detail::copyImpl(surfField.internalVector(), foamField.primitiveFieldRef());
+    // the internal faces; the processor faces follow them in internalVector()
+    detail::copyImpl(
+        NeoN::take(
+            surfField.internalVector(),
+            {0, static_cast<NeoN::localIdx>(mesh.nInternalFaces())}
+        ),
+        foamField.primitiveFieldRef()
+    );
 
-    auto hostBCValue = surfField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = surfField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei] = hostBCValue.view()[start + bfacei];
-        }
-    }
+    copyBoundary(
+        foamField.boundaryFieldRef(),
+        surfField.boundaryData(),
+        surfField.internalVector(),
+        static_cast<NeoN::localIdx>(mesh.nInternalFaces())
+    );
     foamField.write();
 }
 
@@ -242,23 +263,21 @@ void write(const fvcc::SurfaceField<NeoN::Vec3>& surfField, const Foam::fvMesh& 
         mesh,
         Foam::dimensionedVector(Foam::dimless, Foam::Zero)
     );
-    // split storage: internalVector() is nInternalFaces; primitiveFieldRef() is the same size
-    detail::copyImpl(surfField.internalVector(), foamField.primitiveFieldRef());
+    // the internal faces; the processor faces follow them in internalVector()
+    detail::copyImpl(
+        NeoN::take(
+            surfField.internalVector(),
+            {0, static_cast<NeoN::localIdx>(mesh.nInternalFaces())}
+        ),
+        foamField.primitiveFieldRef()
+    );
 
-    auto hostBCValue = surfField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = surfField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei][0] = hostBCValue.view()[start + bfacei][0];
-            foamFieldPatch[bfacei][1] = hostBCValue.view()[start + bfacei][1];
-            foamFieldPatch[bfacei][2] = hostBCValue.view()[start + bfacei][2];
-        }
-    }
+    copyBoundary(
+        foamField.boundaryFieldRef(),
+        surfField.boundaryData(),
+        surfField.internalVector(),
+        static_cast<NeoN::localIdx>(mesh.nInternalFaces())
+    );
     foamField.write();
 }
 

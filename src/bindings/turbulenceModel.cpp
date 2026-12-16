@@ -190,7 +190,7 @@ magSqrGrad(nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& phi)
     fvcc::GaussGreenGrad grad(rt.exec, rt.nfMesh);
     fvcc::VolumeField<NeoN::Vec3> gradPhi = grad.grad(phi);
     // processor patches: the cell gradients are local, so the ghost cells are exchanged
-    auto bcs = fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
+    auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
     fvcc::VolumeField<NeoN::scalar> out(rt.exec, "magSqrGrad", rt.nfMesh, bcs);
     auto gv = gradPhi.internalVector().view();
     auto ov = out.internalVector().view();
@@ -270,7 +270,7 @@ fvcc::VolumeField<NeoN::scalar> gradDotGrad(
     fvcc::VolumeField<NeoN::Vec3> gradA = grad.grad(a);
     fvcc::VolumeField<NeoN::Vec3> gradB = grad.grad(b);
     // processor patches: the cell gradients are local, so the ghost cells are exchanged
-    auto bcs = fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
+    auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
     fvcc::VolumeField<NeoN::scalar> out(rt.exec, "gradDotGrad", rt.nfMesh, bcs);
     auto av = gradA.internalVector().view();
     auto bv = gradB.internalVector().view();
@@ -321,7 +321,7 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
         );
     }
 #ifdef NF_WITH_MPI_SUPPORT
-    if (mesh.boundaryMesh().isDistributed())
+    if (mesh.isDistributed())
     {
         NeoN::mpi::Environment env;
         MPI_Allreduce(
@@ -343,8 +343,8 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
         exec,
         "bound(" + field.name + ")",
         mesh,
-        // processor patches exchange the ghost cells the interpolation reads
-        fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<scalar>>(mesh)
+        // correctBoundaryConditions() exchanges the ghost cells the interpolation reads
+        fvcc::createCalculatedBCs<fvcc::VolumeBoundary<scalar>>(mesh)
     );
     {
         const auto fieldV = field.internalVector().view();
@@ -409,6 +409,19 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
             },
             "bound::averageBoundaryFaces"
         );
+        // the processor faces follow the internal faces, after the physical ones as OpenFOAM's
+        // processor patches follow the others; the ghost neighbour is updated on its own rank
+        const auto nInternalFaces = static_cast<localIdx>(mesh.nInternalFaces());
+        NeoN::parallelFor(
+            exec,
+            {nInternalFaces, nInternalFaces + static_cast<localIdx>(mesh.nProcFaces())},
+            NEON_LAMBDA(const localIdx f) {
+                const scalar area = magSf[f];
+                Kokkos::atomic_add(&num[owners[f]], area * faceV[f]);
+                Kokkos::atomic_add(&den[owners[f]], area);
+            },
+            "bound::averageProcFaces"
+        );
     }
 
     {
@@ -431,6 +444,13 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
             {0, fieldB.size()},
             NEON_LAMBDA(const localIdx i) { fieldB[i] = Kokkos::max(fieldB[i], lowerBound); },
             "bound::boundary"
+        );
+        // the ghost cells, as OpenFOAM floors the processor patch values
+        NeoN::parallelFor(
+            exec,
+            {static_cast<localIdx>(nCells), static_cast<localIdx>(nCells) + field.nGhost()},
+            NEON_LAMBDA(const localIdx i) { fieldV[i] = Kokkos::max(fieldV[i], lowerBound); },
+            "bound::ghosts"
         );
     }
 }

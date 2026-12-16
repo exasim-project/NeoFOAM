@@ -3,6 +3,7 @@
 
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
 #include "detail.hpp"
@@ -110,10 +111,7 @@ void computeNHatf(
 
     // Boundary: gaussGrad::correctBoundaryConditions on non-coupled patches,
     // g_b = g_P + n*(snGrad - n & g_P), snGrad = deltaCoeffs*(psi_b - psi_P); on processor faces
-    // the linear interpolate of the gradient with the neighbour rank's cell gradient.
-    const NeoN::Vector<NeoN::Vec3> gradHalo = ghostCellValues(mesh, gradVec);
-    const auto gN = gradHalo.view();
-    const auto bWeights = mesh.boundaryMesh().weights().view();
+    // the linear interpolate of the gradient with the neighbour rank's cell gradient, the ghost.
     const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     const auto bOwn = mesh.boundaryMesh().faceOwners().view();
     const auto bSf = mesh.boundaryMesh().faceNormals().view();
@@ -124,23 +122,25 @@ void computeNHatf(
     auto bnh = nHatf.boundaryData().value().view();
     NeoN::parallelFor(
         exec,
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
+        {0, nBoundaryFaces},
         NEON_LAMBDA(const localIdx bf) {
             const NeoN::Vec3 gP = g[bOwn[bf]];
-            NeoN::Vec3 gb;
-            if (bf < nBoundaryFaces)
-            {
-                const NeoN::Vec3 n = bN[bf];
-                const scalar snGrad = bDeltaCoeffs[bf] * (aB[bf] - aI[bOwn[bf]]);
-                gb = gP + n * (snGrad - (n & gP));
-            }
-            else
-            {
-                gb = coupledFaceValue(bWeights[bf], gP, gN[bf - nBoundaryFaces]);
-            }
+            const NeoN::Vec3 n = bN[bf];
+            const scalar snGrad = bDeltaCoeffs[bf] * (aB[bf] - aI[bOwn[bf]]);
+            const NeoN::Vec3 gb = gP + n * (snGrad - (n & gP));
             bnh[bf] = (gb / (NeoN::mag(gb) + deltaN)) & bSf[bf];
         },
         "vof::nHatfBoundary"
+    );
+    const localIdx nInternal = mesh.nInternalFaces();
+    NeoN::parallelFor(
+        exec,
+        {nInternal, nInternal + static_cast<localIdx>(mesh.nProcFaces())},
+        NEON_LAMBDA(const localIdx f) {
+            const NeoN::Vec3 gb = coupledFaceValue(weights[f], g[own[f]], g[nei[f]]);
+            nh[f] = (gb / (NeoN::mag(gb) + deltaN)) & sf[f];
+        },
+        "vof::nHatfProcessor"
     );
 }
 
@@ -187,34 +187,33 @@ void vanLeerAlphaFlux(
         "vof::vanLeerFluxInternal"
     );
 
-    // On processor faces LimitedScheme takes the neighbour's value and cell gradient and the patch
-    // delta, then interpolates like a coupled patch.
-    const NeoN::Vector<NeoN::Vec3> gradHalo = ghostCellValues(mesh, gradVec);
-    const auto gN = gradHalo.view();
-    const auto bOwn = mesh.boundaryMesh().faceOwners().view();
-    const auto bWeights = mesh.boundaryMesh().weights().view();
-    const auto bDelta = mesh.boundaryMesh().delta().view();
     const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     const auto aB = alpha.boundaryData().value().view();
     const auto phiB = phi.boundaryData().value().view();
     auto fB = flux.boundaryData().value().view();
     NeoN::parallelFor(
         exec,
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) {
-            if (bf < nBoundaryFaces)
-            {
-                fB[bf] = phiB[bf] * aB[bf];
-                return;
-            }
-            const scalar phif = phiB[bf];
-            const scalar aP = aI[bOwn[bf]];
-            const NeoN::Vec3 d = bDelta[bf];
-            const scalar gradcf = (phif > 0.0) ? (d & gI[bOwn[bf]]) : (d & gN[bf - nBoundaryFaces]);
-            const scalar w = vanLeerWeight(bWeights[bf], phif, aB[bf] - aP, gradcf);
-            fB[bf] = phif * coupledFaceValue(w, aP, aB[bf]);
-        },
+        {0, nBoundaryFaces},
+        NEON_LAMBDA(const localIdx bf) { fB[bf] = phiB[bf] * aB[bf]; },
         "vof::vanLeerFluxBoundary"
+    );
+    // On processor faces LimitedScheme takes the neighbour's value and cell gradient, the ghost
+    // cell's, and the patch delta, then interpolates like a coupled patch.
+    NeoN::requireGhostCells(alpha, NeoN::ghostFaceAddressing(mesh));
+    const localIdx nInternal = mesh.nInternalFaces();
+    NeoN::parallelFor(
+        exec,
+        {nInternal, nInternal + static_cast<localIdx>(mesh.nProcFaces())},
+        NEON_LAMBDA(const localIdx f) {
+            const localIdx o = own[f];
+            const localIdx n = nei[f];
+            const scalar phif = phiI[f];
+            const NeoN::Vec3 d = delta[f];
+            const scalar gradcf = (phif > 0.0) ? (d & gI[o]) : (d & gI[n]);
+            const scalar w = vanLeerWeight(weights[f], phif, aI[n] - aI[o], gradcf);
+            fI[f] = phif * coupledFaceValue(w, aI[o], aI[n]);
+        },
+        "vof::vanLeerFluxProcessor"
     );
 }
 
@@ -251,24 +250,27 @@ void upwindAlphaFlux(
         },
         "vof::upwindFluxInternal"
     );
-    const auto bOwn = mesh.boundaryMesh().faceOwners().view();
     const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     const auto aB = alpha.boundaryData().value().view();
     const auto phiB = phi.boundaryData().value().view();
     auto fB = flux.boundaryData().value().view();
     NeoN::parallelFor(
         exec,
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) {
-            if (bf < nBoundaryFaces)
-            {
-                fB[bf] = phiB[bf] * aB[bf];
-                return;
-            }
-            const scalar w = (phiB[bf] >= 0.0) ? 1.0 : 0.0;
-            fB[bf] = phiB[bf] * coupledFaceValue(w, aI[bOwn[bf]], aB[bf]);
-        },
+        {0, nBoundaryFaces},
+        NEON_LAMBDA(const localIdx bf) { fB[bf] = phiB[bf] * aB[bf]; },
         "vof::upwindFluxBoundary"
+    );
+    // a processor face interpolates with the ghost cell like a coupled patch
+    NeoN::requireGhostCells(alpha, NeoN::ghostFaceAddressing(mesh));
+    const localIdx nInternal = mesh.nInternalFaces();
+    NeoN::parallelFor(
+        exec,
+        {nInternal, nInternal + static_cast<localIdx>(mesh.nProcFaces())},
+        NEON_LAMBDA(const localIdx f) {
+            const scalar w = (phiI[f] >= 0.0) ? 1.0 : 0.0;
+            fI[f] = phiI[f] * coupledFaceValue(w, aI[own[f]], aI[nei[f]]);
+        },
+        "vof::upwindFluxProcessor"
     );
 }
 
@@ -353,23 +355,19 @@ void interfaceCompressionVelocity(
     auto pI = phic.internalVector().view();
     NeoN::parallelFor(
         exec,
-        {0, mesh.nInternalFaces()},
+        {0, mesh.nInternalFaces() + static_cast<localIdx>(mesh.nProcFaces())},
         NEON_LAMBDA(const localIdx f) { pI[f] = compressionVelocity(cAlpha, phiI[f], magSf[f]); },
         "vof::compressionVelocity"
     );
-    // interFoam zeroes phic on the non-coupled patches and keeps it on processor faces. A local
-    // kernel, not NeoN::fill: an nvcc extended lambda instantiated from a NeoN header template
-    // here can resolve to a foreign copy and call a null slot (#410).
-    const auto phiB = phi.boundaryData().value().view();
-    const auto bMagSf = mesh.boundaryMesh().faceAreas().view();
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
+    // interFoam zeroes phic on the non-coupled patches and keeps it on processor faces, which
+    // the internal-face kernel above covers. A local kernel, not NeoN::fill: an nvcc extended
+    // lambda instantiated from a NeoN header template here can resolve to a foreign copy and call
+    // a null slot (#410).
     auto pB = phic.boundaryData().value().view();
     NeoN::parallelFor(
         exec,
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) {
-            pB[bf] = bf < nBoundaryFaces ? 0.0 : compressionVelocity(cAlpha, phiB[bf], bMagSf[bf]);
-        },
+        {0, mesh.nBoundaryFaces()},
+        NEON_LAMBDA(const localIdx bf) { pB[bf] = 0.0; },
         "vof::compressionVelocityBoundary"
     );
 }
@@ -419,26 +417,30 @@ void addInterfaceCompressionFlux(
     const auto phicB = phic.boundaryData().value().view();
     const auto nhB = nHatf.boundaryData().value().view();
     auto fB = alphaPhi.boundaryData().value().view();
-    const auto bOwn = mesh.boundaryMesh().faceOwners().view();
-    const auto bWeights = mesh.boundaryMesh().weights().view();
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     NeoN::parallelFor(
         exec,
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
+        {0, mesh.nBoundaryFaces()},
         NEON_LAMBDA(const localIdx bf) {
             const scalar phir = phicB[bf] * nhB[bf];
-            if (bf < nBoundaryFaces)
-            {
-                fB[bf] += (phir * (1.0 - aB[bf])) * aB[bf];
-                return;
-            }
-            // a processor face interpolates both phase fractions like a coupled patch
-            const scalar w = bWeights[bf];
-            const scalar aP = aI[bOwn[bf]];
-            const scalar alpha2f = coupledFaceValue(w, 1.0 - aP, 1.0 - aB[bf]);
-            fB[bf] += (phir * alpha2f) * coupledFaceValue(w, aP, aB[bf]);
+            fB[bf] += (phir * (1.0 - aB[bf])) * aB[bf];
         },
         "vof::addInterfaceCompressionFluxBoundary"
+    );
+    // a processor face interpolates both phase fractions with the ghost cell like a coupled patch
+    NeoN::requireGhostCells(alpha1, NeoN::ghostFaceAddressing(mesh));
+    const localIdx nInternal = mesh.nInternalFaces();
+    NeoN::parallelFor(
+        exec,
+        {nInternal, nInternal + static_cast<localIdx>(mesh.nProcFaces())},
+        NEON_LAMBDA(const localIdx f) {
+            const scalar phir = phicI[f] * nhI[f];
+            const scalar w = weights[f];
+            const scalar aP = aI[own[f]];
+            const scalar aN = aI[nei[f]];
+            const scalar alpha2f = coupledFaceValue(w, 1.0 - aP, 1.0 - aN);
+            fI[f] += (phir * alpha2f) * coupledFaceValue(w, aP, aN);
+        },
+        "vof::addInterfaceCompressionFluxProcessor"
     );
 }
 

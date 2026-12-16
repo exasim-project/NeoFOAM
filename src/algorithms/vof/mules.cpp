@@ -24,11 +24,12 @@ namespace
 using NeoN::localIdx;
 using NeoN::scalar;
 
-// The patch faces followed by the processor faces, as OpenFOAM's processor patches follow the
-// others.
-localIdx nBoundarySlots(const NeoN::UnstructuredMesh& mesh)
+// The internal faces followed by the processor faces, whose neighbour is a ghost cell. The
+// kernels visit the processor faces after the patch faces, as OpenFOAM's processor patches follow
+// the others.
+localIdx nFaces(const NeoN::UnstructuredMesh& mesh)
 {
-    return mesh.nBoundaryFaces() + mesh.nProcBoundaryFaces();
+    return mesh.nInternalFaces() + static_cast<localIdx>(mesh.nProcFaces());
 }
 
 // fvc::surfaceIntegrate: owner += flux, neighbour -= flux, boundary owner += flux, then / V.
@@ -57,9 +58,15 @@ NeoN::Vector<scalar> integrateFlux(
     );
     NeoN::parallelFor(
         exec,
-        {0, nBoundarySlots(mesh)},
+        {0, mesh.nBoundaryFaces()},
         NEON_LAMBDA(const localIdx bf) { Kokkos::atomic_add(&res[bOwn[bf]], bFlux[bf]); },
         "vof::integrateBoundary"
+    );
+    NeoN::parallelFor(
+        exec,
+        {mesh.nInternalFaces(), nFaces(mesh)},
+        NEON_LAMBDA(const localIdx f) { Kokkos::atomic_add(&res[own[f]], flux[f]); },
+        "vof::integrateProcessor"
     );
     NeoN::parallelFor(
         exec,
@@ -82,7 +89,7 @@ bool fixesValueInOpenFOAM(const fvcc::VolumeBoundary<scalar>& bc)
 constexpr scalar alphaMax = 1.0;
 constexpr scalar alphaMin = 0.0;
 
-// A correction flux on the internal and boundary faces.
+// A correction flux on the internal and processor faces, and on the patch faces.
 struct CorrectionFlux
 {
     NeoN::View<const scalar> internal;
@@ -154,7 +161,7 @@ void widenFixedValueExtrema(const fvcc::VolumeField<scalar>& psi, LimiterSums& s
         {
             continue;
         }
-        if (bcs[patchi].name() == "processor" || !fixesValueInOpenFOAM(bcs[patchi]))
+        if (!fixesValueInOpenFOAM(bcs[patchi]))
         {
             continue;
         }
@@ -175,18 +182,16 @@ void widenProcessorExtrema(const fvcc::VolumeField<scalar>& psi, LimiterSums& su
 {
     const auto& mesh = psi.mesh();
     NeoN::requireGhostCells(psi, NeoN::ghostFaceAddressing(mesh));
-    const auto [bOwn, psiI] = NeoN::views(mesh.boundaryMesh().faceOwners(), psi.internalVector());
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
-    const localIdx nCells = mesh.nCells();
+    const auto [own, nei, psiI] =
+        NeoN::views(mesh.faceOwners(), mesh.faceNeighbors(), psi.internalVector());
     auto psiMaxn = sums.psiMaxn.view();
     auto psiMinn = sums.psiMinn.view();
     NeoN::parallelFor(
         psi.exec(),
-        {0, mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx i) {
-            const localIdx owner = bOwn[nBoundaryFaces + i];
-            Kokkos::atomic_max(&psiMaxn[owner], psiI[nCells + i]);
-            Kokkos::atomic_min(&psiMinn[owner], psiI[nCells + i]);
+        {mesh.nInternalFaces(), nFaces(mesh)},
+        NEON_LAMBDA(const localIdx f) {
+            Kokkos::atomic_max(&psiMaxn[own[f]], psiI[nei[f]]);
+            Kokkos::atomic_min(&psiMinn[own[f]], psiI[nei[f]]);
         },
         "mules::processorExtrema"
     );
@@ -194,16 +199,19 @@ void widenProcessorExtrema(const fvcc::VolumeField<scalar>& psi, LimiterSums& su
 
 void addBoundarySums(
     const NeoN::UnstructuredMesh& mesh,
-    NeoN::View<const scalar> bPhiCorr,
+    const CorrectionFlux& phiCorr,
     LimiterSums& sums
 )
 {
     const auto bOwn = mesh.boundaryMesh().faceOwners().view();
+    const auto own = mesh.faceOwners().view();
+    const auto pcI = phiCorr.internal;
+    const auto bPhiCorr = phiCorr.boundary;
     auto sumPhip = sums.sumPhip.view();
     auto mSumPhim = sums.mSumPhim.view();
     NeoN::parallelFor(
         mesh.exec(),
-        {0, nBoundarySlots(mesh)},
+        {0, mesh.nBoundaryFaces()},
         NEON_LAMBDA(const localIdx bf) {
             const scalar pc = bPhiCorr[bf];
             if (pc > 0.0)
@@ -216,6 +224,22 @@ void addBoundarySums(
             }
         },
         "mules::sumsBoundary"
+    );
+    NeoN::parallelFor(
+        mesh.exec(),
+        {mesh.nInternalFaces(), nFaces(mesh)},
+        NEON_LAMBDA(const localIdx f) {
+            const scalar pc = pcI[f];
+            if (pc > 0.0)
+            {
+                Kokkos::atomic_add(&sumPhip[own[f]], pc);
+            }
+            else
+            {
+                Kokkos::atomic_sub(&mSumPhim[own[f]], pc);
+            }
+        },
+        "mules::sumsProcessor"
     );
 }
 
@@ -232,7 +256,7 @@ LimiterSums limiterSums(const fvcc::VolumeField<scalar>& psi, const CorrectionFl
     addInternalExtremaAndSums(psi, phiCorr.internal, sums);
     widenFixedValueExtrema(psi, sums);
     widenProcessorExtrema(psi, sums);
-    addBoundarySums(psi.mesh(), phiCorr.boundary, sums);
+    addBoundarySums(psi.mesh(), phiCorr, sums);
     return sums;
 }
 
@@ -298,7 +322,7 @@ void sumLimitedFlux(
     );
     NeoN::parallelFor(
         exec,
-        {0, nBoundarySlots(mesh)},
+        {0, mesh.nBoundaryFaces()},
         NEON_LAMBDA(const localIdx bf) {
             const scalar lpc = bLambda[bf] * bPc[bf];
             if (lpc > 0.0)
@@ -311,6 +335,22 @@ void sumLimitedFlux(
             }
         },
         "mules::sumlBoundary"
+    );
+    NeoN::parallelFor(
+        exec,
+        {mesh.nInternalFaces(), nFaces(mesh)},
+        NEON_LAMBDA(const localIdx f) {
+            const scalar lpc = lambda[f] * pc[f];
+            if (lpc > 0.0)
+            {
+                Kokkos::atomic_add(&sumlPhip[own[f]], lpc);
+            }
+            else
+            {
+                Kokkos::atomic_sub(&mSumlPhim[own[f]], lpc);
+            }
+        },
+        "mules::sumlProcessor"
     );
 }
 
@@ -400,40 +440,37 @@ void limitOutletFaces(
 // the two ranks sharing the face.
 void limitProcessorFaces(
     const NeoN::UnstructuredMesh& mesh,
-    NeoN::View<const scalar> bPhiCorr,
+    NeoN::View<const scalar> phiCorr,
     const LimitedSums& cellLambda,
     Lambdas& lambdas
 )
 {
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
-    const std::pair<localIdx, localIdx> procFaces {nBoundaryFaces, nBoundarySlots(mesh)};
-    const auto bOwn = mesh.boundaryMesh().faceOwners().view();
+    const localIdx nInternal = mesh.nInternalFaces();
+    const auto nProc = static_cast<localIdx>(mesh.nProcFaces());
+    const std::pair<localIdx, localIdx> procFaces {nInternal, nInternal + nProc};
+    const auto own = mesh.faceOwners().view();
     const auto lambdam = cellLambda.sumlPhip.view();
     const auto lambdap = cellLambda.mSumlPhim.view();
-    auto bLambda = lambdas.boundary.view();
+    auto lambda = lambdas.internal.view();
     NeoN::parallelFor(
         mesh.exec(),
         procFaces,
-        NEON_LAMBDA(const localIdx bf) {
-            const scalar ownerLambda = (bPhiCorr[bf] > 0.0) ? lambdap[bOwn[bf]] : lambdam[bOwn[bf]];
-            bLambda[bf] = Kokkos::min(bLambda[bf], ownerLambda);
+        NEON_LAMBDA(const localIdx f) {
+            const scalar ownerLambda = (phiCorr[f] > 0.0) ? lambdap[own[f]] : lambdam[own[f]];
+            lambda[f] = Kokkos::min(lambda[f], ownerLambda);
         },
         "mules::lambdaProcessor"
     );
-    const NeoN::Vector<scalar>& limited = lambdas.boundary;
     NeoN::HaloExchange<scalar> exchange(mesh.exec());
 #ifdef NF_WITH_MPI_SUPPORT
-    exchange.start(
-        NeoN::faceHaloMap(mesh),
-        limited.view().subview(nBoundaryFaces, mesh.nProcBoundaryFaces())
-    );
+    exchange.start(NeoN::faceHaloMap(mesh), lambda.subview(nInternal, nProc));
 #endif
     const auto neighbourLambda = exchange.halo().view();
     NeoN::parallelFor(
         mesh.exec(),
         procFaces,
-        NEON_LAMBDA(const localIdx bf) {
-            bLambda[bf] = Kokkos::min(bLambda[bf], neighbourLambda[bf - nBoundaryFaces]);
+        NEON_LAMBDA(const localIdx f) {
+            lambda[f] = Kokkos::min(lambda[f], neighbourLambda[f - nInternal]);
         },
         "mules::lambdaProcessorSync"
     );
@@ -452,8 +489,8 @@ Lambdas fctLambda(
 {
     const auto exec = mesh.exec();
     Lambdas lambdas {
-        NeoN::Vector<scalar>(exec, mesh.nInternalFaces(), 1.0),
-        NeoN::Vector<scalar>(exec, nBoundarySlots(mesh), 1.0)
+        NeoN::Vector<scalar>(exec, nFaces(mesh), 1.0),
+        NeoN::Vector<scalar>(exec, mesh.nBoundaryFaces(), 1.0)
     };
     LimitedSums suml {
         NeoN::Vector<scalar>(exec, mesh.nCells(), 0.0),
@@ -468,7 +505,7 @@ Lambdas fctLambda(
         {
             limitOutletFaces(mesh, phiCorr.boundary, bOutletPhi, suml, lambdas);
         }
-        limitProcessorFaces(mesh, phiCorr.boundary, suml, lambdas);
+        limitProcessorFaces(mesh, phiCorr.internal, suml, lambdas);
     }
     return lambdas;
 }
@@ -505,8 +542,9 @@ void mulesExplicitSolve(
 
     // MULES::limit: phiBD = upwind flux; on non-coupled patches phiBD = alphaPhi, so the
     // boundary correction flux is zero there.
-    NeoN::Vector<scalar> phiBDVec(exec, nInt, 0.0);
-    NeoN::Vector<scalar> phiCorrVec(exec, nInt, 0.0);
+    // the internal and processor faces
+    NeoN::Vector<scalar> phiBDVec(exec, nFaces(mesh), 0.0);
+    NeoN::Vector<scalar> phiCorrVec(exec, nFaces(mesh), 0.0);
     auto phiBD = phiBDVec.view();
     auto phiCorr = phiCorrVec.view();
     NeoN::parallelFor(
@@ -521,28 +559,30 @@ void mulesExplicitSolve(
     );
 
     const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
-    NeoN::Vector<scalar> bPhiBDVec(exec, nBoundarySlots(mesh), 0.0);
-    NeoN::Vector<scalar> bPhiCorrVec(exec, nBoundarySlots(mesh), 0.0);
+    NeoN::Vector<scalar> bPhiBDVec(exec, nBoundaryFaces, 0.0);
+    NeoN::Vector<scalar> bPhiCorrVec(exec, nBoundaryFaces, 0.0);
     auto bPhiBD = bPhiBDVec.view();
     auto bPhiCorr = bPhiCorrVec.view();
-    const auto phiB = phi.boundaryData().value().view();
-    const auto aB = alpha.boundaryData().value().view();
     NeoN::parallelFor(
         exec,
-        {0, nBoundarySlots(mesh)},
+        {0, nBoundaryFaces},
         NEON_LAMBDA(const localIdx bf) {
-            if (bf < nBoundaryFaces)
-            {
-                bPhiBD[bf] = apB[bf];
-            }
-            else
-            {
-                const scalar w = (phiB[bf] >= 0.0) ? 1.0 : 0.0;
-                bPhiBD[bf] = phiB[bf] * coupledFaceValue(w, a[bOwn[bf]], aB[bf]);
-            }
+            bPhiBD[bf] = apB[bf];
             bPhiCorr[bf] = apB[bf] - bPhiBD[bf];
         },
         "mules::phiBDBoundary"
+    );
+    // a processor face takes the upwind value with the ghost cell like a coupled patch
+    NeoN::requireGhostCells(alpha, NeoN::ghostFaceAddressing(mesh));
+    NeoN::parallelFor(
+        exec,
+        {nInt, nFaces(mesh)},
+        NEON_LAMBDA(const localIdx f) {
+            const scalar w = (phiI[f] >= 0.0) ? 1.0 : 0.0;
+            phiBD[f] = phiI[f] * coupledFaceValue(w, a[own[f]], a[nei[f]]);
+            phiCorr[f] = ap[f] - phiBD[f];
+        },
+        "mules::phiBDProcessor"
     );
 
     const CorrectionFlux correction {phiCorr, bPhiCorr};
@@ -561,9 +601,15 @@ void mulesExplicitSolve(
     );
     NeoN::parallelFor(
         exec,
-        {0, nBoundarySlots(mesh)},
+        {0, nBoundaryFaces},
         NEON_LAMBDA(const localIdx bf) { Kokkos::atomic_add(&sumPhiBD[bOwn[bf]], bPhiBD[bf]); },
         "mules::sumPhiBDBoundary"
+    );
+    NeoN::parallelFor(
+        exec,
+        {nInt, nFaces(mesh)},
+        NEON_LAMBDA(const localIdx f) { Kokkos::atomic_add(&sumPhiBD[own[f]], phiBD[f]); },
+        "mules::sumPhiBDProcessor"
     );
 
     auto psiMaxn = sums.psiMaxn.view();
@@ -583,20 +629,14 @@ void mulesExplicitSolve(
     Lambdas lambdas =
         fctLambda(mesh, correction, NeoN::View<const scalar> {}, sums, controls.nLimiterIter);
     const auto lambda = lambdas.internal.view();
-    const auto bLambda = lambdas.boundary.view();
 
+    // the internal and processor faces; the patch faces keep alphaPhi: their phiCorr is zero and
+    // lambda one
     NeoN::parallelFor(
         exec,
-        {0, nInt},
+        {0, nFaces(mesh)},
         NEON_LAMBDA(const localIdx f) { ap[f] = phiBD[f] + lambda[f] * phiCorr[f]; },
         "mules::applyLimiter"
-    );
-    // the patch faces keep alphaPhi: their phiCorr is zero and lambda one
-    NeoN::parallelFor(
-        exec,
-        {nBoundaryFaces, nBoundarySlots(mesh)},
-        NEON_LAMBDA(const localIdx bf) { apB[bf] = bPhiBD[bf] + bLambda[bf] * bPhiCorr[bf]; },
-        "mules::applyLimiterProcessor"
     );
 
     // MULES::explicitSolve: psi = (psi0*rDeltaT - surfaceIntegrate(alphaPhi))/rDeltaT.
@@ -657,13 +697,13 @@ void mulesCorrect(
     const auto bLambda = lambdas.boundary.view();
     NeoN::parallelFor(
         exec,
-        {0, mesh.nInternalFaces()},
+        {0, nFaces(mesh)},
         NEON_LAMBDA(const localIdx f) { pc[f] *= lambda[f]; },
         "mulesCorr::lambdaInternal"
     );
     NeoN::parallelFor(
         exec,
-        {0, nBoundarySlots(mesh)},
+        {0, mesh.nBoundaryFaces()},
         NEON_LAMBDA(const localIdx bf) { pcB[bf] *= bLambda[bf]; },
         "mulesCorr::lambdaBoundary"
     );

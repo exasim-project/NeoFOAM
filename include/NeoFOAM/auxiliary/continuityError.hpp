@@ -78,7 +78,7 @@ inline ContinuityErrors computeContinuityError(
     NeoN::scalar totalVol = localTotalVol;
 
 #ifdef NF_WITH_MPI_SUPPORT
-    if (rt.nfMesh.boundaryMesh().isDistributed())
+    if (rt.nfMesh.isDistributed())
     {
         NeoN::mpi::Environment env;
         NeoN::scalar sums[3] = {globalAbsVolSum, globalSignedVolSum, totalVol};
