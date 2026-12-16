@@ -149,6 +149,9 @@ public:
         auto bcs = fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<NeoN::Tensor>>(u.mesh());
         fvcc::VolumeField<NeoN::Tensor> gradU(u.exec(), "gradU", u.mesh(), bcs);
         grad_->gradTensor(u, gradU, NeoN::dsl::Coeff {});
+        // The processor faces then hold the neighbour cell's gradient, which the face
+        // interpolation of dev2(T(grad(U))) reads, as OpenFOAM's processor patch does.
+        gradU.correctBoundaryConditions();
         return gradU;
     }
 
