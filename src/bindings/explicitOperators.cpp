@@ -31,6 +31,7 @@
 #include "NeoN/core/input.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
+#include "NeoN/core/vector/vectorFreeFunctions.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
 #include "NeoN/core/vector/vector.hpp"
@@ -261,7 +262,8 @@ NeoN::Vector<ValueType> fieldResidual(
     const fvcc::VolumeField<ValueType>& psi
 )
 {
-    auto result = localResidual(system, psi.internalVector());
+    // the rows are the owned cells
+    auto result = localResidual(system, NeoN::take(psi.internalVector(), {0, psi.nOwned()}));
     const auto& mesh = psi.mesh();
     const auto nProcFaces = mesh.nProcBoundaryFaces();
     if (nProcFaces == 0) return result;

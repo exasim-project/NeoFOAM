@@ -636,20 +636,25 @@ namespace
 {
 
 // out[i] = (g & centres[i]) - ghRef.
-void fillHead(NeoN::Vector<scalar>& out, NeoN::View<const Vec3> centres, Vec3 g, scalar ghRef)
+void fillHead(
+    const NeoN::Executor& exec,
+    NeoN::View<scalar> out,
+    NeoN::View<const Vec3> centres,
+    Vec3 g,
+    scalar ghRef
+)
 {
-    if (out.size() != static_cast<localIdx>(centres.size()))
+    if (out.size() != centres.size())
     {
         throw std::invalid_argument(
             "FrameGravity: the field has " + std::to_string(out.size()) + " values, the mesh "
             + std::to_string(centres.size()) + " centres"
         );
     }
-    auto outValues = out.view();
     NeoN::parallelFor(
-        out.exec(),
-        {0, outValues.size()},
-        NEON_LAMBDA(const localIdx i) { outValues[i] = (g & centres[i]) - ghRef; },
+        exec,
+        {0, out.size()},
+        NEON_LAMBDA(const localIdx i) { out[i] = (g & centres[i]) - ghRef; },
         "buoyancy::frameGravityHead"
     );
 }
@@ -708,10 +713,12 @@ void FrameGravity::update(scalar t, fvcc::VolumeField<scalar>& gh, fvcc::Surface
     // NeoN's boundary face centres are the patch Cf in patch order, an empty patch has none:
     // gh's boundary values, as gh.H's (g & C) gives them.
     const auto boundaryCentres = impl_->mesh->boundaryMesh().faceCenters().view();
-    fillHead(gh.internalVector(), impl_->C.view(), g, ghRefValue);
-    fillHead(gh.boundaryData().value(), boundaryCentres, g, ghRefValue);
-    fillHead(ghf.internalVector(), impl_->Cf.view(), g, ghRefValue);
-    fillHead(ghf.boundaryData().value(), boundaryCentres, g, ghRefValue);
+    // gh: the owned cells; its ghost cells are refreshed by the next boundary-condition update
+    const auto& exec = gh.exec();
+    fillHead(exec, gh.ownedView(), impl_->C.view(), g, ghRefValue);
+    fillHead(exec, gh.boundaryData().value().view(), boundaryCentres, g, ghRefValue);
+    fillHead(exec, ghf.internalVector().view(), impl_->Cf.view(), g, ghRefValue);
+    fillHead(exec, ghf.boundaryData().value().view(), boundaryCentres, g, ghRefValue);
 }
 
 } // namespace NeoFOAM

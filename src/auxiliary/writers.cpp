@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2023 NeoFOAM authors
 //
 #include "NeoFOAM/auxiliary/writers.hpp"
+#include "NeoN/core/vector/vectorFreeFunctions.hpp"
 
 namespace NeoFOAM
 {
@@ -76,7 +77,10 @@ void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& 
     Foam::volScalarField* regField = mesh.getObjectPtr<Foam::volScalarField>(volField.name);
     if (regField)
     {
-        detail::copyImpl(volField.internalVector(), regField->ref());
+        detail::copyImpl(
+            NeoN::take(volField.internalVector(), {0, volField.nOwned()}),
+            regField->ref()
+        );
         auto hostBCValue = volField.boundaryData().value().copyToHost();
         forAll(regField->boundaryField(), patchi)
         {
@@ -108,7 +112,10 @@ void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& 
     foamField.writeOpt(Foam::IOobject::AUTO_WRITE);
     foamField.rename(volField.name);
 
-    detail::copyImpl(volField.internalVector(), foamField.ref());
+    detail::copyImpl(
+        NeoN::take(volField.internalVector(), {0, volField.nOwned()}),
+        foamField.ref()
+    );
 
     auto hostBCValue = volField.boundaryData().value().copyToHost();
 
@@ -131,7 +138,10 @@ void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& me
     Foam::volVectorField* regField = mesh.getObjectPtr<Foam::volVectorField>(volField.name);
     if (regField)
     {
-        detail::copyImpl(volField.internalVector(), regField->ref());
+        detail::copyImpl(
+            NeoN::take(volField.internalVector(), {0, volField.nOwned()}),
+            regField->ref()
+        );
         auto hostBCValue = volField.boundaryData().value().copyToHost();
         forAll(regField->boundaryField(), patchi)
         {
@@ -162,7 +172,10 @@ void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& me
     foamField.writeOpt(Foam::IOobject::AUTO_WRITE);
     foamField.rename(volField.name);
 
-    detail::copyImpl(volField.internalVector(), foamField.ref());
+    detail::copyImpl(
+        NeoN::take(volField.internalVector(), {0, volField.nOwned()}),
+        foamField.ref()
+    );
 
     auto hostBCValue = volField.boundaryData().value().copyToHost();
 

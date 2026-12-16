@@ -741,7 +741,13 @@ auto constructFrom(
     {
         using FoamValueType = typename FoamFieldType::value_type;
         ContainerType out(exec, in.name(), nfMesh, readVolBoundaryConditions(nfMesh, in));
-        out.internalVector() = fromFoamField(exec, in.primitiveField());
+        // the owned cells; the ghost cells behind them are filled by the halo exchange
+        const auto owned = fromFoamField(exec, in.primitiveField());
+        NeoN::setContainer(
+            out.internalVector(),
+            owned.view(),
+            {0, static_cast<NeoN::localIdx>(owned.size())}
+        );
         std::size_t nBnd = 0;
         forAll(in.boundaryField(), patchi)
         {
