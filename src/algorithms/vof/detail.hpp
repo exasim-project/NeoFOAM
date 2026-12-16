@@ -49,6 +49,24 @@ ghostCellValues(const NeoN::UnstructuredMesh& mesh, const NeoN::Vector<ValueType
     return exchange.halo();
 }
 
+// Fills the ghost cells of @p field, and the processor-face slots that copy them, with the
+// neighbour rank's values, whatever the field's patch types: for a cell quantity a kernel has just
+// computed into the owned cells.
+template<typename FieldType>
+void exchangeGhostCells(FieldType& field)
+{
+#ifdef NF_WITH_MPI_SUPPORT
+    const auto& mesh = field.mesh();
+    field.boundaryData().startHaloExchange(
+        NeoN::cellHaloMap(mesh),
+        field.internalVector().view(),
+        field.ghostView(),
+        static_cast<NeoN::localIdx>(mesh.nProcBoundaryFaces())
+    );
+    field.boundaryData().waitAll();
+#endif
+}
+
 } // namespace
 
 } // namespace NeoFOAM

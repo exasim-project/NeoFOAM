@@ -8,6 +8,7 @@
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/boundaryContext.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 #include "NeoFOAM/algorithms/vof/mules.hpp"
 #include "detail.hpp"
@@ -173,9 +174,10 @@ void widenFixedValueExtrema(const fvcc::VolumeField<scalar>& psi, LimiterSums& s
 void widenProcessorExtrema(const fvcc::VolumeField<scalar>& psi, LimiterSums& sums)
 {
     const auto& mesh = psi.mesh();
-    const NeoN::Vector<scalar> neighbourPsi = ghostCellValues(mesh, psi.internalVector());
-    const auto [bOwn, psiN] = NeoN::views(mesh.boundaryMesh().faceOwners(), neighbourPsi);
+    NeoN::requireGhostCells(psi, NeoN::ghostFaceAddressing(mesh));
+    const auto [bOwn, psiI] = NeoN::views(mesh.boundaryMesh().faceOwners(), psi.internalVector());
     const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
+    const localIdx nCells = mesh.nCells();
     auto psiMaxn = sums.psiMaxn.view();
     auto psiMinn = sums.psiMinn.view();
     NeoN::parallelFor(
@@ -183,8 +185,8 @@ void widenProcessorExtrema(const fvcc::VolumeField<scalar>& psi, LimiterSums& su
         {0, mesh.nProcBoundaryFaces()},
         NEON_LAMBDA(const localIdx i) {
             const localIdx owner = bOwn[nBoundaryFaces + i];
-            Kokkos::atomic_max(&psiMaxn[owner], psiN[i]);
-            Kokkos::atomic_min(&psiMinn[owner], psiN[i]);
+            Kokkos::atomic_max(&psiMaxn[owner], psiI[nCells + i]);
+            Kokkos::atomic_min(&psiMinn[owner], psiI[nCells + i]);
         },
         "mules::processorExtrema"
     );

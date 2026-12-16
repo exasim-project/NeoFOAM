@@ -544,20 +544,16 @@ void reconstruct(const fvcc::SurfaceField<scalar>& ssf, fvcc::VolumeField<Vec3>&
     reconstructCells(mesh, fieldFlux(ssf), StoreVector {out.internalVector().view()});
     // extrapolatedCalculated: every patch face takes its owner-cell value; a processor face the
     // neighbour rank's cell value, as the processor patch's evaluate does.
-    const NeoN::Vector<Vec3> neighbourValues = ghostCellValues(mesh, out.internalVector());
-    const auto [boundaryOwner, outInternal, outNeighbour] =
-        NeoN::views(mesh.boundaryMesh().faceOwners(), out.internalVector(), neighbourValues);
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
+    const auto [boundaryOwner, outInternal] =
+        NeoN::views(mesh.boundaryMesh().faceOwners(), out.internalVector());
     auto outBoundary = out.boundaryData().value().view();
     NeoN::parallelFor(
         out.exec(),
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) {
-            outBoundary[bf] = bf < nBoundaryFaces ? outInternal[boundaryOwner[bf]]
-                                                  : outNeighbour[bf - nBoundaryFaces];
-        },
+        {0, mesh.nBoundaryFaces()},
+        NEON_LAMBDA(const localIdx bf) { outBoundary[bf] = outInternal[boundaryOwner[bf]]; },
         "buoyancy::reconstructBoundary"
     );
+    exchangeGhostCells(out);
 }
 
 void updateVelocityBuoyantSplit(

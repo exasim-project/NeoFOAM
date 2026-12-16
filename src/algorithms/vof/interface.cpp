@@ -61,20 +61,15 @@ void interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf, fvcc::VolumeFie
     );
     // extrapolatedCalculated: every patch face takes its owner-cell value; a processor face the
     // neighbour rank's cell value, as the processor patch's evaluate does.
-    const NeoN::Vector<scalar> curvatureHalo = ghostCellValues(mesh, K.internalVector());
-    const auto neighbourCurvature = curvatureHalo.view();
     const auto boundaryOwner = mesh.boundaryMesh().faceOwners().view();
-    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     auto boundaryCurvature = K.boundaryData().value().view();
     NeoN::parallelFor(
         mesh.exec(),
-        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) {
-            boundaryCurvature[bf] = bf < nBoundaryFaces ? curvature[boundaryOwner[bf]]
-                                                        : neighbourCurvature[bf - nBoundaryFaces];
-        },
+        {0, mesh.nBoundaryFaces()},
+        NEON_LAMBDA(const localIdx bf) { boundaryCurvature[bf] = curvature[boundaryOwner[bf]]; },
         "vof::kBoundary"
     );
+    exchangeGhostCells(K);
 }
 
 } // namespace NeoFOAM
