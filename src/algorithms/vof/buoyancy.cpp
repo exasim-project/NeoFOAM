@@ -676,7 +676,9 @@ FrameGravity::FrameGravity(RunTime& rt)
     );
     // The file's presence alone switches the frame on: a file OpenFOAM cannot read as a
     // dictionary with `acceleration` stops the run instead of silently keeping g.
-    if (!Foam::isFile(io.objectPath()))
+    // typeFilePath, not objectPath: a parallel run reads the global dictionary from the
+    // undecomposed case, as IOdictionary does, not from processorN/constant
+    if (io.typeFilePath<Foam::IOdictionary>().empty())
     {
         return;
     }

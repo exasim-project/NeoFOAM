@@ -8,6 +8,8 @@
 
 from typing import Any, cast
 
+from pybFoam import Pstream
+
 from neofoam import neofoam_bindings as nfb
 from neofoam.algorithms.solution_loop.interfaces import (
     VGREAT,
@@ -36,8 +38,9 @@ def _courant_numbers(alpha1: Any, phi: Any, delta_t: float) -> tuple[float, floa
 def _courant_limit(alpha1: Any, phi: Any, deltaT: float, cfg: ControlDictConfig) -> float:
     """setDeltaT.H's undamped target step from the flow and interface Courant numbers."""
     co_num, alpha_co_num = _courant_numbers(alpha1, phi, deltaT)
-    print(f"Courant Number max: {co_num!r}", flush=True)
-    print(f"Interface Courant Number max: {alpha_co_num!r}", flush=True)
+    if Pstream.master():
+        print(f"Courant Number max: {co_num!r}", flush=True)
+        print(f"Interface Courant Number max: {alpha_co_num!r}", flush=True)
     # The model is active only once create_fields validated that the case sets maxAlphaCo.
     max_alpha_co = cast(float, cfg.maxAlphaCo)
     max_delta_t_factor = min(cfg.maxCo / (co_num + SMALL), max_alpha_co / (alpha_co_num + SMALL))
@@ -48,7 +51,8 @@ def _courant_limit(alpha1: Any, phi: Any, deltaT: float, cfg: ControlDictConfig)
 def _courant_initial_limit(alpha1: Any, phi: Any, deltaT: float, cfg: ControlDictConfig) -> float:
     """setInitialDeltaT.H: only for a flow already moving at the start (CoNum > SMALL)."""
     co_num, _alpha_co_num = _courant_numbers(alpha1, phi, deltaT)
-    print(f"Courant Number max: {co_num!r}", flush=True)
+    if Pstream.master():
+        print(f"Courant Number max: {co_num!r}", flush=True)
     if co_num <= SMALL:
         return VGREAT
     return cfg.maxCo * float(deltaT) / co_num

@@ -5,6 +5,8 @@
 
 from typing import Annotated, Any, Optional
 
+from pybFoam import Pstream
+
 from neofoam import telemetry
 from neofoam.foam.parallel import abort_parallel_run_on_uncaught_error
 from neofoam.framework.context import Context
@@ -74,8 +76,9 @@ incompressibleVoFNeoN.models(SurfaceForcesVoFNeoN, required=True)
 
 
 def _report_time_step(ctx: Context) -> None:
-    """setDeltaT.H's ``deltaT = ...`` line, at full precision."""
-    print(f"deltaT = {ctx.models['solution_loop'].current_delta_t()!r}", flush=True)
+    """setDeltaT.H's ``deltaT = ...`` line, at full precision, once per run as Info prints."""
+    if Pstream.master():
+        print(f"deltaT = {ctx.models['solution_loop'].current_delta_t()!r}", flush=True)
 
 
 @incompressibleVoFNeoN.initializer
@@ -164,7 +167,8 @@ def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Con
                 solver = incompressibleVoFNeoN.instantiate(argv=argv or [])
                 ctx = solver.initialize()
                 solver.resolve_operations(ctx).run(ctx)
-                print("End")
+                if Pstream.master():
+                    print("End")
             return ctx
         finally:
             telemetry.shutdown()
