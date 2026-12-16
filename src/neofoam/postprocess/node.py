@@ -165,8 +165,7 @@ class InternalDataSet(_FieldDataSet):
         internal_field = getattr(field, "internalField", None)
         if internal_field is not None:
             return cls(name=name, field=np.asarray(internal_field()), geometry=CellGeometry(mesh))
-        # the owned cells, as a vector on the field's executor the kernels take
-        values = field.internal_vector().copy()
+        values = field.internal_vector()
         return cls(name=name, field=values, geometry=neon_cell_geometry(mesh, values.exec()))
 
 
