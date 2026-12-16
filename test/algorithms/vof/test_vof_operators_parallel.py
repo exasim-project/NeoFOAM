@@ -9,8 +9,10 @@ nHatf, keeps the compression velocity it zeroes on walls, and gives volume field
 neighbour's cell value; a binding that treated the face as a wall face would differ
 there. Each binding is compared with the OpenFOAM expression it stands for, evaluated
 by pybFoam on the same rank (``-parallel``), over the internal faces (or cells) and
-every patch, the processor patch included. The MULES bindings still refuse processor
-patches: their extrema and limiter need the neighbour rank's values too.
+every patch, the processor patch included. MULES (one explicit solve, one correction,
+compared by the new alpha and the limited flux) widens a cell's extrema by the
+neighbour rank's value, limits a processor face by its owner cell and then takes the
+smaller lambda of both ranks; a rank that limited alone would differ at the cut.
 
 The case is ``sharpSphere`` with a smooth phase fraction (so the limiter sees every
 slope ratio) and a non-uniform U, written before decomposePar and split in two along x
@@ -30,7 +32,6 @@ so those runs agree to round-off of the field peak.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -59,12 +60,11 @@ BINDINGS = [
     "buoyant_momentum_flux",
     "reconstruct",
     "update_velocity_buoyant_split",
+    "mules_explicit_solve",
+    "mules_explicit_flux",
+    "mules_correct",
+    "mules_correct_flux",
 ]
-
-_MULES = (
-    "RuntimeError: MULES: coupled (processor) patches are not supported: "
-    "the local extrema would need the patch-neighbour values"
-)
 
 
 def _alpha(mesh: pyf.fvMesh) -> np.ndarray:
@@ -137,15 +137,3 @@ def test_vof_binding_matches_openfoam_on_every_rank(
             atol=_tolerance(executor, binding) * np.abs(expected).max(),
             err_msg=f"{binding}, sharpSphere on {_NPROCS} ranks, rank {rank}, {executor}",
         )
-
-
-@pytest.mark.parametrize("binding", ["mules_explicit_solve", "mules_correct"])
-def test_mules_binding_refuses_processor_patches(
-    ranks: tuple[str, list[Path]], binding: str
-) -> None:
-    _, dumps = ranks
-    errors = [
-        json.loads((dump.parent / f"parallel_errors_{rank}.json").read_text())
-        for rank, dump in enumerate(dumps)
-    ]
-    assert [rank[binding] for rank in errors] == [_MULES] * _NPROCS

@@ -7,17 +7,17 @@ Started in the case directory as ``mpirun -np 2 python _neon_parallel_worker.py 
 every rank reads ``alpha`` and ``U`` on its subdomain, whose mesh has a processor patch,
 evaluates each VoF binding and the OpenFOAM expression it stands for, and saves both,
 internal then patch values in patch order (the processor patch last, as in NeoN), to
-``parallel_<rank>.npz`` (``<binding>`` and ``<binding>_ref``). What the MULES bindings
-raise goes to ``parallel_errors_<rank>.json`` (None if nothing).
+``parallel_<rank>.npz`` (``<binding>`` and ``<binding>_ref``). The MULES bindings run last,
+one explicit solve and one correction from the case's alpha, each saving the new alpha and
+the limited flux.
 """
 
 from __future__ import annotations
 
 import gc
-import json
 import sys
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import neon._neon as nn
 import numpy as np
@@ -28,6 +28,7 @@ from neofoam import neofoam_bindings as nfb
 
 _C_ALPHA = 1.0
 _RAUF = 2.0  # rAUf of the velocity correction; a power of two divides exactly on both sides
+_DELTA_T = 0.05  # a Courant number of about 0.3, so the limiter acts at the interface
 
 
 def _neon(field: Any) -> np.ndarray:
@@ -130,13 +131,65 @@ def _assign(mesh: Any, field: Any, values: np.ndarray) -> None:
             )
 
 
+def _foam_mules(run_time: Any, alpha: Any, phi: Any, phase_flux: np.ndarray) -> dict[str, Any]:
+    """MULES::explicitSolve and MULES::correct from alpha, which keeps its values."""
+    mesh = alpha.mesh()
+    run_time.setDeltaT(_DELTA_T, False)
+    values = np.asarray(alpha.internalField())
+    initial = values.copy()
+    alpha.oldTime().assign(alpha)
+    alpha_phi = surfaceScalarField(pyf.Word("alphaPhi"), phi * 1.0)
+    _assign(mesh, alpha_phi, phase_flux)
+    pyf.mules.explicit_solve(alpha, phi, alpha_phi)
+    result = {"mules_explicit_solve": values.copy(), "mules_explicit_flux": _foam(mesh, alpha_phi)}
+    values[:] = initial
+    alpha.correctBoundaryConditions()
+
+    _assign(mesh, alpha_phi, phase_flux)
+    upwind = fvc.flux(phi, alpha, key="divT_upwind")
+    correction = surfaceScalarField(pyf.Word("alphaPhiCorr"), alpha_phi - upwind)
+    pyf.mules.correct(alpha, alpha_phi, correction)
+    result |= {"mules_correct": values.copy(), "mules_correct_flux": _foam(mesh, correction)}
+    values[:] = initial
+    alpha.correctBoundaryConditions()
+    return result
+
+
+def _neon_phase_flux(rt: Any, alpha: Any, phi: Any) -> Any:
+    """alphaPhiUn: the vanLeer flux plus the interface compression flux."""
+    phase_flux = nfb.vanleer_flux(rt, alpha, phi)
+    phic = nfb.interface_compression_velocity(phi, _C_ALPHA)
+    nfb.add_interface_compression_flux(rt, alpha, phic, nfb.interface_nhatf(rt, alpha), phase_flux)
+    return phase_flux
+
+
+def _neon_mules(rt: Any, phi: Any) -> dict[str, np.ndarray]:
+    """The MULES bindings, each on a fresh read of alpha."""
+    controls = nfb.MulesControls(_DELTA_T)
+    alpha = nfb.read_scalar_volume_field(rt, "alpha")
+    alpha_old = nfb.read_scalar_volume_field(rt, "alpha")
+    alpha_phi = _neon_phase_flux(rt, alpha, phi)
+    nfb.mules_explicit_solve(alpha, alpha_old, phi, alpha_phi, controls)
+    result = {
+        "mules_explicit_solve": np.asarray(alpha.internal_vector().copy_to_host()),
+        "mules_explicit_flux": _neon(alpha_phi),
+    }
+    alpha = nfb.read_scalar_volume_field(rt, "alpha")
+    alpha_phi = _neon_phase_flux(rt, alpha, phi)
+    correction = alpha_phi - nfb.upwind_flux(alpha, phi)
+    nfb.mules_correct(alpha, alpha_phi, correction, controls)
+    return result | {
+        "mules_correct": np.asarray(alpha.internal_vector().copy_to_host()),
+        "mules_correct_flux": _neon(correction),
+    }
+
+
 def _neon_values(rt: Any, alpha: Any, phi: Any, out: Any) -> dict[str, np.ndarray]:
     """The bindings; ``out`` is a scratch vector field the cell-vector results go to."""
     hbya = nfb.read_vector_volume_field(rt, "U")
     phic = nfb.interface_compression_velocity(phi, _C_ALPHA)
     nhatf = nfb.interface_nhatf(rt, alpha)
-    phase_flux = nfb.vanleer_flux(rt, alpha, phi)
-    nfb.add_interface_compression_flux(rt, alpha, phic, nhatf, phase_flux)
+    phase_flux = _neon_phase_flux(rt, alpha, phi)
     curvature = nfb.create_uniform_volume_field(rt, "K", 0.0)
     nfb.interface_curvature(nhatf, curvature)
     values = {
@@ -161,14 +214,6 @@ def _neon_values(rt: Any, alpha: Any, phi: Any, out: Any) -> dict[str, np.ndarra
     return values
 
 
-def _raised(probe: Callable[[], object]) -> str | None:
-    try:
-        probe()
-    except Exception as exc:  # noqa: BLE001 — the error is the result
-        return f"{type(exc).__name__}: {exc}"
-    return None
-
-
 def _run(executor: str) -> None:
     """Evaluate both sides; all NeoN objects die with this frame, before finalize."""
     arg_list = pyf.argList(["neonVofParallelWorker", "-parallel"])
@@ -179,23 +224,15 @@ def _run(executor: str) -> None:
     u_foam = volVectorField.read_field(mesh, "U")
     phi_foam = surfaceScalarField(pyf.Word("phi"), fvc.flux(u_foam))
     expected = _foam_values(mesh, alpha_foam, u_foam, phi_foam)
+    expected |= _foam_mules(run_time, alpha_foam, phi_foam, expected["alpha_phase_flux"])
 
     alpha = nfb.read_scalar_volume_field(rt, "alpha")
     phi = nfb.create_phi(rt, "U")
     out = nfb.read_vector_volume_field(rt, "UScratch")
-    actual = _neon_values(rt, alpha, phi, out)
-    errors = {
-        "mules_explicit_solve": _raised(
-            lambda: nfb.mules_explicit_solve(alpha, alpha, phi, phi * 1.0, nfb.MulesControls(0.02))
-        ),
-        "mules_correct": _raised(
-            lambda: nfb.mules_correct(alpha, phi, phi * 1.0, nfb.MulesControls(0.02))
-        ),
-    }
+    actual = _neon_values(rt, alpha, phi, out) | _neon_mules(rt, phi)
     rank = pyf.Pstream.myProcNo()
     arrays: dict[str, Any] = actual | {f"{name}_ref": value for name, value in expected.items()}
     np.savez(Path.cwd() / f"parallel_{rank}.npz", **arrays)
-    (Path.cwd() / f"parallel_errors_{rank}.json").write_text(json.dumps(errors, indent=1))
 
 
 def _main() -> None:
