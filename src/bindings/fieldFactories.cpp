@@ -371,10 +371,12 @@ void registerFieldFactories(nb::module_& m)
         "create_uniform_volume_field",
         [](nf::RunTime& rt, const std::string& name, double value)
         {
-            auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
+            // processor patches, so that interpolations in parallel find the ghost cells exchanged
+            auto bcs = fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
             fvcc::VolumeField<NeoN::scalar> field(rt.exec, name, rt.nfMesh, bcs);
             NeoN::fill(field.internalVector(), value);
             NeoN::fill(field.boundaryData().value(), value);
+            field.correctBoundaryConditions();
             return field;
         },
         "runtime"_a,
@@ -390,18 +392,24 @@ void registerFieldFactories(nb::module_& m)
         [](fvcc::VolumeField<NeoN::scalar>& field,
            nb::ndarray<const NeoN::scalar, nb::ndim<1>, nb::c_contig, nb::device::cpu> values)
         {
-            const auto n = field.internalVector().size();
+            // the owned cells; correctBoundaryConditions refreshes the ghost cells behind them
+            const auto n = field.nOwned();
             if (static_cast<std::size_t>(values.shape(0)) != static_cast<std::size_t>(n))
             {
                 throw std::runtime_error("copy_from_host: array size != field size");
             }
-            field.internalVector() =
-                NeoN::Vector<NeoN::scalar>(field.exec(), values.data(), n, NeoN::SerialExecutor());
+            const NeoN::Vector<NeoN::scalar> owned(
+                field.exec(),
+                values.data(),
+                static_cast<NeoN::sizeType>(n),
+                NeoN::SerialExecutor()
+            );
+            NeoN::setContainer(field.internalVector(), owned.view(), {0, n});
             field.correctBoundaryConditions();
         },
         "field"_a,
         "values"_a,
-        "Overwrite a scalar field's internal values from a host array; corrects BCs"
+        "Overwrite a scalar field's owned values from a host array; corrects BCs"
     );
 
     // NeoN binds `boundary_data_value` on its scalar VolumeField only, so the boundary

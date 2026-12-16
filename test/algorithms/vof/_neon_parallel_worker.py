@@ -31,17 +31,10 @@ _RAUF = 2.0  # rAUf of the velocity correction; a power of two divides exactly o
 _DELTA_T = 0.05  # a Courant number of about 0.3, so the limiter acts at the interface
 
 
-def _owned(field: Any) -> np.ndarray:
-    """The owned cells of a volume field, the face values of a surface field."""
-    values = np.asarray(field.internal_vector().copy_to_host())
-    n_owned = getattr(field, "n_owned", None)
-    return values if n_owned is None else values[: n_owned()]
-
-
 def _neon(field: Any) -> np.ndarray:
     return np.concatenate(
         [
-            _owned(field).reshape(-1),
+            np.asarray(field.internal_vector().copy_to_host()).reshape(-1),
             np.asarray(field.boundary_data_value().copy_to_host()).reshape(-1),
         ]
     )
@@ -178,7 +171,7 @@ def _neon_mules(rt: Any, phi: Any) -> dict[str, np.ndarray]:
     alpha_phi = _neon_phase_flux(rt, alpha, phi)
     nfb.mules_explicit_solve(alpha, alpha_old, phi, alpha_phi, controls)
     result = {
-        "mules_explicit_solve": _owned(alpha),
+        "mules_explicit_solve": np.asarray(alpha.internal_vector().copy_to_host()),
         "mules_explicit_flux": _neon(alpha_phi),
     }
     alpha = nfb.read_scalar_volume_field(rt, "alpha")
@@ -186,7 +179,7 @@ def _neon_mules(rt: Any, phi: Any) -> dict[str, np.ndarray]:
     correction = alpha_phi - nfb.upwind_flux(alpha, phi)
     nfb.mules_correct(alpha, alpha_phi, correction, controls)
     return result | {
-        "mules_correct": _owned(alpha),
+        "mules_correct": np.asarray(alpha.internal_vector().copy_to_host()),
         "mules_correct_flux": _neon(correction),
     }
 
@@ -215,7 +208,9 @@ def _neon_values(rt: Any, alpha: Any, phi: Any, out: Any) -> dict[str, np.ndarra
     values["reconstruct"] = _neon(out)
     rauf = nfb.create_uniform_surface_field(rt, "rAUf", _RAUF)
     nfb.update_velocity_buoyant_split(hbya, alpha, phi, rauf, out)
-    values["update_velocity_buoyant_split"] = _owned(out).reshape(-1)
+    values["update_velocity_buoyant_split"] = np.asarray(
+        out.internal_vector().copy_to_host()
+    ).reshape(-1)
     return values
 
 

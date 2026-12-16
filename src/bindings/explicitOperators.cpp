@@ -32,6 +32,8 @@
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/core/vector/vectorFreeFunctions.hpp"
+#include "NeoN/fields/ownedVector.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
 #include "NeoN/core/vector/vector.hpp"
@@ -194,6 +196,21 @@ void evaluateExplicit(
     op.explicitOperation(result);
 }
 
+/* @brief evaluateExplicit into the owned cells of a volume field (internal_vector()); the ghost
+ * cells behind them are left as they are.
+ */
+template<typename ValueType, typename SchemeType>
+void evaluateExplicitOwned(
+    NeoN::dsl::SpatialOperator<ValueType>& op,
+    const SchemeType& schemes,
+    NeoN::OwnedVector<ValueType>& result
+)
+{
+    NeoN::Vector<ValueType> owned(result.vector->exec(), result.nOwned);
+    evaluateExplicit(op, schemes, owned);
+    NeoN::setContainer(*result.vector, owned.view(), {0, result.nOwned});
+}
+
 /* @brief The sum of the explicit spatial operators of @p expr as a new vector, per cell volume. */
 template<typename ValueType>
 NeoN::Vector<ValueType> evaluateExpression(
@@ -246,15 +263,25 @@ NeoN::Vector<ValueType> residual(
     if (system.offDiagonalMatrix().nNonZeros() > 0)
     {
         throw std::invalid_argument(
-            "residual(): the system couples to other ranks; pass the field, whose processor "
-            "patches hold the neighbour values"
+            "residual(): the system couples to other ranks; pass the field, whose ghost cells "
+            "hold the neighbour values"
         );
     }
     return localResidual(system, x);
 }
 
+/* @brief residual() of the owned cells of a volume field (internal_vector()). */
+template<typename ValueType>
+NeoN::Vector<ValueType> ownedResidual(
+    const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
+    const NeoN::OwnedVector<ValueType>& x
+)
+{
+    return residual(system, x.copy());
+}
+
 /* @brief A·psi − b of an assembled system, including the processor-face block, whose neighbour
- * values are the processor-patch values of psi (volume-integrated).
+ * values are the ghost cells of psi (volume-integrated).
  */
 template<typename ValueType>
 NeoN::Vector<ValueType> fieldResidual(
@@ -269,12 +296,15 @@ NeoN::Vector<ValueType> fieldResidual(
     if (nProcFaces == 0) return result;
 
     const auto nBoundaryFaces = mesh.nBoundaryFaces();
+    // the neighbour values are the ghost cells, nCells + processor face
+    NeoN::requireGhostCells(psi, NeoN::ghostFaceAddressing(mesh));
+    const auto nCells = static_cast<NeoN::localIdx>(mesh.nCells());
     // offDiagonalMatrix stores its values sorted by row; rowOrder maps a processor face to its slot
-    const auto [coeffs, rowOrder, owners, neighbourValues] = NeoN::views(
+    const auto [coeffs, rowOrder, owners, values] = NeoN::views(
         system.offDiagonalMatrix().values(),
         mesh.boundaryMesh().getRowOrderWriteIndex(),
         mesh.boundaryMesh().faceOwners(),
-        psi.boundaryData().value()
+        psi.internalVector()
     );
     auto res = result.view();
     NeoN::parallelFor(
@@ -284,7 +314,7 @@ NeoN::Vector<ValueType> fieldResidual(
             const auto bfacei = nBoundaryFaces + procFacei;
             Kokkos::atomic_add(
                 &res[owners[bfacei]],
-                coeffs[rowOrder[procFacei]] * neighbourValues[bfacei]
+                coeffs[rowOrder[procFacei]] * values[nCells + procFacei]
             );
         },
         "residualProcFaces"
@@ -463,6 +493,39 @@ void registerExplicitOperators(nb::module_& m)
         "Evaluate an explicit vector operator with raw scheme tokens"
     );
 
+    m.def(
+        "evaluate_explicit",
+        &evaluateExplicitOwned<NeoN::scalar, NeoN::Dictionary>,
+        "op"_a,
+        "schemes"_a,
+        "result"_a,
+        "Evaluate an explicit scalar operator into the owned cells of a volume field"
+    );
+    m.def(
+        "evaluate_explicit",
+        &evaluateExplicitOwned<NeoN::scalar, NeoN::TokenList>,
+        "op"_a,
+        "schemes"_a,
+        "result"_a,
+        "Evaluate an explicit scalar operator into the owned cells of a volume field"
+    );
+    m.def(
+        "evaluate_explicit",
+        &evaluateExplicitOwned<NeoN::Vec3, NeoN::Dictionary>,
+        "op"_a,
+        "schemes"_a,
+        "result"_a,
+        "Evaluate an explicit vector operator into the owned cells of a volume field"
+    );
+    m.def(
+        "evaluate_explicit",
+        &evaluateExplicitOwned<NeoN::Vec3, NeoN::TokenList>,
+        "op"_a,
+        "schemes"_a,
+        "result"_a,
+        "Evaluate an explicit vector operator into the owned cells of a volume field"
+    );
+
     // New vectors with the sum of explicit operators / the residual of an assembled system.
     m.def(
         "evaluate",
@@ -493,6 +556,20 @@ void registerExplicitOperators(nb::module_& m)
         "system"_a,
         "x"_a,
         "A·x − b of an assembled vector system (volume-integrated)"
+    );
+    m.def(
+        "residual",
+        &ownedResidual<NeoN::scalar>,
+        "system"_a,
+        "x"_a,
+        "A·x − b of an assembled scalar system for the owned cells of a volume field"
+    );
+    m.def(
+        "residual",
+        &ownedResidual<NeoN::Vec3>,
+        "system"_a,
+        "x"_a,
+        "A·x − b of an assembled vector system for the owned cells of a volume field"
     );
     m.def(
         "residual",
