@@ -20,7 +20,6 @@ void interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf, fvcc::VolumeFie
 {
     const auto& mesh = nHatf.mesh();
     requireSameMesh(mesh, K.mesh(), "interface_curvature", "out");
-    requireNoProcessorFaces(mesh, "interfaceCurvature");
     const CellFaces& faceLists = cellFaces(mesh);
     const auto [offsets, faces, own, nHatfInternal, nHatfBoundary, V] = NeoN::views(
         faceLists.offsets,
@@ -60,13 +59,20 @@ void interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf, fvcc::VolumeFie
         },
         "vof::curvature"
     );
-    // extrapolatedCalculated: every boundary face takes its owner-cell value.
+    // extrapolatedCalculated: every patch face takes its owner-cell value; a processor face the
+    // neighbour rank's cell value, as the processor patch's evaluate does.
+    const NeoN::Vector<scalar> curvatureHalo = ghostCellValues(mesh, K.internalVector());
+    const auto neighbourCurvature = curvatureHalo.view();
     const auto boundaryOwner = mesh.boundaryMesh().faceOwners().view();
+    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     auto boundaryCurvature = K.boundaryData().value().view();
     NeoN::parallelFor(
         mesh.exec(),
-        {0, mesh.nBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) { boundaryCurvature[bf] = curvature[boundaryOwner[bf]]; },
+        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
+        NEON_LAMBDA(const localIdx bf) {
+            boundaryCurvature[bf] = bf < nBoundaryFaces ? curvature[boundaryOwner[bf]]
+                                                        : neighbourCurvature[bf - nBoundaryFaces];
+        },
         "vof::kBoundary"
     );
 }

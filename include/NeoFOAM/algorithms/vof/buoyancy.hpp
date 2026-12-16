@@ -56,9 +56,9 @@ private:
  *
  * @detail Use it for the gravity part of `mixture.surfaceTensionForce() - ghf*fvc::snGrad(rho)`;
  * surfaceTensionFaceForce computes the first term, and their sum is the face force that
- * buoyancyFlux and buoyantMomentumFlux take. These functions require a mesh without processor
- * patches and operands on one mesh (std::invalid_argument otherwise); the Boussinesq solver's
- * parallel-capable terms (gh/ghf, pressureVelocityCoupling.hpp) round as NeoN does instead.
+ * buoyancyFlux and buoyantMomentumFlux take. These functions require operands on one mesh
+ * (std::invalid_argument otherwise); the Boussinesq solver's terms (gh/ghf,
+ * pressureVelocityCoupling.hpp) round as NeoN does instead.
  *
  * snGrad follows fvc::snGrad with the snGradSchemes entry for rho: "uncorrected", or "corrected"
  * with the non-orthogonal correction from grad(rho) under "Gauss linear" (other schemes throw).
@@ -66,7 +66,8 @@ private:
  * OpenFOAM bit for bit; boundary faces take the patch snGrad (see buoyantMomentumFlux), which
  * for rho's calculated patches is deltaCoeffs*(rho_b - rho_P). The correction's Gauss gradient
  * is summed atomically on CPU (threads) and GPU, so there the result varies from run to run in
- * the last bits. Processor patches throw; so does @p force being @p ghf
+ * the last bits. On processor faces snGrad is the coupled patch's, with OpenFOAM's
+ * nonOrthDeltaCoeffs and correction vectors there. @p force being @p ghf throws
  * (std::invalid_argument), since snGrad(rho) is written into @p force before ghf is read.
  *
  * @code
@@ -91,7 +92,7 @@ void gravityFaceForce(
  * OpenFOAM's weights (boundary: the patch values of sigmaK); the interpolationSchemes entry for
  * sigmaK (or the default) must be linear, other schemes throw. snGrad(alpha1) as in
  * gravityFaceForce (atomic gradient sums included), with the snGradSchemes entry for alpha1.
- * Processor patches throw.
+ * Processor faces interpolate sigmaK like a coupled patch.
  *
  * @code
  * NeoFOAM::interfaceCurvature(nHatf, K);
@@ -147,13 +148,13 @@ void buoyantMomentumFlux(
 
 /* @brief fvc::reconstruct(ssf) into @p out, as OpenFOAM evaluates it.
  *
- * @detail Use it where interFoam calls fvc::reconstruct on a mesh without processor patches;
- * NeoN's reconstruct handles processor patches but sums atomically and regularises 2-D meshes
+ * @detail Use it where interFoam calls fvc::reconstruct; NeoN's reconstruct sums atomically and
+ * regularises 2-D meshes
  * differently. inv(surfaceSum(SfHat*Sf)) & surfaceSum(SfHat*ssf) with SfHat = Sf/magSf, the full
  * (non-symmetric) tensor and Tensor::safeInv's handling of 2-D meshes. Every cell gathers its
  * faces in fvc::surfaceSum's order (cellFaces), without atomics, so the result is OpenFOAM's on
  * Serial and CPU bit for bit and reproducible on the GPU. Boundary values are the owner-cell
- * values (extrapolatedCalculated). Processor patches throw.
+ * values (extrapolatedCalculated), on processor faces the neighbour rank's cell values.
  *
  * @code
  * NeoFOAM::reconstruct(phi, U); // U from the face flux phi
@@ -167,11 +168,10 @@ void reconstruct(
 /* @brief interFoam's velocity correction U = HbyA + rAU*reconstruct(numeratorFlux/rAUf).
  *
  * @detail pEqn.H's `U = HbyA + rAU()*fvc::reconstruct((phig - p_rghEqn.flux())/rAUf)`, with
- * @p numeratorFlux = phig - p_rghEqn.flux(). Use it to match interFoam's rounding on a mesh
- * without processor patches; updateVelocityBuoyant (pressureVelocityCoupling.hpp) takes the
- * same operands but reconstructs with NeoN's operator, which also handles processor patches.
- * This one reconstructs as OpenFOAM does (see reconstruct), divides by @p rAUf face by face
- * inside the gather, so no surface field is allocated, and throws on processor patches. Only
+ * @p numeratorFlux = phig - p_rghEqn.flux(). Use it to match interFoam's rounding;
+ * updateVelocityBuoyant (pressureVelocityCoupling.hpp) takes the same operands but reconstructs
+ * with NeoN's operator. This one reconstructs as OpenFOAM does (see reconstruct) and divides by
+ * @p rAUf face by face inside the gather, so no surface field is allocated. Only
  * the internal values of @p U are written: call U.correctBoundaryConditions() afterwards, as
  * pEqn.H does.
  *

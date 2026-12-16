@@ -201,11 +201,6 @@ void linearInterpolate(
 )
 {
     const auto& mesh = vf.mesh();
-    if (mesh.nProcBoundaryFaces() > 0)
-    {
-        throw std::runtime_error("linearInterpolate: coupled (processor) patches are not supported"
-        );
-    }
     const auto weights = foamGeometry(rt, mesh).weights.view();
     const auto own = mesh.faceOwners().view();
     const auto nei = mesh.faceNeighbors().view();
@@ -218,11 +213,17 @@ void linearInterpolate(
         "twoPhase::linearInterpolate"
     );
     const auto vB = vf.boundaryData().value().view();
+    const auto bOwn = mesh.boundaryMesh().faceOwners().view();
+    const auto bWeights = mesh.boundaryMesh().weights().view();
+    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
     auto oB = out.boundaryData().value().view();
     NeoN::parallelFor(
         vf.exec(),
-        {0, mesh.nBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) { oB[bf] = vB[bf]; },
+        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
+        NEON_LAMBDA(const localIdx bf) {
+            oB[bf] =
+                bf < nBoundaryFaces ? vB[bf] : coupledFaceValue(bWeights[bf], vI[bOwn[bf]], vB[bf]);
+        },
         "twoPhase::linearInterpolateBoundary"
     );
 }

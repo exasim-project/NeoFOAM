@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <cmath>
+#include <stdexcept>
 #include <memory>
 #include <numeric>
-#include <stdexcept>
 #include <vector>
 
 #include "NeoN/core/parallelAlgorithms.hpp"
@@ -13,6 +13,7 @@
 #include "detail.hpp"
 #include "foamGeometry.hpp"
 
+#include "processorFvPatch.H"
 #include "surfaceFields.H"
 #include "volFields.H"
 
@@ -21,6 +22,28 @@ namespace NeoFOAM
 
 using NeoN::localIdx;
 using NeoN::scalar;
+
+namespace
+{
+
+// The values of a surface field on the processor patches, which come last in OpenFOAM's and in
+// NeoN's boundary, in patch order.
+template<typename Type>
+Foam::Field<Type>
+processorFaceValues(const Foam::GeometricField<Type, Foam::fvsPatchField, Foam::surfaceMesh>& field)
+{
+    Foam::DynamicList<Type> values;
+    for (const auto& patchField : field.boundaryField())
+    {
+        if (Foam::isA<Foam::processorFvPatch>(patchField.patch()))
+        {
+            values.push_back(patchField);
+        }
+    }
+    return Foam::Field<Type>(std::move(values));
+}
+
+} // namespace
 
 const FoamGeometry& foamGeometry(RunTime& rt, const NeoN::UnstructuredMesh& mesh)
 {
@@ -46,6 +69,8 @@ const FoamGeometry& foamGeometry(RunTime& rt, const NeoN::UnstructuredMesh& mesh
                 fromFoamField(rt.exec, delta),
                 fromFoamField(rt.exec, rt.mesh.nonOrthDeltaCoeffs().primitiveField()),
                 fromFoamField(rt.exec, rt.mesh.nonOrthCorrectionVectors().primitiveField()),
+                fromFoamField(rt.exec, processorFaceValues(rt.mesh.nonOrthDeltaCoeffs())),
+                fromFoamField(rt.exec, processorFaceValues(rt.mesh.nonOrthCorrectionVectors())),
                 1e-8 / std::cbrt(Foam::gAverage(rt.mesh.V()))
             })
         );
@@ -105,7 +130,6 @@ NeoN::Vector<NeoN::Vec3>
 gaussLinearGrad(const nnfvcc::VolumeField<scalar>& psi, NeoN::View<const scalar> weights)
 {
     const auto& mesh = psi.mesh();
-    requireNoProcessorFaces(mesh, "gaussLinearGrad");
     const auto exec = psi.exec();
     const auto own = mesh.faceOwners().view();
     const auto nei = mesh.faceNeighbors().view();
@@ -115,6 +139,8 @@ gaussLinearGrad(const nnfvcc::VolumeField<scalar>& psi, NeoN::View<const scalar>
     const auto V = mesh.cellVolumes().view();
     const auto psiI = psi.internalVector().view();
     const auto psiB = psi.boundaryData().value().view();
+    const auto bWeights = mesh.boundaryMesh().weights().view();
+    const localIdx nBoundaryFaces = mesh.nBoundaryFaces();
 
     NeoN::Vector<NeoN::Vec3> grad(exec, mesh.nCells(), NeoN::Vec3(0.0, 0.0, 0.0));
     auto g = grad.view();
@@ -131,11 +157,15 @@ gaussLinearGrad(const nnfvcc::VolumeField<scalar>& psi, NeoN::View<const scalar>
         },
         "vof::gradInternal"
     );
+    // the processor faces follow the patch faces, as OpenFOAM's processor patches follow the others
     NeoN::parallelFor(
         exec,
-        {0, mesh.nBoundaryFaces()},
+        {0, nBoundaryFaces + mesh.nProcBoundaryFaces()},
         NEON_LAMBDA(const localIdx bf) {
-            const NeoN::Vec3 sfPsi = bSf[bf] * psiB[bf];
+            const scalar psiF = bf < nBoundaryFaces
+                                  ? psiB[bf]
+                                  : coupledFaceValue(bWeights[bf], psiI[bOwn[bf]], psiB[bf]);
+            const NeoN::Vec3 sfPsi = bSf[bf] * psiF;
             for (int i = 0; i < 3; ++i)
             {
                 Kokkos::atomic_add(&g[bOwn[bf]][i], sfPsi[i]);

@@ -33,7 +33,11 @@ struct FoamGeometry
     NeoN::Vector<NeoN::scalar> nonOrthDeltaCoeffs;
     /// surfaceInterpolation::nonOrthCorrectionVectors
     NeoN::Vector<NeoN::Vec3> nonOrthCorrectionVectors;
-    /// interfaceProperties' deltaN = 1e-8/cbrt(average(V))
+    /// nonOrthDeltaCoeffs on the processor faces, in NeoN's processor-face order
+    NeoN::Vector<NeoN::scalar> procNonOrthDeltaCoeffs;
+    /// nonOrthCorrectionVectors on the processor faces, in NeoN's processor-face order
+    NeoN::Vector<NeoN::Vec3> procNonOrthCorrectionVectors;
+    /// interfaceProperties' deltaN = 1e-8/cbrt(average(V)), averaged over all ranks
     NeoN::scalar deltaN;
 };
 
@@ -65,7 +69,8 @@ const CellFaces& cellFaces(const NeoN::UnstructuredMesh& mesh);
  * Cell values only, summed in OpenFOAM's order (internal faces, then boundary faces, then / V)
  * on Serial; the parallel backends add the face contributions atomically, in an order that
  * changes from run to run, so CPU (threads) and GPU results are not reproducible bit for bit.
- * Every boundary face is taken as a non-coupled patch face; processor patches throw.
+ * A processor face takes lerp(N, P, w) with the neighbour value from the field's processor slot,
+ * so the field's boundary conditions must be corrected.
  */
 NeoN::Vector<NeoN::Vec3> gaussLinearGrad(
     const nnfvcc::VolumeField<NeoN::scalar>& psi,

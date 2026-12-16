@@ -105,7 +105,8 @@ void multiply(
  * @detail Use it where interFoam interpolates a cell field linearly (rAUf, interpolate(rho));
  * NeoN's own linear interpolation computes the weights differently and so rounds differently.
  * Internal faces w*(P - N) + N with the weights cached by foamGeometry, so Serial and CPU match
- * OpenFOAM bit for bit; boundary faces take the patch values. Coupled (processor) patches throw.
+ * OpenFOAM bit for bit; boundary faces take the patch values. Processor faces interpolate
+ * like a coupled patch.
  *
  * @code
  * NeoFOAM::linearInterpolate(rt, rAU, rAUf);

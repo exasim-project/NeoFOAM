@@ -21,8 +21,9 @@ namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 // Each operator returning a field has an overload writing into an existing one, for buffers
 // reused across correctors and time steps: on the device a new field costs an allocation.
 //
-// All face operators here take every boundary face as a face of a non-coupled patch and throw
-// std::runtime_error on a mesh with processor (coupled) patches. Those taking a RunTime need
+// On processor faces the face operators interpolate like OpenFOAM's coupled patches, with the
+// neighbour rank's values from the processor slots of the fields, so the fields' boundary
+// conditions must be corrected. Those taking a RunTime need
 // their fields on the runtime's mesh (std::invalid_argument otherwise) and executor.
 
 /* @brief Interface unit-normal flux nHatf = nHatfv & Sf.
@@ -139,8 +140,7 @@ void linearCombination(
 /* @brief alphaEqn.H interface compression velocity phic = cAlpha*|phi/magSf|.
  *
  * @detail Use it once per alpha solve for addInterfaceCompressionFlux's phic. Zero on the
- * boundary faces: interFoam zeroes phic on non-coupled patches; processor (coupled) patches
- * throw.
+ * boundary faces of non-coupled patches, as interFoam zeroes it there; kept on processor faces.
  */
 nnfvcc::SurfaceField<NeoN::scalar>
 interfaceCompressionVelocity(const nnfvcc::SurfaceField<NeoN::scalar>& phi, NeoN::scalar cAlpha);
