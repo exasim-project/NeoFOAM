@@ -14,17 +14,22 @@ together, over many steps, only here (``test/algorithms/vof`` checks the kernels
 step to ``t = 0.1``) for the open domain and the Courant reductions, and both closed tanks of
 ``test_closedTank_frame_acceleration`` (``frame`` against interFoam's ``tiltedG``) for the
 pressure reference, ``closedTankSkewed`` with the non-orthogonal correction on the processor
-faces. ``simple`` decompositions cut the water: damBreak in y (and x), the tanks in z at the
-undisturbed free surface (and x), so the interface crosses processor faces. Not every rank
-holds it: damBreak's column falls below the y cut by ``t = 0.1`` and stays left of the x cut,
-the sloshing lifts it out of the tanks' lower right quarter.
+faces. The ``simple`` decompositions put the interface on every rank at some write time, so
+every rank runs the interface kernels next to its processor faces: on 2 ranks damBreak is cut
+in y through the column, the tanks in z along the undisturbed free surface; on 4 ranks the
+tanks are cut in x across the free surface, damBreak along x - y (``simple`` rotated by
+-45 deg about z), whose staircase cuts cross the collapsing column's surface from its top to
+its front. Axis-aligned quarters do not: by ``t = 0.1`` the front stops short of x = 0.29 and
+the water stays below y = 0.29.
 
 **Ceilings** are 3x the largest relL2 measured over the write times, ranks and executors
-(Serial and CPU agree to every digit). They match the serial ceilings or exceed them up to
-3x (closedTankSkewed's alpha.water and p_rgh): the decomposed p_rgh solve (block-local
-preconditioning in both codes, other iterates) adds its own spread. A rank-local pressure
+(the executors agree to every digit). The tanks' equal the serial ceilings; damBreak's
+alpha.water is 4x its serial one, set by the diagonal 4-rank cut, on which interFoam
+``-parallel`` itself differs from serial interFoam by 1.1e-5. A rank-local pressure
 reference leaves the p_rgh solve unpinned on the other ranks (p_rgh 1e-2 off, or no run
-within mpirun's timeout); a missing processor-face flux correction stops the run.
+within mpirun's timeout); a missing processor-face flux correction stops the run; a
+processor face that reads its own cell's grad(U) in the viscous stress puts damBreak's
+p_rgh 6e-5 off on the diagonal cut.
 
 **Time steps.** The deltaT sequence of the adaptive damBreak equals interFoam's bit for bit
 on the same decomposition, for the reason ``test_damBreak_adaptive_time_step`` gives; the
@@ -32,9 +37,8 @@ Courant numbers agree within ``_COURANT_RTOL``. Equal sequence lengths also prov
 solver prints each step once, not once per rank.
 
 Decomposition independence (serial vs parallel) is not asserted separately: it follows from
-these ceilings and the serial ones by the triangle inequality. GPU runs only on 2 ranks: the
-ranks share one device, and 4 ranks of the 200 tank steps alone take minutes. Every run is
-its own ``mpirun`` (Kokkos initialises once per process).
+these ceilings and the serial ones by the triangle inequality. The GPU runs on 2 and 4 ranks
+share the one device. Every run is its own ``mpirun`` (Kokkos initialises once per process).
 """
 
 import functools
@@ -62,8 +66,14 @@ from .vof_neon_cases import TILTED_G, tank
 _DRIVER = Path(__file__).parent / "_parallel_driver.py"
 _FIELDS = ["alpha.water", "p_rgh", "p", "U"]
 
-#: (NeoN's case, interFoam's additions, the simple decomposition per rank count)
-_CASES: dict[str, tuple[Pipeline, Pipeline, dict[int, str]]] = {
+#: x - y as the first axis of a ``simple`` decomposition
+_DIAGONAL = {
+    "origin": "(0 0 0)",
+    "rotation": {"type": "axisAngle", "axis": "(0 0 1)", "angle": -45},
+}
+
+#: (NeoN's case, interFoam's additions, the simple decomposition's coeffs per rank count)
+_CASES: dict[str, tuple[Pipeline, Pipeline, dict[int, dict[str, object]]]] = {
     "damBreak": (
         DAM_BREAK
         | run_for(0.1, 0.025, writePrecision=17)
@@ -71,24 +81,33 @@ _CASES: dict[str, tuple[Pipeline, Pipeline, dict[int, str]]] = {
         | sigma(0)
         | DIAGONAL_P_RGH,
         empty(),
-        {2: "(1 2 1)", 4: "(2 2 1)"},
+        {2: {"n": "(1 2 1)"}, 4: {"n": "(4 1 1)", "transform": _DIAGONAL}},
     ),
-    "closedTank": (tank("closedTank"), TILTED_G, {2: "(1 1 2)", 4: "(2 1 2)"}),
-    "closedTankSkewed": (tank("closedTankSkewed"), TILTED_G, {2: "(1 1 2)", 4: "(2 1 2)"}),
+    "closedTank": (tank("closedTank"), TILTED_G, {2: {"n": "(1 1 2)"}, 4: {"n": "(4 1 1)"}}),
+    "closedTankSkewed": (
+        tank("closedTankSkewed"),
+        TILTED_G,
+        {2: {"n": "(1 1 2)"}, 4: {"n": "(4 1 1)"}},
+    ),
 }
-# Measured max relL2: damBreak 5.9e-6, 4.5e-6, 7.1e-6, 2.2e-3; closedTank 3.1e-6, 3.5e-8,
-# 1.8e-8, 1.2e-3; closedTankSkewed 3.8e-5, 3.7e-7, 1.6e-7, 7.3e-4 (x3).
+# Measured max relL2: damBreak 8.5e-6, 4.4e-6, 7.2e-6, 2.2e-3; closedTank 2.7e-6, 2.9e-8,
+# 1.8e-8, 1.2e-3; closedTankSkewed 1.4e-5, 1.2e-7, 9.8e-8, 7.5e-4 (x3).
 _CEILINGS = {
-    "damBreak": {"alpha.water": 1.8e-5, "p_rgh": 1.4e-5, "p": 2.2e-5, "U": 6.5e-3},
-    "closedTank": {"alpha.water": 9.3e-6, "p_rgh": 1.1e-7, "p": 5.4e-8, "U": 3.6e-3},
-    "closedTankSkewed": {"alpha.water": 1.2e-4, "p_rgh": 1.1e-6, "p": 4.7e-7, "U": 2.2e-3},
+    "damBreak": {"alpha.water": 2.6e-5, "p_rgh": 1.3e-5, "p": 2.2e-5, "U": 6.6e-3},
+    "closedTank": {"alpha.water": 8.1e-6, "p_rgh": 8.7e-8, "p": 5.4e-8, "U": 3.5e-3},
+    "closedTankSkewed": {"alpha.water": 4.1e-5, "p_rgh": 3.5e-7, "p": 3.0e-7, "U": 2.2e-3},
 }
-_CPUS = ("Serial", "CPU")
 #: (case, ranks, executor)
 _RUNS = [
-    *((case, nprocs, executor) for case in _CASES for nprocs in (2, 4) for executor in _CPUS),
-    *((case, 2, "GPU") for case in _CASES),
+    (case, nprocs, executor)
+    for case in _CASES
+    for nprocs in (2, 4)
+    for executor in ("Serial", "CPU", "GPU")
 ]
+
+#: mpirun's bound for a GPU run: closedTankSkewed's 200 steps take 410 s on 4 ranks sharing
+#: the one device
+_GPU_TIMEOUT = 900
 
 # Measured at most 4.4e-3 (CoNum) and 7.1e-4 (interface CoNum) relative, over the 26 steps.
 _COURANT_RTOL = 1.5e-2
@@ -109,9 +128,9 @@ class _Pair:
     native_log: str
 
 
-def _simple(nprocs: int, n: str) -> Step:
-    """A ``simple`` decomposeParDict into *nprocs* subdomains, *n* along x, y and z."""
-    dictionary = {"numberOfSubdomains": nprocs, "method": "simple", "coeffs": {"n": n}}
+def _simple(nprocs: int, coeffs: dict[str, object]) -> Step:
+    """A ``simple`` decomposeParDict into *nprocs* subdomains with *coeffs* (n, transform)."""
+    dictionary = {"numberOfSubdomains": nprocs, "method": "simple", "coeffs": coeffs}
     return write("system/decomposeParDict", dictionary)
 
 
@@ -121,8 +140,8 @@ def _decomposed(pipeline: Pipeline, decomposition: Step, dest: Path) -> Path:
     return case
 
 
-def _run_parallel(command: list[str], case: Path, nprocs: int) -> str:
-    log = run_mpi(command, case, nprocs)
+def _run_parallel(command: list[str], case: Path, nprocs: int, timeout: int = 300) -> str:
+    log = run_mpi(command, case, nprocs, timeout)
     reconstruct(case)
     return log
 
@@ -141,7 +160,8 @@ def parallel_pair(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, in
             native[(name, nprocs)] = (case, _run_parallel(["interFoam", "-parallel"], case, nprocs))
         neon_pipeline = pipeline | patch("system/controlDict", executor=executor)
         neon = _decomposed(neon_pipeline, decomposition, root / "neon")
-        neon_log = _run_parallel([sys.executable, str(_DRIVER)], neon, nprocs)
+        timeout = _GPU_TIMEOUT if executor == "GPU" else 300
+        neon_log = _run_parallel([sys.executable, str(_DRIVER)], neon, nprocs, timeout)
         native_case, native_log = native[(name, nprocs)]
         label = f"{name}/{nprocs} ranks/{executor}"
         return _Pair(label, nprocs, neon, native_case, neon_log, native_log)
@@ -217,11 +237,13 @@ def _interface_cells(case: Path, time: str) -> int:
 def test_the_interface_crosses_processor_faces(
     parallel_pair: Callable[[str, int, str], _Pair], run: tuple[str, int, str], tmp_path: Path
 ) -> None:
-    """At some write time two ranks or more hold near-interface cells, each written by its rank."""
+    """At some write time after 0 every rank holds near-interface cells, written by itself."""
     pair = parallel_pair(*run)
     ranks = [rank_case(pair.neon, rank, tmp_path / f"rank{rank}") for rank in range(pair.nprocs)]
-    times = [time.name for time in get_time_directories(pair.neon)]
+    times = [time.name for time in get_time_directories(pair.neon) if float(time.name) > 0]
 
     holding = max(sum(_interface_cells(case, time) > 0 for case in ranks) for time in times)
 
-    assert holding >= 2, f"{pair.label}: the interface lies on {holding} rank(s) at most"
+    assert holding == pair.nprocs, (
+        f"{pair.label}: the interface lies on {holding} of {pair.nprocs} ranks at most"
+    )
