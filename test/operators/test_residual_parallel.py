@@ -12,8 +12,8 @@ in two along x by ``cases/split_x/decomposeParDict``; T and U are smooth, non-un
 fields written before decomposePar, so both runs read the same values.
 ``_residual_parallel_worker.py`` runs once serially and once under ``mpirun -np 2``,
 and the cells are matched by their centres. The tolerance is round-off: the sums run
-in another order on the ranks. Under MPI the GPU executor stages through host
-buffers, OpenMPI here is not CUDA-aware.
+in another order on the ranks. The GPU run sets no NEON_FORCE_HOST_BUFFER: NeoN has to
+detect by itself whether MPI can read device memory.
 """
 
 from __future__ import annotations
@@ -104,12 +104,9 @@ def _by_centre(dumps: list[Path]) -> np.ndarray:
 
 
 @pytest.mark.parametrize("executor", ["Serial", "CPU", "GPU"])
-def test_residual_on_two_ranks_equals_serial(
-    executor: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_residual_on_two_ranks_equals_serial(executor: str, tmp_path: Path) -> None:
     if executor == "GPU" and not backends.POOL.gpu_available():
         pytest.skip("no GPU executor available on this host")
-    monkeypatch.setenv("NEON_FORCE_HOST_BUFFER", "1")
     serial = (_case() | run(sys.executable, str(_WORKER), executor)).build_at(tmp_path / "serial")
     parallel = (
         _case()
