@@ -22,8 +22,8 @@ namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 // reused across correctors and time steps: on the device a new field costs an allocation.
 //
 // On processor faces the face operators interpolate like OpenFOAM's coupled patches, with the
-// neighbour rank's values from the processor slots of the fields, so the fields' boundary
-// conditions must be corrected. Those taking a RunTime need
+// neighbour rank's values from the ghost cells of the fields, so the fields' boundary
+// conditions must be corrected (which exchanges the ghost cells). Those taking a RunTime need
 // their fields on the runtime's mesh (std::invalid_argument otherwise) and executor.
 
 /* @brief Interface unit-normal flux nHatf = nHatfv & Sf.

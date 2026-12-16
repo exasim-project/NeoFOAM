@@ -170,8 +170,8 @@ TEST_CASE("Distributed PressureVelocityCoupling")
         //   1. Internal-face accumulation (`computeGradInternal`).
         //   2. Physical-boundary extrapolation via computeBoundaryGrad.
         //   3. Processor-boundary face accumulation (`computeProcGradBoundary`).
-        // Path (3) requires p.boundaryData().value() at the proc tail to hold
-        // the ghost cell value — populated by p.correctBoundaryConditions().
+        // Path (3) requires p's ghost cells to hold the neighbour cell value —
+        // exchanged by p.correctBoundaryConditions().
         // Mirror neoIcoFoam.cpp:140 where p.correctBoundaryConditions() is
         // called between the pressure solve and updateVelocity.
         //
