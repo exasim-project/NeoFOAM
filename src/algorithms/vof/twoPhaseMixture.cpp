@@ -8,8 +8,6 @@
 #include "NeoN/core/parallelAlgorithms.hpp"
 
 #include "NeoFOAM/algorithms/vof/twoPhaseMixture.hpp"
-#include "detail.hpp"
-#include "foamGeometry.hpp"
 
 #include "IOdictionary.H"
 #include "dimensionedScalar.H"
@@ -25,38 +23,6 @@ namespace
 
 using NeoN::localIdx;
 using NeoN::scalar;
-
-// Scalar.H's clamp(val, zero_one): NaN and the sign of zero pass through as in OpenFOAM.
-KOKKOS_INLINE_FUNCTION scalar clampZeroOne(scalar value)
-{
-    return (value < 0) ? 0 : (1 < value) ? 1 : value;
-}
-
-// incompressibleTwoPhaseMixture::calcNu and mu() on one value, in their evaluation order.
-KOKKOS_INLINE_FUNCTION scalar
-mixtureNu(scalar alpha1, scalar rho1, scalar nu1, scalar rho2, scalar nu2)
-{
-    const scalar limited = clampZeroOne(alpha1);
-    const scalar mu = limited * rho1 * nu1 + (scalar(1) - limited) * rho2 * nu2;
-    return mu / (limited * rho1 + (scalar(1) - limited) * rho2);
-}
-
-void multiplyValues(
-    const NeoN::Vector<scalar>& x,
-    const NeoN::Vector<scalar>& y,
-    NeoN::Vector<scalar>& out
-)
-{
-    const auto xv = x.view();
-    const auto yv = y.view();
-    auto ov = out.view();
-    NeoN::parallelFor(
-        out.exec(),
-        {0, out.size()},
-        NEON_LAMBDA(const localIdx i) { ov[i] = xv[i] * yv[i]; },
-        "twoPhase::multiply"
-    );
-}
 
 void mixtureDensityValues(
     const NeoN::Vector<scalar>& alpha1,
@@ -78,6 +44,7 @@ void mixtureDensityValues(
     );
 }
 
+// Kokkos::clamp passes NaN and the sign of zero through, as Scalar.H's clamp(val, zero_one) does.
 void mixtureViscosityValues(
     const NeoN::Vector<scalar>& alpha1,
     const TwoPhaseTransportProperties& p,
@@ -93,7 +60,11 @@ void mixtureViscosityValues(
     NeoN::parallelFor(
         nu.exec(),
         {0, nu.size()},
-        NEON_LAMBDA(const localIdx i) { n[i] = mixtureNu(a[i], rho1, nu1, rho2, nu2); },
+        NEON_LAMBDA(const localIdx i) {
+            const scalar limited = Kokkos::clamp(a[i], 0.0, 1.0);
+            const scalar mu = limited * rho1 * nu1 + (1.0 - limited) * rho2 * nu2;
+            n[i] = mu / (limited * rho1 + (1.0 - limited) * rho2);
+        },
         "twoPhase::mixtureViscosity"
     );
 }
@@ -172,59 +143,6 @@ void updateMixtureViscosity(
 {
     mixtureViscosityValues(alpha1.internalVector(), properties, nu.internalVector());
     mixtureViscosityValues(alpha1.boundaryData().value(), properties, nu.boundaryData().value());
-}
-
-void multiply(
-    const fvcc::VolumeField<scalar>& x,
-    const fvcc::VolumeField<scalar>& y,
-    fvcc::VolumeField<scalar>& out
-)
-{
-    multiplyValues(x.internalVector(), y.internalVector(), out.internalVector());
-    multiplyValues(x.boundaryData().value(), y.boundaryData().value(), out.boundaryData().value());
-}
-
-void multiply(
-    const fvcc::SurfaceField<scalar>& x,
-    const fvcc::SurfaceField<scalar>& y,
-    fvcc::SurfaceField<scalar>& out
-)
-{
-    multiplyValues(x.internalVector(), y.internalVector(), out.internalVector());
-    multiplyValues(x.boundaryData().value(), y.boundaryData().value(), out.boundaryData().value());
-}
-
-void linearInterpolate(
-    RunTime& rt,
-    const fvcc::VolumeField<scalar>& vf,
-    fvcc::SurfaceField<scalar>& out
-)
-{
-    const auto& mesh = vf.mesh();
-    if (mesh.nProcBoundaryFaces() > 0)
-    {
-        throw std::runtime_error("linearInterpolate: coupled (processor) patches are not supported"
-        );
-    }
-    const auto weights = foamGeometry(rt, mesh).weights.view();
-    const auto own = mesh.faceOwners().view();
-    const auto nei = mesh.faceNeighbors().view();
-    const auto vI = vf.internalVector().view();
-    auto oI = out.internalVector().view();
-    NeoN::parallelFor(
-        vf.exec(),
-        {0, mesh.nInternalFaces()},
-        NEON_LAMBDA(const localIdx f) { oI[f] = faceValue(weights[f], vI[own[f]], vI[nei[f]]); },
-        "twoPhase::linearInterpolate"
-    );
-    const auto vB = vf.boundaryData().value().view();
-    auto oB = out.boundaryData().value().view();
-    NeoN::parallelFor(
-        vf.exec(),
-        {0, mesh.nBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) { oB[bf] = vB[bf]; },
-        "twoPhase::linearInterpolateBoundary"
-    );
 }
 
 } // namespace NeoFOAM
