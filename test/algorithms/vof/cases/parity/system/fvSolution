@@ -10,40 +10,19 @@ FoamFile
     version     2.0;
     format      ascii;
     class       dictionary;
-    object      setFieldsDict;
+    object      fvSolution;
 }
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
-#include "sphereCentre"
-
-defaultFieldValues
-(
-    volScalarFieldValue alpha 0
-    volScalarFieldValue alphaFixed 0
-    volScalarFieldValue alphaFixedShifted 0
-);
-
-regions
-(
-    sphereToCell
+// Nothing is solved implicitly. MULES reads its limiter controls from the solver
+// entry of the limited field.
+solvers
+{
+    "alpha.*"
     {
-        origin  $origin;
-        radius  0.3;
-        fieldValues
-        (
-            volScalarFieldValue alpha 1
-            volScalarFieldValue alphaFixed 1
-        );
+        nLimiterIter    3;
+        cAlpha          1;
     }
-    sphereToCell
-    {
-        origin  $shiftedOrigin;
-        radius  0.3;
-        fieldValues
-        (
-            volScalarFieldValue alphaFixedShifted 1
-        );
-    }
-);
+}
 
 // ************************************************************************* //

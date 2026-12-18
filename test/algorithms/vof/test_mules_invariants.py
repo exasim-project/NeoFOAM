@@ -3,59 +3,51 @@
 
 """Physical invariants of the NeoFOAM MULES explicit solve: boundedness and mass conservation.
 
-The ``sharpSphere`` case's sphere is advected by the uniform translation. MULES
-bounds alpha only for a divergence-free flux; with zeroGradient walls only the
-uniform field gives one (the rotation's wall fluxes do not close), and a
-fixedValue patch at an outflow removes alpha the cell does not hold, so these
-tests use the zeroGradient ``alpha``.
+MULES bounds alpha only for a divergence-free flux, which zeroGradient walls give only for
+the uniform translation; ``alpha`` because a fixedValue patch at an outflow removes alpha
+the cell does not hold.
 """
 
 from __future__ import annotations
 
-from typing import Callable
-
 import numpy as np
 import pytest
 
-from ._parity_backends import _Simulation, _use_velocity, nb
-from .conftest import EXECUTORS, MESH_NAMES
+from .conftest import EXECUTORS, Workers, variants_on_meshes
 
-DELTA_T = 0.02  # Courant number below 0.3 on all meshes for |U| <= 0.75
+# deltaT 0.02: Courant number below 0.3 on all meshes
+_STEP = {"field": "alpha", "velocity": "UTranslation", "delta_t": 0.02, "n_corr": 1}
+
+MESHES = variants_on_meshes([()], representatives=[()])
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh", MESH_NAMES)
-def test_mules_explicit_solve_stays_bounded(
-    parity_simulation: Callable[[str, str], _Simulation], mesh: str, executor: str
-) -> None:
-    sim = parity_simulation(mesh, executor)
-    _use_velocity(sim, rotate=False)
+@pytest.mark.parametrize("mesh", MESHES)
+def test_mules_explicit_solve_stays_bounded(workers: Workers, mesh: str, executor: str) -> None:
+    _, neon = workers(mesh, executor)
 
-    result = nb.mules.explicit_solve(sim.field("alpha"), DELTA_T, 1.0, 20)
+    result = neon.evaluate("mules_explicit", **_STEP, n_steps=20)
 
-    # No clamping anywhere. MULES with the default nLimiterIter = 3 does not fully
-    # converge its limiter: OpenFOAM itself undershoots by ~4e-8 here (the
-    # "translation" parity case reproduces it), far below the jump of 1.
+    # OpenFOAM itself undershoots by ~4e-8: nLimiterIter = 3 does not converge the limiter
     assert result.min() >= -1e-6, f"{mesh}/{executor}: min {result.min()}"
     assert result.max() <= 1.0 + 1e-6, f"{mesh}/{executor}: max {result.max()}"
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh", MESH_NAMES)
-def test_mules_explicit_solve_conserves_mass(
-    parity_simulation: Callable[[str, str], _Simulation], mesh: str, executor: str
-) -> None:
+@pytest.mark.parametrize("mesh", MESHES)
+def test_mules_explicit_solve_conserves_mass(workers: Workers, mesh: str, executor: str) -> None:
     """One step: the wall cells hold alpha = 0, so no alpha crosses the walls."""
-    sim = parity_simulation(mesh, executor)
-    _use_velocity(sim, rotate=False)
-    alpha = sim.field("alpha")
-    volumes = sim.mesh.cell_volumes
-    mass = np.sum(volumes * np.asarray(alpha))
+    openfoam, neon = workers(mesh, executor)
+    volumes = openfoam.evaluate("volumes")
+    initial = neon.evaluate("mules_explicit", **_STEP, n_steps=0)
 
-    result = nb.mules.explicit_solve(alpha, DELTA_T, 1.0, 1)
+    result = neon.evaluate("mules_explicit", **_STEP, n_steps=1)
 
-    # relative only: the sphere's mass is O(0.1), never 0; 1e-13 covers the round-off of
-    # summing up to 8000 cell masses
+    # 1e-13 covers the round-off of summing up to 8000 cell masses
     np.testing.assert_allclose(
-        np.sum(volumes * result), mass, rtol=1e-13, atol=0.0, err_msg=f"{mesh}/{executor}"
+        np.sum(volumes * result),
+        np.sum(volumes * initial),
+        rtol=1e-13,
+        atol=0.0,
+        err_msg=f"{mesh}/{executor}",
     )
