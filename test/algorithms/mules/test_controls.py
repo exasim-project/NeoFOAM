@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""``read_mules_alpha_controls``: the typed MULES controls of an alpha solver dict.
+"""The typed MULES controls of an alpha solver dict, and the off-centring of ``ddt(alpha)``.
 
 The case is the ``system/fvSolution`` of ``incompressibleVoF``'s damBreak template, interFoam's
 damBreak, whose alpha dict is the regex key ``"alpha.water.*"`` (``nAlphaCorr 2``,
@@ -12,6 +12,9 @@ copy with casebuild's ``patch``. The expected values are OpenFOAM's:
 requires ``cAlpha``, ``MULESTemplates.C`` defaults ``boundaryExtremaCoeff`` to ``extremaCoeff``,
 and the rest default to 0, ``no`` or MULES' ``nLimiterIter 3``. The declared
 ``MulesAlphaControlsConfig`` loads the same regex key and starts the case wizard.
+
+``alpha_ddt_off_centring`` takes the values a case would supply, so its decision table needs no
+mesh; ``test_mules.py`` of ``incompressibleVoF`` covers the live ``system/fvSchemes`` read.
 """
 
 from pathlib import Path
@@ -20,8 +23,8 @@ import pytest
 from solver.incompressibleVoF.dam_break import alpha_controls
 
 from neofoam.algorithms.mules import (
-    AlphaControls,
     MulesAlphaControlsConfig,
+    alpha_ddt_off_centring,
     read_mules_alpha_controls,
 )
 from neofoam.tooling.casebuild import Pipeline, Step, empty, from_template, patch
@@ -35,38 +38,40 @@ def _without(*keys: str) -> Step:
     return patch("system/fvSolution", remove=[f"{_ALPHA}.{key}" for key in keys])
 
 
-# damBreak's values of the keys a variant does not change.
-_DAMBREAK = {"cAlpha": 1.0, "nLimiterIter": 5}
+# Every key damBreak sets, or leaves at its default.
+_DAMBREAK = {
+    "nAlphaCorr": 2,
+    "nAlphaSubCycles": 1,
+    "cAlpha": 1.0,
+    "MULESCorr": True,
+    "alphaApplyPrevCorr": False,
+    "nLimiterIter": 5,
+    "extremaCoeff": 0.0,
+    "boundaryExtremaCoeff": 0.0,
+    "nAlphaSmoothCurvature": 0,
+}
 
-ACCEPTED: dict[str, tuple[Pipeline | Step, AlphaControls, dict[str, float]]] = {
-    "damBreak": (empty(), AlphaControls(2, 1, True, False), _DAMBREAK),
-    "defaults": (
-        _without("MULESCorr", "nLimiterIter"),
-        AlphaControls(2, 1, False, False),
-        {"cAlpha": 1.0, "nLimiterIter": 3, "boundaryExtremaCoeff": 0.0, "nAlphaSmoothCurvature": 0},
-    ),
-    "alphaApplyPrevCorr": (
-        alpha_controls(alphaApplyPrevCorr="yes"),
-        AlphaControls(2, 1, True, True),
-        _DAMBREAK,
-    ),
+#: The edits, and the values in which the controls then differ from damBreak's.
+ACCEPTED: dict[str, tuple[Pipeline | Step, dict[str, float]]] = {
+    "damBreak": (empty(), {}),
+    "defaults": (_without("MULESCorr", "nLimiterIter"), {"MULESCorr": False, "nLimiterIter": 3}),
+    "alphaApplyPrevCorr": (alpha_controls(alphaApplyPrevCorr="yes"), {"alphaApplyPrevCorr": True}),
     # DTCHull's explicit zero: no compression term to implement.
-    "icAlpha_zero": (alpha_controls(icAlpha=0), AlphaControls(2, 1, True, False), _DAMBREAK),
+    "icAlpha_zero": (alpha_controls(icAlpha=0), {}),
     "boundaryExtremaCoeff_from_extremaCoeff": (
         alpha_controls(extremaCoeff=0.5),
-        AlphaControls(2, 1, True, False),
-        {**_DAMBREAK, "extremaCoeff": 0.5, "boundaryExtremaCoeff": 0.5},
+        {"extremaCoeff": 0.5, "boundaryExtremaCoeff": 0.5},
     ),
     "boundaryExtremaCoeff_set": (
         alpha_controls(extremaCoeff=0.5, boundaryExtremaCoeff=0.2),
-        AlphaControls(2, 1, True, False),
-        {**_DAMBREAK, "extremaCoeff": 0.5, "boundaryExtremaCoeff": 0.2},
+        {"extremaCoeff": 0.5, "boundaryExtremaCoeff": 0.2},
     ),
     "nAlphaSmoothCurvature": (
         alpha_controls(nAlphaSmoothCurvature=2),
-        AlphaControls(2, 1, True, False),
-        {**_DAMBREAK, "nAlphaSmoothCurvature": 2},
+        {"nAlphaSmoothCurvature": 2},
     ),
+    # MULESCorr is a Foam::Switch: every spelling OpenFOAM accepts reads as on.
+    **{f"MULESCorr_{on}": (alpha_controls(MULESCorr=on), {}) for on in ("y", "t", "on", "true")},
 }
 
 INCOMPLETE: dict[str, tuple[Step, type[Exception], str]] = {
@@ -93,13 +98,12 @@ def _case_with(edits: Pipeline | Step, tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("name", list(ACCEPTED))
 def test_read_mules_alpha_controls_returns_the_case_controls(name: str, tmp_path: Path) -> None:
-    edits, loop_controls, values = ACCEPTED[name]
+    edits, changed = ACCEPTED[name]
     case = _case_with(edits, tmp_path)
 
     controls = read_mules_alpha_controls("alpha.water", case)
 
-    assert controls.loop_controls() == loop_controls
-    assert {key: getattr(controls, key) for key in values} == values
+    assert {key: getattr(controls, key) for key in _DAMBREAK} == {**_DAMBREAK, **changed}
 
 
 @pytest.mark.parametrize("name", list(INCOMPLETE))
@@ -119,6 +123,12 @@ def test_read_mules_alpha_controls_refuses_extra_compression(name: str, tmp_path
         read_mules_alpha_controls("alpha.water", case)
 
 
+def test_read_mules_alpha_controls_refuses_a_phase_without_a_solver_dict() -> None:
+    """``"alpha.water.*"`` does not answer for another phase."""
+    with pytest.raises(KeyError, match="alpha.oil"):
+        read_mules_alpha_controls("alpha.oil", _DAM_BREAK)
+
+
 def test_declared_controls_load_from_the_regex_key() -> None:
     controls = MulesAlphaControlsConfig.load(case_dir=_DAM_BREAK).alpha_water
 
@@ -128,7 +138,9 @@ def test_declared_controls_load_from_the_regex_key() -> None:
 def test_declared_controls_starter_is_a_valid_dict() -> None:
     starter = MulesAlphaControlsConfig.model_validate(MulesAlphaControlsConfig.form_defaults())
 
-    assert starter.alpha_water.loop_controls() == AlphaControls(1, 1, False, False)
+    controls = starter.alpha_water
+    assert (controls.nAlphaCorr, controls.nAlphaSubCycles) == (1, 1)
+    assert (controls.MULESCorr, controls.alphaApplyPrevCorr) == (False, False)
 
 
 def test_declared_controls_validate_their_own_dump() -> None:
@@ -138,3 +150,52 @@ def test_declared_controls_validate_their_own_dump() -> None:
     revalidated = MulesAlphaControlsConfig.model_validate(loaded.model_dump())
 
     assert revalidated == loaded
+
+
+@pytest.mark.parametrize(
+    "scheme_name, scheme_coefficient, n_alpha_sub_cycles, after_first_time_step, expected",
+    [
+        pytest.param("Euler", 0.0, 1, True, 0.0, id="Euler"),
+        pytest.param("localEuler", 0.0, 1, True, 0.0, id="localEuler"),
+        # An Euler ddt(alpha) is never off-centred, so sub-cycling it is fine.
+        pytest.param("Euler", 0.0, 4, True, 0.0, id="Euler_sub_cycled"),
+        pytest.param("CrankNicolson", 0.5, 1, True, 0.5, id="CrankNicolson"),
+        pytest.param("CrankNicolson", 0.9, 1, True, 0.9, id="CrankNicolson_0_9"),
+        # No old-time alpha flux to off-centre against yet.
+        pytest.param("CrankNicolson", 0.5, 1, False, 0.0, id="CrankNicolson_first_step"),
+    ],
+)
+def test_alpha_ddt_off_centring_of_a_supported_scheme(
+    scheme_name: str,
+    scheme_coefficient: float,
+    n_alpha_sub_cycles: int,
+    after_first_time_step: bool,
+    expected: float,
+) -> None:
+    """ocCoeff is the scheme's coefficient only once Crank-Nicolson has started."""
+    assert (
+        alpha_ddt_off_centring(
+            scheme_name, scheme_coefficient, n_alpha_sub_cycles, after_first_time_step
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments, message",
+    [
+        # The combination interFoam calls a FatalError, not something to approximate.
+        pytest.param(
+            ("CrankNicolson", 0.5, 2, True), "Sub-cycling is not supported", id="sub_cycled_CN"
+        ),
+        # ``backward`` parses and runs elsewhere, but MULES has no branch for it.
+        pytest.param(
+            ("backward", 0.0, 1, True), "only Euler and CrankNicolson", id="unsupported_scheme"
+        ),
+    ],
+)
+def test_alpha_ddt_off_centring_rejects_what_mules_has_no_branch_for(
+    arguments: tuple[str, float, int, bool], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        alpha_ddt_off_centring(*arguments)

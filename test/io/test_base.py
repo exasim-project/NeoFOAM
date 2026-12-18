@@ -18,7 +18,7 @@ from pathlib import Path
 import pybFoam as pyf
 import pytest
 
-from neofoam.algorithms.mules import AlphaControlsConfig
+from neofoam.algorithms.mules import MulesAlphaControls
 from neofoam.foam.algorithm_configs import PisoAlgorithmConfig
 from neofoam.framework.solver.configurations import configurations
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
@@ -116,8 +116,10 @@ _DICTIONARY = _CASES / "dictionary"
 
 def test_load_subdict_resolves_a_regex_key_through_pybfoam() -> None:
     # "alpha.water.*" in the file answers for alpha.water, as OpenFOAM's lookup does.
-    controls = AlphaControlsConfig.load(case_dir=_DICTIONARY, subdict=("solvers", "alpha.water"))
-    assert (controls.nAlphaCorr, controls.MULESCorr, controls.nAlphaSubCycles) == (2, True, 1)
+    controls = MulesAlphaControls.load(
+        case_dir=_DICTIONARY, file="system/fvSolution", subdict=("solvers", "alpha.water")
+    )
+    assert (controls.nAlphaCorr, controls.MULESCorr, controls.nAlphaSubCycles) == (2, True, 3)
 
 
 def test_load_subdict_overrides_the_registered_subdict() -> None:
@@ -127,4 +129,6 @@ def test_load_subdict_overrides_the_registered_subdict() -> None:
 
 def test_load_subdict_missing_block_raises_key_error() -> None:
     with pytest.raises(KeyError):
-        AlphaControlsConfig.load(case_dir=_DICTIONARY, subdict=("solvers", "alpha.oil"))
+        MulesAlphaControls.load(
+            case_dir=_DICTIONARY, file="system/fvSolution", subdict=("solvers", "alpha.oil")
+        )

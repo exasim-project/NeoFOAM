@@ -4,7 +4,7 @@
 """``NeoNMulesOps`` keeps ``phi.oldTime()`` and ``alpha1.oldTime()`` as OpenFOAM does.
 
 ``_old_time_worker.py`` drives a backend's ops through fixed sequences on the
-meshed ``discUniformFlow`` case, writing ``phi = k*phi0`` and
+disc case of the advection tests, writing ``phi = k*phi0`` and
 ``alpha1 = k*alpha0`` with literal factors ``k``. The openfoam backend runs
 OpenFOAM's own ``GeometricField::storeOldTimes`` and ``subCycleField``, so it
 pins the expected factors to OpenFOAM; the neon backend must give the same.
@@ -28,7 +28,6 @@ per process: each backend runs in its own worker.
 from __future__ import annotations
 
 import functools
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -37,9 +36,8 @@ import pytest
 from _helpers import run_worker
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import from_template, run
+from ..vof._disc_case import disc_case
 
-CASE = Path(__file__).parents[1] / "vof" / "cases" / "discUniformFlow"
 WORKER = Path(__file__).parent / "_old_time_worker.py"
 
 CRANK_NICOLSON_FACTORS = [3.0, 5.0, 9.0]
@@ -51,9 +49,7 @@ _Probes = Callable[[str], dict[str, np.ndarray]]
 @pytest.fixture(scope="module")
 def probes(tmp_path_factory: pytest.TempPathFactory) -> _Probes:
     """Each backend's worker run once per module, in one meshed copy of the case."""
-    case = (
-        from_template(CASE) | run(str(Path(sys.executable).with_name("neofoam")), "preprocess", ".")
-    ).build_at(tmp_path_factory.mktemp("oldTime") / "case")
+    case = disc_case().build_at(tmp_path_factory.mktemp("oldTime") / "case")
 
     @functools.cache
     def run_backend(backend: str) -> dict[str, np.ndarray]:

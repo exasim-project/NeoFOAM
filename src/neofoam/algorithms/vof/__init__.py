@@ -8,7 +8,6 @@ from .advection import (
     AlphaTransport,
     FluxModulation,
     advect,
-    advect_in_subprocess,
     create_transport,
     run_time_loop,
 )
@@ -18,7 +17,6 @@ __all__ = [
     "AlphaTransport",
     "FluxModulation",
     "advect",
-    "advect_in_subprocess",
     "create_transport",
     "run_time_loop",
 ]

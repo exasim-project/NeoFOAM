@@ -14,13 +14,17 @@ import pytest
 from numpy.testing import assert_allclose
 
 from neofoam.algorithms.vof import FluxModulation
+from neofoam.tooling.casebuild import empty, write
 
-CASES = Path(__file__).parent / "cases"
 
-
-def test_flux_modulation_spiralling_reversed_factors(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_flux_modulation_spiralling_reversed_factors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Each step's ``phi/phi0`` is the mid-step cosine, sign-flipped from ``reverseTime`` on."""
-    monkeypatch.chdir(CASES / "spirallingReversedFlow")
+    modulated = {"isoAdvector": {"spirallingFlow": 3, "reverseTime": 1}}
+    monkeypatch.chdir(
+        (empty() | write("system/fvSolution", modulated)).build_at(tmp_path / "case").path
+    )
     modulation = FluxModulation.read()
     assert modulation is not None
 
@@ -31,12 +35,15 @@ def test_flux_modulation_spiralling_reversed_factors(monkeypatch: pytest.MonkeyP
         [0.96592582628906829, -0.25881904510252076, 0.25881904510252076],
         rtol=0,
         atol=1e-15,
-        err_msg="spirallingReversedFlow",
     )
 
 
-def test_flux_modulation_absent_without_isoAdvector_dict(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_flux_modulation_absent_without_isoAdvector_dict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A case without the dict keeps its flux constant."""
-    monkeypatch.chdir(CASES / "discUniformFlow")
+    monkeypatch.chdir(
+        (empty() | write("system/fvSolution", {"solvers": {}})).build_at(tmp_path / "case").path
+    )
 
     assert FluxModulation.read() is None

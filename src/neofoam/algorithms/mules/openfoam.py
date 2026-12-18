@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""MULES on pybFoam fields: ``alphaEqn.H`` primitives, controls and :class:`OpenFOAMMulesOps`."""
+"""MULES on pybFoam fields: :class:`OpenFOAMMulesOps` and the alpha sub-cycle."""
 
 from __future__ import annotations
 
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any, Protocol
 
 import pybFoam as pyf
@@ -15,31 +14,12 @@ import pybFoam.fvm as fvm
 from pybFoam import Info, fvc, surfaceScalarField, volScalarField
 from pybFoam import mules as mules_lib
 
-from neofoam.io import OF, BaseConfig, IOStrategy, Label, Switch, mentions
+from .equation import AlphaFields
 
-from .equation import AlphaControls, PhaseFractions
-
-__all__ = [
-    "AlphaControlsConfig",
-    "InterfaceProtocol",
-    "OpenFOAMMulesOps",
-    "alpha_ddt_off_centring",
-    "alpha_phase_flux",
-    "alpha_sub_cycle",
-    "crank_nicolson_flux",
-    "interface_compression_velocity",
-    "mules_implicit_predictor",
-    "read_alpha_controls",
-    "read_alpha_ddt_off_centring",
-]
+__all__ = ["InterfaceProtocol", "OpenFOAMMulesOps", "alpha_sub_cycle"]
 
 _ALPHA_SCHEME = "div(phi,alpha)"
 _ALPHAR_SCHEME = "div(phirb,alpha)"
-_ALPHA_DDT = "ddt(alpha)"
-# The ddt schemes alphaEqn.H integrates as Euler; incompressibleVoF's rhoPhi branches on them too.
-EULER_DDT_SCHEMES = ("Euler", "localEuler")
-# alphaEqn.H's optional phic contributions, which need the velocity field.
-_UNSUPPORTED_COMPRESSION = ("icAlpha", "scAlpha")
 
 
 class InterfaceProtocol(Protocol):
@@ -56,135 +36,6 @@ class InterfaceProtocol(Protocol):
     def cAlpha(self) -> float: ...
     def nHatf(self) -> surfaceScalarField: ...
     def correct(self) -> None: ...
-
-
-@IOStrategy(OF("system/fvSolution", subdict="solvers"))
-class AlphaControlsConfig(BaseConfig):
-    """The alpha-equation controls of a ``solvers`` "alpha.*" block, with interFoam's defaults.
-
-    Read per alpha field (``AlphaControlsConfig.load(subdict=("solvers", alpha_name))``)
-    rather than from a fixed sub-dict, because the block is named after the phase and
-    usually matched by a regex key (``"alpha.water.*"``). Not declared on a model:
-    the per-spec ``fvSolution`` slice already round-trips the block.
-    :func:`read_alpha_controls` turns it into the :class:`AlphaControls` the loop takes.
-    """
-
-    nAlphaCorr: Label = 1
-    nAlphaSubCycles: Label = 1
-    MULESCorr: Switch = False
-    alphaApplyPrevCorr: Switch = False
-    # alphaEqn.H's isotropic and shear compression, which need U; only 0 is supported.
-    icAlpha: float = 0.0
-    scAlpha: float = 0.0
-
-
-def read_alpha_controls(alpha_name: str) -> AlphaControls:
-    """Read the alpha solver controls of ``alpha_name`` from ``system/fvSolution``.
-
-    Re-read on every alpha solve — faithful to alphaEqn.H, which pulls the
-    controls from ``mesh.solverDict`` each time step (runTimeModifiable).
-    Absent dicts/keys fall back to the interFoam defaults with a logged notice;
-    an unreadable ``system/fvSolution`` raises, and a malformed value raises
-    ``ValidationError``.
-    A nonzero ``icAlpha`` or ``scAlpha`` (``alphaEqn.H``'s isotropic and shear
-    compression, which need ``U``) raises ``NotImplementedError``.
-    The lookup regex-matches the OpenFOAM solver keys (damBreak: ``"alpha.water.*"``).
-
-    Example::
-
-        controls = read_alpha_controls("alpha.water")
-    """
-    defaults = AlphaControls(1, 1, False, False)
-    fv_solution = Path("system/fvSolution")
-    if not mentions(fv_solution, {("solvers",)}):
-        Info("read_alpha_controls: no 'solvers' dict in fvSolution; using defaults.")
-        return defaults
-    if not mentions(fv_solution, {("solvers", alpha_name)}):
-        Info(f"read_alpha_controls: no '{alpha_name}' solver dict; using defaults.")
-        return defaults
-    controls = AlphaControlsConfig.load(subdict=("solvers", alpha_name))
-    for key in _UNSUPPORTED_COMPRESSION:
-        if getattr(controls, key) != 0.0:
-            raise NotImplementedError(
-                f"solvers/{alpha_name}/{key} is nonzero, but the MULES alpha equation "
-                "implements only the standard cAlpha compression"
-            )
-    return AlphaControls(
-        controls.nAlphaCorr,
-        controls.nAlphaSubCycles,
-        controls.MULESCorr,
-        controls.alphaApplyPrevCorr,
-    )
-
-
-def alpha_ddt_off_centring(
-    scheme_name: str,
-    scheme_coefficient: float,
-    n_alpha_sub_cycles: int,
-    after_first_time_step: bool,
-) -> float:
-    """``ocCoeff`` of ``alphaEqn.H`` for an already-read ``ddt(alpha)`` scheme.
-
-    The decision table on its own, so it can be exercised without a mesh; use
-    ``read_alpha_ddt_off_centring`` to get the inputs from a live case. 0 means
-    "integrate exactly as Euler". Raises for the configurations native rejects.
-
-    >>> alpha_ddt_off_centring("CrankNicolson", 0.5, 1, True)
-    0.5
-    """
-    if scheme_name in EULER_DDT_SCHEMES:
-        return 0.0
-    if scheme_name != "CrankNicolson":
-        raise ValueError(
-            f"ddtSchemes/{_ALPHA_DDT} is '{scheme_name}': only Euler and "
-            "CrankNicolson ddt schemes are supported for the alpha equation."
-        )
-    if n_alpha_sub_cycles > 1:
-        raise ValueError(
-            "Sub-cycling is not supported with the CrankNicolson ddt scheme "
-            f"(nAlphaSubCycles = {n_alpha_sub_cycles})."
-        )
-    # The scheme needs an old-time alpha flux it does not have yet, so the first
-    # step of a fresh run is integrated with Euler.
-    return scheme_coefficient if after_first_time_step else 0.0
-
-
-def read_alpha_ddt_off_centring(mesh: pyf.fvMesh, n_alpha_sub_cycles: int) -> float:
-    """``ocCoeff`` for the alpha equation, read from the case's ``system/fvSchemes``.
-
-    Re-read on every alpha solve, as alphaEqn.H does: the ``CrankNicolson``
-    coefficient may be a ``Function1`` of time. A restart is treated as a fresh
-    start — ``alphaPhi0.<phase>`` is neither written nor read here. Use
-    :func:`alpha_ddt_off_centring` when the scheme is already known.
-
-    Example::
-
-        oc_coeff = read_alpha_ddt_off_centring(mesh, controls.n_alpha_sub_cycles)
-    """
-    scheme_name, scheme_coefficient = mesh.ddtSchemeInfo(pyf.Word(_ALPHA_DDT))
-    runtime = mesh.time()
-    return alpha_ddt_off_centring(
-        scheme_name,
-        scheme_coefficient,
-        n_alpha_sub_cycles,
-        runtime.timeIndex() > runtime.startTimeIndex() + 1,
-    )
-
-
-def crank_nicolson_flux(phi: surfaceScalarField, oc_coeff: float) -> surfaceScalarField:
-    """The off-centred volumetric flux ``phiCN`` the alpha equation advects with.
-
-    At ``ocCoeff == 0`` ``phi`` is returned unchanged, so the Euler path never
-    reads ``phi``'s old-time slot — doing so would roll it where native does not.
-
-    Example::
-
-        phi_cn = crank_nicolson_flux(phi, oc_coeff)
-    """
-    if oc_coeff <= 0:
-        return phi
-    cn_coeff = 1.0 / (1.0 + oc_coeff)
-    return surfaceScalarField(pyf.Word("phiCN"), cn_coeff * phi + (1.0 - cn_coeff) * phi.oldTime())
 
 
 @contextmanager
@@ -232,92 +83,6 @@ def alpha_sub_cycle(alpha1: volScalarField, n_alpha_sub_cycles: int) -> Iterator
         alpha1_old.setTimeIndex(runtime.timeIndex())
 
 
-def interface_compression_velocity(
-    interface: InterfaceProtocol, phi: surfaceScalarField
-) -> surfaceScalarField:
-    """phic = cAlpha * |phi / magSf|, with non-coupled boundary faces zeroed.
-
-    Mirrors the ``phic`` block at the top of ``alphaEqn.H``.  The boundary
-    zeroing is done in Python via ``fvPatch.coupled()``.
-
-    Example::
-
-        phic = interface_compression_velocity(mixture, phi)
-    """
-    mesh = phi.mesh()
-    phic = surfaceScalarField(pyf.Word("phic"), interface.cAlpha() * pyf.mag(phi / mesh.magSf()))
-    # Index access (fvPatch by reference) — the fvBoundaryMesh iterator returns
-    # fvPatch by value, which is invalid for the abstract fvPatch base.
-    boundary = mesh.boundary()
-    for i in range(len(boundary)):
-        patch = boundary[i]
-        if not patch.coupled():
-            name = str(patch.name())
-            phic[name] = pyf.scalarField([0.0] * len(phic[name]))
-    return phic
-
-
-def alpha_phase_flux(
-    phi: surfaceScalarField,
-    phases: PhaseFractions,
-    phic: surfaceScalarField,
-    interface: InterfaceProtocol,
-    alphaPhiUn: surfaceScalarField,
-) -> surfaceScalarField:
-    """Scheme-based phase flux with interface compression (``alphaPhiUn``).
-
-    alphaPhiUn = fvc::flux(phi, alpha1, alphaScheme)
-               + fvc::flux(-fvc::flux(-phir, alpha2, alpharScheme),
-                            alpha1, alpharScheme)
-    with phir = phic * interface.nHatf().
-
-    Composed from ``fvc.flux(phi, field, key=...)`` (by-name fvSchemes lookup).
-    The negated intermediate fluxes are materialised into ``surfaceScalarField``
-    (values unchanged) so they satisfy the ``fvc.flux`` surface-field
-    first-argument overload.
-
-    Writes into the persistent ``alphaPhiUn`` (registered once by
-    createAlphaFluxes.H) via ``.assign``: a same-named local would deregister it
-    on return.
-
-    Example::
-
-        alpha_phase_flux(phi, PhaseFractions(alpha1, alpha2), phic, mixture, alpha_phi_un)
-    """
-    phir = surfaceScalarField(pyf.Word("phir"), phic * interface.nHatf())
-    neg_phir = surfaceScalarField(pyf.Word("negPhir"), -phir)
-    phir_flux = surfaceScalarField(
-        pyf.Word("phirFlux"), fvc.flux(neg_phir, phases.alpha2, key=_ALPHAR_SCHEME)
-    )
-    neg_phir_flux = surfaceScalarField(pyf.Word("negPhirFlux"), -phir_flux)
-    alphaPhiUn.assign(
-        fvc.flux(phi, phases.alpha1, key=_ALPHA_SCHEME)
-        + fvc.flux(neg_phir_flux, phases.alpha1, key=_ALPHAR_SCHEME)
-    )
-    return alphaPhiUn
-
-
-def mules_implicit_predictor(
-    alpha1: volScalarField, phi_cn: surfaceScalarField
-) -> surfaceScalarField:
-    """Implicit upwind predictor for the MULESCorr branch.
-
-    Modifies ``alpha1`` in-place and returns the upwind face flux
-    (``talphaPhi1UD``). Both schemes are inline specs rather than fvSchemes
-    lookups because alphaEqn.H hardcodes them: the predictor stays Euler even
-    under a CrankNicolson ``ddt(alpha)`` (``phiCN`` carries the off-centring).
-
-    Example::
-
-        alpha_phi_upwind = mules_implicit_predictor(alpha1, phi_cn)
-    """
-    alpha1_eqn = pyf.fvScalarMatrix(
-        fvm.ddt(alpha1, scheme="Euler") + fvm.div(phi_cn, alpha1, scheme="Gauss upwind")
-    )
-    alpha1_eqn.solve()
-    return surfaceScalarField(pyf.Word("alphaPhi1UD"), alpha1_eqn.flux())
-
-
 class OpenFOAMMulesOps:
     """:class:`~neofoam.algorithms.mules.MulesOps` on pybFoam fields.
 
@@ -332,29 +97,61 @@ class OpenFOAMMulesOps:
     Example::
 
         ops = OpenFOAMMulesOps(alpha1, mixture)
-        alpha_eqn(ops, PhaseFractions(alpha1, alpha2), VolumetricFlux(phi, phi), controls, fluxes)
+        alpha_eqn(ops, AlphaFields(alpha1, un, phi10, alpha2), VolumetricFlux(phi, phi), controls)
     """
 
     def __init__(self, alpha1: volScalarField, interface: InterfaceProtocol) -> None:
         self._alpha1 = alpha1
         self._interface = interface
 
+    def crank_nicolson_flux(self, phi: surfaceScalarField, oc_coeff: float) -> surfaceScalarField:
+        # Euler must not read phi's old-time slot: that would roll it where native does not.
+        if oc_coeff <= 0:
+            return phi
+        cn_coeff = 1.0 / (1.0 + oc_coeff)
+        return surfaceScalarField(
+            pyf.Word("phiCN"), cn_coeff * phi + (1.0 - cn_coeff) * phi.oldTime()
+        )
+
     def compression_velocity(self, phi: surfaceScalarField) -> surfaceScalarField:
-        return interface_compression_velocity(self._interface, phi)
+        mesh = phi.mesh()
+        phic = surfaceScalarField(
+            pyf.Word("phic"), self._interface.cAlpha() * pyf.mag(phi / mesh.magSf())
+        )
+        # Index access (fvPatch by reference) — the fvBoundaryMesh iterator returns
+        # fvPatch by value, which is invalid for the abstract fvPatch base.
+        boundary = mesh.boundary()
+        for i in range(len(boundary)):
+            patch = boundary[i]
+            if not patch.coupled():
+                name = str(patch.name())
+                phic[name] = pyf.scalarField([0.0] * len(phic[name]))
+        return phic
 
     def phase_flux(
-        self,
-        phases: PhaseFractions,
-        phi: surfaceScalarField,
-        phic: surfaceScalarField,
-        out: surfaceScalarField,
-    ) -> surfaceScalarField:
-        return alpha_phase_flux(phi, phases, phic, self._interface, out)
+        self, fields: AlphaFields, phi: surfaceScalarField, phic: surfaceScalarField
+    ) -> None:
+        # fvc.flux takes a surface field, not an expression, so every negation is materialised.
+        neg_phir = surfaceScalarField(pyf.Word("negPhir"), -(phic * self._interface.nHatf()))
+        neg_phir_flux = surfaceScalarField(
+            pyf.Word("negPhirFlux"), -fvc.flux(neg_phir, fields.alpha2, key=_ALPHAR_SCHEME)
+        )
+        # Assigned in place: a new field of the same name would deregister alphaPhiUn.
+        fields.phi_un.assign(
+            fvc.flux(phi, fields.alpha1, key=_ALPHA_SCHEME)
+            + fvc.flux(neg_phir_flux, fields.alpha1, key=_ALPHAR_SCHEME)
+        )
 
     def implicit_upwind_predictor(
         self, alpha1: volScalarField, phi_cn: surfaceScalarField
     ) -> surfaceScalarField:
-        return mules_implicit_predictor(alpha1, phi_cn)
+        # alphaEqn.H hard-codes both schemes: the predictor stays Euler even under a
+        # CrankNicolson ddt(alpha), whose off-centring phiCN carries.
+        alpha1_eqn = pyf.fvScalarMatrix(
+            fvm.ddt(alpha1, scheme="Euler") + fvm.div(phi_cn, alpha1, scheme="Gauss upwind")
+        )
+        alpha1_eqn.solve()
+        return surfaceScalarField(pyf.Word("alphaPhi1UD"), alpha1_eqn.flux())
 
     def explicit_solve(
         self, alpha1: volScalarField, phi_cn: surfaceScalarField, alpha_phi: surfaceScalarField

@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import math
 import os
-import subprocess
-import sys
-import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -19,7 +16,7 @@ from typing import Literal, Optional, Protocol, cast
 import numpy as np
 import pybFoam as pyf
 
-from neofoam.solver.incompressibleVoF.configs import ControlDictConfig
+from neofoam.algorithms.solution_loop.config import SMALL, VoFTimeControlConfig
 
 from ._openfoam_backend import _OpenFOAMBackend
 
@@ -28,9 +25,6 @@ Backend = Literal["openfoam", "neon"]
 VelocityFunction = Callable[[np.ndarray, float], np.ndarray]
 """A prescribed velocity ``U(x, t)``: cell centres ``(n, 3)`` and time to ``(n, 3)``."""
 
-# OpenFOAM's SMALL, which setDeltaT.H adds to the Courant numbers.
-_SMALL = 1e-15
-
 
 @dataclass(frozen=True)
 class AdvectionResult:
@@ -38,8 +32,7 @@ class AdvectionResult:
 
     ``alpha[i]`` is the internal field at ``times[i]``; ``cell_volumes`` are the
     mesh cell volumes, so ``alpha @ cell_volumes`` is the phase volume per write
-    time. Plain numpy, so it crosses process boundaries (see
-    :func:`advect_in_subprocess`).
+    time. Plain numpy: it holds no reference to the run's mesh.
 
     Example::
 
@@ -58,7 +51,8 @@ class AlphaTransport(Protocol):
     :func:`create_transport` builds one; :func:`run_time_loop` drives it. Implement
     it, typically by wrapping a created transport, to change what one time step
     does (two alpha solves per step, say) while keeping advectorVoF's time loop.
-    ``scale_flux`` sets ``phi = factor*phi0`` from the start-time flux ``phi0``;
+    ``courant_numbers`` gives the flow and interface Courant numbers of the current time
+    step, ``scale_flux`` sets ``phi = factor*phi0`` from the start-time flux ``phi0``;
     ``advance`` runs one alpha solve over the current time step.
 
     Example::
@@ -76,7 +70,7 @@ class AlphaTransport(Protocol):
 
     def alpha(self) -> np.ndarray: ...
     def cell_volumes(self) -> np.ndarray: ...
-    def courant_numbers(self, delta_t: float) -> tuple[float, float]: ...
+    def courant_numbers(self) -> tuple[float, float]: ...
     def advance(self) -> None: ...
     def write(self) -> None: ...
     def scale_flux(self, factor: float) -> None: ...
@@ -85,6 +79,10 @@ class AlphaTransport(Protocol):
 @dataclass
 class FluxModulation:
     """advectorVoF's time dependence of the initial flux (its ``isoAdvector`` dict).
+
+    ``period`` gives ``phi = phi0*cos(2 pi (t + dt/2)/period)`` and ``spirallingFlow``
+    ``phi = phi0*cos(pi (t + dt/2)/spirallingFlow)``, with ``t`` the start of the step;
+    ``reverseTime`` negates ``phi0`` once ``t >= reverseTime``.
 
     :func:`run_time_loop` reads it once per run and asks it for each step's
     ``phi/phi0``; read it yourself only to drive a flux outside that loop. It is
@@ -143,65 +141,35 @@ def advect(
 ) -> AdvectionResult:
     """Advect the case's ``alpha.<phase>`` from ``startTime`` to ``endTime``.
 
-    Use it from a process that runs one case; to run several (backends,
-    executors, cases) from one Python program use :func:`advect_in_subprocess`.
-    ``case`` must be meshed and hold ``alpha.<phase>`` and ``U`` at the start
-    time. ``executor`` only matters for the neon backend. ``write`` also writes
-    ``alpha.<phase>`` into the case's time directories at the write times.
-    ``velocity`` replaces ``U`` by ``U(cell centres, t)``, evaluated at the
-    middle of every step (openfoam backend only); without it ``U`` is read once
-    and held fixed. The working directory is the case for the duration of the
-    call. Function objects are disabled.
+    The equivalent of TwoPhaseFlow's ``advectorVoF`` with its MULES scheme: no momentum and
+    no pressure, only the phase fraction moving through the flux of ``U``; use the
+    ``incompressibleVoF`` solver for a two-phase flow. ``backend`` is ``"openfoam"``
+    (OpenFOAM's MULES through pybFoam) or ``"neon"`` (the NeoN kernels on the ``Serial``,
+    ``CPU`` or ``GPU`` ``executor``); both run the ``alphaEqn.H`` loop of
+    :mod:`neofoam.algorithms.mules` in the same time loop. ``write`` also writes
+    ``alpha.<phase>`` at the write times. ``velocity`` replaces ``U`` by
+    ``U(cell centres, t)`` at the middle of every step (openfoam backend only).
 
-    The equivalent of TwoPhaseFlow's ``advectorVoF`` with its MULES scheme: no
-    momentum and no pressure, only the phase fraction moving through a fixed flux
-    ``phi = fvc::flux(U)``. Two interchangeable backends run the same time loop:
+    Read from the case, which must be meshed:
 
-    * ``"openfoam"`` — OpenFOAM's own MULES through pybFoam.
-    * ``"neon"`` — NeoFOAM's NeoN MULES kernels on the ``Serial``, ``CPU`` or
-      ``GPU`` executor.
+    * ``<startTime>/alpha.<phase>`` and ``<startTime>/U``, or ``phi`` when it has one.
+    * The ``alpha.<phase>`` solver dict of ``system/fvSolution``, once at the start
+      (:class:`~neofoam.algorithms.mules.MulesAlphaControls`).
+    * The ``isoAdvector`` dict there, advectorVoF's time-dependent flux
+      (:class:`FluxModulation`).
+    * The time controls of ``system/controlDict``. ``adjustTimeStep yes`` follows
+      advectorVoF's undamped ``setDeltaT.H``, whose interface Courant number counts cells
+      with ``0.01 < alpha < 0.99``.
 
-    Both run the ``alphaEqn.H`` loop of :mod:`neofoam.algorithms.mules`, which the
-    ``incompressibleVoF`` solver uses too.
+    The MULES source is interFoam's ``Su = 0``, not advectorVoF's
+    ``Su = div(phi)*min(alpha, 1)``: the two agree when ``phi`` is divergence-free. The neon
+    backend solves the ``MULESCorr`` predictor with Ginkgo, so it agrees with the openfoam
+    one to the solver tolerance there, and raises ``NotImplementedError`` for a case its
+    kernels do not implement (``check_neon_mules_case``).
 
-    Both read the same case inputs: the mesh, ``<startTime>/alpha.<phase>`` and
-    ``<startTime>/U``; the MULES controls of the ``alpha.<phase>`` solver dict in
-    ``system/fvSolution`` (``nAlphaCorr``, ``nAlphaSubCycles``, ``cAlpha``,
-    ``MULESCorr``, ``nLimiterIter``, ``alphaApplyPrevCorr``), read once at the start;
-    ``div(phi,alpha)`` and ``div(phirb,alpha)`` from ``system/fvSchemes``; and the time
-    controls of ``system/controlDict``. With ``adjustTimeStep yes`` the step follows
-    advectorVoF's ``setDeltaT.H``: undamped, called once before the loop and then
-    every step, ``deltaT *= min(maxCo/Co, maxAlphaCo/alphaCo)`` capped by
-    ``maxDeltaT``, where ``alphaCo`` only counts cells with
-    ``0.01 < alpha < 0.99``. The MULES source is interFoam's ``Su = 0``, not
-    advectorVoF's ``Su = div(phi)*min(alpha, 1)``: the two agree when ``phi`` is
-    divergence-free.
-
-    The flux is ``<startTime>/phi`` when the case has one (``createPhi.H``),
-    otherwise ``fvc::flux(U)``. An ``isoAdvector`` dict in ``system/fvSolution``
-    makes it time-dependent as in advectorVoF: every step, after ``setDeltaT``
-    and before the time is advanced, ``reverseTime`` (once ``t >= reverseTime``)
-    negates the initial flux ``phi0``, then ``period`` sets
-    ``phi = phi0*cos(2 pi (t + dt/2)/period)`` and ``spirallingFlow``
-    ``phi = phi0*cos(pi (t + dt/2)/spirallingFlow)``; ``t`` is the time at the
-    start of the step and ``dt`` the step just set. The Courant numbers of the
-    next ``setDeltaT`` see that flux. Both backends apply it the same way.
-
-    Supported MULES paths: both backends run every branch of the ``alphaEqn.H``
-    corrector loop (``MULESCorr`` yes/no, any ``nAlphaCorr``, sub-cycling,
-    ``alphaApplyPrevCorr``, Euler/CrankNicolson ``ddt(alpha)``); a nonzero ``icAlpha``
-    or ``scAlpha`` raises ``NotImplementedError``. The neon backend solves the
-    ``MULESCorr`` implicit predictor with Ginkgo, mapped from the alpha solver
-    dict, so it agrees with the openfoam backend to the solver tolerance rather
-    than to round-off; it implements only ``Gauss vanLeer`` / ``Gauss linear``
-    and a ``Gauss linear`` gradient, and raises ``NotImplementedError`` for other
-    schemes, for ``localEuler`` and for a nonzero ``extremaCoeff``,
-    ``boundaryExtremaCoeff`` or ``smoothLimiter``.
-
-    Process model: a run constructs the process's one ``Foam::Time``, and the neon
-    backend initializes Kokkos, which can happen once per process. So a process can
-    call :func:`advect` once. To compare backends or executors, run each in its own
-    process with :func:`advect_in_subprocess`.
+    One call per process: a run constructs the process's one ``Foam::Time``, and the neon
+    backend initializes Kokkos. The working directory is the case meanwhile, and function
+    objects are disabled.
 
     Example::
 
@@ -214,48 +182,6 @@ def advect(
         runtime = pyf.Time(arg_list)
         transport = create_transport(runtime, backend, executor, velocity)
         return run_time_loop(runtime, transport, write)
-
-
-def advect_in_subprocess(
-    case: Path,
-    backend: Backend = "openfoam",
-    executor: str = "Serial",
-    write: bool = False,
-    timeout: Optional[float] = None,
-) -> AdvectionResult:
-    """:func:`advect` in a fresh Python process, so one program can run many cases.
-
-    Each call gets its own ``Foam::Time`` and Kokkos runtime, which is what
-    comparing backends or executors needs. The solver log goes to
-    ``<case>/log.advect.<backend>.<executor>``. ``timeout`` (seconds) kills a
-    run that takes longer and raises ``subprocess.TimeoutExpired``. A
-    prescribed velocity function cannot cross the process boundary; call
-    :func:`advect` in your own worker for that.
-
-    Example::
-
-        reference = advect_in_subprocess(case_a, "openfoam")
-        subject = advect_in_subprocess(case_b, "neon", "GPU")
-    """
-    case = case.resolve()
-    log_path = case / f"log.advect.{backend}.{executor}"
-    with tempfile.TemporaryDirectory() as scratch:
-        out = Path(scratch) / "result.npz"
-        arguments = [str(case), backend, executor, "1" if write else "0", str(out)]
-        with log_path.open("w") as log:
-            completed = subprocess.run(
-                [sys.executable, "-m", "neofoam.algorithms.vof._worker", *arguments],
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                timeout=timeout,
-            )
-        if completed.returncode != 0:
-            raise RuntimeError(
-                f"advect({case}, {backend!r}, {executor!r}) failed with exit code "
-                f"{completed.returncode}; log tail:\n{log_path.read_text()[-4000:]}"
-            )
-        with np.load(out) as saved:
-            return AdvectionResult(saved["times"], saved["alpha"], saved["cell_volumes"])
 
 
 @contextmanager
@@ -330,7 +256,7 @@ def run_time_loop(
         result = run_time_loop(runtime, TwoSolves(create_transport(runtime, "openfoam")))
     """
     # Validated: adjustTimeStep yes needs maxAlphaCo, which has no default.
-    controls = ControlDictConfig.load()
+    controls = VoFTimeControlConfig.load()
     modulation = FluxModulation.read()
     volumes = transport.cell_volumes()
     times = [runtime.value()]
@@ -352,13 +278,15 @@ def run_time_loop(
     return AdvectionResult(np.array(times), np.array(alphas), volumes)
 
 
-def _set_delta_t(runtime: pyf.Time, transport: AlphaTransport, controls: ControlDictConfig) -> None:
+def _set_delta_t(
+    runtime: pyf.Time, transport: AlphaTransport, controls: VoFTimeControlConfig
+) -> None:
     """advectorVoF's ``setDeltaT.H``: undamped, limited by both Courant numbers."""
     if not controls.adjustTimeStep:
         return
-    co_num, alpha_co_num = transport.courant_numbers(runtime.deltaTValue())
+    co_num, alpha_co_num = transport.courant_numbers()
     factor = min(
-        controls.maxCo / (co_num + _SMALL),
-        cast(float, controls.maxAlphaCo) / (alpha_co_num + _SMALL),
+        controls.maxCo / (co_num + SMALL),
+        cast(float, controls.maxAlphaCo) / (alpha_co_num + SMALL),
     )
     runtime.setDeltaT(min(factor * runtime.deltaTValue(), controls.maxDeltaT))

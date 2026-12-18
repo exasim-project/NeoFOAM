@@ -5,54 +5,36 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import closing
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Optional, Protocol
 
-__all__ = [
-    "AlphaControls",
-    "AlphaFluxes",
-    "MulesOps",
-    "PhaseFractions",
-    "VolumetricFlux",
-    "alpha_eqn",
-    "sub_cycled_alpha_eqn",
-]
+from .controls import MulesAlphaControls
+
+__all__ = ["AlphaFields", "MulesOps", "VolumetricFlux", "alpha_eqn", "sub_cycled_alpha_eqn"]
 
 
-@dataclass(frozen=True)
-class AlphaControls:
-    """The ``alpha.<phase>`` solver controls ``alphaEqn.H`` branches on.
+@dataclass
+class AlphaFields:
+    """The phase fraction and the phase fluxes of ``createAlphaFluxes.H``, updated in place.
 
-    ``read_alpha_controls`` reads it from a case's ``system/fvSolution``.
+    ``alpha2 = 1 - alpha1`` is ``None`` for a backend whose kernels
+    derive it themselves (NeoN). ``phi_un`` (``alphaPhiUn``) and ``phi10`` (``alphaPhi10``)
+    are overwritten every corrector; ``corr0`` is the ``talphaPhi1Corr0`` slot, ``None`` when
+    empty: :func:`alpha_eqn` rebinds it, and it must survive until the next time step's pass.
 
-    >>> AlphaControls(2, 1, True, False).mules_corr
-    True
-    """
-
-    n_alpha_corr: int
-    n_alpha_sub_cycles: int
-    mules_corr: bool
-    alpha_apply_prev_corr: bool
-
-
-@dataclass(frozen=True)
-class PhaseFractions:
-    """``alpha1`` and ``alpha2 = 1 - alpha1``; both are updated in place.
-
-    ``alpha2`` is ``None`` for a backend whose kernels derive ``1 - alpha1``
-    themselves (NeoN): keeping the field up to date would cost a field per corrector.
-
-    >>> PhaseFractions(alpha1, alpha2)  # doctest: +SKIP
+    >>> AlphaFields(alpha1, alpha_phi_un, alpha_phi10)  # doctest: +SKIP
     """
 
     alpha1: Any
+    phi_un: Any
+    phi10: Any
     alpha2: Any = None
+    corr0: Any = None
 
 
-@dataclass(frozen=True)
-class VolumetricFlux:
+class VolumetricFlux(NamedTuple):
     """The flux ``phi`` that compresses and the off-centred ``phi_cn`` that transports.
 
     ``phi_cn`` is ``phi`` itself under Euler and in every sub-cycle; the two must
@@ -65,44 +47,29 @@ class VolumetricFlux:
     phi_cn: Any
 
 
-@dataclass
-class AlphaFluxes:
-    """The phase fluxes of ``createAlphaFluxes.H`` that live across alpha passes.
-
-    ``un`` (``alphaPhiUn``) and ``phi10`` (``alphaPhi10``) are persistent fields,
-    overwritten in place every corrector; ``corr0`` is the ``talphaPhi1Corr0``
-    slot (``None`` when empty), which ``alpha_eqn`` rebinds.
-
-    >>> AlphaFluxes(alpha_phi_un, alpha_phi10)  # doctest: +SKIP
-    """
-
-    un: Any
-    phi10: Any
-    corr0: Any = None
-
-
 class MulesOps(Protocol):
     """The backend operations of one ``alphaEqn.H`` pass.
 
     Implement it to run :func:`alpha_eqn` on another field backend.
     ``OpenFOAMMulesOps`` implements it on pybFoam fields, ``NeoNMulesOps`` on
-    NeoN fields. Everything backend-specific (fluxes, MULES, the implicit
-    predictor, sub-stepping, the field updates of the MULESCorr correctors) goes
-    through here: the loop itself only uses ``assign`` and field arithmetic with
-    scalars and fields (``+``, ``-``, ``*``, ``-x + 1.0``). Methods that take an
-    ``out`` or a field to advance update it in place.
+    NeoN fields. The loop itself only uses ``assign`` and, on ``alpha2``, field
+    arithmetic with scalars; the rest goes through here. Methods that take an ``out``
+    or a field to advance update it in place.
 
     Example::
 
         ops: MulesOps = OpenFOAMMulesOps(alpha1, mixture)
-        alpha_phi10 = alpha_eqn(ops, phases, flux, controls, fluxes)
+        alpha_phi10 = alpha_eqn(ops, fields, flux, controls)
     """
+
+    def crank_nicolson_flux(self, phi: Any, oc_coeff: float) -> Any:
+        """``phiCN = cnCoeff*phi + (1 - cnCoeff)*phi.oldTime()``; ``phi`` at ``ocCoeff == 0``."""
 
     def compression_velocity(self, phi: Any) -> Any:
         """``phic = cAlpha*|phi/magSf|``, zero on non-coupled boundary faces."""
 
-    def phase_flux(self, phases: PhaseFractions, phi: Any, phic: Any, out: Any) -> Any:
-        """``alphaPhiUn`` (scheme flux plus compression) assigned into ``out``; returns ``out``."""
+    def phase_flux(self, fields: AlphaFields, phi: Any, phic: Any) -> None:
+        """``alphaPhiUn`` (scheme flux plus compression) assigned into ``fields.phi_un``."""
 
     def implicit_upwind_predictor(self, alpha1: Any, phi_cn: Any) -> Any:
         """Solve the Euler implicit-upwind alpha equation in place; return its face flux."""
@@ -130,126 +97,112 @@ class MulesOps(Protocol):
 
 
 def alpha_eqn(
-    ops: MulesOps,
-    phases: PhaseFractions,
-    flux: VolumetricFlux,
-    controls: AlphaControls,
-    fluxes: AlphaFluxes,
+    ops: MulesOps, fields: AlphaFields, flux: VolumetricFlux, controls: MulesAlphaControls
 ) -> Any:
-    """One pass of ``alphaEqn.H``: advance ``phases`` in place and return ``fluxes.phi10``.
+    """One pass of ``alphaEqn.H``: advance ``fields`` in place and return ``fields.phi10``.
 
-    Use :func:`sub_cycled_alpha_eqn` to run a whole time step (it sub-steps);
-    call this directly only inside a (sub-)step the caller has set up.
-    ``controls.n_alpha_sub_cycles`` is not read here. ``phic`` is computed once
-    per pass, from ``flux.phi``, as ``alphaEqn.H`` does.
+    Use :func:`sub_cycled_alpha_eqn` to run a whole time step; call this directly only
+    inside a (sub-)step the caller has set up. ``nAlphaSubCycles`` is not read here.
 
     Example::
 
-        alpha_phi10 = alpha_eqn(ops, PhaseFractions(a1, a2), VolumetricFlux(phi, phi),
-                                AlphaControls(1, 1, False, False), AlphaFluxes(un, phi10))
+        alpha_phi10 = alpha_eqn(ops, fields, VolumetricFlux(phi, phi), controls)
     """
     phic = ops.compression_velocity(flux.phi)
-    if controls.mules_corr:
-        _implicit_predictor(ops, phases, flux.phi_cn, controls, fluxes)
+    if controls.MULESCorr:
+        _implicit_predictor(ops, fields, flux.phi_cn, controls)
 
-    for a_corr in range(controls.n_alpha_corr):
-        alpha_phi_un = ops.phase_flux(phases, flux.phi, phic, fluxes.un)
-        if controls.mules_corr:
-            _limited_correction(ops, phases.alpha1, alpha_phi_un, fluxes, a_corr == 0)
+    for corrector in range(controls.nAlphaCorr):
+        ops.phase_flux(fields, flux.phi, phic)
+        if controls.MULESCorr:
+            _limited_correction(ops, fields, first=corrector == 0)
         else:
-            fluxes.phi10.assign(alpha_phi_un)
-            ops.explicit_solve(phases.alpha1, flux.phi_cn, fluxes.phi10)
-        _update_alpha2(ops, phases)
+            fields.phi10.assign(fields.phi_un)
+            ops.explicit_solve(fields.alpha1, flux.phi_cn, fields.phi10)
+        _update_alpha2(ops, fields)
 
-    _cache_compression_correction(ops, controls, fluxes)
-    return fluxes.phi10
+    _cache_compression_correction(ops, fields, controls)
+    return fields.phi10
 
 
 def sub_cycled_alpha_eqn(
     ops: MulesOps,
-    phases: PhaseFractions,
+    fields: AlphaFields,
     flux: VolumetricFlux,
-    controls: AlphaControls,
-    fluxes: AlphaFluxes,
-) -> Generator[tuple[float, Any], None, None]:
+    controls: MulesAlphaControls,
+    after_pass: Optional[Callable[[float, Any], None]] = None,
+) -> None:
     """``alphaEqnSubCycle.H``: ``nAlphaSubCycles`` alpha passes over one time step.
 
-    Yields ``(sub-step fraction of deltaT, alphaPhi10)`` after every pass, so the
-    caller can accumulate ``rhoPhi``; iterate it to the end, since the last
-    ``next`` closes the sub-cycle (``ops.sub_steps``), and wrap it in
-    ``contextlib.closing`` so the sub-cycle also closes when the caller's loop
-    raises. With one sub-cycle this
-    is a single :func:`alpha_eqn` pass over the whole step. Sub-cycling only runs
-    under Euler, so for more than one sub-cycle ``flux.phi_cn`` must be ``phi``.
+    ``after_pass(fraction, alpha_phi10)`` is called after every pass with the sub-step's
+    fraction of ``deltaT``, for the ``rhoPhi`` sum. Sub-cycling only runs under Euler, so
+    for more than one sub-cycle ``flux.phi_cn`` must be ``phi``.
 
     Example::
 
-        with closing(sub_cycled_alpha_eqn(ops, phases, flux, controls, fluxes)) as passes:
-            for fraction, alpha_phi10 in passes:
-                rho_phi_sum.assign(rho_phi_sum + fraction * rho_phi_of(alpha_phi10))
+        def add_rho_phi(fraction: float, alpha_phi10: Any) -> None:
+            rho_phi_sum.assign(rho_phi_sum + fraction * rho_phi_of(alpha_phi10))
+
+        sub_cycled_alpha_eqn(ops, fields, flux, controls, add_rho_phi)
     """
     # Closed explicitly: a raising pass would otherwise leave the sub-cycle open
     # until its traceback is collected.
-    with closing(ops.sub_steps(controls.n_alpha_sub_cycles)) as sub_steps:
+    with closing(ops.sub_steps(controls.nAlphaSubCycles)) as sub_steps:
         for fraction in sub_steps:
-            yield fraction, alpha_eqn(ops, phases, flux, controls, fluxes)
+            alpha_phi10 = alpha_eqn(ops, fields, flux, controls)
+            if after_pass is not None:
+                after_pass(fraction, alpha_phi10)
 
 
-def _update_alpha2(ops: MulesOps, phases: PhaseFractions) -> None:
+def _update_alpha2(ops: MulesOps, fields: AlphaFields) -> None:
     """alpha2 = 1 - alpha1 (when kept), then refresh the interface."""
-    if phases.alpha2 is not None:
-        phases.alpha2.assign(-phases.alpha1 + 1.0)
+    if fields.alpha2 is not None:
+        fields.alpha2.assign(-fields.alpha1 + 1.0)
     ops.correct_interface()
 
 
 def _implicit_predictor(
-    ops: MulesOps,
-    phases: PhaseFractions,
-    phi_cn: Any,
-    controls: AlphaControls,
-    fluxes: AlphaFluxes,
+    ops: MulesOps, fields: AlphaFields, phi_cn: Any, controls: MulesAlphaControls
 ) -> None:
     """The MULESCorr implicit-upwind predictor, plus the previous pass's correction."""
     # The pure upwind flux stays alive alongside alphaPhi10, which is about to grow
     # by the previous pass's correction; the cache at the end measures against it.
-    alpha_phi1_ud = ops.implicit_upwind_predictor(phases.alpha1, phi_cn)
-    fluxes.phi10.assign(alpha_phi1_ud)
+    upwind_flux = ops.implicit_upwind_predictor(fields.alpha1, phi_cn)
+    fields.phi10.assign(upwind_flux)
 
-    previous_corr = fluxes.corr0
-    if controls.alpha_apply_prev_corr and previous_corr is not None:
+    previous_corr = fields.corr0
+    if controls.alphaApplyPrevCorr and previous_corr is not None:
         ops.info("Applying the previous iteration compression flux")
-        ops.correct(phases.alpha1, fluxes.phi10, previous_corr)
-        ops.linear_combination(1.0, fluxes.phi10, 1.0, previous_corr, fluxes.phi10)
+        ops.correct(fields.alpha1, fields.phi10, previous_corr)
+        ops.linear_combination(1.0, fields.phi10, 1.0, previous_corr, fields.phi10)
 
-    fluxes.corr0 = alpha_phi1_ud
-    _update_alpha2(ops, phases)
+    fields.corr0 = upwind_flux
+    _update_alpha2(ops, fields)
 
 
-def _limited_correction(
-    ops: MulesOps, alpha1: Any, alpha_phi_un: Any, fluxes: AlphaFluxes, first: bool
-) -> None:
+def _limited_correction(ops: MulesOps, fields: AlphaFields, first: bool) -> None:
     """One MULESCorr corrector: limit and apply the correction to the upwind base."""
+    alpha1, phi10 = fields.alpha1, fields.phi10
     # alpha1 before this corrector, so later correctors can under-relax (alpha10).
     alpha10 = ops.copy(alpha1)
-    alpha_phi_corr = ops.copy(alpha_phi_un)
-    ops.linear_combination(1.0, alpha_phi_un, -1.0, fluxes.phi10, alpha_phi_corr)
-    ops.correct(alpha1, alpha_phi_un, alpha_phi_corr)
+    correction = ops.copy(fields.phi_un)
+    ops.linear_combination(1.0, fields.phi_un, -1.0, phi10, correction)
+    ops.correct(alpha1, fields.phi_un, correction)
 
     if first:
-        ops.linear_combination(1.0, fluxes.phi10, 1.0, alpha_phi_corr, fluxes.phi10)
+        ops.linear_combination(1.0, phi10, 1.0, correction, phi10)
         return
     ops.linear_combination(0.5, alpha1, 0.5, alpha10, alpha1)
-    ops.linear_combination(1.0, fluxes.phi10, 0.5, alpha_phi_corr, fluxes.phi10)
+    ops.linear_combination(1.0, phi10, 0.5, correction, phi10)
 
 
 def _cache_compression_correction(
-    ops: MulesOps, controls: AlphaControls, fluxes: AlphaFluxes
+    ops: MulesOps, fields: AlphaFields, controls: MulesAlphaControls
 ) -> None:
     """Turn the cached upwind flux into this pass's correction, or empty the slot."""
     # Any other configuration empties the slot, so switching alphaApplyPrevCorr off
     # mid-run cannot leave a stale correction in use.
-    cached_upwind = fluxes.corr0
-    if controls.mules_corr and controls.alpha_apply_prev_corr and cached_upwind is not None:
-        ops.linear_combination(1.0, fluxes.phi10, -1.0, cached_upwind, cached_upwind)
+    if controls.MULESCorr and controls.alphaApplyPrevCorr:
+        ops.linear_combination(1.0, fields.phi10, -1.0, fields.corr0, fields.corr0)
     else:
-        fluxes.corr0 = None
+        fields.corr0 = None

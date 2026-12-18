@@ -26,7 +26,6 @@ Provides the shared VoF fields (via ``shared_field_build_steps``) and the
 ``alpha_advection`` operation (a Python-orchestrated MULES corrector loop).
 """
 
-from contextlib import closing
 from typing import Annotated, Optional
 
 import pybFoam as pyf
@@ -38,17 +37,15 @@ from pybFoam import (
     volScalarField,
 )
 
-import neofoam.algorithms.mules as shared_mules
 from neofoam.algorithms.mules import (
-    AlphaFluxes,
+    EULER_DDT_SCHEMES,
+    AlphaFields,
     OpenFOAMMulesOps,
-    PhaseFractions,
     VolumetricFlux,
-    crank_nicolson_flux,
-    read_alpha_controls,
     read_alpha_ddt_off_centring,
+    read_mules_alpha_controls,
+    sub_cycled_alpha_eqn,
 )
-from neofoam.algorithms.mules.openfoam import EULER_DDT_SCHEMES
 from neofoam.fields import (
     CyclicBC,
     EmptyBC,
@@ -190,32 +187,25 @@ def _solve_alpha_python(
     alphaPhi1Corr0: list[Optional[surfaceScalarField]],
 ) -> None:
     """Pure-Python MULES phase-fraction advection (transcription of alphaEqn.H)."""
-    controls = read_alpha_controls(alpha1.name())
-    oc_coeff = read_alpha_ddt_off_centring(alpha1.mesh(), controls.n_alpha_sub_cycles)
+    controls = read_mules_alpha_controls(alpha1.name())
+    oc_coeff = read_alpha_ddt_off_centring(alpha1.mesh(), controls.nAlphaSubCycles)
     ops = OpenFOAMMulesOps(alpha1, mixture)
-    phases = PhaseFractions(alpha1, alpha2)
+    flux = VolumetricFlux(phi, ops.crank_nicolson_flux(phi, oc_coeff))
     # alphaPhi1Corr0 is the talphaPhi1Corr0 holder that survives between passes.
-    fluxes = AlphaFluxes(alphaPhiUn, alphaPhi10, alphaPhi1Corr0[0])
+    fields = AlphaFields(alpha1, alphaPhiUn, alphaPhi10, alpha2, alphaPhi1Corr0[0])
+    sub_cycled = controls.nAlphaSubCycles > 1
+    # Only rhoPhi accumulates across sub-steps (alphaEqnSubCycle.H).
+    rho_phi_sum = surfaceScalarField(pyf.Word("rhoPhiSum"), 0.0 * rhoPhi) if sub_cycled else rhoPhi
 
-    if controls.n_alpha_sub_cycles > 1:
-        # alphaEqnSubCycle.H: each pass advances alpha1 by deltaT/n with the full
-        # phi; only rhoPhi accumulates across sub-steps.
-        rho_phi_sum = surfaceScalarField(pyf.Word("rhoPhiSum"), 0.0 * rhoPhi)
-        passes = shared_mules.sub_cycled_alpha_eqn(
-            ops, phases, VolumetricFlux(phi, phi), controls, fluxes
-        )
-        with closing(passes):
-            for fraction, alpha_phi10 in passes:
-                update_rho_phi(rhoPhi, phi, phi, alpha_phi10, mixture, 0.0)
-                rho_phi_sum.assign(rho_phi_sum + fraction * rhoPhi)
+    def add_rho_phi(fraction: float, alpha_phi10: surfaceScalarField) -> None:
+        update_rho_phi(rhoPhi, phi, flux.phi_cn, alpha_phi10, mixture, oc_coeff)
+        if sub_cycled:
+            rho_phi_sum.assign(rho_phi_sum + fraction * rhoPhi)
+
+    sub_cycled_alpha_eqn(ops, fields, flux, controls, add_rho_phi)
+    if sub_cycled:
         rhoPhi.assign(rho_phi_sum)
-    else:
-        phi_cn = crank_nicolson_flux(phi, oc_coeff)
-        alpha_phi10 = shared_mules.alpha_eqn(
-            ops, phases, VolumetricFlux(phi, phi_cn), controls, fluxes
-        )
-        update_rho_phi(rhoPhi, phi, phi_cn, alpha_phi10, mixture, oc_coeff)
-    alphaPhi1Corr0[0] = fluxes.corr0
+    alphaPhi1Corr0[0] = fields.corr0
     update_rho(rho, alpha1, alpha2, mixture)
 
     # interFoam.C:154 — one more correct() after the whole alphaEqnSubCycle.H
@@ -223,8 +213,7 @@ def _solve_alpha_python(
     mixture.correct()
 
     Info(
-        f"Phase-1 volume fraction: nAlphaCorr={controls.n_alpha_corr}  "
-        f"MULESCorr={controls.mules_corr}"
+        f"Phase-1 volume fraction: nAlphaCorr={controls.nAlphaCorr}  MULESCorr={controls.MULESCorr}"
     )
 
 

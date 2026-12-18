@@ -21,8 +21,7 @@ from typing import Any, Optional
 
 from _worker import emit, internal
 
-from neofoam.algorithms.mules import equation
-from neofoam.algorithms.mules import openfoam as openfoam_mules
+from neofoam.algorithms.mules import OpenFOAMMulesOps, equation
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models import mules
 
@@ -139,7 +138,7 @@ def prev_corr(ctx: Any) -> dict[str, Any]:
     not two: this case's first pass is Courant-limited to a zero correction, so a cached
     correction only becomes non-zero, and only starts changing anything, from the third.
 
-    ``neofoam.algorithms.mules.openfoam.mules_implicit_predictor`` is wrapped so each
+    ``OpenFOAMMulesOps.implicit_upwind_predictor`` is wrapped so each
     pass's pure upwind flux is captured as well: it is the base ``alphaEqn.H:230`` measures
     the cached correction against, and the only way to check that identity from outside.
     """
@@ -147,14 +146,14 @@ def prev_corr(ctx: Any) -> dict[str, Any]:
     slot = ctx.models["alphaPhi1Corr0"]
 
     upwind: list[list[float]] = []
-    real_predictor = openfoam_mules.mules_implicit_predictor
+    real_predictor = OpenFOAMMulesOps.implicit_upwind_predictor
 
     def recording_predictor(*args: Any, **kwargs: Any) -> Any:
         flux = real_predictor(*args, **kwargs)
         upwind.append(internal(flux))
         return flux
 
-    openfoam_mules.mules_implicit_predictor = recording_predictor
+    OpenFOAMMulesOps.implicit_upwind_predictor = recording_predictor  # type: ignore[method-assign]
     passes: list[dict[str, Any]] = []
     try:
         for _ in range(3):
@@ -170,7 +169,7 @@ def prev_corr(ctx: Any) -> dict[str, Any]:
                 }
             )
     finally:
-        openfoam_mules.mules_implicit_predictor = real_predictor
+        OpenFOAMMulesOps.implicit_upwind_predictor = real_predictor  # type: ignore[method-assign]
     return {"passes": passes}
 
 
@@ -183,7 +182,7 @@ def crank_nicolson(ctx: Any) -> dict[str, Any]:
     """
     runtime = ctx.models["runtime"]
     alpha1 = ctx.fields["alpha1"]
-    n_alpha_sub_cycles = mules.read_alpha_controls(alpha1.name()).n_alpha_sub_cycles
+    n_alpha_sub_cycles = mules.read_mules_alpha_controls(alpha1.name()).nAlphaSubCycles
 
     oc_coeffs: list[float] = []
     for _ in range(2):

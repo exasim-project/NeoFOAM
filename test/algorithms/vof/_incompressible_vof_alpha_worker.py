@@ -10,17 +10,14 @@ rho/rhoPhi bookkeeping, called once per time step with ``phi = createPhi(U)``
 held fixed — what incompressibleVoF does to alpha when the momentum and
 pressure steps change nothing. Fixed ``deltaT`` only.
 
-Usage: ``python _incompressible_vof_alpha_worker.py <case-dir> <out.npz>``
+Run through ``_helpers.run_worker``; emits ``times`` and ``alpha``.
 """
 
-import os
-import sys
-from pathlib import Path
 from typing import Optional
 
-import numpy as np
 import pybFoam as pyf
 import pybFoam.multiphase as multiphase
+from _worker import emit, internal
 from pybFoam import Word, fvc, surfaceScalarField, volScalarField
 
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.mules import (
@@ -28,8 +25,7 @@ from neofoam.solver.incompressibleVoF.models.alpha_advection.models.mules import
 )
 
 
-def _main(case: Path, out: Path) -> None:
-    os.chdir(case)
+def _main() -> None:
     arg_list = pyf.argList(["incompressibleVoFAlpha", "-noFunctionObjects"])
     runtime = pyf.Time(arg_list)
     mesh = pyf.fvMesh(runtime)
@@ -48,7 +44,7 @@ def _main(case: Path, out: Path) -> None:
     alpha_phi1_corr0: list[Optional[surfaceScalarField]] = [None]
 
     times = [runtime.value()]
-    alphas = [np.asarray(alpha1.internalField()).copy()]
+    alphas = [internal(alpha1)]
     while runtime.run():
         runtime.increment()
         alpha_advection(
@@ -64,9 +60,9 @@ def _main(case: Path, out: Path) -> None:
         )
         if runtime.outputTime():
             times.append(runtime.value())
-            alphas.append(np.asarray(alpha1.internalField()).copy())
-    np.savez(out, times=np.array(times), alpha=np.array(alphas))
+            alphas.append(internal(alpha1))
+    emit({"times": times, "alpha": alphas})
 
 
 if __name__ == "__main__":
-    _main(Path(sys.argv[1]), Path(sys.argv[2]))
+    _main()

@@ -6,31 +6,76 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from typing import Any, NamedTuple, Optional
+from typing import Any, Optional
 
 import neon._neon as nn
 import pybFoam as pyf
-from pydantic import ConfigDict
 
 from neofoam import neofoam_bindings as nfb
-from neofoam.io import OF, BaseConfig, IOStrategy, to_neon
+from neofoam.io import DictFile, to_neon
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 
 from .controls import MulesAlphaControls
-from .equation import PhaseFractions
+from .equation import AlphaFields
+
+# The schemes the NeoN kernels hard-code, keyed by their fvSchemes entry.
+_KERNEL_SCHEMES = {
+    ("divSchemes", "div(phi,alpha)"): "Gauss vanLeer",
+    ("divSchemes", "div(phirb,alpha)"): "Gauss linear",
+    ("gradSchemes", "default"): "Gauss linear",
+}
+# MULES limiter controls the NeoN kernels do not implement; 0 is their OpenFOAM default.
+_UNSUPPORTED_LIMITER_CONTROLS = ("extremaCoeff", "boundaryExtremaCoeff", "smoothLimiter")
 
 
-class NeoNMulesControls(NamedTuple):
-    """The alpha solver controls the NeoN MULES kernels take as arguments.
+def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None:
+    """Refuse a case that asks for something the NeoN MULES kernels do not implement.
 
-    ``c_alpha`` is ``cAlpha``, ``n_limiter_iter`` is ``nLimiterIter``.
+    :class:`NeoNMulesOps` calls it; call it yourself to judge a case on its dictionaries
+    alone, without a mesh. Reads ``system/fvSchemes`` from the working directory. Raises
+    ``NotImplementedError`` for a nonzero ``extremaCoeff``, ``boundaryExtremaCoeff`` or
+    ``smoothLimiter``, a ``localEuler`` ``ddt(alpha)``, and alpha schemes other than the
+    kernels' (Gauss vanLeer and linear, the interface gradient Gauss linear).
 
-    >>> NeoNMulesControls(1.0, 3).n_limiter_iter
-    3
+    Example::
+
+        check_neon_mules_case("alpha.water", read_mules_alpha_controls("alpha.water"))
     """
+    for key in _UNSUPPORTED_LIMITER_CONTROLS:
+        if getattr(controls, key) != 0.0:
+            raise NotImplementedError(
+                f"solvers/{alpha_name}/{key} is nonzero, but the NeoN MULES limiter does "
+                "not implement it"
+            )
+    schemes = DictFile("system/fvSchemes")
+    ddt_key = _first_found(schemes, ("ddtSchemes", "ddt(alpha)"), ("ddtSchemes", "default"))
+    if ddt_key and schemes.get[str](ddt_key).split()[0] == "localEuler":
+        raise NotImplementedError(
+            "ddtSchemes/ddt(alpha) is localEuler, but the NeoN MULES kernels have no "
+            "local time stepping; use Euler or CrankNicolson"
+        )
+    _check_kernel_schemes(schemes, controls.cAlpha)
 
-    c_alpha: float
-    n_limiter_iter: int
+
+def _first_found(schemes: DictFile, *keys: tuple[str, str]) -> Optional[tuple[str, str]]:
+    """The first of ``keys`` the file has: OpenFOAM's order of a named scheme and its default."""
+    return next((key for key in keys if schemes.found(key)), None)
+
+
+def _check_kernel_schemes(schemes: DictFile, c_alpha: float) -> None:
+    """Refuse alpha schemes that differ from the ones the NeoN kernels implement."""
+    for key, supported in _KERNEL_SCHEMES.items():
+        # Without compression the div(phirb,alpha) flux is never formed.
+        if key == ("divSchemes", "div(phirb,alpha)") and c_alpha == 0:
+            continue
+        if key == ("gradSchemes", "default"):
+            key = _first_found(schemes, ("gradSchemes", "nHat"), key) or key
+        found = schemes.get[str](key) if schemes.found(key) else None
+        if found != supported:
+            raise NotImplementedError(
+                f"{'/'.join(key)} is {found!r}, but the NeoN MULES kernels implement "
+                f"only {supported!r}"
+            )
 
 
 class NeoNMulesOps:
@@ -39,10 +84,10 @@ class NeoNMulesOps:
     MULESCorr yes/no, Euler or CrankNicolson, sub-cycled or not, on the executor of
     ``neon_runtime``; use :class:`~neofoam.algorithms.mules.OpenFOAMMulesOps` for pybFoam
     fields. It does not implement LTS (``localEuler``) or MULES' ``extremaCoeff``,
-    ``boundaryExtremaCoeff`` and ``smoothLimiter``: the caller rejects them. The methods
-    are ``MulesOps``' and documented there. It caches face fields and solvers across steps
-    for one ``alpha``/``phi`` pair, so create one per run and drop it before
-    ``nn.finalize()``.
+    ``boundaryExtremaCoeff`` and ``smoothLimiter``: creating it on such a case raises
+    (:func:`check_neon_mules_case`). The methods are ``MulesOps``' and documented there. It
+    caches face fields and solvers across steps for one ``alpha``/``phi`` pair, so create
+    one per run and drop it before ``nn.finalize()``.
 
     Old times as OpenFOAM's ``storeOldTimes`` keeps them: ``alpha.oldTime()`` and
     ``phi.oldTime()`` are the fields as the first ``sub_steps``/``crank_nicolson_flux``
@@ -52,8 +97,8 @@ class NeoNMulesOps:
 
     Example::
 
-        ops = NeoNMulesOps(foam_time, neon_runtime, alpha1, phi, NeoNMulesControls(1.0, 3))
-        alpha_eqn(ops, PhaseFractions(alpha1), VolumetricFlux(phi, phi), controls, fluxes)
+        ops = NeoNMulesOps(foam_time, neon_runtime, alpha1, phi, controls)
+        alpha_eqn(ops, AlphaFields(alpha1, un, phi10), VolumetricFlux(phi, phi), controls)
     """
 
     def __init__(
@@ -62,8 +107,9 @@ class NeoNMulesOps:
         neon_runtime: Any,
         alpha: Any,
         phi: Any,
-        controls: NeoNMulesControls,
+        controls: MulesAlphaControls,
     ) -> None:
+        check_neon_mules_case(alpha.name, controls)
         self._runtime = runtime
         self._neon_runtime = neon_runtime
         self._alpha = alpha
@@ -75,7 +121,7 @@ class NeoNMulesOps:
         self._alpha_old_time_index: Optional[int] = None
         # subCycleField's copy of the real old time, restored after a sub-cycle.
         self._alpha_real_old: Any = None
-        self._c_alpha, self._n_limiter_iter = controls
+        self._controls = controls
         self._delta_t = runtime.deltaTValue()
         # A new field costs a device allocation (and ~0.2 ms on host) on every pass.
         self._phic: Any = None
@@ -92,41 +138,38 @@ class NeoNMulesOps:
         self._phi_cn: Any = None
         self._phi_old_time_index: Optional[int] = None
 
-    def crank_nicolson_flux(self, oc_coeff: float) -> Any:
-        """``phiCN = cnCoeff*phi + (1 - cnCoeff)*phi.oldTime()``; ``phi`` at ``ocCoeff == 0``."""
+    def crank_nicolson_flux(self, phi: Any, oc_coeff: float) -> Any:
         if oc_coeff <= 0:
-            return self._phi
+            return phi
         if self._phi_cn is None:
-            self._phi_old = self._phi * 1.0
-            self._phi_cn = self._phi * 1.0
+            self._phi_old = phi * 1.0
+            self._phi_cn = phi * 1.0
             self._phi_cn.name = "phiCN"
         # GeometricField::storeOldTimes: phi.oldTime() is phi as first seen in this time step.
         time_index = self._runtime.timeIndex()
         if time_index != self._phi_old_time_index:
-            self._phi_old.assign(self._phi)
+            self._phi_old.assign(phi)
             self._phi_old_time_index = time_index
         cn_coeff = 1.0 / (1.0 + oc_coeff)
-        nfb.linear_combination(cn_coeff, self._phi, 1.0 - cn_coeff, self._phi_old, self._phi_cn)
+        nfb.linear_combination(cn_coeff, phi, 1.0 - cn_coeff, self._phi_old, self._phi_cn)
         return self._phi_cn
 
     def compression_velocity(self, phi: Any) -> Any:
         if self._phic is None:
             self._phic = phi * 0.0
-        nfb.interface_compression_velocity(phi, self._c_alpha, out=self._phic)
+        nfb.interface_compression_velocity(phi, self._controls.cAlpha, out=self._phic)
         return self._phic
 
-    def phase_flux(self, phases: PhaseFractions, phi: Any, phic: Any, out: Any) -> Any:
-        alpha1 = phases.alpha1
-        self._van_leer.interpolate_into(phi, alpha1, out)
-        out *= phi
+    def phase_flux(self, fields: AlphaFields, phi: Any, phic: Any) -> None:
+        self._van_leer.interpolate_into(phi, fields.alpha1, fields.phi_un)
+        fields.phi_un *= phi
         # Without compression the nHatf gradient would be computed for nothing.
-        if self._c_alpha != 0.0:
-            if self._nhatf is None:
-                self._nhatf = phi * 0.0
-            nfb.interface_nhatf(alpha1, out=self._nhatf)
-            # phir = phic*nHatf and the sum, folded into one kernel: no field per corrector.
-            nfb.add_interface_compression_flux(alpha1, phic, self._nhatf, out)
-        return out
+        if self._controls.cAlpha == 0.0:
+            return
+        if self._nhatf is None:
+            self._nhatf = phi * 0.0
+        nfb.interface_nhatf(fields.alpha1, out=self._nhatf)
+        nfb.add_interface_compression_flux(fields.alpha1, phic, self._nhatf, fields.phi_un)
 
     def implicit_upwind_predictor(self, alpha1: Any, phi_cn: Any) -> Any:
         predictor = self._predictor(phi_cn)
@@ -150,19 +193,21 @@ class NeoNMulesOps:
         flux *= phi_cn
         return flux
 
-    def _controls(self) -> Any:
+    def _kernel_controls(self) -> Any:
         """The kernels' controls of the current (sub-)cycle time step."""
-        return nfb.MulesControls(self._delta_t, self._n_limiter_iter)
+        return nfb.MulesControls(self._delta_t, self._controls.nLimiterIter)
 
     def explicit_solve(self, alpha1: Any, phi_cn: Any, alpha_phi: Any) -> None:
-        nfb.mules_explicit_solve(alpha1, self._alpha_old, phi_cn, alpha_phi, self._controls())
+        nfb.mules_explicit_solve(
+            alpha1, self._alpha_old, phi_cn, alpha_phi, self._kernel_controls()
+        )
         # The kernel corrects the boundary values with the flux it advects with, phiCN;
         # alpha1.correctBoundaryConditions() reads phi (an inletOutlet patch's "phi").
         if phi_cn is not self._phi:
             alpha1.correct_boundary_conditions(self._phi)
 
     def correct(self, alpha1: Any, alpha_phi: Any, alpha_phi_corr: Any) -> None:
-        nfb.mules_correct(alpha1, alpha_phi, alpha_phi_corr, self._controls())
+        nfb.mules_correct(alpha1, alpha_phi, alpha_phi_corr, self._kernel_controls())
         alpha1.correct_boundary_conditions(self._phi)
 
     def copy(self, field: Any) -> Any:
@@ -221,7 +266,12 @@ class NeoNMulesOps:
             # calls through a null pointer (SIGSEGV). The solvers happen to create
             # nu that way first.
             nfb.create_uniform_volume_field(self._neon_runtime, "fillWarmUp", 0.0)
-            _register_predictor_settings(self._neon_runtime, self._alpha.name, phi_cn.name)
+            _register_predictor_settings(
+                self._neon_runtime,
+                self._alpha.name,
+                phi_cn.name,
+                self._controls.model_extra or {},
+            )
             predictor = nfb.PDESolverScalar(
                 nn.imp.ddt(self._alpha) + nn.imp.div(phi_cn, self._alpha),
                 self._alpha,
@@ -231,7 +281,9 @@ class NeoNMulesOps:
         return predictor
 
 
-def _register_predictor_settings(neon_runtime: Any, alpha_name: str, flux_name: str) -> None:
+def _register_predictor_settings(
+    neon_runtime: Any, alpha_name: str, flux_name: str, linear_solver: dict[str, Any]
+) -> None:
     """The predictor's schemes, which alphaEqn.H hard-codes, and its Ginkgo solver dict."""
     schemes = neon_runtime.fv_schemes_dict
     # NeoN's name for Euler; ddt(alpha) itself may be CrankNicolson, which phiCN carries.
@@ -239,21 +291,6 @@ def _register_predictor_settings(neon_runtime: Any, alpha_name: str, flux_name: 
     schemes.subDict("divSchemes").insert_token_list(
         f"div({flux_name},{alpha_name})", nn.TokenList(["Gauss", "upwind"])
     )
-    # NeoN keeps no regex solver key ("alpha.water.*"): the case's block the name selects goes
-    # in under the literal name, without the MULES keys Ginkgo aborts on.
-    block = _SolverBlock.load(subdict=("solvers", alpha_name), validate=False).model_dump()
-    settings = {
-        key: value for key, value in block.items() if key not in MulesAlphaControls.model_fields
-    }
     solvers = neon_runtime.fv_solution_dict.subDict("solvers")
-    if solvers.contains(alpha_name):
-        solvers.remove(alpha_name)
-    to_neon({alpha_name: settings}, solvers)
+    solvers.insert_dict(alpha_name, to_neon(linear_solver, type(solvers)()))
     build_neon_solver_settings(solvers, (alpha_name,))
-
-
-@IOStrategy(OF("system/fvSolution"))
-class _SolverBlock(BaseConfig):
-    """One ``solvers`` block of the case, every entry kept as written."""
-
-    model_config = ConfigDict(extra="allow")

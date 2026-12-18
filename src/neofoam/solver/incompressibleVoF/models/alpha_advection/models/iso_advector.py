@@ -62,7 +62,7 @@ class AlphaSubCyclesConfig(BaseConfig):
 
     Load it per alpha field with ``subdict=("solvers", alpha_name)``: the block is named
     after the phase and usually matched by a regex key (``"alpha.water.*"``). Carries
-    none of MULES' controls (``neofoam.algorithms.mules.AlphaControlsConfig``), which
+    none of MULES' controls (``neofoam.algorithms.mules.MulesAlphaControls``), which
     isoAdvector does not read.
     Not declared on a model: the per-spec ``fvSolution`` slice round-trips the block.
     """
