@@ -1,74 +1,64 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Run the VoF staged init once and exercise the pressure-reference helpers.
+"""Run the VoF staged init once, then the corrector tail's ``update_absolute_pressure``.
 
-Run in the case as ``python _pressure_reference_worker.py``; emits its
-result through ``_worker.emit``.
+Run in the case as ``python _pressure_reference_worker.py [-parallel]``. Emits its result
+through ``_worker.emit``: in the case, or on several ranks in each ``processor<rank>/``.
 
-The pipeline is driven exactly as production does it
-(``create_init(case_dir)`` -> ``runner.argv`` -> ``runner.run()``), then
-``update_absolute_pressure`` is applied once — the same call the ``continuity``
-operation makes at the tail of every pressure corrector — and the fields are
-dumped before and after it, so the test can pin both the reconstruction
-``p = p_rgh + rho*gh`` and the closed-domain level shift.
-
-``*_before`` is therefore the state the *init* leaves behind, which on a closed
-domain is already levelled: the ``pressure_reference`` step runs createFields.H's
-own ``if (p_rgh.needReference())`` block.
+The pipeline is driven as production does it (``create_init`` -> ``runner.argv`` ->
+``runner.run()``). ``*_before`` is the state the *init* leaves behind, which on a closed
+domain is already levelled: the ``pressure_reference`` step runs createFields.H's own
+``if (p_rgh.needReference())`` block.
 """
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pybFoam as pyf
 from _worker import emit, internal
 
-from neofoam.algorithms.pressure_reference import PressureReferenceConfig
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference import (
     update_absolute_pressure,
 )
 
 
-def _need_reference(p: Any, p_rgh: Any) -> bool:
-    """The needReference bool of pybFoam's setRefCellInfo, as the init step calls it."""
-    pimple_dict = PressureReferenceConfig.load(subdict=("PIMPLE",)).as_foam_dict()
-    return pyf.setRefCellInfo(p, p_rgh, pimple_dict, False)[2]
-
-
-def run(case_dir: Path) -> dict[str, Any]:
+def run(case_dir: Path, options: list[str]) -> dict[str, Any]:
     runner = create_init(case_dir=case_dir)
-    runner.argv = ["incompressibleVoF"]
+    runner.argv = ["incompressibleVoF", *options]
     ctx = runner.run()
 
-    p = ctx.fields["p"]
-    p_rgh = ctx.fields["p_rgh"]
-    rho = ctx.fields["rho"]
-    gh = ctx.fields["gh"]
+    p, p_rgh, rho, gh = (ctx.fields[name] for name in ("p", "p_rgh", "rho", "gh"))
     reference = ctx.models["pressure_reference"]
 
     result: dict[str, Any] = {
+        "rank": pyf.Pstream.myProcNo(),
+        "nProcs": pyf.Pstream.nProcs(),
+        "parRun": pyf.Pstream.parRun(),
+        # Cell centres, so the test can put the per-rank slices back in global
+        # order without assuming how decomposePar numbered them.
+        "cell_centres_x": np.asarray(ctx.mesh.C().internalField())[:, 0].tolist(),
         "pressure_reference": asdict(reference),
-        # setRefCellInfo's bool, called independently of the flag the init step
-        # stored, so the test can pin the binding itself.
-        "need_reference": _need_reference(p, p_rgh),
         "rho": internal(rho),
         "gh": internal(gh),
         "p_rgh_before": internal(p_rgh),
         "p_before": internal(p),
-        # getRefCellValue on every cell of a known field (hand-derivable) plus
-        # the "no rank owns a reference cell" case, which OpenFOAM's
-        # returnReduce(0, sumOp) answers with 0.
-        "ref_cell_values_of_p_rgh": [
-            pyf.getRefCellValue(p_rgh, cell) for cell in range(ctx.mesh.nCells())
-        ],
+        "ref_cell_value_of_p_rgh": pyf.getRefCellValue(p_rgh, reference.cell),
         "ref_cell_value_without_reference_cell": pyf.getRefCellValue(p_rgh, -1),
     }
+    if not pyf.Pstream.parRun():  # collective: the ranks' cell counts may differ
+        result["ref_cell_values_of_p_rgh"] = [
+            pyf.getRefCellValue(p_rgh, cell) for cell in range(ctx.mesh.nCells())
+        ]
 
+    p.assign(p + 1.0)  # init left p up to date, which would hide an updater that does nothing
     update_absolute_pressure(p, p_rgh, rho, gh, reference)
 
     result["p_after"] = internal(p)
@@ -78,7 +68,10 @@ def run(case_dir: Path) -> dict[str, Any]:
 
 
 def main() -> None:
-    emit(run(Path.cwd()))
+    result = run(Path.cwd(), sys.argv[1:])
+    if pyf.Pstream.parRun():
+        os.chdir(f"processor{pyf.Pstream.myProcNo()}")
+    emit(result)
 
 
 if __name__ == "__main__":

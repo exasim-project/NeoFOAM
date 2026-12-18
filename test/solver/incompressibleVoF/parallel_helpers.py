@@ -58,7 +58,7 @@ def run_mpi(command: list[str], case: Path, nprocs: int = NPROCS) -> str:
         # reduction shows up as a *deadlock* (one rank inside a collective the
         # other never enters), which otherwise hangs the suite.
         timeout=300,
-        env={**os.environ, "PYTHONPATH": str(_REPO_ROOT / "src")},
+        env={**os.environ, "PYTHONPATH": f"{_REPO_ROOT / 'src'}{os.pathsep}{_REPO_ROOT / 'test'}"},
     )
     assert result.returncode == 0, (
         f"parallel run {command} failed in {case}:\n"
