@@ -24,7 +24,7 @@ def is_vector(values: Any) -> bool:
         return values.ndim == 2
     import neon  # noqa: PLC0415  # NeoN is only needed on the NeoN path
 
-    return isinstance(values, neon.VectorVector)
+    return isinstance(values, (neon.VectorVector, neon.VectorOwnedVector))
 
 
 def ones_like(values: Any) -> Any:

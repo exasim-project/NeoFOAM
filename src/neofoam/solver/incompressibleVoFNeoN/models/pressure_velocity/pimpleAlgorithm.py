@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any, Optional
 
 import neon._neon as nn
+from pybFoam import Pstream
 from pydantic import BaseModel, field_validator
 
 import neofoam.neofoam_bindings as nfb
@@ -512,10 +513,11 @@ def _report_continuity_errors(phi: Any, pimple_state: PimpleVoFState) -> None:
     controls = pimple_state.controls
     sum_local, global_err = nfb.compute_continuity_error(phi, pimple_state.runtime)
     controls.cumulative_continuity_error += global_err
-    print(
-        f"time step continuity errors : sum local = {sum_local}, "
-        f"global = {global_err}, cumulative = {controls.cumulative_continuity_error}"
-    )
+    if Pstream.master():
+        print(
+            f"time step continuity errors : sum local = {sum_local}, "
+            f"global = {global_err}, cumulative = {controls.cumulative_continuity_error}"
+        )
 
 
 @pimpleVoFNeoN.operation(depends_on=["momentum"])

@@ -18,8 +18,9 @@ namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 //
 // Boundary treatment (MULES::limiter): patches that fix the value (NeoN fixesValue, plus
 // inletOutlet and outletInlet, which are mixed patches and fixesValue() in OpenFOAM) widen the
-// local extrema of their face cells by the patch value. Coupled (processor) patches throw
-// std::runtime_error; wedge patches do not exist in NeoN.
+// local extrema of their face cells by the patch value. A processor face widens them by the
+// neighbour rank's cell value, carries the upwind flux as phiBD, and its lambda is the smaller of
+// both ranks' after every limiter sweep (syncFaceList); wedge patches do not exist in NeoN.
 //
 // Determinism: the per-cell sums (limiter sums, surfaceIntegrate) use atomics. Serial adds them
 // in OpenFOAM's face order and matches OpenFOAM; on CPU (threads) and GPU the order changes from

@@ -34,8 +34,16 @@ announce themselves: ``freestream`` is OpenFOAM's ``inletOutlet`` under another 
 name, but NeoN's ``inletOutlet`` degenerates to zeroGradient without a flux context,
 so the value is pinned instead of lost.
 
+A third case (``emptyPatch``) adds a seventh patch, ``atmosphere``, that owns no faces —
+the situation of a rank of a decomposed run whose share of the boundary misses a patch.
+OpenFOAM writes an empty patch field back as ``nonuniform List<scalar> 0()``, so the
+reader sees ``p0`` in that form even though the case file says ``uniform``; reading it
+must give an empty patch, not a ``bad any_cast``.
+
 The read runs in a subprocess (see :mod:`_local_patch_types_worker`): an
-unsupported type aborts the process rather than raising in-process.
+unsupported type aborts the process rather than raising in-process. The boundary
+values are read on every executor: the translation is host-side, but the values land
+in fields on the executor and are copied back from there.
 """
 
 from __future__ import annotations
@@ -53,7 +61,7 @@ from turbulence._parity_case import (
     box_mesh,
 )
 
-from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, patch, write
+from neofoam.tooling.casebuild import SIDES, Patch, Pipeline, Step, block_mesh, box, patch, write
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_local_patch_types_worker.py"
@@ -74,7 +82,7 @@ _FIELD_SOLVERS = {
 def _pressure(patches: dict[str, dict[str, object]]) -> Step:
     """Write ``0/p`` on an internal field of 5: *patches* as given, the rest zeroGradient."""
     header = {"version": 2.0, "format": "ascii", "class": "volScalarField", "object": "p"}
-    boundary = {name: patches.get(name, {"type": "zeroGradient"}) for name in PATCHES}
+    boundary = {name: patches.get(name, {"type": "zeroGradient"}) for name in (*PATCHES, *patches)}
     return write(
         "0/p",
         {
@@ -86,7 +94,11 @@ def _pressure(patches: dict[str, dict[str, object]]) -> Step:
     )
 
 
-def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) -> Pipeline:
+def _box(
+    velocity: dict[str, object],
+    pressure: dict[str, dict[str, object]],
+    mesh: Step = box_mesh((2, 2, 2), WALLS),
+) -> Pipeline:
     """The 2 x 2 x 2 unit cube, ``0/U`` (1 2 3) with the *velocity* patches, and ``0/p``.
 
     Every patch is axis-aligned, so its face normals are exactly the axis unit vectors
@@ -95,7 +107,7 @@ def _box(velocity: dict[str, object], pressure: dict[str, dict[str, object]]) ->
     """
     return (
         TURBULENCE_BOX
-        | box_mesh((2, 2, 2), WALLS)
+        | mesh
         | patch("0/U", velocity, internalField="uniform (1 2 3)")
         | _pressure(pressure)
         | patch("system/fvSchemes", remove=TURBULENCE_SCHEMES)
@@ -150,10 +162,24 @@ FREESTREAM_PRESSURE: dict[str, dict[str, object]] = {
     "yMin": {"type": "freestream", "freestreamValue": "uniform 13"},
 }
 
-#: The two cases, by the name their messages carry.
+#: The unit cube with each side its own patch, plus ``atmosphere``, a patch with no faces.
+EMPTY_PATCH_MESH = write(
+    "system/blockMeshDict",
+    box(n=(2, 2, 2), dims=(1.0, 1.0, 1.0), patches={**SIDES, "atmosphere": Patch()}),
+)
+
+#: ``atmosphere`` as interFoam's damBreak writes it; with no faces, OpenFOAM writes its
+#: ``p0`` back as ``nonuniform List<scalar> 0()`` before the reader sees it.
+EMPTY_PATCH_VELOCITY: dict[str, object] = {"boundaryField.atmosphere": {"type": "zeroGradient"}}
+EMPTY_PATCH_PRESSURE: dict[str, dict[str, object]] = {
+    "atmosphere": {"type": "totalPressure", "p0": "uniform 10", "value": "uniform 10"},
+}
+
+#: The three cases, by the name their messages carry.
 PIPELINES = {
     "localPatchTypes": _box(LOCAL_VELOCITY, LOCAL_PRESSURE),
     "freestreamPatchTypes": _box(FREESTREAM_VELOCITY, FREESTREAM_PRESSURE),
+    "emptyPatch": _box(EMPTY_PATCH_VELOCITY, EMPTY_PATCH_PRESSURE, EMPTY_PATCH_MESH),
 }
 
 #: ``0/U`` internal field — every expectation below is derived from it.
@@ -221,6 +247,10 @@ FREESTREAM_EXPECTED_P = {
     "zMax": 5.0,
 }
 
+#: The empty-patch case: ``atmosphere`` holds no values, the six sides are zeroGradient.
+EMPTY_PATCH_EXPECTED_U = {**dict.fromkeys(PATCHES, INTERNAL_U), "atmosphere": INTERNAL_U}
+EMPTY_PATCH_EXPECTED_P = {**dict.fromkeys(PATCHES, 5.0), "atmosphere": 5.0}
+
 #: Substrings every approximated translation of a case must print — the patch it hit
 #: and what it dropped.
 LOCAL_NOTICES = (
@@ -250,6 +280,7 @@ CASES = [
         FREESTREAM_NOTICES,
         id="freestreamPatchTypes",
     ),
+    pytest.param("emptyPatch", EMPTY_PATCH_EXPECTED_U, EMPTY_PATCH_EXPECTED_P, (), id="emptyPatch"),
 ]
 
 #: Field values are read and copied, never solved for, so they must be exact to
@@ -257,14 +288,14 @@ CASES = [
 TOLERANCE = 1e-12
 
 
-def _run_worker(role: str, case: Path) -> subprocess.CompletedProcess[str]:
+def _run_worker(role: str, case: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """Run one worker role in a fresh process."""
-    return run_python(_WORKER, case, role, check=False, env=FPE_TRAP_OFF)
+    return run_python(_WORKER, case, role, *args, check=False, env=FPE_TRAP_OFF)
 
 
-def _read_fields(case: Path) -> subprocess.CompletedProcess[str]:
-    """Read the meshed case's fields through NeoN in a fresh process."""
-    return _run_worker("fields", case)
+def _read_fields(case: Path, executor: str = "Serial") -> subprocess.CompletedProcess[str]:
+    """Read the meshed case's fields through NeoN on *executor* in a fresh process."""
+    return _run_worker("fields", case, executor)
 
 
 @pytest.fixture
@@ -274,6 +305,7 @@ def staged_case(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     return PIPELINES[name].build_at(tmp_path / name).path
 
 
+@pytest.mark.parametrize("executor", ["Serial", "CPU", "GPU"])
 @pytest.mark.parametrize(
     "staged_case, expected_u, expected_p, expected_notices", CASES, indirect=["staged_case"]
 )
@@ -282,9 +314,10 @@ def test_local_patch_types_translate_to_neon_boundary_values(
     expected_u: dict[str, tuple[float, float, float]],
     expected_p: dict[str, float],
     expected_notices: tuple[str, ...],
+    executor: str,
 ) -> None:
     """Every patch type in the case reads and lands on its documented boundary value."""
-    result = _read_fields(staged_case)
+    result = _read_fields(staged_case, executor)
 
     assert result.returncode == 0, f"field read failed:\n{result.stdout}\n{result.stderr}"
     velocity = np.load(staged_case / "U_boundary.npz")

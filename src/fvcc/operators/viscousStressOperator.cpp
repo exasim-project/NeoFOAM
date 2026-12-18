@@ -7,6 +7,7 @@
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 namespace NeoN::finiteVolume::cellCentred
 {
@@ -52,7 +53,11 @@ VolumeField<Tensor> computeDevStress(
     // dev2(M)_ij = M_ij - (2/3)*tr(M)*delta_ij
     // (gradU^T)_ij = gradU_ji  =>  tr(gradU^T) = tr(gradU)
 
-    // Internal cells
+    // The owned and the ghost cells; the processor faces read the neighbour stress from the ghosts
+    const auto faces = ghostFaceAddressing(mesh);
+    requireGhostCells(gradU, faces);
+    requireGhostCells(nu, faces);
+    requireGhostCells(nut, faces);
     {
         const auto [gradUV, nuV, nutV, tauV] = views(
             gradU.internalVector(),
@@ -63,7 +68,7 @@ VolumeField<Tensor> computeDevStress(
 
         parallelFor(
             exec,
-            {0, static_cast<localIdx>(gradU.internalVector().size())},
+            {0, gradU.nOwned() + gradU.nGhost()},
             NEON_LAMBDA(const localIdx i) {
                 const scalar nuEff = nuV[i] + nutV[i];
                 const Tensor& g = gradUV[i];
@@ -120,6 +125,8 @@ VolumeField<Tensor> computeDevStress(
         );
     }
 
+    // the ghost cells' stress comes from their exchanged gradient and viscosities
+    tau.boundaryData().markGhostsExchanged(true);
     return tau;
 }
 
@@ -147,8 +154,8 @@ void divDevReff(
     const auto [Sf, tauV, vol, rhsV] =
         views(mesh.faceNormals(), tau.internalVector(), mesh.cellVolumes(), rhs);
     const auto tauB = tau.boundaryData().value().view();
-    // The boundary faces' own normals: mesh.faceNormals() is OpenFOAM's full face list, which
-    // still holds the faces of empty patches, so nIF + bfi misses every patch after one.
+    // The boundary faces' own normals: mesh.faceNormals() holds the processor faces behind the
+    // internal faces, and the faces of empty patches, so nIF + bfi misses every patch after one.
     const auto bSf = mesh.boundaryMesh().faceNormals().view();
     const auto wV = weightsF.internalVector().view();
     const auto wB = weightsF.boundaryData().value().view();
@@ -183,23 +190,21 @@ void divDevReff(
     );
 
     // Processor faces: the viscous-stress flux across a rank boundary, added to the owner cell
-    // (the neighbour cell is updated on its own rank). Proc faces are the compressed tail of the
-    // boundary arrays at [nBnd, nBnd + nProcFaces); use the boundary mesh's own face normals — the
-    // OF-full mesh.faceNormals() does not index proc faces. The proc-face stress carries the
-    // neighbour cell gradient via gradU's processor BC stored in tau's boundary tail, interpolated
-    // here exactly as computeLinearInterpolation's proc kernel: w*tau[own] + (1-w)*tau_boundary.
-    const localIdx nProcFaces = mesh.nProcBoundaryFaces();
+    // (the neighbour cell is updated on its own rank). They follow the internal faces, their
+    // neighbour is the ghost cell, whose stress computeDevStress filled. After the boundary faces,
+    // as OpenFOAM's processor patches follow the others.
+    const localIdx nProcFaces = mesh.nProcFaces();
     if (nProcFaces > 0)
     {
+        requireGhostCells(tau, ghostFaceAddressing(mesh));
         parallelFor(
             exec,
-            {0, nProcFaces},
-            NEON_LAMBDA(const localIdx proci) {
-                const localIdx bfi = nBnd + proci;
-                const scalar w = wB[bfi];
-                const Tensor tauFace = w * tauV[faceCells[bfi]] + (scalar(1) - w) * tauB[bfi];
-                const Vec3 flux = scalar(-1.0) * (tauFace & bSf[bfi]);
-                atomicAddVec3(&rhsV[faceCells[bfi]], flux);
+            {nIF, nIF + nProcFaces},
+            NEON_LAMBDA(const localIdx f) {
+                const scalar w = wV[f];
+                const Tensor tauFace = w * tauV[owner[f]] + (scalar(1) - w) * tauV[neighbour[f]];
+                const Vec3 flux = scalar(-1.0) * (tauFace & Sf[f]);
+                atomicAddVec3(&rhsV[owner[f]], flux);
             },
             "divDevReff::proc"
         );

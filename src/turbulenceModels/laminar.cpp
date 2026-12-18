@@ -17,7 +17,7 @@ Laminar::Laminar(RunTime& rt, const nnfvcc::VolumeField<NeoN::scalar>& nu)
           rt.exec,
           "gradU",
           rt.nfMesh,
-          fvcc::createCalculatedProcBCs<nnfvcc::VolumeBoundary<NeoN::Tensor>>(rt.nfMesh)
+          fvcc::createCalculatedBCs<nnfvcc::VolumeBoundary<NeoN::Tensor>>(rt.nfMesh)
       )
     , nuEff_(
           rt.exec,

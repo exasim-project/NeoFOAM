@@ -134,8 +134,8 @@ void registerPressureVelocityCoupling(nb::module_& m)
         { return nf::cellValue(field, cell); },
         "field"_a,
         "cell"_a,
-        "The value of one cell of this rank (getRefCellValue on the owning rank), read on the "
-        "field's executor without copying the field to the host"
+        "The value of one cell as getRefCellValue, summed over the ranks (cell -1 on all but its "
+        "owner), read on the field's executor without copying the field to the host"
     );
 
     m.def(

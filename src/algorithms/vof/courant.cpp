@@ -41,7 +41,8 @@ std::pair<scalar, scalar> courantNumbers(
         phi.internalVector()
     );
     const auto phiB = phi.boundaryData().value().view();
-    const localIdx nInternal = mesh.nInternalFaces();
+    // the internal and processor faces, see CellFaces
+    const localIdx nInternal = mesh.nInternalFaces() + static_cast<localIdx>(mesh.nProcFaces());
 
     // One pass for both maxima: MinMax carries max(sumPhi/V) and -max(interface sumPhi/V),
     // negation being exact. All terms are >= 0, so {0, 0} is the identity on Serial (which
@@ -68,7 +69,7 @@ std::pair<scalar, scalar> courantNumbers(
     scalar maxima[2] = {extrema.max_val, 0.0 - extrema.min_val};
 
 #ifdef NF_WITH_MPI_SUPPORT
-    if (mesh.boundaryMesh().isDistributed())
+    if (mesh.isDistributed())
     {
         NeoN::mpi::Environment env;
         MPI_Allreduce(MPI_IN_PLACE, maxima, 2, NeoN::mpi::getType<scalar>(), MPI_MAX, env.comm());

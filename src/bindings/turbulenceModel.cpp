@@ -15,12 +15,15 @@
 // NeoN headers
 #include "NeoN/core/database/oldTimeCollection.hpp"
 #include "NeoN/core/logging.hpp"
+#include "NeoN/core/mpi/environment.hpp"
+#include "NeoN/core/mpi/operators.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/dsl/explicit.hpp"
+#include "NeoN/fields/ownedVector.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/volumeBoundaryFactory.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
@@ -79,6 +82,7 @@ fvcc::VolumeField<NeoN::scalar> strainProduction(const fvcc::VolumeField<NeoN::T
     auto ov = gByNu.internalVector().view();
     NeoN::parallelFor(
         gByNu.exec(),
+        // the ghost cells too: pointwise in gradU, whose ghost cells hold the neighbour's
         {0, gByNu.internalVector().size()},
         NEON_LAMBDA(const NeoN::localIdx i) {
             const NeoN::Tensor t = gv[i];
@@ -120,6 +124,7 @@ fvcc::VolumeField<NeoN::scalar> strainProduction(const fvcc::VolumeField<NeoN::T
         },
         "strainProduction::boundary"
     );
+    gByNu.boundaryData().markGhostsExchanged(gradU.boundaryData().ghostsExchanged());
     return gByNu;
 }
 
@@ -134,6 +139,7 @@ fvcc::VolumeField<NeoN::scalar> vorticityMagnitude(const fvcc::VolumeField<NeoN:
     auto ov = omega.internalVector().view();
     NeoN::parallelFor(
         omega.exec(),
+        // the ghost cells too: pointwise in gradU, whose ghost cells hold the neighbour's
         {0, omega.internalVector().size()},
         NEON_LAMBDA(const NeoN::localIdx i) {
             const NeoN::Tensor t = gv[i];
@@ -171,6 +177,7 @@ fvcc::VolumeField<NeoN::scalar> vorticityMagnitude(const fvcc::VolumeField<NeoN:
         },
         "vorticityMagnitude::boundary"
     );
+    omega.boundaryData().markGhostsExchanged(gradU.boundaryData().ghostsExchanged());
     return omega;
 }
 
@@ -182,19 +189,21 @@ magSqrGrad(nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& phi)
 {
     fvcc::GaussGreenGrad grad(rt.exec, rt.nfMesh);
     fvcc::VolumeField<NeoN::Vec3> gradPhi = grad.grad(phi);
+    // processor patches: the cell gradients are local, so the ghost cells are exchanged
     auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
     fvcc::VolumeField<NeoN::scalar> out(rt.exec, "magSqrGrad", rt.nfMesh, bcs);
     auto gv = gradPhi.internalVector().view();
     auto ov = out.internalVector().view();
     NeoN::parallelFor(
         out.exec(),
-        {0, out.internalVector().size()},
+        {0, out.nOwned()},
         NEON_LAMBDA(const NeoN::localIdx i) {
             const NeoN::Vec3 g = gv[i];
             ov[i] = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
         },
         "magSqrGrad"
     );
+    out.correctBoundaryConditions();
     return out;
 }
 
@@ -208,6 +217,7 @@ fvcc::VolumeField<NeoN::scalar> strainMagnitudeSqr(const fvcc::VolumeField<NeoN:
     auto ov = out.internalVector().view();
     NeoN::parallelFor(
         out.exec(),
+        // the ghost cells too: pointwise in gradU, whose ghost cells hold the neighbour's
         {0, out.internalVector().size()},
         NEON_LAMBDA(const NeoN::localIdx i) {
             const NeoN::Tensor t = gv[i];
@@ -244,6 +254,7 @@ fvcc::VolumeField<NeoN::scalar> strainMagnitudeSqr(const fvcc::VolumeField<NeoN:
         },
         "strainMagnitudeSqr::boundary"
     );
+    out.boundaryData().markGhostsExchanged(gradU.boundaryData().ghostsExchanged());
     return out;
 }
 
@@ -258,6 +269,7 @@ fvcc::VolumeField<NeoN::scalar> gradDotGrad(
     fvcc::GaussGreenGrad grad(rt.exec, rt.nfMesh);
     fvcc::VolumeField<NeoN::Vec3> gradA = grad.grad(a);
     fvcc::VolumeField<NeoN::Vec3> gradB = grad.grad(b);
+    // processor patches: the cell gradients are local, so the ghost cells are exchanged
     auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
     fvcc::VolumeField<NeoN::scalar> out(rt.exec, "gradDotGrad", rt.nfMesh, bcs);
     auto av = gradA.internalVector().view();
@@ -265,7 +277,7 @@ fvcc::VolumeField<NeoN::scalar> gradDotGrad(
     auto ov = out.internalVector().view();
     NeoN::parallelFor(
         out.exec(),
-        {0, out.internalVector().size()},
+        {0, out.nOwned()},
         NEON_LAMBDA(const NeoN::localIdx i) {
             const NeoN::Vec3 ga = av[i];
             const NeoN::Vec3 gb = bv[i];
@@ -273,6 +285,7 @@ fvcc::VolumeField<NeoN::scalar> gradDotGrad(
         },
         "gradDotGrad"
     );
+    out.correctBoundaryConditions();
     return out;
 }
 
@@ -283,8 +296,8 @@ fvcc::VolumeField<NeoN::scalar> gradDotGrad(
 // to the floor instead would leave nut = Cmu k^2/epsilon dividing by ~1e-15.
 //
 // OpenFOAM guards the whole update on a *global* min < lower. Above the floor the update
-// is the identity, so the guard only skips redundant work: taking the local min here is
-// equivalent cell-for-cell and needs no MPI reduction.
+// is the identity, so the guard only skips redundant work; it is global all the same, as the
+// floored field's ghost cells are exchanged with the neighbour ranks.
 void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
 {
     using NeoN::localIdx;
@@ -307,6 +320,20 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
             reduceMin
         );
     }
+#ifdef NF_WITH_MPI_SUPPORT
+    if (mesh.isDistributed())
+    {
+        NeoN::mpi::Environment env;
+        MPI_Allreduce(
+            MPI_IN_PLACE,
+            &minValue,
+            1,
+            NeoN::mpi::getType<scalar>(),
+            MPI_MIN,
+            env.comm()
+        );
+    }
+#endif
     if (minValue >= lowerBound) return;
 
     NeoN::Logging::info("bounding {}, min: {}", field.name, minValue);
@@ -316,6 +343,7 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
         exec,
         "bound(" + field.name + ")",
         mesh,
+        // correctBoundaryConditions() exchanges the ghost cells the interpolation reads
         fvcc::createCalculatedBCs<fvcc::VolumeBoundary<scalar>>(mesh)
     );
     {
@@ -336,6 +364,7 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
             "bound::floorBoundary"
         );
     }
+    floored.correctBoundaryConditions();
 
     const fvcc::SurfaceInterpolation<scalar> surfInterp(
         exec,
@@ -380,6 +409,19 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
             },
             "bound::averageBoundaryFaces"
         );
+        // the processor faces follow the internal faces, after the physical ones as OpenFOAM's
+        // processor patches follow the others; the ghost neighbour is updated on its own rank
+        const auto nInternalFaces = static_cast<localIdx>(mesh.nInternalFaces());
+        NeoN::parallelFor(
+            exec,
+            {nInternalFaces, nInternalFaces + static_cast<localIdx>(mesh.nProcFaces())},
+            NEON_LAMBDA(const localIdx f) {
+                const scalar area = magSf[f];
+                Kokkos::atomic_add(&num[owners[f]], area * faceV[f]);
+                Kokkos::atomic_add(&den[owners[f]], area);
+            },
+            "bound::averageProcFaces"
+        );
     }
 
     {
@@ -403,6 +445,13 @@ void boundLower(fvcc::VolumeField<NeoN::scalar>& field, NeoN::scalar lowerBound)
             NEON_LAMBDA(const localIdx i) { fieldB[i] = Kokkos::max(fieldB[i], lowerBound); },
             "bound::boundary"
         );
+        // the ghost cells, as OpenFOAM floors the processor patch values
+        NeoN::parallelFor(
+            exec,
+            {static_cast<localIdx>(nCells), static_cast<localIdx>(nCells) + field.nGhost()},
+            NEON_LAMBDA(const localIdx i) { fieldV[i] = Kokkos::max(fieldV[i], lowerBound); },
+            "bound::ghosts"
+        );
     }
 }
 } // namespace
@@ -415,18 +464,16 @@ void registerTurbulenceModel(nb::module_& m)
     // -------------------------------------------------------------------
     // VolumeField<Tensor> — the handle Python holds the velocity gradient in
     // between gradTensor() and the viscousStress() operator. internal_vector
-    // exposes the 9 components (as NeoN's TensorVector) so a tensor-valued
+    // exposes the 9 components of the owned cells (as NeoN's TensorOwnedVector) so a tensor-valued
     // gradient can be compared against OpenFOAM's; note NeoN stores
     // grad(U)_ij = dU_i/dx_j, the transpose of OpenFOAM's convention.
     // -------------------------------------------------------------------
     nb::class_<fvcc::VolumeField<NeoN::Tensor>>(m, "TensorVolumeField")
         .def(
             "internal_vector",
-            static_cast<NeoN::Vector<NeoN::Tensor>& (fvcc::VolumeField<NeoN::Tensor>::*)()>(
-                &fvcc::VolumeField<NeoN::Tensor>::internalVector
-            ),
-            nb::rv_policy::reference_internal,
-            "Get the internal vector"
+            [](fvcc::VolumeField<NeoN::Tensor>& self) { return NeoN::ownedVector(self); },
+            nb::keep_alive<0, 1>(),
+            "The owned cells of the internal vector, without the ghost cells behind them"
         );
 
     // -------------------------------------------------------------------
@@ -444,7 +491,13 @@ void registerTurbulenceModel(nb::module_& m)
         .def(
             "grad_tensor",
             [](fvcc::GaussGreenGrad& self, const fvcc::VolumeField<NeoN::Vec3>& u)
-            { return self.gradTensor(u); },
+            {
+                auto gradU = self.gradTensor(u);
+                // the processor faces then hold the neighbour cell's gradient, as
+                // GradScheme::gradTensor
+                gradU.correctBoundaryConditions();
+                return gradU;
+            },
             "u"_a,
             "Compute the velocity gradient tensor field grad(U)"
         );

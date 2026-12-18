@@ -8,7 +8,8 @@ result to the parent through a file.
 
 Roles (``python _local_patch_types_worker.py <role>``, run in the case directory):
 
-* ``fields`` — read ``0/U`` and ``0/p`` through the NeoN field reader and save the
+* ``fields <executor>`` — read ``0/U`` and ``0/p`` through the NeoN field reader on
+  *executor* (default ``Serial``) and save the
   boundary values, split per patch, to ``U_boundary.npz`` / ``p_boundary.npz``.
   An unsupported patch type aborts here instead.
 """
@@ -42,7 +43,7 @@ def _per_patch(runtime: Any, values: np.ndarray) -> dict[str, np.ndarray]:
     return per_patch
 
 
-def role_fields(case: Path) -> None:
+def role_fields(case: Path, executor: str = "Serial") -> None:
     """Read U and p through the NeoN reader → one ``.npz`` of patch values each."""
     nn.initialize(["neon"])
 
@@ -50,7 +51,7 @@ def role_fields(case: Path) -> None:
     # reference to the Time, so all three stay bound for the lifetime of the read.
     arg_list = pyf.argList(["local_patch_types", "-case", str(case)])
     neon_time = pyf.Time(arg_list)
-    rt = nfb.create_adapter_run_time(neon_time)
+    rt = nfb.create_adapter_run_time(neon_time, executor)
     rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
 
     # NeoN exposes the boundary values of a scalar field itself; the vector field's go
@@ -66,7 +67,7 @@ _ROLES = {"fields": role_fields}
 
 
 def main() -> None:
-    _ROLES[sys.argv[1]](Path.cwd())
+    _ROLES[sys.argv[1]](Path.cwd(), *sys.argv[2:])
     # Result is already on disk; NeoN/Kokkos + OpenFOAM teardown at interpreter exit
     # is fragile, so exit hard.
     sys.stdout.flush()

@@ -63,7 +63,7 @@ MatrixValueType systemSign(
             sums[cmpt]
         );
 #ifdef NF_WITH_MPI_SUPPORT
-        if (psi.mesh().boundaryMesh().isDistributed())
+        if (psi.mesh().isDistributed())
         {
             NeoN::mpi::allReduce(sums[cmpt], NeoN::mpi::ReduceOp::Sum, ls.commPattern().env.comm());
         }

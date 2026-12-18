@@ -34,25 +34,26 @@ TEST_CASE("Distributed UnstructuredMesh")
     SECTION("Parallel mesh sanity check")
     {
         REQUIRE(rt.nfMesh.nCells() == 9);
-        REQUIRE(rt.nfMesh.boundaryMesh().isDistributed() == true);
+        REQUIRE(rt.nfMesh.isDistributed() == true);
     }
     SECTION_IF(rt.mpiEnvironment.rank() == 1, "Correct boundary Mesh on rank 1")
     {
-        REQUIRE(rt.nfMesh.boundaryMesh().nBoundaries() == 5);
-        REQUIRE(rt.nfMesh.boundaryMesh().nProcBoundaryPatches() == 2);
+        // the boundary mesh holds the physical patches, the processor faces follow the internal
+        REQUIRE(rt.nfMesh.boundaryMesh().nBoundaries() == 3);
+        REQUIRE(rt.nfMesh.procPatches().nPatches() == 2);
         REQUIRE(rt.nfMesh.boundaryMesh().nBoundaryFaces() == 12);
-        REQUIRE(rt.nfMesh.boundaryMesh().nProcBoundaryFaces() == 18);
+        REQUIRE(rt.nfMesh.nProcFaces() == 18);
 
-        REQUIRE(rt.nfMesh.boundaryMesh().neighbourRank()[0] == 0);
-        REQUIRE(rt.nfMesh.boundaryMesh().neighbourRank()[1] == 2);
+        REQUIRE(rt.nfMesh.procPatches().neighbourRank[0] == 0);
+        REQUIRE(rt.nfMesh.procPatches().neighbourRank[1] == 2);
     }
     SECTION_IF(rt.mpiEnvironment.rank() != 1, "Correct boundaryMesh on !rank 1")
     {
-        REQUIRE(rt.nfMesh.boundaryMesh().nBoundaries() == 4);
-        REQUIRE(rt.nfMesh.boundaryMesh().nProcBoundaryPatches() == 1);
+        REQUIRE(rt.nfMesh.boundaryMesh().nBoundaries() == 3);
+        REQUIRE(rt.nfMesh.procPatches().nPatches() == 1);
         REQUIRE(rt.nfMesh.boundaryMesh().nBoundaryFaces() == 21);
-        REQUIRE(rt.nfMesh.boundaryMesh().nProcBoundaryFaces() == 9);
+        REQUIRE(rt.nfMesh.nProcFaces() == 9);
 
-        REQUIRE(rt.nfMesh.boundaryMesh().neighbourRank()[0] == 1);
+        REQUIRE(rt.nfMesh.procPatches().neighbourRank[0] == 1);
     }
 }

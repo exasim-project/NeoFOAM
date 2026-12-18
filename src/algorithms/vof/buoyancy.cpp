@@ -6,6 +6,7 @@
 #include <string>
 
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 #include "NeoFOAM/algorithms/vof/buoyancy.hpp"
 #include "NeoFOAM/auxiliary/gravity.hpp"
@@ -88,11 +89,51 @@ void requireNotAliased(const void* input, const void* out, const std::string& wh
     }
 }
 
+// snGrad on the processor faces as on a coupled patch: nonOrthDeltaCoeffs*(N - P), plus the
+// correction vector & lerp(grad N, grad P, w) if @p gradPsi holds the cell gradient (corrected).
+// The neighbour N is the ghost cell, of psi and of gradPsi.
+void snGradProcessorFaces(
+    const NeoN::UnstructuredMesh& mesh,
+    const fvcc::VolumeField<scalar>& psi,
+    const FoamGeometry& geometry,
+    const NeoN::Vector<Vec3>& gradPsi,
+    fvcc::SurfaceField<scalar>& out
+)
+{
+    const localIdx nInternal = mesh.nInternalFaces();
+    const auto nProc = static_cast<localIdx>(mesh.nProcFaces());
+    if (nProc == 0) return;
+    NeoN::requireGhostCells(psi, NeoN::ghostFaceAddressing(mesh));
+    const bool corrected = gradPsi.size() > 0;
+    const auto [own, nei, weights, psiI, deltaCoeffs, correctionVectors] = NeoN::views(
+        mesh.faceOwners(),
+        mesh.faceNeighbors(),
+        geometry.weights,
+        psi.internalVector(),
+        geometry.nonOrthDeltaCoeffs,
+        geometry.nonOrthCorrectionVectors
+    );
+    const auto cellGrad = gradPsi.view();
+    auto outInternal = out.internalVector().view();
+    NeoN::parallelFor(
+        psi.exec(),
+        {nInternal, nInternal + nProc},
+        NEON_LAMBDA(const localIdx f) {
+            outInternal[f] = deltaCoeffs[f] * (psiI[nei[f]] - psiI[own[f]]);
+            if (corrected)
+            {
+                outInternal[f] += correctionVectors[f]
+                                & coupledFaceValue(weights[f], cellGrad[own[f]], cellGrad[nei[f]]);
+            }
+        },
+        "buoyancy::snGradProcessor"
+    );
+}
+
 // fvc::snGrad(psi) into out (internal and boundary faces), rounded as OpenFOAM's schemes do.
 void snGrad(RunTime& rt, const fvcc::VolumeField<scalar>& psi, fvcc::SurfaceField<scalar>& out)
 {
     const auto& mesh = psi.mesh();
-    requireNoProcessorFaces(mesh, "snGrad(" + psi.name + ")");
     const auto exec = psi.exec();
     // snGradScheme::snGrad with OpenFOAM's nonOrthDeltaCoeffs: NeoFOAM::snGrad (NeoN's
     // FaceNormalGradient) takes NeoN's delta coefficients, which round differently.
@@ -113,14 +154,16 @@ void snGrad(RunTime& rt, const fvcc::VolumeField<scalar>& psi, fvcc::SurfaceFiel
         "buoyancy::snGradInternal"
     );
 
-    // correctedSnGrad's fullGradCorrection, on the internal faces only: the correction vectors
-    // of non-coupled boundary faces are zero.
-    if (snGradCorrected(rt, psi.name))
+    // correctedSnGrad's fullGradCorrection, on the internal and processor faces: the correction
+    // vectors of non-coupled boundary faces are zero.
+    const bool corrected = snGradCorrected(rt, psi.name);
+    NeoN::Vector<Vec3> gradPsi(exec, 0);
+    if (corrected)
     {
         requireGaussLinearGrad(rt, psi.name);
         const auto weights = geometry.weights.view();
         const auto correctionVectors = geometry.nonOrthCorrectionVectors.view();
-        NeoN::Vector<Vec3> gradPsi = gaussLinearGrad(psi, weights);
+        gradPsi = gaussLinearGrad(psi, weights);
         const auto cellGrad = gradPsi.view();
         NeoN::parallelFor(
             exec,
@@ -165,6 +208,7 @@ void snGrad(RunTime& rt, const fvcc::VolumeField<scalar>& psi, fvcc::SurfaceFiel
             "buoyancy::snGradBoundary"
         );
     }
+    snGradProcessorFaces(mesh, psi, geometry, gradPsi, out);
 }
 
 // A full (non-symmetric) 3x3 tensor, as fvc::reconstruct's per-cell solve needs it.
@@ -223,12 +267,13 @@ KOKKOS_INLINE_FUNCTION FullTensor safeInv(FullTensor tensor)
     return inverse;
 }
 
-// A surface field's value on face f in cellFaces' indexing (internal, then boundary faces).
+// A surface field's value on face f in cellFaces' indexing (internal and processor faces, then
+// the physical boundary faces).
 struct FieldFlux
 {
     NeoN::View<const scalar> internal;
     NeoN::View<const scalar> boundary;
-    localIdx nInternal;
+    localIdx nInternal; // the internal and processor faces
 
     KOKKOS_INLINE_FUNCTION scalar operator()(localIdx f) const
     {
@@ -275,7 +320,7 @@ FieldFlux fieldFlux(const fvcc::SurfaceField<scalar>& ssf)
     return {
         ssf.internalVector().view(),
         ssf.boundaryData().value().view(),
-        static_cast<localIdx>(ssf.mesh().nInternalFaces())
+        static_cast<localIdx>(ssf.mesh().nInternalFaces() + ssf.mesh().nProcFaces())
     };
 }
 
@@ -283,7 +328,6 @@ FieldFlux fieldFlux(const fvcc::SurfaceField<scalar>& ssf)
 template<typename FaceFlux, typename Store>
 void reconstructCells(const NeoN::UnstructuredMesh& mesh, FaceFlux faceFlux, Store store)
 {
-    requireNoProcessorFaces(mesh, "reconstruct");
     const CellFaces& faceLists = cellFaces(mesh);
     const auto [offsets, faces, Sf, magSf, boundarySf, boundaryMagSf] = NeoN::views(
         faceLists.offsets,
@@ -293,7 +337,8 @@ void reconstructCells(const NeoN::UnstructuredMesh& mesh, FaceFlux faceFlux, Sto
         mesh.boundaryMesh().faceNormals(),
         mesh.boundaryMesh().faceAreas()
     );
-    const localIdx nInternal = mesh.nInternalFaces();
+    // the internal and processor faces index the mesh arrays, see CellFaces
+    const localIdx nInternal = mesh.nInternalFaces() + static_cast<localIdx>(mesh.nProcFaces());
     NeoN::parallelFor(
         mesh.exec(),
         {0, mesh.nCells()},
@@ -411,6 +456,19 @@ void surfaceTensionFaceForce(
         },
         "buoyancy::surfaceTensionBoundary"
     );
+    // a processor face interpolates sigmaK with the ghost cell like a coupled patch
+    NeoN::requireGhostCells(sigmaK, NeoN::ghostFaceAddressing(mesh));
+    const localIdx nInternal = mesh.nInternalFaces();
+    NeoN::parallelFor(
+        alpha1.exec(),
+        {nInternal, nInternal + static_cast<localIdx>(mesh.nProcFaces())},
+        NEON_LAMBDA(const localIdx f) {
+            forceInternal[f] =
+                coupledFaceValue(weights[f], sigmaKInternal[own[f]], sigmaKInternal[nei[f]])
+                * forceInternal[f];
+        },
+        "buoyancy::surfaceTensionProcessor"
+    );
 }
 
 void buoyancyFlux(
@@ -425,9 +483,10 @@ void buoyancyFlux(
     const auto [forceInternal, rAUfInternal, magSf] =
         NeoN::views(force.internalVector(), rAUf.internalVector(), mesh.faceAreas());
     auto phigInternal = phig.internalVector().view();
+    // the internal and processor faces
     NeoN::parallelFor(
         force.exec(),
-        {0, mesh.nInternalFaces()},
+        {0, phigInternal.size()},
         NEON_LAMBDA(const localIdx f) {
             phigInternal[f] = forceInternal[f] * rAUfInternal[f] * magSf[f];
         },
@@ -463,9 +522,10 @@ void buoyantMomentumFlux(
     snGrad(rt, p_rgh, flux);
     const auto [forceInternal, magSf] = NeoN::views(force.internalVector(), mesh.faceAreas());
     auto fluxInternal = flux.internalVector().view();
+    // the internal and processor faces
     NeoN::parallelFor(
         force.exec(),
-        {0, mesh.nInternalFaces()},
+        {0, fluxInternal.size()},
         NEON_LAMBDA(const localIdx f) {
             fluxInternal[f] = (forceInternal[f] - fluxInternal[f]) * magSf[f];
         },
@@ -476,7 +536,7 @@ void buoyantMomentumFlux(
     auto fluxBoundary = flux.boundaryData().value().view();
     NeoN::parallelFor(
         force.exec(),
-        {0, mesh.nBoundaryFaces()},
+        {0, fluxBoundary.size()},
         NEON_LAMBDA(const localIdx bf) {
             fluxBoundary[bf] = (forceBoundary[bf] - fluxBoundary[bf]) * boundaryMagSf[bf];
         },
@@ -489,7 +549,8 @@ void reconstruct(const fvcc::SurfaceField<scalar>& ssf, fvcc::VolumeField<Vec3>&
     const auto& mesh = ssf.mesh();
     requireSameMesh(mesh, out.mesh(), "reconstruct", "out");
     reconstructCells(mesh, fieldFlux(ssf), StoreVector {out.internalVector().view()});
-    // extrapolatedCalculated: every boundary face takes its owner-cell value.
+    // extrapolatedCalculated: every patch face takes its owner-cell value; a processor face the
+    // neighbour rank's cell value, as the processor patch's evaluate does.
     const auto [boundaryOwner, outInternal] =
         NeoN::views(mesh.boundaryMesh().faceOwners(), out.internalVector());
     auto outBoundary = out.boundaryData().value().view();
@@ -499,6 +560,7 @@ void reconstruct(const fvcc::SurfaceField<scalar>& ssf, fvcc::VolumeField<Vec3>&
         NEON_LAMBDA(const localIdx bf) { outBoundary[bf] = outInternal[boundaryOwner[bf]]; },
         "buoyancy::reconstructBoundary"
     );
+    exchangeGhostCells(out);
 }
 
 void updateVelocityBuoyantSplit(
@@ -569,7 +631,7 @@ struct FrameGravity::Impl
     scalar hRef;
     Foam::autoPtr<Foam::Function1<Foam::vector>> acceleration;
     // NeoN's GeometryScheme frees the mesh's cell and face centres once it has used them, so
-    // the internal ones are copied here; its boundary face centres stay.
+    // the internal and processor ones are copied here; its boundary face centres stay.
     NeoN::Vector<Vec3> C, Cf;
 };
 
@@ -577,20 +639,25 @@ namespace
 {
 
 // out[i] = (g & centres[i]) - ghRef.
-void fillHead(NeoN::Vector<scalar>& out, NeoN::View<const Vec3> centres, Vec3 g, scalar ghRef)
+void fillHead(
+    const NeoN::Executor& exec,
+    NeoN::View<scalar> out,
+    NeoN::View<const Vec3> centres,
+    Vec3 g,
+    scalar ghRef
+)
 {
-    if (out.size() != static_cast<localIdx>(centres.size()))
+    if (out.size() != centres.size())
     {
         throw std::invalid_argument(
             "FrameGravity: the field has " + std::to_string(out.size()) + " values, the mesh "
             + std::to_string(centres.size()) + " centres"
         );
     }
-    auto outValues = out.view();
     NeoN::parallelFor(
-        out.exec(),
-        {0, outValues.size()},
-        NEON_LAMBDA(const localIdx i) { outValues[i] = (g & centres[i]) - ghRef; },
+        exec,
+        {0, out.size()},
+        NEON_LAMBDA(const localIdx i) { out[i] = (g & centres[i]) - ghRef; },
         "buoyancy::frameGravityHead"
     );
 }
@@ -617,16 +684,17 @@ FrameGravity::FrameGravity(RunTime& rt)
     );
     // The file's presence alone switches the frame on: a file OpenFOAM cannot read as a
     // dictionary with `acceleration` stops the run instead of silently keeping g.
-    if (!Foam::isFile(io.objectPath()))
+    // typeFilePath, not objectPath: a parallel run reads the global dictionary from the
+    // undecomposed case, as IOdictionary does, not from processorN/constant
+    if (io.typeFilePath<Foam::IOdictionary>().empty())
     {
         return;
     }
-    requireNoProcessorFaces(rt.nfMesh, "FrameGravity");
     const Foam::IOdictionary dict(io);
     impl_->acceleration =
         Foam::Function1<Foam::vector>::New("acceleration", dict, &rt.mesh.thisDb());
     impl_->C = fromFoamField(rt.exec, rt.mesh.C().primitiveField());
-    impl_->Cf = fromFoamField(rt.exec, rt.mesh.Cf().primitiveField());
+    impl_->Cf = fromFoamField(rt.exec, withProcessorFaces(rt.mesh.Cf()));
 }
 
 FrameGravity::~FrameGravity() = default;
@@ -648,10 +716,12 @@ void FrameGravity::update(scalar t, fvcc::VolumeField<scalar>& gh, fvcc::Surface
     // NeoN's boundary face centres are the patch Cf in patch order, an empty patch has none:
     // gh's boundary values, as gh.H's (g & C) gives them.
     const auto boundaryCentres = impl_->mesh->boundaryMesh().faceCenters().view();
-    fillHead(gh.internalVector(), impl_->C.view(), g, ghRefValue);
-    fillHead(gh.boundaryData().value(), boundaryCentres, g, ghRefValue);
-    fillHead(ghf.internalVector(), impl_->Cf.view(), g, ghRefValue);
-    fillHead(ghf.boundaryData().value(), boundaryCentres, g, ghRefValue);
+    // gh: the owned cells; its ghost cells are refreshed by the next boundary-condition update
+    const auto& exec = gh.exec();
+    fillHead(exec, gh.ownedView(), impl_->C.view(), g, ghRefValue);
+    fillHead(exec, gh.boundaryData().value().view(), boundaryCentres, g, ghRefValue);
+    fillHead(exec, ghf.internalVector().view(), impl_->Cf.view(), g, ghRefValue);
+    fillHead(exec, ghf.boundaryData().value().view(), boundaryCentres, g, ghRefValue);
 }
 
 } // namespace NeoFOAM

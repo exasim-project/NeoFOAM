@@ -18,6 +18,7 @@ from typing import Annotated, Optional, Union
 from pybFoam import Pstream
 
 from neofoam import telemetry
+from neofoam.foam.parallel import abort_parallel_run_on_uncaught_error
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.model import ModelRuntime
@@ -175,6 +176,7 @@ def run(
     If ``log_file`` is given, fd 1 (stdout) is redirected to that file for the
     duration of the solve.
     """
+    abort_parallel_run_on_uncaught_error()
     ensure_neon_initialized(list(argv) if argv else ["incompressibleFluidNeoN"])
 
     with stdout_redirected_to(log_file):

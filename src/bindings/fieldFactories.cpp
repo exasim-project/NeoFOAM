@@ -13,14 +13,9 @@
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/surface/processor.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/surfaceBoundaryFactory.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/volume/processor.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/volumeBoundaryFactory.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/volume/processor.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/surface/processor.hpp"
 
 // NeoFOAM headers
 #include "NeoFOAM/datastructures/runTime.hpp"
@@ -62,19 +57,6 @@ using ScalarVolBCFactory = NeoN::finiteVolume::cellCentred::VolumeBoundaryFactor
     &ScalarVolBCFactory::Register<vb::NutUSpaldingWallFunction>::REGISTERED,
 };
 
-// Same workaround for NeoN's own processor (halo-exchange) BCs: their libNeoN
-// instantiation registers them only in libNeoN's table copy, so a decomposed
-// case read through this TU aborts with "Could not find constructor for
-// processor" without these.
-namespace sb = NeoN::finiteVolume::cellCentred::surfaceBoundary;
-using VectorVolBCFactory = NeoN::finiteVolume::cellCentred::VolumeBoundaryFactory<NeoN::Vec3>;
-using ScalarSurfBCFactory = NeoN::finiteVolume::cellCentred::SurfaceBoundaryFactory<NeoN::scalar>;
-
-[[maybe_unused]] const bool* const registerProcessorBCs[] = {
-    &ScalarVolBCFactory::Register<vb::Processor<NeoN::scalar>>::REGISTERED,
-    &VectorVolBCFactory::Register<vb::Processor<NeoN::Vec3>>::REGISTERED,
-    &ScalarSurfBCFactory::Register<sb::Processor<NeoN::scalar>>::REGISTERED,
-};
 // A boundaryField entry with every number as a scalar: OpenFOAM writes `p uniform 0` with a
 // label token, which Python would otherwise have to tell apart from `p uniform 0.5`.
 NeoN::Dictionary patchDict(const Foam::dictionary& dict)
@@ -315,7 +297,8 @@ void registerFieldFactories(nb::module_& m)
                 refCell,
                 refValue
             );
-            bool needs = solvedField.needReference() && refCell >= 0;
+            // needReference is the same on every rank; refCell is -1 on all but its owner.
+            bool needs = solvedField.needReference();
             return {static_cast<int>(refCell), refValue, needs};
         },
         "runtime"_a,
@@ -323,7 +306,8 @@ void registerFieldFactories(nb::module_& m)
         "piso_dict"_a = std::string("PISO"),
         "solved_field_name"_a = std::string(),
         "Get (refCell, refValue, needsReference) from fvSolution: the <field_name>RefCell/"
-        "RefValue entries, needed when solved_field_name (default field_name) needs a reference"
+        "RefValue entries, needed when solved_field_name (default field_name) needs a reference; "
+        "in parallel refCell is -1 on every rank but its owner"
     );
 
     m.def(
@@ -369,10 +353,12 @@ void registerFieldFactories(nb::module_& m)
         "create_uniform_volume_field",
         [](nf::RunTime& rt, const std::string& name, double value)
         {
+            // correctBoundaryConditions() exchanges the ghost cells for interpolations in parallel
             auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::scalar>>(rt.nfMesh);
             fvcc::VolumeField<NeoN::scalar> field(rt.exec, name, rt.nfMesh, bcs);
             NeoN::fill(field.internalVector(), value);
             NeoN::fill(field.boundaryData().value(), value);
+            field.correctBoundaryConditions();
             return field;
         },
         "runtime"_a,
@@ -388,18 +374,24 @@ void registerFieldFactories(nb::module_& m)
         [](fvcc::VolumeField<NeoN::scalar>& field,
            nb::ndarray<const NeoN::scalar, nb::ndim<1>, nb::c_contig, nb::device::cpu> values)
         {
-            const auto n = field.internalVector().size();
+            // the owned cells; correctBoundaryConditions refreshes the ghost cells behind them
+            const auto n = field.nOwned();
             if (static_cast<std::size_t>(values.shape(0)) != static_cast<std::size_t>(n))
             {
                 throw std::runtime_error("copy_from_host: array size != field size");
             }
-            field.internalVector() =
-                NeoN::Vector<NeoN::scalar>(field.exec(), values.data(), n, NeoN::SerialExecutor());
+            const NeoN::Vector<NeoN::scalar> owned(
+                field.exec(),
+                values.data(),
+                static_cast<NeoN::sizeType>(n),
+                NeoN::SerialExecutor()
+            );
+            NeoN::setContainer(field.internalVector(), owned.view(), {0, n});
             field.correctBoundaryConditions();
         },
         "field"_a,
         "values"_a,
-        "Overwrite a scalar field's internal values from a host array; corrects BCs"
+        "Overwrite a scalar field's owned values from a host array; corrects BCs"
     );
 
     // NeoN binds `boundary_data_value` on its scalar VolumeField only, so the boundary

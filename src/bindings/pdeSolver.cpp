@@ -80,7 +80,8 @@ void registerPDESolver(nb::module_& m)
             &nf::PDE<NeoN::scalar>::setReference,
             "ref_cell"_a,
             "ref_value"_a,
-            "Set pressure reference cell and value"
+            "Set pressure reference cell and value; a negative cell (another rank owns it) "
+            "is a no-op"
         )
         .def(
             "set_final_iter",

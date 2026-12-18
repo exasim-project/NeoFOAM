@@ -266,7 +266,7 @@ TEMPLATE_TEST_CASE(
     fill(psi.boundaryData().value(), 5.0 * one<ValueType>());
 
     auto meshPart = create1DUniformMeshPart(exec, nCells / mpiEnviron.sizeRank());
-    REQUIRE(meshPart.nProcBoundaryFaces() > 0);
+    REQUIRE(meshPart.nProcFaces() > 0);
     auto prevPart = oneDPartitionField(prev, meshPart, mpiEnviron);
     auto psiPart = oneDPartitionField(psi, meshPart, mpiEnviron);
 

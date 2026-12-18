@@ -16,10 +16,9 @@ namespace nnfvcc = NeoN::finiteVolume::cellCentred;
  * @detail Use it after computeNHatf wherever interFoam recomputes the mixture's curvature;
  * sigma*K then feeds surfaceTensionFaceForce. fvc::surfaceIntegrate's sums (owner +,
  * neighbour -, boundary owner +, then / V), negated; boundary values are the owner-cell values
- * (extrapolatedCalculated). Every cell gathers its faces in surfaceIntegrate's order
- * (cellFaces), without atomics, so K is OpenFOAM's for a given nHatf on Serial and CPU bit for
- * bit and reproducible on the GPU. Processor patches throw; @p nHatf and @p K must share one
- * mesh.
+ * (extrapolatedCalculated), processor faces the neighbour rank's. Every cell gathers its faces in
+ * surfaceIntegrate's order (cellFaces), without atomics, so K is OpenFOAM's for a given nHatf on
+ * Serial and CPU bit for bit and reproducible on the GPU. @p nHatf and @p K must share one mesh.
  *
  * @code
  * NeoFOAM::computeNHatf(rt, alpha1, nHatf);

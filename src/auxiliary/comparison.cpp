@@ -5,6 +5,9 @@
 #include "NeoFOAM/auxiliary/comparison.hpp"
 #include "NeoFOAM/auxiliary/typeConversion.hpp"
 #include "NeoFOAM/auxiliary/convert.hpp"
+#include "NeoN/core/vector/vectorFreeFunctions.hpp"
+
+#include "processorFvPatch.H"
 
 namespace NeoFOAM
 {
@@ -38,7 +41,7 @@ bool operator==(
     const Foam::GeometricField<OT, Foam::fvPatchField, Foam::volMesh>& of
 )
 {
-    if (nf.internalVector() != of.internalField())
+    if (NeoN::take(nf.internalVector(), {0, nf.nOwned()}) != of.internalField())
     {
         return false;
     }
@@ -52,6 +55,8 @@ bool operator==(
     NeoN::label pFacei = 0;
     for (const auto& patch : of.boundaryField())
     {
+        // the processor patches are internal faces of the NeoN mesh, their values ghost cells
+        if (Foam::isA<Foam::processorFvPatch>(patch.patch())) continue;
         int patchSize = patch.size();
         for (const auto& patchValue : patch)
         {

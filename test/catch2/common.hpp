@@ -303,7 +303,7 @@ private:
  *
  * Use as: REQUIRE_THAT(field.boundaryData(), EqualsBoundary(ofField, predicate)).
  * Passing @c field.boundaryData() ensures failure messages show boundary values.
- * Non-processor patches are compared first, then processor patches (MPI ordering).
+ * Only the physical patches: the processor patches are internal faces of the NeoN mesh.
  * The @c NeoN::Vector overload is a no-op — raw vectors carry no boundary data.
  */
 template<typename OFField, typename Predicate>
@@ -347,13 +347,6 @@ private:
         for (const auto& patch : expected_.boundaryField())
         {
             if (patch.type() == "processor") continue;
-            auto bBoundarySpan = std::span(patch.cdata(), patch.size());
-            for (auto val : bBoundarySpan)
-                ofBoundaryData.push_back(convert(val));
-        }
-        for (const auto& patch : expected_.boundaryField())
-        {
-            if (patch.type() != "processor") continue;
             auto bBoundarySpan = std::span(patch.cdata(), patch.size());
             for (auto val : bBoundarySpan)
                 ofBoundaryData.push_back(convert(val));

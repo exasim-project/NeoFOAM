@@ -39,9 +39,10 @@ import numpy as np
 import pytest
 from _helpers import run_solver
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, empty, patch
+from neofoam.tooling.casebuild import CaseDir, block_mesh, empty, patch
 
-from .vof_neon_cases import CLOSED_TANK, TANK_AT_REST
+from .vof_neon_cases import CLOSED_TANK, TANK_AT_REST, TANKS, TILTED_G
+from .vof_neon_cases import tank as _tank
 
 _END_TIME = 0.2
 _P_REF_VALUE = 1e5
@@ -49,45 +50,15 @@ _P_REF_VALUE = 1e5
 _REF_CELL = 22 * 40 + 20
 # One unit in the 12th significant digit p = 1e5 is written with.
 _P_REF_ATOL = 1e-7
-_TANKS: dict[str, Pipeline] = {
-    "closedTank": empty(),
-    "closedTankSkewed": (
-        empty()
-        | patch(
-            "system/blockMeshDict",
-            vertices="((0 0 0) (1 0 0) (1 0.025 0) (0 0.025 0)"
-            " (0.2 0 0.6) (1.2 0 0.6) (1.2 0.025 0.6) (0.2 0.025 0.6))",
-        )
-        | patch(
-            "system/fvSolution",
-            {"PIMPLE.nNonOrthogonalCorrectors": 1, "PIMPLE.pRefPoint": "(0.7 0.0125 0.5625)"},
-        )
-    ),
-}
 _CEILINGS = {
     "closedTank": {"alpha.water": 8.1e-6, "p_rgh": 8.7e-8, "p": 5.4e-8, "U": 3.5e-3},
     "closedTankSkewed": {"alpha.water": 4.1e-5, "p_rgh": 3.5e-7, "p": 3.0e-7, "U": 2.2e-3},
 }
 # (tank, gravity input, executor) runs of incompressibleVoFNeoN.
 _RUNS = [
-    *((tank, "frame", executor) for tank in _TANKS for executor in ("Serial", "CPU", "GPU")),
-    *((tank, "tiltedG", "Serial") for tank in _TANKS),
+    *((tank, "frame", executor) for tank in TANKS for executor in ("Serial", "CPU", "GPU")),
+    *((tank, "tiltedG", "Serial") for tank in TANKS),
 ]
-
-
-def _without_frame_acceleration(case: CaseDir) -> None:
-    (case.path / "constant" / "frameAcceleration").unlink()
-
-
-#: interFoam's inputs: g - a in constant/g, no frame acceleration.
-_TILTED_G: Pipeline = (
-    empty() | patch("constant/g", value="(3 0 -9.81)") | _without_frame_acceleration
-)
-
-
-def _tank(name: str) -> Pipeline:
-    """The tank meshed, with the water at rest in the lower half."""
-    return CLOSED_TANK | _TANKS[name] | block_mesh() | TANK_AT_REST
 
 
 def _end_fields(run_case: CaseDir, tank: str) -> dict[str, np.ndarray]:
@@ -101,7 +72,7 @@ def interfoam_fields(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str]
 
     def end_fields(name: str) -> dict:
         if name not in fields:
-            case = (_tank(name) | _TILTED_G).build_at(tmp_path_factory.mktemp(name) / "case")
+            case = (_tank(name) | TILTED_G).build_at(tmp_path_factory.mktemp(name) / "case")
             fields[name] = _end_fields(run_solver("interFoam", case, timeout=1200).case, name)
         return fields[name]
 
@@ -116,7 +87,7 @@ def tank(
 ) -> dict:
     """End-time fields of incompressibleVoFNeoN on the executor and of interFoam."""
     name, gravity, executor = request.param
-    gravity_input = _TILTED_G if gravity == "tiltedG" else empty()
+    gravity_input = TILTED_G if gravity == "tiltedG" else empty()
     case = (_tank(name) | gravity_input | patch("system/controlDict", executor=executor)).build_at(
         tmp_path_factory.mktemp(f"{name}_{executor}") / "case"
     )

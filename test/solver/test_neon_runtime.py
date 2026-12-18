@@ -35,6 +35,11 @@ pinned by ``sys.last_traceback`` must still exit cleanly, no ``host_abort``.
 
 The abort only fires at interpreter shutdown, so it cannot be observed in-process
 — the test drives a subprocess and asserts on its exit code and stderr.
+
+**Kokkos flags on the command line reach Kokkos.** ``nn.initialize(argv)`` must
+honour ``--kokkos-num-threads``, or every rank of an mpirun takes all cores. Kokkos
+initializes once per process, so a subprocess asks for 3 threads and prints the
+configuration, whose ``threads[3]`` entry is the thread pool Kokkos built.
 """
 
 from __future__ import annotations
@@ -103,6 +108,15 @@ except RuntimeError:
     sys.last_type, sys.last_value, sys.last_traceback = sys.exc_info()
 
 print("solve failed and recorded")
+"""
+
+
+# --kokkos-print-configuration makes Kokkos print the thread pool it built.
+_THREADS_FROM_ARGV = """
+import neon._neon as nn
+
+nn.initialize(["threads", "--kokkos-num-threads=3", "--kokkos-print-configuration"])
+nn.finalize()
 """
 
 
@@ -208,3 +222,16 @@ def test_finalize_does_not_abort_with_neon_object_pinned_by_traceback() -> None:
     )
     assert "deallocated after Kokkos::finalize" not in result.stderr
     assert "solve failed and recorded" in result.stdout
+
+
+def test_initialize_takes_the_kokkos_thread_count_from_argv() -> None:
+    """--kokkos-num-threads in argv sizes the host thread pool."""
+    result = subprocess.run(
+        [sys.executable, "-c", _THREADS_FROM_ARGV],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "threads[3]" in result.stdout, result.stdout

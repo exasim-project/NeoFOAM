@@ -94,26 +94,25 @@ namespace
 // the type mapping constructFrom would apply.
 // --------------------------------------------------------------------------
 
-// Flatten a boundary field into the patch/face order the NeoN boundary ranges
-// expect: non-processor patches first, then the processor tail.
+// Flatten a boundary field into the patch/face order of the NeoN boundary ranges: the physical
+// patches. With processor = true the processor patches instead, in the order of the NeoN mesh's
+// processor faces.
 template<class FoamValueType, class BoundaryFieldType>
-Foam::Field<FoamValueType> flattenBoundary(const BoundaryFieldType& bField, localIdx nBnd)
+Foam::Field<FoamValueType>
+flattenBoundary(const BoundaryFieldType& bField, localIdx nBnd, bool processor = false)
 {
     Foam::Field<FoamValueType> bval(static_cast<Foam::label>(nBnd), Foam::Zero);
     Foam::label bi = 0;
-    for (const bool processorPass : {false, true})
+    forAll(bField, patchi)
     {
-        forAll(bField, patchi)
+        const auto& pin = bField[patchi];
+        if ((pin.patch().type() == "processor") != processor)
         {
-            const auto& pin = bField[patchi];
-            if ((pin.patch().type() == "processor") != processorPass)
-            {
-                continue;
-            }
-            forAll(pin, i)
-            {
-                bval[bi++] = pin[i];
-            }
+            continue;
+        }
+        forAll(pin, i)
+        {
+            bval[bi++] = pin[i];
         }
     }
     NF_ASSERT_EQUAL(bi, static_cast<Foam::label>(nBnd));
@@ -128,10 +127,17 @@ fvcc::VolumeField<Vec3> toNeoNVolume(const nf::RunTime& rt, const Foam::volVecto
         rt.nfMesh,
         fvcc::createCalculatedBCs<fvcc::VolumeBoundary<Vec3>>(rt.nfMesh)
     );
-    out.internalVector() = nf::fromFoamField(rt.exec, in.primitiveField());
+    // the owned cells; the ghost cells behind them are filled by the halo exchange
+    const auto owned = nf::fromFoamField(rt.exec, in.primitiveField());
+    NeoN::setContainer(
+        out.internalVector(),
+        owned.view(),
+        {0, static_cast<localIdx>(owned.size())}
+    );
     const localIdx nBnd = out.boundaryData().value().size();
     out.boundaryData().value() =
         nf::fromFoamField(rt.exec, flattenBoundary<Foam::vector>(in.boundaryField(), nBnd));
+    out.correctBoundaryConditions();
     return out;
 }
 
@@ -143,10 +149,17 @@ fvcc::VolumeField<scalar> toNeoNVolume(const nf::RunTime& rt, const Foam::volSca
         rt.nfMesh,
         fvcc::createCalculatedBCs<fvcc::VolumeBoundary<scalar>>(rt.nfMesh)
     );
-    out.internalVector() = nf::fromFoamField(rt.exec, in.primitiveField());
+    // the owned cells; the ghost cells behind them are filled by the halo exchange
+    const auto owned = nf::fromFoamField(rt.exec, in.primitiveField());
+    NeoN::setContainer(
+        out.internalVector(),
+        owned.view(),
+        {0, static_cast<localIdx>(owned.size())}
+    );
     const localIdx nBnd = out.boundaryData().value().size();
     out.boundaryData().value() =
         nf::fromFoamField(rt.exec, flattenBoundary<Foam::scalar>(in.boundaryField(), nBnd));
+    out.correctBoundaryConditions();
     return out;
 }
 
@@ -158,12 +171,15 @@ fvcc::SurfaceField<scalar> toNeoNSurface(const nf::RunTime& rt, const Foam::surf
         rt.nfMesh,
         fvcc::createCalculatedBCs<fvcc::SurfaceBoundary<scalar>>(rt.nfMesh)
     );
-    const localIdx nInt = out.internalVector().size();
-    Foam::scalarField internalData(static_cast<Foam::label>(nInt));
-    for (Foam::label facei = 0; facei < static_cast<Foam::label>(nInt); ++facei)
+    // the internal faces, then the processor faces
+    const auto nInt = static_cast<Foam::label>(rt.nfMesh.nInternalFaces());
+    const auto nProc = static_cast<localIdx>(rt.nfMesh.nProcFaces());
+    Foam::scalarField internalData(nInt);
+    for (Foam::label facei = 0; facei < nInt; ++facei)
     {
         internalData[facei] = in[facei];
     }
+    internalData.append(flattenBoundary<Foam::scalar>(in.boundaryField(), nProc, true));
     const localIdx nBnd = out.boundaryData().value().size();
     out.internalVector() = nf::fromFoamField(rt.exec, internalData);
     out.boundaryData().value() =

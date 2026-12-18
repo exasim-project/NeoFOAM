@@ -5,6 +5,7 @@
 #include <cstring>
 #include <optional>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <nanobind/nanobind.h>
@@ -20,6 +21,7 @@
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/dsl/explicit.hpp"
 #include "NeoN/dsl/implicit.hpp"
+#include "NeoN/fields/ownedVector.hpp"
 
 #include "bindings.hpp"
 
@@ -129,9 +131,15 @@ struct MaskCombine
 // Kernels — one implementation per function, running on the executor of the inbound vector.
 // -------------------------------------------------------------------------------------------
 
-template<typename ValueType>
+// The value type of a NeoN::Vector or of the owned cells of a field, NeoN::OwnedVector: both
+// expose exec(), data() and size(), all a kernel below reads.
+template<typename Values>
+using ValueOf =
+    std::remove_cv_t<std::remove_pointer_t<decltype(std::declval<const Values&>().data())>>;
+
+template<typename Values, typename ValueType = ValueOf<Values>>
 NeoN::Vector<ValueType> groupSum(
-    const NeoN::Vector<ValueType>& values,
+    const Values& values,
     localIdx nGroups,
     const std::optional<NeoN::Vector<localIdx>>& mask,
     const std::optional<NeoN::Vector<localIdx>>& group,
@@ -171,9 +179,9 @@ NeoN::Vector<ValueType> groupSum(
     return result;
 }
 
-template<typename ValueType, bool IsMax>
+template<typename ValueType, bool IsMax, typename Values>
 NeoN::Vector<ValueType> groupExtremum(
-    const NeoN::Vector<ValueType>& values,
+    const Values& values,
     localIdx nGroups,
     const std::optional<NeoN::Vector<localIdx>>& mask,
     const std::optional<NeoN::Vector<localIdx>>& group
@@ -217,7 +225,8 @@ NeoN::Vector<ValueType> groupExtremum(
     return result;
 }
 
-NeoN::Vector<scalar> magnitude(const NeoN::Vector<Vec3>& values)
+template<typename Values>
+NeoN::Vector<scalar> magnitude(const Values& values)
 {
     NeoN::Vector<scalar> result(values.exec(), values.size());
 
@@ -239,7 +248,8 @@ NeoN::Vector<scalar> magnitude(const NeoN::Vector<Vec3>& values)
     return result;
 }
 
-NeoN::Vector<scalar> componentOf(const NeoN::Vector<Vec3>& values, localIdx index)
+template<typename Values>
+NeoN::Vector<scalar> componentOf(const Values& values, localIdx index)
 {
     NeoN::Vector<scalar> result(values.exec(), values.size());
 
@@ -257,8 +267,8 @@ NeoN::Vector<scalar> componentOf(const NeoN::Vector<Vec3>& values, localIdx inde
     return result;
 }
 
-template<typename ValueType>
-NeoN::Vector<ValueType> scaled(const NeoN::Vector<ValueType>& values, scalar factor)
+template<typename Values, typename ValueType = ValueOf<Values>>
+NeoN::Vector<ValueType> scaled(const Values& values, scalar factor)
 {
     NeoN::Vector<ValueType> result(values.exec(), values.size());
 
@@ -500,6 +510,58 @@ std::optional<NeoN::Vector<scalar>> toVector(const std::optional<HostScalars>& v
         return std::nullopt;
     }
     return toVector(*values);
+}
+
+// The value kernels on the owned cells of a volume field, NeoN::OwnedVector, read in place:
+// a field's internal_vector() hands Python its owned cells without copying them.
+template<typename ValueType>
+void registerOwnedValueKernels(nb::module_& post)
+{
+    using Owned = NeoN::OwnedVector<ValueType>;
+    using Labels = std::optional<NeoN::Vector<localIdx>>;
+    post.def(
+        "sum",
+        [](const Owned& values,
+           localIdx nGroups,
+           const Labels& mask,
+           const Labels& group,
+           const std::optional<NeoN::Vector<scalar>>& scaling)
+        { return toNumpy(groupSum(values, nGroups, mask, group, scaling)); },
+        "values"_a,
+        "n_groups"_a,
+        "mask"_a = nb::none(),
+        "group"_a = nb::none(),
+        nb::kw_only(),
+        "scaling"_a = nb::none(),
+        "Per-group sum of the owned cells * mask * scaling, as a host array"
+    );
+    post.def(
+        "max",
+        [](const Owned& values, localIdx nGroups, const Labels& mask, const Labels& group)
+        { return toNumpy(groupExtremum<ValueType, true>(values, nGroups, mask, group)); },
+        "values"_a,
+        "n_groups"_a,
+        "mask"_a = nb::none(),
+        "group"_a = nb::none(),
+        "Per-group maximum of the owned cells, as a host array"
+    );
+    post.def(
+        "min",
+        [](const Owned& values, localIdx nGroups, const Labels& mask, const Labels& group)
+        { return toNumpy(groupExtremum<ValueType, false>(values, nGroups, mask, group)); },
+        "values"_a,
+        "n_groups"_a,
+        "mask"_a = nb::none(),
+        "group"_a = nb::none(),
+        "Per-group minimum of the owned cells, as a host array"
+    );
+    post.def(
+        "scale",
+        [](const Owned& values, scalar factor) { return scaled(values, factor); },
+        "values"_a,
+        "factor"_a,
+        "The owned cells times factor, as a vector on their executor"
+    );
 }
 
 } // namespace postProcessDetail
@@ -954,6 +1016,23 @@ void registerPostProcess(nb::module_& m)
         "origin"_a,
         "edges"_a,
         binDoc
+    );
+
+    registerOwnedValueKernels<scalar>(post);
+    registerOwnedValueKernels<Vec3>(post);
+    post.def(
+        "mag",
+        [](const NeoN::OwnedVector<Vec3>& values) { return magnitude(values); },
+        "values"_a,
+        "The magnitude of each owned cell, as a vector on its executor"
+    );
+    post.def(
+        "component",
+        [](const NeoN::OwnedVector<Vec3>& values, localIdx index)
+        { return componentOf(values, index); },
+        "values"_a,
+        "i"_a,
+        "One component of each owned cell, as a vector on its executor"
     );
 }
 
