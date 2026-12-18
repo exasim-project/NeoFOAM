@@ -45,6 +45,9 @@ _READERS: dict[str, Any] = {
     "volVectorField": pyf.volVectorField,
 }
 
+#: The digits OpenFOAM's ``setAlphaField`` writes the fractions with.
+_FRACTION_DIGITS = 18
+
 #: A region as :func:`~neofoam.preprocess.config.resolve_regions` hands it over.
 Region = tuple[Selector, Mapping[str, RegionValue]]
 
@@ -132,7 +135,14 @@ def apply_volume_fractions(mesh: Any, fields: Mapping[str, IsoVolumeFractions]) 
     """
     for name, fractions in fields.items():
         field = _read_field(mesh, name, components=1)
-        nfb.write_volume_fractions(field, fractions.cells, fractions.patches)
+        np.asarray(field.internalField())[:] = fractions.cells
+        boundary = field.boundaryFieldRef()
+        for patch, values in fractions.patches.items():
+            # OpenFOAM's forced assignment, not a comparison: evaluating the boundary
+            # conditions instead would replace the wetted area fractions.
+            boundary[patch] == values
+        with pyf.write_precision(_FRACTION_DIGITS):
+            pyf.write(field)
     return list(fields)
 
 

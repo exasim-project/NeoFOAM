@@ -3,7 +3,6 @@
 
 """setAlphaField tool: initialise volume fractions from a case's ``set_alpha`` function."""
 
-import logging
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal
@@ -11,14 +10,12 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from neofoam.core.case_module import CaseModuleLoader
-from neofoam.framework.initialization import InitStep, InitStepExecutionError
+from neofoam.framework.initialization import InitStep
 from neofoam.framework.tools import Tool
 from neofoam.preprocess.apply import IsoVolumeFractions, apply_volume_fractions
 
 from .registry import register_tool
-from .set_fields import is_restart
-
-logger = logging.getLogger(__name__)
+from .set_fields import skips_restart
 
 SCRIPT_FILE = "system/setAlphaField.py"
 
@@ -75,23 +72,9 @@ def _load_set_alpha(case_dir: Path) -> _SetAlpha:
 def _build_set_alpha_field(cfg: SetAlphaFieldStep) -> list[InitStep]:
     def run(ctx: dict[str, Any]) -> Any:
         mesh = ctx["_prev_mesh"]
-        case_dir = Path(".")
-        time_name = str(mesh.time().timeName())
-        if is_restart(case_dir, time_name):
-            logger.warning(
-                "preprocess.setAlphaField: skipped — the run starts at %s, which is not the "
-                "case's earliest time directory, so this is a restart and the fields are "
-                "left as they are",
-                time_name,
-            )
+        if skips_restart(mesh, "setAlphaField"):
             return mesh
-        fractions = _load_set_alpha(case_dir)(mesh)
-        try:
-            apply_volume_fractions(mesh, fractions)
-        except (ValueError, TypeError):
-            raise
-        except Exception as exc:  # binding-level failure
-            raise InitStepExecutionError("preprocess.setAlphaField", [], exc) from exc
+        apply_volume_fractions(mesh, _load_set_alpha(Path("."))(mesh))
         return mesh
 
     return [InitStep(name="preprocess.setAlphaField", initializer=run)]
