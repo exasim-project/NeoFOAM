@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 import backends
 import numpy as np
+from _parity import require_executor
 
 
 class Field:
@@ -72,7 +73,7 @@ def simulation(mesh: str, executor: str) -> Simulation:
     Skips the test when the executor cannot run on this host.
     """
     pool = backends.POOL
-    pool.require(executor)
+    require_executor(executor)
     return Simulation(mesh, executor, Mesh(pool.of_worker(mesh).evaluate("mesh.C")))
 
 

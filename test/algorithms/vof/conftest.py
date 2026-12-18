@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _parity import Worker, WorkerPool
+from _parity import Worker, WorkerPool, require_executor
 
 from ._case import parity_case
 
@@ -51,7 +51,7 @@ def workers(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Workers]:
     )
 
     def on(mesh: str, executor: str) -> tuple[Worker, Worker]:
-        pool.require(executor)
+        require_executor(executor)
         return pool.of_worker(mesh), pool.neon_worker(mesh, executor)
 
     yield on

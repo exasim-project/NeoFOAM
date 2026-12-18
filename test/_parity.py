@@ -12,6 +12,7 @@ OpenFOAM/NeoN log noise. ``_worker.serve`` is the worker's side.
 
 from __future__ import annotations
 
+import functools
 import json
 import subprocess
 import sys
@@ -24,6 +25,24 @@ import pytest
 from _helpers import FPE_TRAP_OFF, _environment, run_python
 
 _RESULT_PREFIX = "#RESULT "
+
+
+@functools.cache
+def _gpu_available() -> bool:
+    probe = run_python(
+        "import neon._neon as nn; nn.initialize(['probe']); nn.GPUExecutor(); nn.finalize()",
+        Path.cwd(),
+        check=False,
+        env=FPE_TRAP_OFF,
+        timeout=120.0,
+    )
+    return probe.returncode == 0
+
+
+def require_executor(executor: str) -> None:
+    """Skip the test when *executor* is the GPU and this host has none."""
+    if executor == "GPU" and not _gpu_available():
+        pytest.skip("no GPU executor available on this host")
 
 
 class Worker:
@@ -130,7 +149,6 @@ class WorkerPool:
         self._neon_script = neon_script
         self._cases: dict[str, Path] = {}
         self._workers: dict[tuple[str, ...], Worker] = {}
-        self._gpu_available: bool | None = None
 
     def case_dir(self, mesh: str) -> Path:
         self.of_worker(mesh)  # ensures the case is staged
@@ -153,23 +171,6 @@ class WorkerPool:
                 self._neon_script, self.case_dir(mesh), f"neon_{executor}", argv=[executor]
             )
         return self._workers[key]
-
-    def require(self, executor: str) -> None:
-        """Skip the test when *executor* is the GPU and this host has none."""
-        if executor != "GPU":
-            return
-        if self._gpu_available is None:
-            probe = run_python(
-                "import neon._neon as nn; nn.initialize(['probe']); "
-                "nn.GPUExecutor(); nn.finalize()",
-                Path.cwd(),
-                check=False,
-                env=FPE_TRAP_OFF,
-                timeout=120.0,
-            )
-            self._gpu_available = probe.returncode == 0
-        if not self._gpu_available:
-            pytest.skip("no GPU executor available on this host")
 
     def close(self) -> None:
         for worker in self._workers.values():
