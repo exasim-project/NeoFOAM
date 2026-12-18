@@ -8,22 +8,17 @@
 #include "NeoN/core/mpi/environment.hpp"
 #include "NeoN/core/mpi/operators.hpp"
 #endif
+#include "NeoN/finiteVolume/cellCentred/stencil/cellToFaceStencil.hpp"
 
 #include "NeoFOAM/algorithms/vof/courant.hpp"
-#include "foamGeometry.hpp"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 
 namespace NeoFOAM
 {
 
-namespace
-{
-
 using NeoN::localIdx;
 using NeoN::scalar;
-
-} // namespace
 
 std::pair<scalar, scalar> courantNumbers(
     const fvcc::VolumeField<scalar>& alpha,
@@ -32,15 +27,15 @@ std::pair<scalar, scalar> courantNumbers(
 )
 {
     const auto& mesh = alpha.mesh();
-    const CellFaces& map = cellFaces(mesh);
-    const auto [offsets, faces, V, a, phiI] = NeoN::views(
-        map.offsets,
-        map.faces,
+    const auto cellFaces = fvcc::readOrCreateCellFaces(mesh);
+    const auto [faces, offsets, V, a, phiI, phiB] = NeoN::views(
+        cellFaces->values(),
+        cellFaces->segments(),
         mesh.cellVolumes(),
         alpha.internalVector(),
-        phi.internalVector()
+        phi.internalVector(),
+        phi.boundaryData().value()
     );
-    const auto phiB = phi.boundaryData().value().view();
     const localIdx nInternal = mesh.nInternalFaces();
 
     // One pass for both maxima: MinMax carries max(sumPhi/V) and -max(interface sumPhi/V),

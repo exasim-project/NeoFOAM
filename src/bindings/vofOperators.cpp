@@ -13,6 +13,7 @@
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
 #include "NeoFOAM/algorithms/vof/mules.hpp"
 #include "NeoFOAM/algorithms/vof/twoPhaseMixture.hpp"
+#include "NeoFOAM/auxiliary/fieldAlgebra.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
 #include "bindings.hpp"
 
@@ -30,10 +31,9 @@ namespace
 using SurfaceScalar = fvcc::SurfaceField<NeoN::scalar>;
 using VolumeScalar = fvcc::VolumeField<NeoN::scalar>;
 
-// The return-new / write-into-out convention of the per-step VoF bindings: without @p out the
-// result is a new field on @p like's mesh, with it the result goes into @p out (reused buffers)
-// and None is returned. The new field borrows the mesh, which the RunTime owns, so no keep_alive:
-// as for create_gh or flux, the runtime outlives its fields by convention.
+// Without @p out the result is a new field on @p like's mesh; with it the result goes into @p out
+// and None is returned. No keep_alive for the borrowed mesh: the runtime outlives its fields by
+// convention, as for create_gh or flux.
 template<typename Like, typename Into>
 nb::object intoOrNew(SurfaceScalar* out, const Like& like, const std::string& name, Into into)
 {
@@ -52,8 +52,32 @@ nb::object intoOrNew(SurfaceScalar* out, const Like& like, const std::string& na
     return nb::cast(std::move(result), nb::rv_policy::move);
 }
 
-// The two-phase mixture properties and field products of interFoam's createFields.H /
-// UEqn.H / pEqn.H.
+template<typename Field>
+void registerFieldAlgebra(nb::module_& m)
+{
+    m.def(
+        "linear_combination",
+        [](double a, const Field& x, double b, const Field& y, Field& out)
+        { nf::linearCombination(a, x, b, y, out); },
+        "a"_a,
+        "x"_a,
+        "b"_a,
+        "y"_a,
+        "out"_a,
+        "out = a*x + b*y on internal and boundary values, without a temporary field; out may be "
+        "x or y"
+    );
+
+    m.def(
+        "multiply",
+        [](const Field& x, const Field& y, Field& out) { nf::multiply(x, y, out); },
+        "x"_a,
+        "y"_a,
+        "out"_a,
+        "out = x*y on internal and boundary values, without a temporary field; out may be x or y"
+    );
+}
+
 void registerTwoPhaseMixture(nb::module_& m)
 {
     nb::class_<nf::TwoPhaseTransportProperties>(
@@ -79,8 +103,7 @@ void registerTwoPhaseMixture(nb::module_& m)
 
     m.def(
         "update_mixture_density",
-        [](const VolumeScalar& alpha1, double rho1, double rho2, VolumeScalar& rho)
-        { nf::updateMixtureDensity(alpha1, rho1, rho2, rho); },
+        &nf::updateMixtureDensity,
         "alpha1"_a,
         "rho1"_a,
         "rho2"_a,
@@ -97,44 +120,6 @@ void registerTwoPhaseMixture(nb::module_& m)
         "Mixture kinematic viscosity of incompressibleTwoPhaseMixture::calcNu (Newtonian phases, "
         "alpha1 clamped to [0, 1]) on internal and boundary values"
     );
-
-    m.def(
-        "multiply",
-        [](const VolumeScalar& x, const VolumeScalar& y, VolumeScalar& out)
-        { nf::multiply(x, y, out); },
-        "x"_a,
-        "y"_a,
-        "out"_a,
-        "out = x*y on internal and boundary values, without a temporary field; out may be x or y"
-    );
-
-    m.def(
-        "multiply",
-        [](const SurfaceScalar& x, const SurfaceScalar& y, SurfaceScalar& out)
-        { nf::multiply(x, y, out); },
-        "x"_a,
-        "y"_a,
-        "out"_a,
-        "out = x*y on internal and boundary values, without a temporary field; out may be x or y"
-    );
-
-    m.def(
-        "linear_interpolate",
-        [](nf::RunTime& rt, const VolumeScalar& field, SurfaceScalar* out)
-        {
-            return intoOrNew(
-                out,
-                field,
-                field.name + "f",
-                [&](SurfaceScalar& faces) { nf::linearInterpolate(rt, field, faces); }
-            );
-        },
-        "runtime"_a,
-        "field"_a,
-        "out"_a.none() = nb::none(),
-        "fvc::interpolate(field) under linear with OpenFOAM's weights, boundary = patch values; "
-        "with out, written into out and None returned"
-    );
 }
 
 } // namespace
@@ -142,10 +127,24 @@ void registerTwoPhaseMixture(nb::module_& m)
 void registerVofOperators(nb::module_& m)
 {
     m.def(
+        "linear_interpolate",
+        [](const VolumeScalar& field, SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                field,
+                field.name + "f",
+                [&](SurfaceScalar& faces) { nf::linearInterpolate(field, faces); }
+            );
+        },
+        "field"_a,
+        "out"_a.none() = nb::none(),
+        "fvc::interpolate(field) under linear; with out, written into out and None returned"
+    );
+
+    m.def(
         "upwind_flux",
-        [](const fvcc::VolumeField<NeoN::scalar>& alpha,
-           const SurfaceScalar& phi,
-           SurfaceScalar* out)
+        [](const VolumeScalar& alpha, const SurfaceScalar& phi, SurfaceScalar* out)
         {
             return intoOrNew(
                 out,
@@ -157,59 +156,24 @@ void registerVofOperators(nb::module_& m)
         "alpha"_a,
         "phi"_a,
         "out"_a.none() = nb::none(),
-        "Upwind convective flux phi_f * alpha_upwind(f); with out, written into out and None "
-        "returned"
-    );
-
-    m.def(
-        "linear_combination",
-        [](double a,
-           const fvcc::VolumeField<NeoN::scalar>& x,
-           double b,
-           const fvcc::VolumeField<NeoN::scalar>& y,
-           fvcc::VolumeField<NeoN::scalar>& out) { nf::linearCombination(a, x, b, y, out); },
-        "a"_a,
-        "x"_a,
-        "b"_a,
-        "y"_a,
-        "out"_a,
-        "out = a*x + b*y on internal and boundary values, without a temporary field; out may be "
-        "x or y"
-    );
-
-    m.def(
-        "linear_combination",
-        [](double a, const SurfaceScalar& x, double b, const SurfaceScalar& y, SurfaceScalar& out)
-        { nf::linearCombination(a, x, b, y, out); },
-        "a"_a,
-        "x"_a,
-        "b"_a,
-        "y"_a,
-        "out"_a,
-        "out = a*x + b*y on internal and boundary values, without a temporary field; out may be "
-        "x or y"
+        "fvc::flux(phi, alpha, 'Gauss upwind'); with out, written into out and None returned"
     );
 
     m.def(
         "vanleer_flux",
-        [](nf::RunTime& rt,
-           const fvcc::VolumeField<NeoN::scalar>& alpha,
-           const SurfaceScalar& phi,
-           SurfaceScalar* out)
+        [](const VolumeScalar& alpha, const SurfaceScalar& phi, SurfaceScalar* out)
         {
             return intoOrNew(
                 out,
                 phi,
                 "alphaPhiVanLeer",
-                [&](SurfaceScalar& flux) { nf::vanLeerAlphaFlux(rt, alpha, phi, flux); }
+                [&](SurfaceScalar& flux) { nf::vanLeerAlphaFlux(alpha, phi, flux); }
             );
         },
-        "runtime"_a,
         "alpha"_a,
         "phi"_a,
         "out"_a.none() = nb::none(),
-        "vanLeer-limited convective flux fvc::flux(phi, alpha, 'Gauss vanLeer'); with out, "
-        "written into out and None returned"
+        "fvc::flux(phi, alpha, 'Gauss vanLeer'); with out, written into out and None returned"
     );
 
     m.def(
@@ -231,40 +195,31 @@ void registerVofOperators(nb::module_& m)
     );
 
     m.def(
+        "interface_nhatf",
+        [](const VolumeScalar& alpha1, SurfaceScalar* out)
+        {
+            return intoOrNew(
+                out,
+                alpha1,
+                "nHatf",
+                [&](SurfaceScalar& nHatf) { nf::computeNHatf(alpha1, nHatf); }
+            );
+        },
+        "alpha1"_a,
+        "out"_a.none() = nb::none(),
+        "Interface unit-normal flux nHatf = nHatfv & Sf (interfaceProperties::calculateK); "
+        "with out, written into out and None returned"
+    );
+
+    m.def(
         "add_interface_compression_flux",
-        [](nf::RunTime& rt,
-           const fvcc::VolumeField<NeoN::scalar>& alpha1,
-           const SurfaceScalar& phic,
-           const SurfaceScalar& nHatf,
-           SurfaceScalar& alphaPhi)
-        { nf::addInterfaceCompressionFlux(rt, alpha1, phic, nHatf, alphaPhi); },
-        "runtime"_a,
+        &nf::addInterfaceCompressionFlux,
         "alpha1"_a,
         "phic"_a,
         "nhatf"_a,
         "alpha_phi"_a,
         "alpha_phi += fvc::flux(-fvc::flux(-phir, 1 - alpha1, linear), alpha1, linear) with "
-        "phir = phic*nhatf and OpenFOAM's linear weights, without intermediate fields; after "
-        "vanleer_flux into alpha_phi this is interFoam's alphaPhiUn"
-    );
-
-    m.def(
-        "interface_nhatf",
-        [](nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& alpha1, SurfaceScalar* out
-        ) -> nb::object
-        {
-            if (out != nullptr)
-            {
-                nf::computeNHatf(rt, alpha1, *out);
-                return nb::none();
-            }
-            return nb::cast(nf::computeNHatf(rt, alpha1), nb::rv_policy::move);
-        },
-        "runtime"_a,
-        "alpha1"_a,
-        "out"_a.none() = nb::none(),
-        "Interface unit-normal flux nHatf = nHatfv & Sf (interfaceProperties::calculateK); "
-        "with out, written into out and None returned"
+        "phir = phic*nhatf; after vanleer_flux into alpha_phi this is interFoam's alphaPhiUn"
     );
 
     nb::class_<nf::MulesControls>(
@@ -301,14 +256,13 @@ void registerVofOperators(nb::module_& m)
         "MULES::correct: limit phi_corr in place and apply it to alpha. phi is the flux whose "
         "boundary value marks outlet faces (interFoam passes alphaPhiUn). relax_old > 0 blends "
         "with the pre-correction field (interFoam aCorr > 0). Boundary values of alpha are not "
-        "corrected; call correct_boundary_conditions_with_flux afterwards."
+        "corrected; call alpha.correct_boundary_conditions(phi), with the volumetric flux, "
+        "afterwards."
     );
 
     m.def(
         "courant_numbers",
-        [](const fvcc::VolumeField<NeoN::scalar>& alpha,
-           const fvcc::SurfaceField<NeoN::scalar>& phi,
-           double deltaT) { return nf::courantNumbers(alpha, phi, deltaT); },
+        &nf::courantNumbers,
         "alpha"_a,
         "phi"_a,
         "delta_t"_a,
@@ -317,15 +271,8 @@ void registerVofOperators(nb::module_& m)
         "interFoam's nearInterface() includes 0.01 and 0.99)"
     );
 
-    m.def(
-        "correct_boundary_conditions_with_flux",
-        [](fvcc::VolumeField<NeoN::scalar>& alpha, const fvcc::SurfaceField<NeoN::scalar>& phi)
-        { nf::correctBoundaryConditionsWithFlux(alpha, phi); },
-        "alpha"_a,
-        "phi"_a,
-        "Correct alpha's boundary values with phi as the BoundaryContext flux (inletOutlet)"
-    );
-
+    registerFieldAlgebra<VolumeScalar>(m);
+    registerFieldAlgebra<SurfaceScalar>(m);
     registerTwoPhaseMixture(m);
 }
 
