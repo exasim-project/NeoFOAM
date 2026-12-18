@@ -230,7 +230,6 @@
 <li class="toctree-l1"><a class="reference internal" href="cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -866,16 +865,6 @@ types are kept. A patch type that stores no <code class="docutils literal notran
 <p>Like <code class="docutils literal notranslate"><span class="pre">setFields</span></code>, the tool skips a restart and is pybFoam-only. A missing
 <code class="docutils literal notranslate"><span class="pre">system/setAlphaField.py</span></code> or a script without <code class="docutils literal notranslate"><span class="pre">set_alpha</span></code> is an error.</p>
 </section>
-<section id="in-a-sweep">
-<h2>In a sweep<a class="headerlink" href="#in-a-sweep" title="Link to this heading">¶</a></h2>
-<p>A sweep (<a class="reference internal" href="sweeps.html"><span class="doc">Parameter sweeps</span></a>) builds each mesh once per mesh variant with the mesh tools
-of its rule pipeline; the base case’s remaining entries (<code class="docutils literal notranslate"><span class="pre">setFields</span></code>,
-<code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code> …) run per case in the <code class="docutils literal notranslate"><span class="pre">setup</span></code> rule, on the copied mesh and with
-the case’s swept configs in place, with their <code class="docutils literal notranslate"><span class="pre">depends_on</span></code> on mesh tools dropped,
-so they must form one chain. They are recorded in <code class="docutils literal notranslate"><span class="pre">system/preprocess.done.yaml</span></code>;
-the case has no <code class="docutils literal notranslate"><span class="pre">system/preprocess.yaml</span></code>, so running the solver on it reads the
-mesh and fields as prepared.</p>
-</section>
 </section>
 
         </article>
@@ -942,7 +931,6 @@ mesh and fields as prepared.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#sharp-interfaces-setalphafield">Sharp interfaces — <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code></a></li>
-<li><a class="reference internal" href="#in-a-sweep">In a sweep</a></li>
 </ul>
 </li>
 </ul>

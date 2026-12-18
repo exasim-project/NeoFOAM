@@ -229,7 +229,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../../../reference/sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../../reference/index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -732,7 +731,7 @@
     <span class="n">RuleRegistry</span><span class="p">,</span>
     <span class="n">default_registry</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.workflow.sweep._codegen</span><span class="w"> </span><span class="kn">import</span> <span class="n">SweepWorkflow</span><span class="p">,</span> <span class="n">sweep_snakefile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.workflow.sweep._codegen</span><span class="w"> </span><span class="kn">import</span> <span class="n">sweep_snakefile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.workflow.sweep._io</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">LoadedSweep</span><span class="p">,</span>
     <span class="n">SweepExport</span><span class="p">,</span>
@@ -751,11 +750,7 @@
 <span class="sd">    ``dimensions`` maps each swept axis to its named variants</span>
 <span class="sd">    (``{axis: {variant: payload}}``); the reserved ``mesh`` axis is keyed. ``classes``</span>
 <span class="sd">    supplies the pydantic config class per axis, used to validate variants on</span>
-<span class="sd">    :meth:`export`. ``merge`` lays each payload over the base case's config instead</span>
-<span class="sd">    of replacing it (partial payloads: only ``executor``, only the blocks' cells).</span>
-<span class="sd">    ``includes`` are extra Snakemake rule files and ``targets`` extra files the</span>
-<span class="sd">    ``all`` rule requires, so one ``snakemake`` call also runs the included</span>
-<span class="sd">    workflow (contract: :func:`~neofoam.tooling.workflow.sweep._codegen.sweep_snakefile`).</span>
+<span class="sd">    :meth:`export`.</span>
 
 <span class="sd">    :meth:`export` writes the runnable workflow directory; :meth:`load` reads one back.</span>
 <span class="sd">    :attr:`rows`, :attr:`plan` and :attr:`snakefile` are derived read-only views — the</span>
@@ -768,16 +763,19 @@
     <span class="n">classes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">registry</span><span class="p">:</span> <span class="n">RuleRegistry</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">enabled</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">merge</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="n">includes</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
-    <span class="n">targets</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 
 <div class="viewcode-block" id="Sweep.export">
 <a class="viewcode-back" href="../../../../../reference/api/neofoam.tooling.workflow.sweep.html#neofoam.tooling.workflow.sweep.Sweep.export">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">out_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SweepExport</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Write the runnable workflow dir (sweep.csv, params.yaml, Snakefile, configs)."""</span>
         <span class="k">return</span> <span class="n">export_sweep</span><span class="p">(</span>
-            <span class="n">out_dir</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_workflow</span><span class="p">,</span> <span class="n">dimensions</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">,</span> <span class="n">classes</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">classes</span>
+            <span class="n">out_dir</span><span class="p">,</span>
+            <span class="n">solver_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">solver_name</span><span class="p">,</span>
+            <span class="n">base_case</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">base_case</span><span class="p">,</span>
+            <span class="n">dimensions</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">,</span>
+            <span class="n">classes</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">classes</span><span class="p">,</span>
+            <span class="n">registry</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="p">,</span>
+            <span class="n">enabled</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">enabled</span><span class="p">,</span>
         <span class="p">)</span></div>
 
 
@@ -797,9 +795,6 @@
             <span class="n">solver_name</span><span class="o">=</span><span class="n">loaded</span><span class="o">.</span><span class="n">solver_name</span><span class="p">,</span>
             <span class="n">base_case</span><span class="o">=</span><span class="n">loaded</span><span class="o">.</span><span class="n">base_case</span><span class="p">,</span>
             <span class="n">enabled</span><span class="o">=</span><span class="n">loaded</span><span class="o">.</span><span class="n">enabled</span><span class="p">,</span>
-            <span class="n">merge</span><span class="o">=</span><span class="n">loaded</span><span class="o">.</span><span class="n">merge</span><span class="p">,</span>
-            <span class="n">includes</span><span class="o">=</span><span class="n">loaded</span><span class="o">.</span><span class="n">includes</span><span class="p">,</span>
-            <span class="n">targets</span><span class="o">=</span><span class="n">loaded</span><span class="o">.</span><span class="n">targets</span><span class="p">,</span>
         <span class="p">)</span></div>
 
 
@@ -817,19 +812,12 @@
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">snakefile</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The generated Snakefile text (same content :meth:`export` writes)."""</span>
-        <span class="k">return</span> <span class="n">sweep_snakefile</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_workflow</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">))</span>
-
-    <span class="nd">@property</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SweepWorkflow</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The solver, base case and rule selection the generated Snakefile runs."""</span>
-        <span class="k">return</span> <span class="n">SweepWorkflow</span><span class="p">(</span>
-            <span class="n">solver_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">solver_name</span><span class="p">,</span>
-            <span class="n">base_case</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">base_case</span><span class="p">,</span>
+        <span class="k">return</span> <span class="n">sweep_snakefile</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">solver_name</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">base_case</span><span class="p">,</span>
+            <span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">),</span>
             <span class="n">registry</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="p">,</span>
             <span class="n">enabled</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">enabled</span><span class="p">,</span>
-            <span class="n">merge</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">merge</span><span class="p">,</span>
-            <span class="n">includes</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">includes</span><span class="p">,</span>
-            <span class="n">targets</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">targets</span><span class="p">,</span>
         <span class="p">)</span></div>
 
 </pre></div>
