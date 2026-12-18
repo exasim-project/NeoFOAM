@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Iterator
 import backends
 import pytest
 from _templates.control import CONTROL
-from _templates.meshes import ONE_WALL
+from _templates.meshes import PARITY_MESHES, parity_mesh
 from backends import Worker
 
 from neofoam.fields.bc import ZeroGradientBC
@@ -41,7 +41,6 @@ from neofoam.tooling.casebuild import (
     Dim,
     Pipeline,
     block_mesh,
-    box,
     copy,
     empty,
     field,
@@ -58,12 +57,8 @@ CASES_DIR = TEST_DIR / "cases"
 OF_WORKER = TEST_DIR / "of_worker.py"
 NEON_WORKER = TEST_DIR / "neon_worker.py"
 
-MESH_NAMES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
+MESH_NAMES = PARITY_MESHES
 EXECUTORS = ["Serial", "GPU"]
-
-
-#: The unit cubes ``box()`` meshes, by cells per side, each side in one ``walls`` patch.
-_CUBES = {"cartesian_nx5": 5, "cartesian_nx20": 20}
 
 #: The placeholder fields, by name: their dimensions and uniform value.
 _FIELDS: dict[str, tuple[Dim, float | tuple[float, float, float]]] = {
@@ -76,12 +71,9 @@ _FIELDS: dict[str, tuple[Dim, float | tuple[float, float, float]]] = {
 
 
 def _meshing(mesh: str) -> Pipeline:
-    """Mesh a cube with ``box()``, any other mesh from its committed ``blockMeshDict``."""
-    if mesh in _CUBES:
-        cells = _CUBES[mesh]
-        return empty() | block_mesh(
-            box(n=(cells, cells, cells), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
-        )
+    """Mesh a parity mesh, or one of this directory's from its ``blockMeshDict``."""
+    if mesh in PARITY_MESHES:
+        return parity_mesh(mesh)
     return empty() | copy(CASES_DIR / mesh / "blockMeshDict", "system/blockMeshDict") | block_mesh()
 
 
