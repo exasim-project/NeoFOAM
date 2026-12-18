@@ -9,28 +9,44 @@ FoamFile
 {
     version     2.0;
     format      ascii;
-    class       volScalarField;
-    object      rAU;
+    class       dictionary;
+    object      fvSchemes;
 }
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
-// rAU = 1/UEqn.A(): the reciprocal momentum diagonal, so rAU*grad(p) carries
-// velocity — seconds.
-dimensions      [0 0 1 0 0 0 0];
-
-// set by system/setExprFieldsDict
-internalField   uniform 1;
-
-boundaryField
+ddtSchemes
 {
-    "(walls|atmosphere)"
-    {
-        type            zeroGradient;
-    }
-    frontAndBack
-    {
-        type            empty;
-    }
+    default         Euler;
+}
+
+gradSchemes
+{
+    default         Gauss linear;
+}
+
+divSchemes
+{
+    default         none;
+    // interFoam's alpha schemes, looked up by name
+    div(phi,alpha)      Gauss vanLeer;
+    div(phirb,alpha)    Gauss linear;
+    // the donor flux of mules.correct: fvc.flux takes a lookup key only
+    divT_upwind         Gauss upwind;
+}
+
+laplacianSchemes
+{
+    default         none;
+}
+
+interpolationSchemes
+{
+    default         linear;
+}
+
+snGradSchemes
+{
+    default         uncorrected;
 }
 
 // ************************************************************************* //
