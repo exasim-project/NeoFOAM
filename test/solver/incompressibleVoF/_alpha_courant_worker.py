@@ -9,8 +9,8 @@ pass: the mesh is read as the test meshed it, ``alpha.water``/``U`` are re-seede
 scenario, and ``compute_alpha_courant_number`` is called on the resulting state.
 
 The request is ``{"scenarios": {name: {"alpha": [per-cell values],
-"U": [x, y, z]}}}`` — both are spelled out cell by cell in the test so that
-every expected number stays hand-derivable.
+"U": [x, y, z], "strict": false}}}`` — the fields are spelled out cell by cell in the
+test so that every expected number stays hand-derivable.
 """
 
 from __future__ import annotations
@@ -52,7 +52,9 @@ def run(case_dir: Path, request: dict[str, Any]) -> dict[str, list[float]]:
         alpha_view[:] = np.asarray(spec["alpha"], dtype=float)
         alpha1.correctBoundaryConditions()
 
-        results[name] = list(compute_alpha_courant_number(phi, alpha1))
+        results[name] = list(
+            compute_alpha_courant_number(phi, alpha1, strict=spec.get("strict", False))
+        )
     return results
 
 

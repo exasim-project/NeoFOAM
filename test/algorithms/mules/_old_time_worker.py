@@ -61,14 +61,14 @@ def _openfoam_probe(runtime: pyf.Time) -> _Probe:
     mixture = multiphase.immiscibleIncompressibleTwoPhaseMixture(U, phi)
     alpha = mixture.alpha1()
     return _Probe(
-        OpenFOAMMulesOps(alpha, mixture),
-        phi,
-        pyf.surfaceScalarField(pyf.Word("phi0"), phi * 1.0),
-        alpha,
-        pyf.volScalarField(pyf.Word("alpha0"), alpha * 1.0),
-        alpha.oldTime,
-        lambda field: np.asarray(field.internalField()).copy(),
-        (mesh, U, mixture),
+        ops=OpenFOAMMulesOps(alpha, mixture),
+        phi=phi,
+        phi0=pyf.surfaceScalarField(pyf.Word("phi0"), phi * 1.0),
+        alpha=alpha,
+        alpha0=pyf.volScalarField(pyf.Word("alpha0"), alpha * 1.0),
+        old_alpha=alpha.oldTime,
+        values=lambda field: np.asarray(field.internalField()).copy(),
+        owners=(mesh, U, mixture),
     )
 
 
@@ -80,14 +80,14 @@ def _neon_probe(runtime: pyf.Time) -> _Probe:
     phi: Any = nfb.create_phi(neon_runtime, "U")
     controls = read_mules_alpha_controls("alpha.water")
     return _Probe(
-        NeoNMulesOps(runtime, neon_runtime, alpha, phi, controls),
-        phi,
-        phi * 1.0,
-        alpha,
-        alpha * 1.0,
-        lambda: nn.old_time(alpha),
-        lambda field: np.asarray(field.internal_vector().copy_to_host()).copy(),
-        (neon_runtime,),
+        ops=NeoNMulesOps(runtime, neon_runtime, alpha, phi, controls),
+        phi=phi,
+        phi0=phi * 1.0,
+        alpha=alpha,
+        alpha0=alpha * 1.0,
+        old_alpha=lambda: nn.old_time(alpha),
+        values=lambda field: np.asarray(field.internal_vector().copy_to_host()).copy(),
+        owners=(neon_runtime,),
     )
 
 

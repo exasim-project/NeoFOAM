@@ -17,15 +17,10 @@ spiralling time of 0.15 turn the flow around within the run.
   on the CPU and GPU executors (``atol = 1e-10``). ``MULESCorr`` solves its predictor with Ginkgo
   on one side and smoothSolver on the other, so they agree to the solver tolerance
   (:data:`MULES_CORR_ATOL`). The adaptive regimes also compare the ``maxAlphaCo`` time steps.
-* CrankNicolson: the flux changes before the time step starts, so OpenFOAM stores it as the old
-  value and ``phiCN`` differs from ``phi`` by round-off only. The regimes check that the neon
-  backend accepts the scheme, switches it on after the first step and refreshes
-  ``phi.oldTime()`` every step (a stale one is off by the flux modulation), not the off-centring.
-* two alpha solves per time step: both start from the step's old-time alpha, sub-cycled ones
-  too. With a rescale ``phiCN`` blends the two fluxes, so the off-centring itself is compared.
-  ``-0.5`` on the open box turns the flux around, so ``phi`` and ``phiCN`` point in opposite
-  directions on outlet faces and the ``inletOutlet`` values show which of the two the boundary
-  correction reads (``phi``, as ``alphaEqn.H`` does).
+* CrankNicolson: the flux changes before the step, so ``phiCN`` equals ``phi`` to round-off. The
+  regimes check the scheme's switch-on and the refresh of ``phi.oldTime()``, not the off-centring.
+* two alpha solves per step compare the off-centring: a rescale blends two fluxes in ``phiCN``, and
+  ``-0.5`` on the open box shows that ``inletOutlet`` reads ``phi``, as ``alphaEqn.H`` does.
 * time-dependent flux vs the same flow as a prescribed velocity: both must evaluate the cosine
   at ``t + dt/2`` and let ``setDeltaT`` see the previous step's flux. ``phi0*c`` and
   ``fvc::flux(c*U0)`` differ by round-off only (``atol = 1e-12``).
