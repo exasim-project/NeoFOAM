@@ -9,11 +9,9 @@
 namespace NeoFOAM
 {
 
-// Products and sums of scalar fields into an existing field, for loops whose field arithmetic
-// would allocate a temporary field per operation. Field is a scalar NeoN VolumeField or
-// SurfaceField; internal and boundary values are written, and out may be x or y.
-
-/* @brief out = a*x + b*y.
+/* @brief out = a*x + b*y on internal and boundary values, without a temporary field.
+ *
+ * @detail Field is a scalar NeoN VolumeField or SurfaceField; out may be x or y.
  *
  * @code
  * NeoFOAM::linearCombination(1.0, alphaPhi, 1.0, alphaPhiCorr, alphaPhi); // alphaPhi += corr
@@ -30,14 +28,5 @@ void linearCombination(
     const NeoN::Vector<NeoN::scalar>& y,
     NeoN::Vector<NeoN::scalar>& out
 );
-
-/* @brief out = x*y.
- *
- * @code
- * NeoFOAM::multiply(rho, rAU, rhorAU);
- * @endcode
- */
-template<typename Field>
-void multiply(const Field& x, const Field& y, Field& out);
 
 } // namespace NeoFOAM

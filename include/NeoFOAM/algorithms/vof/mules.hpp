@@ -34,7 +34,6 @@ struct MulesControls
  * The boundary values of @p alpha are corrected with the volumetric flux @p phi on entry and exit.
  *
  * @code
- * NeoFOAM::vanLeerAlphaFlux(alpha, phi, alphaPhi);
  * NeoFOAM::mulesExplicitSolve(alpha, alphaOld, phi, alphaPhi, {deltaT});
  * @endcode
  */

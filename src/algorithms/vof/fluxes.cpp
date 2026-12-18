@@ -7,13 +7,10 @@
 
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
-#include "NeoN/finiteVolume/cellCentred/interpolation/limitedLinear.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
-#include "NeoN/finiteVolume/cellCentred/interpolation/upwind.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
-#include "NeoFOAM/auxiliary/fieldAlgebra.hpp"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 
@@ -93,34 +90,6 @@ void requireNoProcessorFaces(const NeoN::UnstructuredMesh& mesh, const std::stri
     {
         throw std::runtime_error(what + ": coupled (processor) patches are not supported");
     }
-}
-
-void linearInterpolate(const fvcc::VolumeField<scalar>& field, fvcc::SurfaceField<scalar>& out)
-{
-    requireNoProcessorFaces(field.mesh(), "linearInterpolate");
-    fvcc::Linear<scalar>(field.exec(), field.mesh()).interpolate(field, out);
-}
-
-void upwindAlphaFlux(
-    const fvcc::VolumeField<scalar>& alpha,
-    const fvcc::SurfaceField<scalar>& phi,
-    fvcc::SurfaceField<scalar>& flux
-)
-{
-    requireNoProcessorFaces(alpha.mesh(), "upwindAlphaFlux");
-    fvcc::Upwind<scalar>(alpha.exec(), alpha.mesh(), {}).interpolate(phi, alpha, flux);
-    multiply(flux, phi, flux);
-}
-
-void vanLeerAlphaFlux(
-    const fvcc::VolumeField<scalar>& alpha,
-    const fvcc::SurfaceField<scalar>& phi,
-    fvcc::SurfaceField<scalar>& flux
-)
-{
-    requireNoProcessorFaces(alpha.mesh(), "vanLeerAlphaFlux");
-    fvcc::VanLeer<scalar>(alpha.exec(), alpha.mesh(), {}).interpolate(phi, alpha, flux);
-    multiply(flux, phi, flux);
 }
 
 void computeNHatf(const fvcc::VolumeField<scalar>& alpha1, fvcc::SurfaceField<scalar>& nHatf)

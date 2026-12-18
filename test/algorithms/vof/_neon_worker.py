@@ -18,6 +18,7 @@ from typing import Any
 import neon._neon as nn
 import numpy as np
 import pybFoam as pyf
+from _outputs import pack
 from _worker import serve
 
 from neofoam import neofoam_bindings as nfb
@@ -43,13 +44,26 @@ def _compute(into: bool, phi: Any, binding: Any, *args: Any) -> Any:
     if not into:
         return binding(*args)
     out = phi * 7.0
-    binding(*args, out=out)
+    assert binding(*args, out=out) is None
     return out
+
+
+def _interpolate(field: Any) -> Any:
+    return nn.exp.interpolate(field, nn.TokenList(["linear"]))
+
+
+def _flux(phi: Any, alpha: Any, scheme: str) -> Any:
+    """``fvc::flux(phi, alpha, scheme)``, written into a stale buffer."""
+    faces = phi * 7.0
+    interpolation = nn.SurfaceInterpolationScalar(phi.exec(), phi.mesh(), nn.TokenList([scheme]))
+    interpolation.interpolate_into(phi, alpha, faces)
+    faces *= phi
+    return faces
 
 
 def _alpha_phi_un(alpha: Any, phi: Any, c_alpha: float, into: bool = False) -> Any:
     compute = partial(_compute, into, phi)
-    flux = compute(nfb.vanleer_flux, alpha, phi)
+    flux = _flux(phi, alpha, "vanLeer")
     phic = compute(nfb.interface_compression_velocity, phi, c_alpha)
     nfb.add_interface_compression_flux(alpha, phic, compute(nfb.interface_nhatf, alpha), flux)
     return flux
@@ -93,13 +107,15 @@ def mules_explicit(
 ) -> np.ndarray:
     phi = nfb.create_phi(rt, velocity)
     alpha, alpha_old = _alpha(rt, field, phi), _alpha(rt, field, phi)
+    alpha_phi = phi  # what no step at all returns
     controls = nfb.MulesControls(delta_t)
     for _ in range(n_steps):
         alpha_old.assign(alpha)
         for _ in range(n_corr):
             alpha_phi = _alpha_phi_un(alpha, phi, 1.0)
             nfb.mules_explicit_solve(alpha, alpha_old, phi, alpha_phi, controls)
-    return _internal(alpha)
+    walls = np.asarray(alpha.boundary_data_value().copy_to_host())
+    return pack(alpha=_internal(alpha), walls=walls, flux=_with_boundary(alpha_phi))
 
 
 def mules_correct(
@@ -108,10 +124,10 @@ def mules_correct(
     phi = nfb.create_phi(rt, velocity)
     alpha = _alpha(rt, field, phi)
     alpha_phi_un = _alpha_phi_un(alpha, phi, 1.0)
-    correction = alpha_phi_un - nfb.upwind_flux(_alpha(rt, base, phi), phi)
+    correction = alpha_phi_un - _flux(phi, _alpha(rt, base, phi), "upwind")
     controls = nfb.MulesControls(delta_t)
     nfb.mules_correct(alpha, alpha_phi_un, correction, controls, relax_old=relax_old)
-    return _internal(alpha)
+    return pack(alpha=_internal(alpha), flux=_with_boundary(correction))
 
 
 def transport_properties(rt: Any) -> np.ndarray:
@@ -140,60 +156,31 @@ def viscosity(rt: Any) -> np.ndarray:
     return _with_boundary(nu)
 
 
-def rho_phi(rt: Any, velocity: str) -> np.ndarray:
-    phi = nfb.create_phi(rt, velocity)
-    result = phi * 7.0
-    nfb.multiply(nfb.linear_interpolate(_rho(rt)), phi, result)
+def rho_phi(rt: Any) -> np.ndarray:
+    result = _interpolate(_rho(rt))
+    result *= nfb.create_phi(rt, "URotation")
     return _with_boundary(result)
 
 
-def interpolate(rt: Any, field: str, into: bool) -> np.ndarray:
-    phi = nfb.create_phi(rt, "URotation")
-    field_values = nfb.read_scalar_volume_field(rt, field)
-    return _with_boundary(_compute(into, phi, nfb.linear_interpolate, field_values))
+def rauf(rt: Any) -> np.ndarray:
+    return _with_boundary(_interpolate(nfb.read_scalar_volume_field(rt, "rAU")))
 
 
-def multiply(rt: Any, x: str, y: str) -> np.ndarray:
-    product = nfb.create_uniform_volume_field(rt, "product", 7.0)
-    factors = (nfb.read_scalar_volume_field(rt, name) for name in (x, y))
-    nfb.multiply(*factors, product)
+def multiply(rt: Any) -> np.ndarray:
+    product = nfb.read_scalar_volume_field(rt, "T")
+    product *= nfb.read_scalar_volume_field(rt, "rAU")
     return _with_boundary(product)
 
 
-def field_algebra(rt: Any, operation: str, on_faces: bool, out: str) -> np.ndarray:
-    """``[x, y, result]`` of ``2x - 3y`` or ``x*y``, written into ``new``, ``x`` or ``y``."""
+def linear_combination(rt: Any, on_faces: bool, out: str) -> np.ndarray:
+    """``[x, y, result]`` of ``2x - 3y``, written into ``new``, ``x`` or ``y``."""
     x, y = (nfb.read_scalar_volume_field(rt, name) for name in ("T", "rAU"))
     if on_faces:
-        x, y = nfb.linear_interpolate(x), nfb.linear_interpolate(y)
+        x, y = _interpolate(x), _interpolate(y)
     inputs = [_with_boundary(x), _with_boundary(y)]
     result = {"new": x * 7.0, "x": x, "y": y}[out]
-    if operation == "multiply":
-        nfb.multiply(x, y, result)
-    else:
-        nfb.linear_combination(2.0, x, -3.0, y, result)
+    nfb.linear_combination(2.0, x, -3.0, y, result)
     return np.stack([*inputs, _with_boundary(result)])
-
-
-_OPS = {
-    op.__name__: op
-    for op in (
-        phase_flux,
-        compression_velocity,
-        compression_flux,
-        nhatf,
-        corrected_walls,
-        courant_numbers,
-        mules_explicit,
-        mules_correct,
-        transport_properties,
-        density,
-        viscosity,
-        rho_phi,
-        interpolate,
-        multiply,
-        field_algebra,
-    )
-}
 
 
 def _serve_case(executor: str) -> None:
@@ -201,7 +188,7 @@ def _serve_case(executor: str) -> None:
     arg_list = pyf.argList(["neonVofWorker"])
     run_time = pyf.Time(arg_list)
     rt = nfb.create_adapter_run_time(run_time, executor)
-    serve(lambda request: _OPS[request["func"]](rt, **request["params"]))
+    serve(lambda request: globals()[request["func"]](rt, **request["params"]))
 
 
 if __name__ == "__main__":

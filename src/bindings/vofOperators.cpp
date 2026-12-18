@@ -67,15 +67,6 @@ void registerFieldAlgebra(nb::module_& m)
         "out = a*x + b*y on internal and boundary values, without a temporary field; out may be "
         "x or y"
     );
-
-    m.def(
-        "multiply",
-        [](const Field& x, const Field& y, Field& out) { nf::multiply(x, y, out); },
-        "x"_a,
-        "y"_a,
-        "out"_a,
-        "out = x*y on internal and boundary values, without a temporary field; out may be x or y"
-    );
 }
 
 void registerTwoPhaseMixture(nb::module_& m)
@@ -127,56 +118,6 @@ void registerTwoPhaseMixture(nb::module_& m)
 void registerVofOperators(nb::module_& m)
 {
     m.def(
-        "linear_interpolate",
-        [](const VolumeScalar& field, SurfaceScalar* out)
-        {
-            return intoOrNew(
-                out,
-                field,
-                field.name + "f",
-                [&](SurfaceScalar& faces) { nf::linearInterpolate(field, faces); }
-            );
-        },
-        "field"_a,
-        "out"_a.none() = nb::none(),
-        "fvc::interpolate(field) under linear; with out, written into out and None returned"
-    );
-
-    m.def(
-        "upwind_flux",
-        [](const VolumeScalar& alpha, const SurfaceScalar& phi, SurfaceScalar* out)
-        {
-            return intoOrNew(
-                out,
-                phi,
-                "alphaPhiUpwind",
-                [&](SurfaceScalar& flux) { nf::upwindAlphaFlux(alpha, phi, flux); }
-            );
-        },
-        "alpha"_a,
-        "phi"_a,
-        "out"_a.none() = nb::none(),
-        "fvc::flux(phi, alpha, 'Gauss upwind'); with out, written into out and None returned"
-    );
-
-    m.def(
-        "vanleer_flux",
-        [](const VolumeScalar& alpha, const SurfaceScalar& phi, SurfaceScalar* out)
-        {
-            return intoOrNew(
-                out,
-                phi,
-                "alphaPhiVanLeer",
-                [&](SurfaceScalar& flux) { nf::vanLeerAlphaFlux(alpha, phi, flux); }
-            );
-        },
-        "alpha"_a,
-        "phi"_a,
-        "out"_a.none() = nb::none(),
-        "fvc::flux(phi, alpha, 'Gauss vanLeer'); with out, written into out and None returned"
-    );
-
-    m.def(
         "interface_compression_velocity",
         [](const SurfaceScalar& phi, double cAlpha, SurfaceScalar* out)
         {
@@ -219,7 +160,7 @@ void registerVofOperators(nb::module_& m)
         "nhatf"_a,
         "alpha_phi"_a,
         "alpha_phi += fvc::flux(-fvc::flux(-phir, 1 - alpha1, linear), alpha1, linear) with "
-        "phir = phic*nhatf; after vanleer_flux into alpha_phi this is interFoam's alphaPhiUn"
+        "phir = phic*nhatf; added to the vanLeer flux this is interFoam's alphaPhiUn"
     );
 
     nb::class_<nf::MulesControls>(

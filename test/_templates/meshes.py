@@ -84,13 +84,18 @@ ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type=
 PARITY_MESHES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
 
 
-def parity_mesh(name: str) -> Pipeline:
-    """Write and mesh one of :data:`PARITY_MESHES`, all its sides in one ``walls`` patch."""
+def parity_mesh(name: str, cases_dir: Path) -> Pipeline:
+    """Write and mesh one of :data:`PARITY_MESHES`, all its sides in one ``walls`` patch.
+
+    Any other name is a test area's own mesh, ``<cases_dir>/<name>/blockMeshDict``.
+    """
+    if name.startswith("cartesian_nx"):
+        n = int(name.removeprefix("cartesian_nx"))
+        return empty() | block_mesh(box(n=(n, n, n), dims=(1.0, 1.0, 1.0), patches=ONE_WALL))
+    mesh = cases_dir / name / "blockMeshDict"
     if name == "sheared":
-        sheared = Path(__file__).parent / "sheared_box" / "system" / "blockMeshDict"
-        return empty() | copy(sheared, "system/blockMeshDict") | block_mesh()
-    n = int(name.removeprefix("cartesian_nx"))
-    return empty() | block_mesh(box(n=(n, n, n), dims=(1.0, 1.0, 1.0), patches=ONE_WALL))
+        mesh = Path(__file__).parent / "sheared_box" / "system" / "blockMeshDict"
+    return empty() | copy(mesh, "system/blockMeshDict") | block_mesh()
 
 
 #: Unit square of 4 x 4 x 1 cells (centres at 0.125 ... 0.875), ``walls`` and an ``empty``

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from _templates.control import CONTROL
+from _templates.control import PARITY_CONTROL
 from _templates.meshes import parity_mesh
 
 from neofoam.fields.bc import FixedValueBC, GenericBC, InletOutletBC, ZeroGradientBC
@@ -31,9 +31,6 @@ from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     Dim,
     Pipeline,
-    block_mesh,
-    copy,
-    empty,
     field,
     from_template,
     write,
@@ -121,26 +118,12 @@ _FIELDS: dict[str, dict[str, Any]] = {
 }
 
 
-def _meshing(mesh: str) -> Pipeline:
-    if mesh == "damBreak":
-        dam_break = _CASES / "damBreak" / "blockMeshDict"
-        return empty() | copy(dam_break, "system/blockMeshDict") | block_mesh()
-    return parity_mesh(mesh)
-
-
 def meshed_case(mesh: str) -> Pipeline:
     """The dictionaries on *mesh*, without fields."""
-    controls = {
-        "application": "none",
-        "endTime": 1,
-        "deltaT": 1,
-        "writeInterval": 1,
-        "timePrecision": 16,
-    }
     return (
         from_template(_CASES / "parity")
-        | write("system/controlDict", CONTROL | controls)
-        | _meshing(mesh)
+        | write("system/controlDict", PARITY_CONTROL)
+        | parity_mesh(mesh, _CASES)
     )
 
 

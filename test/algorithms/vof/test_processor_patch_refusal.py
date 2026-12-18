@@ -23,14 +23,11 @@ _UNSUPPORTED = "coupled (processor) patches are not supported"
 
 # binding -> the kernel its error names
 KERNELS = {
-    "upwind_flux": "upwindAlphaFlux",
-    "vanleer_flux": "vanLeerAlphaFlux",
     "interface_nhatf": "computeNHatf",
     "interface_compression_velocity": "interfaceCompressionVelocity",
     "add_interface_compression_flux": "addInterfaceCompressionFlux",
     "mules_explicit_solve": "mulesExplicitSolve",
     "mules_correct": "mulesCorrect",
-    "linear_interpolate": "linearInterpolate",
 }
 
 
