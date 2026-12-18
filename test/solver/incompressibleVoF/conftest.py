@@ -316,17 +316,16 @@ HREF = write(
     },
 )
 
-#: A stored face velocity no ``fvc::interpolate(U)`` of the moving case's still fluid gives,
+#: A face velocity no ``fvc::interpolate(U)`` of the moving case's still fluid gives,
 #: so reading ``0/Uf`` is observable.
+STORED_UF = (7.0, 0.0, 0.0)
+
 RESTART_UF = field(
     "Uf",
     kind=SURFACE,
     dimensions=Dim.VELOCITY,
-    internal=(7.0, 0.0, 0.0),
-    bc={
-        "inlet": CalculatedBC(value=(7.0, 0.0, 0.0)),
-        "walls": CalculatedBC(value=(7.0, 0.0, 0.0)),
-    },
+    internal=STORED_UF,
+    bc={"inlet": CalculatedBC(value=STORED_UF), "walls": CalculatedBC(value=STORED_UF)},
 )
 
 #: The inlet supplies half of what the interior carries, so the flux createPhi(U)

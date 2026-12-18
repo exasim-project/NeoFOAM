@@ -39,7 +39,7 @@ from _helpers import run_worker
 
 from neofoam.tooling.casebuild import block_mesh
 
-from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
+from .conftest import STORED_UF, VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
@@ -50,9 +50,6 @@ _GRAVITY_Y = -9.81
 #: ``oscillatingLinearMotionCoeffs``: amplitude 0.05 m along y, omega pi/2, so
 #: the offset at the 1 s endTime is a full 0.05 m.
 _END_OFFSET_Y = 0.05
-
-#: The conftest's ``RESTART_UF``: the stored face velocity.
-_STORED_UF = [7.0, 0.0, 0.0]
 
 #: Undisplaced cell-centre height of the unit-cube row (``system/blockMeshDict``).
 _CENTRE_Y0 = 0.5
@@ -94,7 +91,7 @@ def test_the_face_velocity_is_read_from_the_start_time(
 
     np.testing.assert_allclose(
         faces,
-        np.tile(_STORED_UF, (built.result["n_internal_faces"], 1)),
+        np.tile(STORED_UF, (built.result["n_internal_faces"], 1)),
         rtol=0,
         atol=0,
         err_msg="vof_four_cell_channel moving + RESTART_UF: Uf was not read from 0/Uf",
