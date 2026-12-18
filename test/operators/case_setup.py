@@ -22,7 +22,6 @@ from dataclasses import dataclass
 
 import backends
 import numpy as np
-import pytest
 
 
 class Field:
@@ -73,9 +72,8 @@ def simulation(mesh: str, executor: str) -> Simulation:
     Skips the test when the executor cannot run on this host.
     """
     pool = backends.POOL
-    if executor == "GPU" and not pool.gpu_available():
-        pytest.skip("no GPU executor available on this host")
-    return Simulation(mesh, executor, Mesh(pool.cell_centres(mesh)))
+    pool.require(executor)
+    return Simulation(mesh, executor, Mesh(pool.of_worker(mesh).evaluate("mesh.C")))
 
 
 def flux(u: Field) -> Field:

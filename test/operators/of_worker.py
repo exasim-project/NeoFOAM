@@ -3,8 +3,8 @@
 
 """Persistent pybFoam evaluation worker for one staged case.
 
-Started as ``python of_worker.py`` in the case directory by ``backends.Worker``. At
-startup it reads the mesh the stager meshed, prints ``#READY`` and serves JSON-line
+Started as ``python of_worker.py`` in the case directory by ``_parity.Worker``. At
+startup it reads the mesh the stager meshed and serves JSON-line
 requests from stdin (``{"func", "args", "scheme", "out", "data"?}``), saving each array
 result as ``<out>.npy`` and replying ``#RESULT {...}`` on stdout.
 
@@ -198,7 +198,6 @@ def run() -> None:
             fvVectorMatrix(fvm.laplacian(gamma, u)), u
         ),
     }
-    print("#READY", flush=True)
     serve_ops(ops)
 
 

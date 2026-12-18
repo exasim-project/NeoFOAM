@@ -10,13 +10,10 @@ loaded by name and seeded with numpy, and the backend singletons ``pyb`` /
 the parametrization constants and the session ``WorkerPool``.
 
 Per mesh the case is staged once per session: ``cases/common`` (its dictionaries)
-plus the mesh — a :func:`~neofoam.tooling.casebuild.box` for the cartesian cubes,
-``cases/<mesh>/blockMeshDict`` for the others — is meshed in a temp dir and given
-placeholder fields the tests seed (zeroGradient walls, ``empty`` on the 2D meshes).
-Each backend/executor
-then gets one persistent worker subprocess on that case; the pybFoam worker
-always starts first, since the neon workers read the mesh and the
-test-seeded fields it writes.
+plus the mesh — a shared ``parity_mesh`` or ``cases/<mesh>/blockMeshDict`` — is meshed in
+a temp dir and given placeholder fields the tests seed (zeroGradient walls, ``empty`` on
+the 2D meshes). Each backend/executor then gets one persistent worker on that case
+(``_parity.WorkerPool``).
 
 pybFoam and neon are hard requirements — nothing here is guarded or skipped
 except GPU-executor runs on hosts without a GPU device.
@@ -25,14 +22,13 @@ except GPU-executor runs on hosts without a GPU device.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Iterator
+from typing import Iterator
 
 import backends
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python
+from _parity import WorkerPool
 from _templates.control import CONTROL
-from _templates.meshes import ONE_WALL
-from backends import Worker
+from _templates.meshes import PARITY_MESHES, parity_mesh
 
 from neofoam.fields.bc import ZeroGradientBC
 from neofoam.tooling.casebuild import (
@@ -40,7 +36,6 @@ from neofoam.tooling.casebuild import (
     Dim,
     Pipeline,
     block_mesh,
-    box,
     copy,
     empty,
     field,
@@ -48,21 +43,14 @@ from neofoam.tooling.casebuild import (
     write,
 )
 
-if TYPE_CHECKING:
-    import numpy as np
-
 TEST_DIR = Path(__file__).parent
 CASES_DIR = TEST_DIR / "cases"
 
 OF_WORKER = TEST_DIR / "of_worker.py"
 NEON_WORKER = TEST_DIR / "neon_worker.py"
 
-MESH_NAMES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
+MESH_NAMES = PARITY_MESHES
 EXECUTORS = ["Serial", "GPU"]
-
-
-#: The unit cubes ``box()`` meshes, by cells per side, each side in one ``walls`` patch.
-_CUBES = {"cartesian_nx5": 5, "cartesian_nx20": 20}
 
 #: The placeholder fields, by name: their dimensions and uniform value.
 _FIELDS: dict[str, tuple[Dim, float | tuple[float, float, float]]] = {
@@ -75,12 +63,9 @@ _FIELDS: dict[str, tuple[Dim, float | tuple[float, float, float]]] = {
 
 
 def _meshing(mesh: str) -> Pipeline:
-    """Mesh a cube with ``box()``, any other mesh from its committed ``blockMeshDict``."""
-    if mesh in _CUBES:
-        cells = _CUBES[mesh]
-        return empty() | block_mesh(
-            box(n=(cells, cells, cells), dims=(1.0, 1.0, 1.0), patches=ONE_WALL)
-        )
+    """Mesh a parity mesh, or one of this directory's from its ``blockMeshDict``."""
+    if mesh in PARITY_MESHES:
+        return parity_mesh(mesh)
     return empty() | copy(CASES_DIR / mesh / "blockMeshDict", "system/blockMeshDict") | block_mesh()
 
 
@@ -112,71 +97,10 @@ def _stage_case(mesh: str, dest: Path) -> Path:
     return pipeline.build_at(dest).path
 
 
-class WorkerPool:
-    """Stages each mesh once and keeps one worker per backend/case/executor.
-
-    The pybFoam worker is always started (and awaited) first — it writes
-    the fields that the neon workers read from disk.
-    """
-
-    def __init__(self, tmp_path_factory: pytest.TempPathFactory):
-        self._tmp = tmp_path_factory
-        self._cases: dict[str, Path] = {}
-        self._workers: dict[tuple[str, ...], Worker] = {}
-        self._cell_centres: dict[str, "np.ndarray"] = {}
-        self._gpu_available: bool | None = None
-
-    def case_dir(self, mesh: str) -> Path:
-        self.of_worker(mesh)  # ensures the case is staged
-        return self._cases[mesh]
-
-    def of_worker(self, mesh: str) -> Worker:
-        key = ("of", mesh)
-        if key not in self._workers:
-            case = _stage_case(mesh, self._tmp.mktemp(mesh) / "case")
-            worker = Worker(OF_WORKER, case, "of", argv=[])
-            worker.wait_ready()
-            self._cases[mesh] = case
-            self._workers[key] = worker
-        return self._workers[key]
-
-    def neon_worker(self, mesh: str, executor: str) -> Worker:
-        key = ("neon", mesh, executor)
-        if key not in self._workers:
-            self.of_worker(mesh)  # ensures the case is staged on disk
-            self._workers[key] = Worker(
-                NEON_WORKER, self._cases[mesh], f"neon_{executor}", argv=[executor]
-            )
-        return self._workers[key]
-
-    def cell_centres(self, mesh: str) -> "np.ndarray":
-        if mesh not in self._cell_centres:
-            self._cell_centres[mesh] = self.of_worker(mesh).evaluate("mesh.C", ())
-        return self._cell_centres[mesh]
-
-    def gpu_available(self) -> bool:
-        """Whether the neon GPU executor can be constructed on this host."""
-        if self._gpu_available is None:
-            proc = run_python(
-                "import neon._neon as nn; nn.initialize(['probe']); "
-                "nn.GPUExecutor(); nn.finalize()",
-                Path.cwd(),
-                check=False,
-                env=FPE_TRAP_OFF,
-                timeout=120.0,
-            )
-            self._gpu_available = proc.returncode == 0
-        return self._gpu_available
-
-    def close(self) -> None:
-        for worker in self._workers.values():
-            worker.close()
-
-
 @pytest.fixture(scope="session", autouse=True)
 def _worker_pool(tmp_path_factory: pytest.TempPathFactory) -> "Iterator[None]":
     """Install the session's WorkerPool behind the ``pyb``/``nb`` singletons."""
-    backends.POOL = WorkerPool(tmp_path_factory)
+    backends.POOL = WorkerPool(tmp_path_factory, _stage_case, OF_WORKER, NEON_WORKER)
     yield
     backends.POOL.close()
     backends.POOL = None
