@@ -27,17 +27,13 @@ from typing import Iterator
 import backends
 import pytest
 from _parity import WorkerPool
-from _templates.control import CONTROL
+from _templates.control import PARITY_CONTROL
 from _templates.meshes import PARITY_MESHES, parity_mesh
 
 from neofoam.fields.bc import ZeroGradientBC
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     Dim,
-    Pipeline,
-    block_mesh,
-    copy,
-    empty,
     field,
     from_template,
     write,
@@ -62,33 +58,12 @@ _FIELDS: dict[str, tuple[Dim, float | tuple[float, float, float]]] = {
 }
 
 
-def _meshing(mesh: str) -> Pipeline:
-    """Mesh a parity mesh, or one of this directory's from its ``blockMeshDict``."""
-    if mesh in PARITY_MESHES:
-        return parity_mesh(mesh)
-    return empty() | copy(CASES_DIR / mesh / "blockMeshDict", "system/blockMeshDict") | block_mesh()
-
-
 def _stage_case(mesh: str, dest: Path) -> Path:
     """The common dictionaries on *mesh*, meshed, with the placeholder fields."""
     pipeline = (
         from_template(CASES_DIR / "common")
-        | write(
-            "system/controlDict",
-            CONTROL
-            | {
-                "application": "none",
-                "endTime": 1,
-                "deltaT": 1,
-                "writeControl": "runTime",
-                "writeInterval": 1,
-                # 17 significant digits: the seeded fields round-trip unchanged, so
-                # both backends read exactly the values the stager computed.
-                "writePrecision": 17,
-                "timePrecision": 16,
-            },
-        )
-        | _meshing(mesh)
+        | write("system/controlDict", PARITY_CONTROL)
+        | parity_mesh(mesh, CASES_DIR)
     )
     for name, (dimensions, value) in _FIELDS.items():
         pipeline = pipeline | field(

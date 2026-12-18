@@ -9,7 +9,9 @@ the shifted base flux gives a boundary correction, which only the outlets limit.
 
 alpha must agree to 5e-6 in relative L2 and, as a few bad cells barely move that, to 1e-5 in
 every cell: nHatf differs by ~1e-8 (``test_alpha_flux_parity``) and the nonlinear limiter
-steps amplify it (seen: 5e-7 relative L2 on the GPU, 1.4e-6 peak in CI). The corrected wall
+steps amplify it (seen: 5e-7 relative L2 on the GPU, 1.4e-6 peak in CI). The flux that MULES
+limits in place is linear in alpha and gets the same relative L2; a correction between equal
+fluxes vanishes, so its round-off gets 4e-11 (seen: 4.4e-12 on the GPU). The corrected wall
 values are exact: the conditions only select the patch or the cell value.
 """
 
@@ -21,6 +23,7 @@ import numpy as np
 import pytest
 
 from ._assertions import assert_relative_l2
+from ._outputs import unpack
 from .conftest import EXECUTORS, Workers, variants_on_meshes
 
 FIELDS = ["alpha", "alphaFixed", "alphaInletOutlet", "alphaOutletInlet"]
@@ -57,8 +60,12 @@ CORRECTIONS = variants_on_meshes(
 
 
 def _assert_matches(result: np.ndarray, expected: np.ndarray, msg: str) -> None:
-    assert_relative_l2(result, expected, 5e-6, msg)
-    np.testing.assert_allclose(result, expected, rtol=0, atol=1e-5, err_msg=msg)
+    """Every entry of every output, then alpha and the limited flux each in its own norm."""
+    np.testing.assert_array_equal(result["output"], expected["output"], err_msg=msg)
+    np.testing.assert_allclose(result["value"], expected["value"], rtol=0, atol=1e-5, err_msg=msg)
+    for name, round_off in {"alpha": 0.0, "flux": 4e-11}.items():
+        outputs = unpack(result, name), unpack(expected, name)
+        assert_relative_l2(*outputs, 5e-6, f"{msg} {name}", round_off)
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)

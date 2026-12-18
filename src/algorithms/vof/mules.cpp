@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <cstddef>
-#include <optional>
 
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/boundaryContext.hpp"
+#include "NeoN/finiteVolume/cellCentred/interpolation/upwind.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
 
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
@@ -54,6 +54,18 @@ void correctBoundaryConditions(
     fvcc::BoundaryContext ctx;
     ctx.insert("phi", phi);
     alpha.correctBoundaryConditions(ctx);
+}
+
+// fvc::flux(phi, alpha, "Gauss upwind"), MULES' bounded donor flux.
+void upwindFlux(
+    const fvcc::VolumeField<scalar>& alpha,
+    const fvcc::SurfaceField<scalar>& phi,
+    fvcc::SurfaceField<scalar>& flux
+)
+{
+    fvcc::Upwind<scalar>(alpha.exec(), alpha.mesh(), {}).interpolate(phi, alpha, flux);
+    flux.internalVector() *= phi.internalVector();
+    flux.boundaryData().value() *= phi.boundaryData().value();
 }
 
 // The explicit Euler step alpha = alphaOld - deltaT*surfaceIntegrate(flux).
@@ -292,7 +304,8 @@ void limitFlux(
         updateCellLimits(capacity, full, limited, limits);
         limitFaces(limits, flux, phi, lambda);
     }
-    multiply(flux, lambda, flux);
+    flux.internalVector() *= lambda.internalVector();
+    flux.boundaryData().value() *= lambda.boundaryData().value();
 }
 
 } // namespace
@@ -310,21 +323,21 @@ void mulesExplicitSolve(
 
     // MULES' phiBD: the upwind flux, but alphaPhi itself on the (non-coupled) patches, whose
     // correction is therefore zero.
-    fvcc::SurfaceField<scalar> upwindFlux(alphaPhi);
-    upwindAlphaFlux(alpha, phi, upwindFlux);
-    upwindFlux.boundaryData().value() = alphaPhi.boundaryData().value();
+    fvcc::SurfaceField<scalar> phiBD(alphaPhi);
+    upwindFlux(alpha, phi, phiBD);
+    phiBD.boundaryData().value() = alphaPhi.boundaryData().value();
 
     ScalarVector upwindAlpha(alphaOld.internalVector());
-    advance(alphaOld.internalVector(), upwindFlux, controls.deltaT, upwindAlpha);
+    advance(alphaOld.internalVector(), phiBD, controls.deltaT, upwindAlpha);
 
-    linearCombination(1.0, alphaPhi, -1.0, upwindFlux, alphaPhi);
+    linearCombination(1.0, alphaPhi, -1.0, phiBD, alphaPhi);
     limitFlux(
         fluxCapacity(alpha, upwindAlpha, controls.deltaT),
         phi,
         controls.nLimiterIter,
         alphaPhi
     );
-    linearCombination(1.0, upwindFlux, 1.0, alphaPhi, alphaPhi);
+    linearCombination(1.0, phiBD, 1.0, alphaPhi, alphaPhi);
 
     advance(alphaOld.internalVector(), alphaPhi, controls.deltaT, alpha.internalVector());
     correctBoundaryConditions(alpha, phi);

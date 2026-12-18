@@ -36,14 +36,11 @@ def _run() -> None:
     errors = {
         name: _raised(lambda: getattr(nfb, name)(*args))
         for name, args in {
-            "upwind_flux": (alpha, phi),
-            "vanleer_flux": (alpha, phi),
             "interface_nhatf": (alpha,),
             "interface_compression_velocity": (phi, 1.0),
             "add_interface_compression_flux": (alpha, phi, phi, flux),
             "mules_explicit_solve": (alpha, alpha, phi, flux, controls),
             "mules_correct": (alpha, phi, flux, controls),
-            "linear_interpolate": (alpha,),
         }.items()
     }
     Path(f"errors_{pyf.Pstream.myProcNo()}.json").write_text(json.dumps(errors, indent=1))

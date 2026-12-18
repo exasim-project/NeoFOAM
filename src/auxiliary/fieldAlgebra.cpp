@@ -33,23 +33,6 @@ void linearCombination(
     );
 }
 
-namespace
-{
-
-void multiplyValues(const ScalarVector& x, const ScalarVector& y, ScalarVector& out)
-{
-    const auto [xv, yv] = NeoN::views(x, y);
-    auto ov = out.view();
-    NeoN::parallelFor(
-        out.exec(),
-        {0, out.size()},
-        NEON_LAMBDA(const NeoN::localIdx i) { ov[i] = xv[i] * yv[i]; },
-        "multiply"
-    );
-}
-
-} // namespace
-
 template<typename Field>
 void linearCombination(scalar a, const Field& x, scalar b, const Field& y, Field& out)
 {
@@ -63,18 +46,9 @@ void linearCombination(scalar a, const Field& x, scalar b, const Field& y, Field
     );
 }
 
-template<typename Field>
-void multiply(const Field& x, const Field& y, Field& out)
-{
-    multiplyValues(x.internalVector(), y.internalVector(), out.internalVector());
-    multiplyValues(x.boundaryData().value(), y.boundaryData().value(), out.boundaryData().value());
-}
-
-#define NF_INSTANTIATE_FIELD_ALGEBRA(FIELD)                                                        \
-    template void linearCombination<FIELD>(scalar, const FIELD&, scalar, const FIELD&, FIELD&);    \
-    template void multiply<FIELD>(const FIELD&, const FIELD&, FIELD&)
-
-NF_INSTANTIATE_FIELD_ALGEBRA(fvcc::VolumeField<scalar>);
-NF_INSTANTIATE_FIELD_ALGEBRA(fvcc::SurfaceField<scalar>);
+template void
+linearCombination(scalar, const fvcc::VolumeField<scalar>&, scalar, const fvcc::VolumeField<scalar>&, fvcc::VolumeField<scalar>&);
+template void
+linearCombination(scalar, const fvcc::SurfaceField<scalar>&, scalar, const fvcc::SurfaceField<scalar>&, fvcc::SurfaceField<scalar>&);
 
 } // namespace NeoFOAM

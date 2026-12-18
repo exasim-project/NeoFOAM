@@ -13,52 +13,19 @@ namespace NeoFOAM
 
 namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 
-// The face values and fluxes of interFoam's alphaEqn.H. They overwrite an existing field
-// (internal and boundary values), so a time loop reuses its buffers. All of them throw on a mesh
-// with processor patches (requireNoProcessorFaces).
+// The interface compression flux of interFoam's alphaEqn.H. The functions overwrite an existing
+// field (internal and boundary values), so a time loop reuses its buffers. All of them throw on a
+// mesh with processor patches (requireNoProcessorFaces).
 
 /* @brief Throw std::runtime_error, naming @p what, if @p mesh has processor faces.
  *
  * @detail Call it first in a kernel whose boundary values are those of non-coupled patches.
  *
  * @code
- * NeoFOAM::requireNoProcessorFaces(alpha.mesh(), "upwindAlphaFlux");
+ * NeoFOAM::requireNoProcessorFaces(alpha.mesh(), "computeNHatf");
  * @endcode
  */
 void requireNoProcessorFaces(const NeoN::UnstructuredMesh& mesh, const std::string& what);
-
-/* @brief fvc::interpolate(field) under "linear"; boundary faces take the patch values.
- *
- * @code
- * NeoFOAM::linearInterpolate(rAU, rAUf);
- * @endcode
- */
-void linearInterpolate(
-    const nnfvcc::VolumeField<NeoN::scalar>& field,
-    nnfvcc::SurfaceField<NeoN::scalar>& out
-);
-
-/* @brief fvc::flux(phi, alpha, "Gauss upwind"), MULES' bounded donor flux.
- *
- * @code
- * NeoFOAM::upwindAlphaFlux(alpha1, phi, alphaPhiUpwind);
- * @endcode
- */
-void upwindAlphaFlux(
-    const nnfvcc::VolumeField<NeoN::scalar>& alpha,
-    const nnfvcc::SurfaceField<NeoN::scalar>& phi,
-    nnfvcc::SurfaceField<NeoN::scalar>& flux
-);
-
-/* @brief fvc::flux(phi, alpha, "Gauss vanLeer"), the convective part of interFoam's alphaPhiUn.
- *
- * @detail addInterfaceCompressionFlux has the example.
- */
-void vanLeerAlphaFlux(
-    const nnfvcc::VolumeField<NeoN::scalar>& alpha,
-    const nnfvcc::SurfaceField<NeoN::scalar>& phi,
-    nnfvcc::SurfaceField<NeoN::scalar>& flux
-);
 
 /* @brief Interface unit-normal flux of interfaceProperties::calculateK, without contact angle.
  *
@@ -82,11 +49,10 @@ void interfaceCompressionVelocity(
 /* @brief alphaPhi += fvc::flux(-fvc::flux(-phir, 1 - alpha1, linear), alpha1, linear) with
  * phir = phic*nHatf.
  *
- * @detail Use it after vanLeerAlphaFlux to form interFoam's alphaPhiUn (linear alpharScheme,
- * icAlpha == scAlpha == 0).
+ * @detail Added to fvc::flux(phi, alpha1, "Gauss vanLeer") it gives interFoam's alphaPhiUn (linear
+ * alpharScheme, icAlpha == scAlpha == 0).
  *
  * @code
- * NeoFOAM::vanLeerAlphaFlux(alpha1, phi, alphaPhiUn);
  * NeoFOAM::interfaceCompressionVelocity(phi, cAlpha, phic);
  * NeoFOAM::computeNHatf(alpha1, nHatf);
  * NeoFOAM::addInterfaceCompressionFlux(alpha1, phic, nHatf, alphaPhiUn);

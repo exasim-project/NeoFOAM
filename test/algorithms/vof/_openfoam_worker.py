@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _outputs import pack
 from _worker import serve
 from pybFoam import (
     fvc,
@@ -158,8 +159,13 @@ def mules_explicit(
         # MULES advances from oldTime(), which only a new time index would update
         alpha.oldTime().assign(alpha)
         for _ in range(n_corr):
-            pyf.mules.explicit_solve(alpha, case.phi, _alpha_phi_un(case, alpha, 1.0))
-    return np.array(alpha.internalField())
+            alpha_phi = _alpha_phi_un(case, alpha, 1.0)
+            pyf.mules.explicit_solve(alpha, case.phi, alpha_phi)
+    return pack(
+        alpha=np.array(alpha.internalField()),
+        walls=np.array(alpha["walls"]),
+        flux=_with_boundary(case, alpha_phi),
+    )
 
 
 def mules_correct(
@@ -174,7 +180,8 @@ def mules_correct(
     correction = surfaceScalarField(pyf.Word("alphaPhiCorr"), alpha_phi_un - base_flux)
     pyf.mules.correct(alpha, alpha_phi_un, correction)
     after = np.array(alpha.internalField())
-    return (1.0 - relax_old) * after + relax_old * before if relax_old else after
+    blended = (1.0 - relax_old) * after + relax_old * before if relax_old else after
+    return pack(alpha=blended, flux=_with_boundary(case, correction))
 
 
 def _rho(case: _Case) -> Any:
@@ -194,47 +201,30 @@ def viscosity(case: _Case) -> np.ndarray:
     return _with_boundary(case, volScalarField(pyf.Word("nuMixture"), case.mixture.nu()))
 
 
-def rho_phi(case: _Case, velocity: str) -> np.ndarray:
+def rho_phi(case: _Case) -> np.ndarray:
     """createFields.H's ``fvc::interpolate(rho)*phi``."""
-    case.use_velocity(velocity)
+    case.use_velocity("URotation")
     return _with_boundary(
         case, surfaceScalarField(pyf.Word("rhoPhi"), fvc.interpolate(_rho(case)) * case.phi)
     )
 
 
-def interpolate(case: _Case, field: str) -> np.ndarray:
-    faces = fvc.interpolate(case.fields[field])
-    return _with_boundary(case, surfaceScalarField(pyf.Word("faces"), faces))
+def rauf(case: _Case) -> np.ndarray:
+    faces = fvc.interpolate(case.fields["rAU"])
+    return _with_boundary(case, surfaceScalarField(pyf.Word("rAUf"), faces))
 
 
-def multiply(case: _Case, x: str, y: str) -> np.ndarray:
-    product = volScalarField(pyf.Word("product"), case.fields[x] * case.fields[y])
+def multiply(case: _Case) -> np.ndarray:
+    product = volScalarField(pyf.Word("product"), case.fields["T"] * case.fields["rAU"])
     return _with_boundary(case, product)
+
+
+def n_wall_faces(case: _Case) -> np.ndarray:
+    return np.array(len(case.phi["walls"]))
 
 
 def volumes(case: _Case) -> np.ndarray:
     return np.array(case.mesh.V())
-
-
-_OPS = {
-    op.__name__: op
-    for op in (
-        phase_flux,
-        compression_velocity,
-        compression_flux,
-        nhatf,
-        corrected_walls,
-        courant_numbers,
-        mules_explicit,
-        mules_correct,
-        density,
-        viscosity,
-        rho_phi,
-        interpolate,
-        multiply,
-        volumes,
-    )
-}
 
 
 def _main() -> None:
@@ -247,7 +237,7 @@ def _main() -> None:
     phi = pyf.createPhi(fields["URotation"])
     mixture = multiphase.immiscibleIncompressibleTwoPhaseMixture(fields["URotation"], phi)
     case = _Case(runtime, mesh, phi, mixture, fields)
-    serve(lambda request: _OPS[request["func"]](case, **request["params"]))
+    serve(lambda request: globals()[request["func"]](case, **request["params"]))
 
 
 if __name__ == "__main__":

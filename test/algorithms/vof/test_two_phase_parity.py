@@ -59,55 +59,32 @@ def test_read_two_phase_transport_properties_reads_the_case(tmp_path: Path, sigm
 
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize(
-    "mesh, term, inputs",
+    "mesh, term",
     variants_on_meshes(
-        [
-            ("density", {}),
-            ("viscosity", {}),
-            ("rho_phi", {"velocity": "URotation"}),
-            ("multiply", {"x": "T", "y": "rAU"}),
-        ],
-        representatives=[("viscosity", {}), ("rho_phi", {"velocity": "URotation"})],
+        [("density",), ("viscosity",), ("rho_phi",), ("multiply",), ("rauf",)],
+        representatives=[("viscosity",), ("rho_phi",), ("rauf",)],
         meshes=_MESHES,
     ),
 )
 def test_mixture_term_matches_openfoam(
-    workers: Workers, mesh: str, term: str, inputs: dict[str, str], executor: str
+    workers: Workers, mesh: str, term: str, executor: str
 ) -> None:
     openfoam, neon = workers(mesh, executor)
 
-    expected = openfoam.evaluate(term, **inputs)
-    result = neon.evaluate(term, **inputs)
+    expected = openfoam.evaluate(term)
+    result = neon.evaluate(term)
 
     _assert_matches(result, expected, executor, f"{mesh}/{executor} {term}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize(
-    "mesh, into",
-    variants_on_meshes([(False,), (True,)], representatives=[(False,)], meshes=_MESHES),
-)
-def test_linear_interpolate_matches_openfoam(
-    workers: Workers, mesh: str, into: bool, executor: str
-) -> None:
-    openfoam, neon = workers(mesh, executor)
-
-    expected = openfoam.evaluate("interpolate", field="rAU")
-    result = neon.evaluate("interpolate", field="rAU", into=into)
-
-    _assert_matches(result, expected, executor, f"{mesh}/{executor}")
-
-
-@pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("out", ["new", "x", "y"])
 @pytest.mark.parametrize("on_faces", [False, True], ids=["volume", "surface"])
-@pytest.mark.parametrize("operation", ["linear_combination", "multiply"])
-def test_field_algebra_writes_into_a_new_field_or_an_operand(
-    workers: Workers, operation: str, on_faces: bool, out: str, executor: str
+def test_linear_combination_writes_into_a_new_field_or_an_operand(
+    workers: Workers, on_faces: bool, out: str, executor: str
 ) -> None:
     _, neon = workers("cartesian_nx5", executor)
 
-    x, y, result = neon.evaluate("field_algebra", operation=operation, on_faces=on_faces, out=out)
+    x, y, result = neon.evaluate("linear_combination", on_faces=on_faces, out=out)
 
-    expected = x * y if operation == "multiply" else 2.0 * x - 3.0 * y
-    _assert_matches(result, expected, executor, f"{executor} {operation} into {out}")
+    _assert_matches(result, 2.0 * x - 3.0 * y, executor, f"{executor} into {out}")

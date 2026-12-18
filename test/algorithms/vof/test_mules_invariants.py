@@ -12,21 +12,21 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from _templates.meshes import PARITY_MESHES
 
-from .conftest import EXECUTORS, Workers, variants_on_meshes
+from ._outputs import unpack
+from .conftest import EXECUTORS, Workers
 
 # deltaT 0.02: Courant number below 0.3 on all meshes
 _STEP = {"field": "alpha", "velocity": "UTranslation", "delta_t": 0.02, "n_corr": 1}
 
-MESHES = variants_on_meshes([()], representatives=[()])
-
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh", MESHES)
+@pytest.mark.parametrize("mesh", PARITY_MESHES)
 def test_mules_explicit_solve_stays_bounded(workers: Workers, mesh: str, executor: str) -> None:
     _, neon = workers(mesh, executor)
 
-    result = neon.evaluate("mules_explicit", **_STEP, n_steps=20)
+    result = unpack(neon.evaluate("mules_explicit", **_STEP, n_steps=20), "alpha")
 
     # OpenFOAM itself undershoots by ~4e-8: nLimiterIter = 3 does not converge the limiter
     assert result.min() >= -1e-6, f"{mesh}/{executor}: min {result.min()}"
@@ -34,14 +34,15 @@ def test_mules_explicit_solve_stays_bounded(workers: Workers, mesh: str, executo
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh", MESHES)
+@pytest.mark.parametrize("mesh", PARITY_MESHES)
 def test_mules_explicit_solve_conserves_mass(workers: Workers, mesh: str, executor: str) -> None:
     """One step: the wall cells hold alpha = 0, so no alpha crosses the walls."""
     openfoam, neon = workers(mesh, executor)
     volumes = openfoam.evaluate("volumes")
-    initial = neon.evaluate("mules_explicit", **_STEP, n_steps=0)
+    # no step returns the field as read
+    initial = unpack(neon.evaluate("mules_explicit", **_STEP, n_steps=0), "alpha")
 
-    result = neon.evaluate("mules_explicit", **_STEP, n_steps=1)
+    result = unpack(neon.evaluate("mules_explicit", **_STEP, n_steps=1), "alpha")
 
     # 1e-13 covers the round-off of summing up to 8000 cell masses
     np.testing.assert_allclose(
