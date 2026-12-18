@@ -229,7 +229,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../../../reference/sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../../reference/index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -685,7 +684,7 @@
 <span class="sd">files consume) followed by ``include:`` lines referencing the packaged rule library.</span>
 
 <span class="sd">The metadata a reader needs to reconstruct the sweep (solver, base case, enabled</span>
-<span class="sd">rules, merge, includes, targets) is written separately as a JSON sidecar by</span>
+<span class="sd">rules) is written separately as a JSON sidecar by</span>
 <span class="sd">:mod:`neofoam.tooling.workflow.sweep._io` — this module only produces the executable</span>
 <span class="sd">workflow, never the read-back contract.</span>
 <span class="sd">"""</span>
@@ -694,7 +693,6 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.workflow.rules</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -704,39 +702,16 @@
 <span class="p">)</span>
 
 
-<div class="viewcode-block" id="SweepWorkflow">
-<a class="viewcode-back" href="../../../../../reference/api/neofoam.tooling.workflow.sweep.html#neofoam.tooling.workflow.sweep.SweepWorkflow">[docs]</a>
-<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">SweepWorkflow</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""What the generated Snakefile runs per case: solver, base case and rule selection.</span>
-
-<span class="sd">    Pass it to :func:`sweep_snakefile` and :func:`~neofoam.tooling.workflow.sweep.export_sweep`;</span>
-<span class="sd">    :class:`~neofoam.tooling.workflow.sweep.Sweep` builds one from its own fields, so a</span>
-<span class="sd">    caller of the object never needs this. ``registry``/``enabled`` select the packaged</span>
-<span class="sd">    rules, ``merge`` makes the setup rules lay each payload over the base's config,</span>
-<span class="sd">    ``includes`` are extra rule files (absolute after resolving) included after the</span>
-<span class="sd">    packaged ones and ``targets`` extra files ``all`` requires — the included workflow's</span>
-<span class="sd">    final outputs. Immutable.</span>
-
-<span class="sd">    Example::</span>
-
-<span class="sd">        workflow = SweepWorkflow("incompressibleFluid", base, merge=True)</span>
-<span class="sd">        text = sweep_snakefile(workflow, ["control", "mesh"])</span>
-<span class="sd">    """</span>
-
-    <span class="n">solver_name</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">base_case</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span>
-    <span class="n">registry</span><span class="p">:</span> <span class="n">RuleRegistry</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">enabled</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">merge</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="n">includes</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
-    <span class="n">targets</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span></div>
-
-
-
 <div class="viewcode-block" id="sweep_snakefile">
 <a class="viewcode-back" href="../../../../../reference/api/neofoam.tooling.workflow.sweep.html#neofoam.tooling.workflow.sweep.sweep_snakefile">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">sweep_snakefile</span><span class="p">(</span><span class="n">workflow</span><span class="p">:</span> <span class="n">SweepWorkflow</span><span class="p">,</span> <span class="n">dims</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">sweep_snakefile</span><span class="p">(</span>
+    <span class="n">solver_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">base_case</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">dims</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">registry</span><span class="p">:</span> <span class="n">RuleRegistry</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">enabled</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Generate the Snakefile: a thin header + the packaged rule includes.</span>
 
 <span class="sd">    The header builds the :class:`~neofoam.tooling.workflow.paramspace.YamlParamSpace`,</span>
@@ -744,22 +719,15 @@
 <span class="sd">    (``write_if_changed`` keeps unchanged cases from re-running) and defines</span>
 <span class="sd">    the plain globals the static ``.smk`` files consume — Snakemake's</span>
 <span class="sd">    ``include:`` shares the Snakefile's namespace.</span>
-
-<span class="sd">    The included files share the Snakefile's namespace. Their contract: ``cases`` (the</span>
-<span class="sd">    case names, in ``sweep.csv`` order), the per-case ``cases/{case}/done`` marker the</span>
-<span class="sd">    ``solve`` rule writes (and ``cases/{case}/`` itself, the solved case), ``SOLVER``,</span>
-<span class="sd">    ``BASE_CASE`` and ``FINAL_PATTERN``.</span>
 <span class="sd">    """</span>
-    <span class="n">plan</span> <span class="o">=</span> <span class="p">(</span><span class="n">workflow</span><span class="o">.</span><span class="n">registry</span> <span class="ow">or</span> <span class="n">default_registry</span><span class="p">())</span><span class="o">.</span><span class="n">plan</span><span class="p">(</span><span class="n">workflow</span><span class="o">.</span><span class="n">enabled</span><span class="p">)</span>
-    <span class="n">base</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">workflow</span><span class="o">.</span><span class="n">base_case</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
+    <span class="n">plan</span> <span class="o">=</span> <span class="p">(</span><span class="n">registry</span> <span class="ow">or</span> <span class="n">default_registry</span><span class="p">())</span><span class="o">.</span><span class="n">plan</span><span class="p">(</span><span class="n">enabled</span><span class="p">)</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">base_case</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
     <span class="n">setup_dims</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">dims</span> <span class="k">if</span> <span class="n">d</span> <span class="o">!=</span> <span class="n">MESH_DIM</span><span class="p">)</span>
-    <span class="n">include_lines</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">includes</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
         <span class="sa">f</span><span class="s1">'include: str(rules_dir() / "</span><span class="si">{</span><span class="n">spec</span><span class="o">.</span><span class="n">smk_file</span><span class="si">}</span><span class="s1">")'</span>
         <span class="k">for</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">plan</span><span class="o">.</span><span class="n">rules</span>
         <span class="k">if</span> <span class="n">spec</span><span class="o">.</span><span class="n">smk_file</span>  <span class="c1"># `all` is emitted inline below</span>
-    <span class="p">]</span>
-    <span class="n">include_lines</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"include: </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()))</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">workflow</span><span class="o">.</span><span class="n">includes</span><span class="p">]</span>
-    <span class="n">include_block</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">include_lines</span><span class="p">)</span>
+    <span class="p">)</span>
     <span class="c1"># MESH_STEM is the mesh mini-case dir used verbatim as the mesh-chain rules'</span>
     <span class="c1"># static `output:` (so it stays a literal wildcard path, never a lambda);</span>
     <span class="c1"># _mesh_case / _mesh_dir_of compute the concrete dirs for the</span>
@@ -778,17 +746,14 @@
 <span class="s1">from neofoam.tooling.workflow.paramspace import YamlParamSpace</span>
 <span class="s1">from neofoam.tooling.workflow.rules import rules_dir</span>
 
-<span class="s1">SOLVER = </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">workflow</span><span class="o">.</span><span class="n">solver_name</span><span class="p">)</span><span class="si">}</span>
+<span class="s1">SOLVER = </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">solver_name</span><span class="p">)</span><span class="si">}</span>
 <span class="s1"># The CLI subcommand (`neofoam solver &lt;cmd&gt;`) — the solver name, lowercased.</span>
-<span class="s1">SOLVER_CMD = </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">workflow</span><span class="o">.</span><span class="n">solver_name</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span><span class="si">}</span>
+<span class="s1">SOLVER_CMD = </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">solver_name</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span><span class="si">}</span>
 <span class="s1">BASE_CASE = </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">base</span><span class="p">)</span><span class="si">}</span>
 <span class="s1">SETUP_DIMS = </span><span class="si">{</span><span class="n">setup_dims</span><span class="si">!r}</span>
 <span class="s1">MESH_TOOL_INPUT = </span><span class="si">{</span><span class="n">plan</span><span class="o">.</span><span class="n">mesh_tool_input</span><span class="si">!r}</span>
 <span class="s1">MESH_DONE = "</span><span class="si">{</span><span class="n">plan</span><span class="o">.</span><span class="n">mesh_done</span><span class="si">}</span><span class="s1">"</span>
 <span class="s1">FINAL_PATTERN = "</span><span class="si">{</span><span class="n">plan</span><span class="o">.</span><span class="n">final_pattern</span><span class="si">}</span><span class="s1">"</span>
-<span class="s1">MERGE = </span><span class="si">{</span><span class="n">workflow</span><span class="o">.</span><span class="n">merge</span><span class="si">!r}</span>
-<span class="s1"># Extra files `all` requires: the final outputs of the extra included rule files.</span>
-<span class="s1">EXTRA_TARGETS = </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">workflow</span><span class="o">.</span><span class="n">targets</span><span class="p">)</span><span class="si">!r}</span>
 
 <span class="s1">space = YamlParamSpace("sweep.csv", "params.yaml")</span>
 <span class="s1">space.materialize(</span><span class="se">{{</span><span class="s1">"setup": SETUP_DIMS</span><span class="se">}}</span><span class="s1">, out_dir="configs")</span>
@@ -796,15 +761,14 @@
 <span class="si">{</span><span class="n">mesh_stem_block</span><span class="si">}</span>
 <span class="s1">cases = space.cases</span>
 
-<span class="si">{</span><span class="n">include_block</span><span class="si">}</span>
+<span class="si">{</span><span class="n">includes</span><span class="si">}</span>
 
 
 <span class="s1"># The default target lives in the MAIN Snakefile: Snakemake never picks a rule</span>
 <span class="s1"># from an include:d file as the implicit default target.</span>
 <span class="s1">rule all:</span>
 <span class="s1">    input:</span>
-<span class="s1">        expand(FINAL_PATTERN, case=cases),</span>
-<span class="s1">        EXTRA_TARGETS,</span>
+<span class="s1">        expand(FINAL_PATTERN, case=cases)</span>
 <span class="s1">'''</span></div>
 
 </pre></div>

@@ -229,7 +229,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../../reference/cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../reference/preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../reference/postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../../reference/sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../reference/index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../reference/api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -690,13 +689,10 @@
 <span class="sd">the base, then ordered steps that apply the swept configs / copy a shared mesh),</span>
 <span class="sd">materialized with ``.build_at``. ``setup`` clones the wizard-saved base case and</span>
 <span class="sd">re-writes the swept config files from the case's materialized JSON payloads (each</span>
-<span class="sd">validated — and thereby coerced — by its config class, or with ``--merge`` laid over</span>
-<span class="sd">the clone's config first; co-owners of a target file are reloaded from the clone</span>
-<span class="sd">first so re-writing one config never drops keys another config owns), then runs the</span>
-<span class="sd">base pipeline's case-level tools (``setFields`` …) on the copied mesh and records them</span>
-<span class="sd">in ``system/preprocess.done.yaml``.</span>
-<span class="sd">``mesh-setup``/``tool`` implement the shared keyed mesh: a mesh variant is a</span>
-<span class="sd">mini-case under ``meshes/&lt;variant&gt;/`` staged from the base, meshed once by</span>
+<span class="sd">validated — and thereby coerced — by its config class; co-owners of a target file</span>
+<span class="sd">are reloaded from the clone first so re-writing one config never drops keys another</span>
+<span class="sd">config owns). ``mesh-setup``/``tool`` implement the shared keyed mesh: a mesh variant</span>
+<span class="sd">is a mini-case under ``meshes/&lt;variant&gt;/`` staged from the base, meshed once by</span>
 <span class="sd">per-tool rules (each writes a single-tool ``system/preprocess.yaml`` slice as</span>
 <span class="sd">provenance, then runs the tool through the shared casebuild tool engine —</span>
 <span class="sd">:func:`neofoam.tooling.casebuild.run_tool`), then copied into every case that</span>
@@ -710,30 +706,24 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">argparse</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">yaml</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.core.entry_points</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_plugins</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.initialization</span><span class="w"> </span><span class="kn">import</span> <span class="n">execute_initialization</span><span class="p">,</span> <span class="n">lazy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.solver.configurations</span><span class="w"> </span><span class="kn">import</span> <span class="n">_snake_case</span><span class="p">,</span> <span class="n">configurations</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.solver.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_solver</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">PreprocessConfig</span><span class="p">,</span> <span class="n">resolve_tools</span><span class="p">,</span> <span class="n">tool_graph_steps</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">merged_config</span><span class="p">,</span> <span class="n">write_configs</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">PreprocessConfig</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">write_configs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseDir</span><span class="p">,</span> <span class="n">Pipeline</span><span class="p">,</span> <span class="n">Step</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.casebuild.meshing</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_tool</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.workflow.paramspace</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_if_changed</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tools.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">available_tools</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="s2">"MeshSource"</span><span class="p">,</span>
-    <span class="s2">"SweepBase"</span><span class="p">,</span>
     <span class="s2">"apply_configs"</span><span class="p">,</span>
     <span class="s2">"clone_case"</span><span class="p">,</span>
     <span class="s2">"config_classes_by_name"</span><span class="p">,</span>
@@ -758,54 +748,6 @@
     <span class="s2">"system/snappyHexMeshDict"</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="n">_MESH_STAGE_TREES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"constant/triSurface"</span><span class="p">,)</span>
-
-<span class="c1">#: Where ``setup`` records the case-level tools it ran — not ``preprocess.yaml``,</span>
-<span class="c1">#: which the solver would re-run without the mesh tools they depend on.</span>
-<span class="n">_DONE_PREPROCESS</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"system"</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"preprocess.done.yaml"</span>
-
-
-<div class="viewcode-block" id="MeshSource">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.workflow.sweep_runner.html#neofoam.tooling.workflow.sweep_runner.MeshSource">[docs]</a>
-<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">MeshSource</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A meshed variant dir (``meshes/&lt;variant&gt;``) and the mesh tools that built it.</span>
-
-<span class="sd">    ``setup`` copies ``path``'s ``constant/polyMesh`` into the case and runs every</span>
-<span class="sd">    other entry of the base pipeline there; ``tools`` names the entries the mesh</span>
-<span class="sd">    rules already ran (the sweep's mesh chain, ``MESH_TOOL_INPUT`` in the Snakefile).</span>
-
-<span class="sd">    Example::</span>
-
-<span class="sd">        setup_case(base, case, config, mesh=MeshSource(mesh_dir, ("blockMesh",)))</span>
-<span class="sd">    """</span>
-
-    <span class="n">path</span><span class="p">:</span> <span class="n">Path</span>
-    <span class="n">tools</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span></div>
-
-
-
-<div class="viewcode-block" id="SweepBase">
-<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.workflow.sweep_runner.html#neofoam.tooling.workflow.sweep_runner.SweepBase">[docs]</a>
-<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">SweepBase</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The base case a sweep clones, its solver, and how the payloads are applied to it.</span>
-
-<span class="sd">    Use it for :func:`setup_case` and :func:`setup_mesh_case`, which every case and mesh</span>
-<span class="sd">    variant of one sweep calls with the same value. ``solver_name`` is a registered</span>
-<span class="sd">    solver (it resolves the config classes), ``path`` the wizard-saved base case, and</span>
-<span class="sd">    ``merge`` lays each payload over the clone's config instead of replacing it (see</span>
-<span class="sd">    :func:`apply_configs`). Immutable.</span>
-
-<span class="sd">    Example::</span>
-
-<span class="sd">        base = SweepBase("incompressibleFluid", Path("base"), merge=True)</span>
-<span class="sd">        setup_mesh_case(base, Path("meshes/n8"), Path("configs/mesh/n8.json"))</span>
-<span class="sd">    """</span>
-
-    <span class="n">solver_name</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">path</span><span class="p">:</span> <span class="n">Path</span>
-    <span class="n">merge</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
-
 
 
 <div class="viewcode-block" id="config_classes_by_name">
@@ -850,15 +792,8 @@
     <span class="n">solver</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">payloads</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">merge</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Validate and write the swept config payloads into ``case_dir``.</span>
-
-<span class="sd">    By default a payload *replaces* its config (keys it omits get their defaults);</span>
-<span class="sd">    with ``merge`` it is laid over the config the case already holds</span>
-<span class="sd">    (:func:`~neofoam.io.merged_config`), so a partial payload — only ``executor``,</span>
-<span class="sd">    only the blocks' cell counts — changes just the keys it names.</span>
 
 <span class="sd">    Co-owners of a swept target file (e.g. ``BoussinesqConfig`` sharing</span>
 <span class="sd">    ``constant/transportProperties`` with ``TransportPropertiesConfig``) are</span>
@@ -885,11 +820,7 @@
             <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"config '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' has no file binding — it cannot be swept"</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">swept</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="n">merged_config</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">case_dir</span><span class="p">,</span> <span class="n">payload</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">merge</span>
-                <span class="k">else</span> <span class="bp">cls</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">payload</span><span class="p">))</span>
-            <span class="p">)</span>
+            <span class="n">swept</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">payload</span><span class="p">)))</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"payload for '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' failed validation against </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
@@ -938,13 +869,11 @@
     <span class="k">return</span> <span class="n">start</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_apply_step</span><span class="p">(</span>
-    <span class="n">solver</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">payloads</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span> <span class="n">written</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">merge</span><span class="p">:</span> <span class="nb">bool</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_apply_step</span><span class="p">(</span><span class="n">solver</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">payloads</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span> <span class="n">written</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A casebuild step that applies the swept payloads, collecting the written paths."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">written</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">apply_configs</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">payloads</span><span class="p">,</span> <span class="n">merge</span><span class="o">=</span><span class="n">merge</span><span class="p">))</span>
+        <span class="n">written</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">apply_configs</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">case</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">payloads</span><span class="p">))</span>
 
     <span class="k">return</span> <span class="n">step</span>
 
@@ -970,100 +899,40 @@
     <span class="k">return</span> <span class="n">step</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_case_tool_entries</span><span class="p">(</span><span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">mesh_tools</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
-<span class="w">    </span><span class="sd">"""The base pipeline's entries no mesh rule runs, their mesh-tool dependencies dropped."""</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">PreprocessConfig</span><span class="o">.</span><span class="n">get_default_path</span><span class="p">(</span><span class="n">base</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="k">return</span> <span class="p">[]</span>
-    <span class="n">entries</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">PreprocessConfig</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">case_dir</span><span class="o">=</span><span class="n">base</span><span class="p">)</span><span class="o">.</span><span class="n">tools</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">mesh_tools</span><span class="p">:</span>
-            <span class="k">continue</span>
-        <span class="n">case_entry</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"depends_on"</span><span class="p">}</span>
-        <span class="n">depends_on</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"depends_on"</span><span class="p">,</span> <span class="p">[])</span> <span class="k">if</span> <span class="n">d</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">mesh_tools</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">depends_on</span><span class="p">:</span>
-            <span class="n">case_entry</span><span class="p">[</span><span class="s2">"depends_on"</span><span class="p">]</span> <span class="o">=</span> <span class="n">depends_on</span>
-        <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">case_entry</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">entries</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_run_case_tools</span><span class="p">(</span><span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">entries</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Run the case-level preprocess tools (``setFields`` …) on the mesh in ``case_dir``."""</span>
-    <span class="c1"># The setup worker's last step: the mesh rules built and copied the mesh, so the</span>
-    <span class="c1"># remaining entries of the base pipeline run here, once per case, with the case's</span>
-    <span class="c1"># swept configs in place. ``entries`` run as one pipeline from inside the case (the</span>
-    <span class="c1"># tools read their files relative to it) whose head tools read the mesh from disk,</span>
-    <span class="c1"># then are recorded in _DONE_PREPROCESS. The entries must form one chain (a single</span>
-    <span class="c1"># sink).</span>
-    <span class="n">case_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-    <span class="n">config</span> <span class="o">=</span> <span class="n">PreprocessConfig</span><span class="p">(</span><span class="n">tools</span><span class="o">=</span><span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">])</span>
-    <span class="n">runtimes</span> <span class="o">=</span> <span class="n">resolve_tools</span><span class="p">(</span><span class="n">available_tools</span><span class="p">(),</span> <span class="n">config</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">foam_time</span><span class="p">(</span><span class="n">_ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">pyf</span><span class="o">.</span><span class="n">Time</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">case_dir</span><span class="o">.</span><span class="n">parent</span><span class="p">),</span> <span class="n">case_dir</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">disk_mesh</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">pyf</span><span class="o">.</span><span class="n">fvMesh</span><span class="p">(</span><span class="n">ctx</span><span class="p">[</span><span class="s2">"_foam_time"</span><span class="p">])</span>
-
-    <span class="n">steps</span> <span class="o">=</span> <span class="p">[</span><span class="n">lazy</span><span class="p">(</span><span class="s2">"_foam_time"</span><span class="p">,</span> <span class="n">foam_time</span><span class="p">),</span> <span class="o">*</span><span class="n">tool_graph_steps</span><span class="p">(</span><span class="n">runtimes</span><span class="p">,</span> <span class="n">mesh_source</span><span class="o">=</span><span class="n">disk_mesh</span><span class="p">)]</span>
-    <span class="n">previous</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span>
-    <span class="n">os</span><span class="o">.</span><span class="n">chdir</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">execute_initialization</span><span class="p">(</span><span class="n">steps</span><span class="p">)</span>
-    <span class="k">finally</span><span class="p">:</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">chdir</span><span class="p">(</span><span class="n">previous</span><span class="p">)</span>
-    <span class="n">done_text</span> <span class="o">=</span> <span class="n">yaml</span><span class="o">.</span><span class="n">safe_dump</span><span class="p">({</span><span class="s2">"tools"</span><span class="p">:</span> <span class="n">config</span><span class="o">.</span><span class="n">tools</span><span class="p">},</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">write_if_changed</span><span class="p">(</span><span class="n">case_dir</span> <span class="o">/</span> <span class="n">_DONE_PREPROCESS</span><span class="p">,</span> <span class="n">done_text</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_case_tools_step</span><span class="p">(</span><span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">mesh_tools</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Step</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A casebuild step that runs the base pipeline's case-level tools in the case."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">case</span><span class="p">:</span> <span class="n">CaseDir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">entries</span> <span class="o">=</span> <span class="n">_case_tool_entries</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">mesh_tools</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">entries</span><span class="p">:</span>
-            <span class="n">_run_case_tools</span><span class="p">(</span><span class="n">case</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">entries</span><span class="p">)</span>
-
-    <span class="k">return</span> <span class="n">step</span>
-
-
 <div class="viewcode-block" id="setup_case">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.workflow.sweep_runner.html#neofoam.tooling.workflow.sweep_runner.setup_case">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">setup_case</span><span class="p">(</span>
-    <span class="n">base</span><span class="p">:</span> <span class="n">SweepBase</span><span class="p">,</span>
+    <span class="n">solver_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">config_json</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">stamp</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">mesh</span><span class="p">:</span> <span class="n">MeshSource</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">mesh_src</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Clone ``base`` into ``case_dir``, apply the materialized payloads, run the case tools.</span>
+<span class="w">    </span><span class="sd">"""Clone ``base`` into ``case_dir`` and apply the materialized payloads.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        base: The base case, its solver and whether payloads merge.</span>
+<span class="sd">        solver_name: Registered solver name (resolves the config classes).</span>
+<span class="sd">        base: The wizard-saved base case.</span>
 <span class="sd">        case_dir: The per-case clone to (re)create.</span>
 <span class="sd">        config_json: The case's ``configs/{case}/setup.json``.</span>
 <span class="sd">        stamp: Optional stamp file written last (the Snakemake rule output);</span>
 <span class="sd">            holds the applied payloads with a fresh mtime.</span>
-<span class="sd">        mesh: A meshed variant whose ``constant/polyMesh`` is copied into the</span>
-<span class="sd">            clone. The base pipeline's entries not in ``mesh.tools`` (``setFields`` …)</span>
-<span class="sd">            then run on it (``_run_case_tools``) and are recorded in</span>
-<span class="sd">            ``system/preprocess.done.yaml``. The clone's ``system/preprocess.yaml``</span>
-<span class="sd">            is removed, so nothing — not the solver, not even a manual ``./Allrun``</span>
-<span class="sd">            — re-meshes the case with un-swept dicts or re-runs those tools.</span>
+<span class="sd">        mesh_src: A meshed variant dir (``meshes/&lt;variant&gt;``) whose</span>
+<span class="sd">            ``constant/polyMesh`` is copied into the clone. The clone's</span>
+<span class="sd">            ``system/preprocess.yaml`` is then removed so nothing — not even a</span>
+<span class="sd">            manual ``./Allrun`` — re-meshes the case with un-swept dicts.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The relative paths of the config files written into the clone.</span>
 <span class="sd">    """</span>
-    <span class="n">solver</span> <span class="o">=</span> <span class="n">resolve_solver</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">solver_name</span><span class="p">)</span>
+    <span class="n">solver</span> <span class="o">=</span> <span class="n">resolve_solver</span><span class="p">(</span><span class="n">solver_name</span><span class="p">)</span>
     <span class="n">payloads</span> <span class="o">=</span> <span class="n">_load_payloads</span><span class="p">(</span><span class="n">config_json</span><span class="p">)</span>
 
     <span class="n">written</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_clone_start</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">path</span><span class="p">))</span> <span class="o">|</span> <span class="n">_apply_step</span><span class="p">(</span>
-        <span class="n">solver</span><span class="p">,</span> <span class="n">payloads</span><span class="p">,</span> <span class="n">written</span><span class="p">,</span> <span class="n">base</span><span class="o">.</span><span class="n">merge</span>
-    <span class="p">)</span>
-    <span class="k">if</span> <span class="n">mesh</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">pipeline</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">pipeline</span> <span class="o">|</span> <span class="n">_copy_mesh_step</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">path</span><span class="p">)</span> <span class="o">|</span> <span class="n">_case_tools_step</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">path</span><span class="p">),</span> <span class="n">mesh</span><span class="o">.</span><span class="n">tools</span><span class="p">)</span>
-        <span class="p">)</span>
+    <span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_clone_start</span><span class="p">(</span><span class="n">base</span><span class="p">))</span> <span class="o">|</span> <span class="n">_apply_step</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">payloads</span><span class="p">,</span> <span class="n">written</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">mesh_src</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">pipeline</span> <span class="o">=</span> <span class="n">pipeline</span> <span class="o">|</span> <span class="n">_copy_mesh_step</span><span class="p">(</span><span class="n">mesh_src</span><span class="p">)</span>
     <span class="n">pipeline</span><span class="o">.</span><span class="n">build_at</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)</span>
 
     <span class="n">_write_stamp</span><span class="p">(</span><span class="n">stamp</span><span class="p">,</span> <span class="n">payloads</span><span class="p">)</span>
@@ -1115,7 +984,8 @@
 <div class="viewcode-block" id="setup_mesh_case">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.workflow.sweep_runner.html#neofoam.tooling.workflow.sweep_runner.setup_mesh_case">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">setup_mesh_case</span><span class="p">(</span>
-    <span class="n">base</span><span class="p">:</span> <span class="n">SweepBase</span><span class="p">,</span>
+    <span class="n">solver_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">mesh_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">config_json</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">stamp</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -1127,8 +997,7 @@
 <span class="sd">    ``constant/polyMesh`` (a re-stage means the variant changed: the mesh must</span>
 <span class="sd">    be rebuilt from scratch), and applies the variant's config payloads</span>
 <span class="sd">    (config-name-keyed, e.g. ``{"block_mesh_dict_config": {...}}``; ``{}`` for</span>
-<span class="sd">    the implicit ``base`` variant) — laid over the staged dicts with ``base.merge``</span>
-<span class="sd">    (see :func:`apply_configs`).</span>
+<span class="sd">    the implicit ``base`` variant).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The relative paths of the config files written (empty for ``{}``).</span>
@@ -1136,10 +1005,9 @@
     <span class="n">payloads</span> <span class="o">=</span> <span class="n">_load_payloads</span><span class="p">(</span><span class="n">config_json</span><span class="p">)</span>
 
     <span class="n">written</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_mesh_stage_start</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">path</span><span class="p">))</span>
+    <span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_mesh_stage_start</span><span class="p">(</span><span class="n">base</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">payloads</span><span class="p">:</span>
-        <span class="n">solver</span> <span class="o">=</span> <span class="n">resolve_solver</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">solver_name</span><span class="p">)</span>
-        <span class="n">pipeline</span> <span class="o">=</span> <span class="n">pipeline</span> <span class="o">|</span> <span class="n">_apply_step</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="n">payloads</span><span class="p">,</span> <span class="n">written</span><span class="p">,</span> <span class="n">base</span><span class="o">.</span><span class="n">merge</span><span class="p">)</span>
+        <span class="n">pipeline</span> <span class="o">=</span> <span class="n">pipeline</span> <span class="o">|</span> <span class="n">_apply_step</span><span class="p">(</span><span class="n">resolve_solver</span><span class="p">(</span><span class="n">solver_name</span><span class="p">),</span> <span class="n">payloads</span><span class="p">,</span> <span class="n">written</span><span class="p">)</span>
     <span class="n">pipeline</span><span class="o">.</span><span class="n">build_at</span><span class="p">(</span><span class="n">mesh_dir</span><span class="p">)</span>
 
     <span class="n">_write_stamp</span><span class="p">(</span><span class="n">stamp</span><span class="p">,</span> <span class="n">payloads</span><span class="p">)</span>
@@ -1199,9 +1067,6 @@
 
 
 
-<span class="n">_MERGE_HELP</span> <span class="o">=</span> <span class="s2">"lay each payload over the case's config instead of replacing it"</span>
-
-
 <div class="viewcode-block" id="main">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.workflow.sweep_runner.html#neofoam.tooling.workflow.sweep_runner.main">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="n">argv</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -1218,19 +1083,11 @@
     <span class="n">setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--case"</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">Path</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"the per-case clone to create"</span><span class="p">)</span>
     <span class="n">setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--config"</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">Path</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"configs/&lt;case&gt;/setup.json"</span><span class="p">)</span>
     <span class="n">setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--stamp"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">Path</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"stamp file to write on success"</span><span class="p">)</span>
-    <span class="n">setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--merge"</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="n">_MERGE_HELP</span><span class="p">)</span>
     <span class="n">setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
         <span class="s2">"--mesh-src"</span><span class="p">,</span>
         <span class="nb">type</span><span class="o">=</span><span class="n">Path</span><span class="p">,</span>
         <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">help</span><span class="o">=</span><span class="s2">"meshed variant dir whose constant/polyMesh is copied into the clone"</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="n">setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
-        <span class="s2">"--mesh-tool"</span><span class="p">,</span>
-        <span class="n">action</span><span class="o">=</span><span class="s2">"append"</span><span class="p">,</span>
-        <span class="n">default</span><span class="o">=</span><span class="p">[],</span>
-        <span class="n">dest</span><span class="o">=</span><span class="s2">"mesh_tools"</span><span class="p">,</span>
-        <span class="n">help</span><span class="o">=</span><span class="s2">"a preprocess tool the mesh rules ran for --mesh-src (repeatable)"</span><span class="p">,</span>
     <span class="p">)</span>
 
     <span class="n">mesh_setup</span> <span class="o">=</span> <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span>
@@ -1247,7 +1104,6 @@
     <span class="n">mesh_setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span>
         <span class="s2">"--stamp"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="n">Path</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"stamp file to write on success"</span>
     <span class="p">)</span>
-    <span class="n">mesh_setup</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--merge"</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="n">_MERGE_HELP</span><span class="p">)</span>
 
     <span class="n">tool</span> <span class="o">=</span> <span class="n">sub</span><span class="o">.</span><span class="n">add_parser</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"run ONE preprocess tool in a staged mesh variant dir"</span><span class="p">)</span>
     <span class="n">tool</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--tool"</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"tool name (e.g. blockMesh)"</span><span class="p">)</span>
@@ -1263,16 +1119,10 @@
     <span class="n">args</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse_args</span><span class="p">(</span><span class="n">argv</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">args</span><span class="o">.</span><span class="n">command</span> <span class="o">==</span> <span class="s2">"setup"</span><span class="p">:</span>
         <span class="n">written</span> <span class="o">=</span> <span class="n">setup_case</span><span class="p">(</span>
-            <span class="n">SweepBase</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">base</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">merge</span><span class="p">),</span>
-            <span class="n">args</span><span class="o">.</span><span class="n">case</span><span class="p">,</span>
-            <span class="n">args</span><span class="o">.</span><span class="n">config</span><span class="p">,</span>
-            <span class="n">args</span><span class="o">.</span><span class="n">stamp</span><span class="p">,</span>
-            <span class="kc">None</span> <span class="k">if</span> <span class="n">args</span><span class="o">.</span><span class="n">mesh_src</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">MeshSource</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">mesh_src</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">mesh_tools</span><span class="p">)),</span>
+            <span class="n">args</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">base</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">case</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">stamp</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">mesh_src</span>
         <span class="p">)</span>
     <span class="k">elif</span> <span class="n">args</span><span class="o">.</span><span class="n">command</span> <span class="o">==</span> <span class="s2">"mesh-setup"</span><span class="p">:</span>
-        <span class="n">written</span> <span class="o">=</span> <span class="n">setup_mesh_case</span><span class="p">(</span>
-            <span class="n">SweepBase</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">base</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">merge</span><span class="p">),</span> <span class="n">args</span><span class="o">.</span><span class="n">case</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">stamp</span>
-        <span class="p">)</span>
+        <span class="n">written</span> <span class="o">=</span> <span class="n">setup_mesh_case</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">base</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">case</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">stamp</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">run_tool_command</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">tool</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">base</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">case</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">stamp</span><span class="p">)</span>
         <span class="n">written</span> <span class="o">=</span> <span class="p">[]</span>
