@@ -7,11 +7,14 @@
 """interFoam's UEqn.H and pEqn.H on NeoN, laminar, with the summed face forces."""
 
 from dataclasses import dataclass
-from typing import Annotated, Any, Callable, Optional
+from pathlib import Path
+from typing import Annotated, Any, Optional
 
 import neon._neon as nn
+from pydantic import BaseModel, field_validator
 
 import neofoam.neofoam_bindings as nfb
+from neofoam.algorithms import PressureReference
 from neofoam.fields import (
     CalculatedBC,
     CyclicBC,
@@ -28,15 +31,17 @@ from neofoam.fields import (
     SymmetryPlaneBC,
     Vector,
     ZeroGradientBC,
+    schema_for,
 )
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.schemes import Euler
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import field, model
 from neofoam.framework.model import Model
-from neofoam.framework.operations import Operation, Operations, SequentialOp
-from neofoam.framework.types import OperationMetadata
 from neofoam.io import OF, IOStrategy
+from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
+    p_rgh_equation,
+)
 from neofoam.solver.incompressibleVoF.configs import TurbulencePropertiesConfig
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory import (
     VofPimpleAlgorithmConfig,
@@ -63,6 +68,11 @@ PimpleFvSolution = pimpleVoFNeoN.config(fvSolution)
 # The interpolationSchemes entries of pEqn.H that nfb.linear_interpolate / nfb.flux evaluate
 # linearly; flux(U) is OpenFOAM's own createPhi.
 _LINEAR_INTERPOLATIONS = ("interpolate(rAU)", "flux(HbyA)", "interpolate((rho*rAU))")
+# U patch types that carry no flux, so adjustPhi has nothing to balance on a closed domain;
+# a coupled patch (cyclic) is skipped by adjustPhi itself.
+_NO_FLUX_U_TYPES = frozenset(
+    {"noSlip", "slip", "empty", "symmetry", "symmetryPlane", "wedge", "cyclic"}
+)
 
 
 @IOStrategy(OF("system/fvSolution", subdict="PIMPLE"))
@@ -72,7 +82,9 @@ class VofNeoNPimpleAlgorithmConfig(VofPimpleAlgorithmConfig):
     ``nCorrectors`` defaults to OpenFOAM's 1; the shared config's 2 serves the single-phase
     solvers. The solver runs ``momentumPredictor no``, ``nOuterCorrectors 1`` and
     ``frozenFlow no`` only, and refuses the rest at build; the starter block is such a block.
-    Load it with ``VofNeoNPimpleAlgorithmConfig.load(validate=False)``; plain data.
+    The pressure reference of a closed domain, ``pRefCell`` or ``pRefPoint`` with ``pRefValue``,
+    has no default, as in OpenFOAM's ``setRefCell``: an open domain leaves it unset. Load it
+    with ``VofNeoNPimpleAlgorithmConfig.load(validate=False)``; plain data.
 
     Example::
 
@@ -81,6 +93,17 @@ class VofNeoNPimpleAlgorithmConfig(VofPimpleAlgorithmConfig):
     """
 
     nCorrectors: int = 1
+    pRefCell: Optional[int] = None
+    pRefPoint: Optional[tuple[float, float, float]] = None
+    pRefValue: Optional[float] = None
+
+    @field_validator("pRefPoint", mode="before")
+    @classmethod
+    def _parse_point(cls, value: Any) -> Any:
+        """An OpenFOAM vector ``(x y z)`` as the reader returns it, a string."""
+        if isinstance(value, str):
+            return tuple(float(part) for part in value.strip().strip("()").split())
+        return value
 
     @classmethod
     def form_defaults(cls) -> Optional[dict[str, object]]:
@@ -91,7 +114,7 @@ class VofNeoNPimpleAlgorithmConfig(VofPimpleAlgorithmConfig):
 
 pimpleVoFNeoN.config(VofNeoNPimpleAlgorithmConfig)
 
-pimpleVoFNeoN.field(
+_U_FIELD = pimpleVoFNeoN.field(
     "U",
     dimensions=[0, 1, -1, 0, 0, 0, 0],
     value_type=Vector,
@@ -171,10 +194,12 @@ class PimpleVoFState:
 
 @dataclass(frozen=True)
 class PressureFields:
-    """``p_rgh``, the static pressure ``p`` and the gravity heads ``gh``/``ghf``.
+    """``p_rgh``, the static pressure ``p``, the gravity heads ``gh``/``ghf`` and their levels.
 
     Use it through the ``pressure_fields`` model; the same field objects are in
     ``Context.fields`` and the continuity step overwrites ``p_rgh`` and ``p`` in place.
+    ``reference`` levels them on a closed domain; ``frame_gravity`` moves ``gh``/``ghf``
+    with the frame acceleration, a no-op without ``constant/frameAcceleration``.
 
     Example::
 
@@ -185,6 +210,8 @@ class PressureFields:
     p: Any
     gh: Any
     ghf: Any
+    reference: PressureReference
+    frame_gravity: nfb.FrameGravity
 
 
 def _read_pimple_controls() -> PimpleVoFControls:
@@ -230,14 +257,65 @@ def _check_schemes() -> None:
     _check_linear_interpolation(schemes, _LINEAR_INTERPOLATIONS)
 
 
-def _check_no_pressure_reference(runtime: Any) -> None:
-    """A closed domain needs p_rgh levelling (pEqn.H's setReference), which is not ported."""
-    _cell, _value, needs_reference = nfb.set_ref_cell(runtime, "p_rgh", "PIMPLE")
-    if needs_reference:
+def _is_no_flux_patch(patch: BaseModel) -> bool:
+    """Whether a U patch carries no flux: a no-flux type or ``fixedValue uniform (0 0 0)``."""
+    patch_type = getattr(patch, "type", None)
+    if patch_type in _NO_FLUX_U_TYPES:
+        return True
+    value = getattr(patch, "value", None)
+    tokens = value.replace("(", " ").replace(")", " ").split() if isinstance(value, str) else []
+    # Only plain zeros ("0", "-0", "0.0") count; anything else may be a nonzero velocity.
+    return (
+        patch_type == "fixedValue"
+        and tokens[:1] == ["uniform"]
+        and len(tokens) == 4
+        and all(token.strip("+-0.") == "" for token in tokens[1:])
+    )
+
+
+def _check_no_boundary_flux(u_file: Path) -> None:
+    """Refuse a U patch that may carry flux into a closed domain: adjustPhi is not ported.
+
+    interFoam balances such a flux with ``adjustPhi`` before the p_rgh solve; without it the
+    pressure equation of a closed domain has an inconsistent source. Conservatively only
+    the no-flux types and a zero ``fixedValue`` pass, whatever the flux would sum to.
+    """
+    # schema_for synthesizes the class at run time, so mypy sees a plain BaseConfig.
+    u_field: Any = schema_for(_U_FIELD).load(case_dir=u_file)
+    open_patches = {
+        name: getattr(patch, "type", None)
+        for name, patch in u_field.boundaryField.items()
+        if not _is_no_flux_patch(patch)
+    }
+    if open_patches:
         raise NotImplementedError(
-            "incompressibleVoFNeoN: p_rgh needs a pressure reference (no fixed-value patch); "
-            "closed domains are not implemented"
+            f"incompressibleVoFNeoN: p_rgh needs a pressure reference (no patch fixes it), and "
+            f"{u_file} has patches that may carry flux {open_patches}; interFoam's adjustPhi, "
+            "which balances that flux, is not implemented. A closed domain runs with U patches "
+            "noSlip, slip, symmetry, symmetryPlane, empty, wedge, cyclic or fixedValue "
+            "uniform (0 0 0) only"
         )
+
+
+def _read_pressure_reference(runtime: Any) -> PressureReference:
+    """interFoam's ``setRefCell(p, p_rgh, pimple.dict(), pRefCell, pRefValue)``.
+
+    A closed domain (no patch fixes p_rgh) pins each p_rgh solve in ``pRefCell`` (or the
+    cell of ``pRefPoint``) and levels p to ``pRefValue`` there; its U patches must carry no
+    flux.
+    """
+    cell, value, needs_ref = nfb.set_ref_cell(runtime, "p", "PIMPLE", solved_field_name="p_rgh")
+    if needs_ref:
+        _check_no_boundary_flux(Path(str(runtime.mesh.time().timeName())) / "U")
+    return PressureReference(cell=cell, value=value, needs_ref=needs_ref)
+
+
+def _static_pressure(p_rgh: Any, p: Any, rho: Any, gh: Any, reference: PressureReference) -> None:
+    """pEqn.H's ``p == p_rgh + rho*gh``, then on a closed domain p at pRefValue in pRefCell."""
+    nfb.update_static_pressure(p_rgh, rho, gh, p)
+    if reference.needs_ref:
+        p += reference.value - nfb.cell_value(p, reference.cell)
+        p_rgh[:] = p - rho * gh
 
 
 def _read_controls() -> PimpleVoFControls:
@@ -251,19 +329,34 @@ def _read_controls() -> PimpleVoFControls:
 def build(self: Any) -> list[Any]:
     """U, p_rgh, gh/ghf, the static pressure p and the PIMPLE state."""
 
-    def create_p_rgh(ctx: dict[str, Any]) -> Any:
+    def create_frame_gravity(ctx: dict[str, Any]) -> Any:
+        """gh/ghf at the start time: g - a(t) when constant/frameAcceleration exists."""
         runtime = ctx["_neon_runtime"]
-        p_rgh = nfb.read_scalar_volume_field(runtime, "p_rgh")
-        _check_no_pressure_reference(runtime)
-        return p_rgh
+        frame_gravity = nfb.FrameGravity(runtime)
+        frame_gravity.update(runtime.t, ctx["fields.gh"], ctx["fields.ghf"])
+        return frame_gravity
 
     def create_p(ctx: dict[str, Any]) -> Any:
+        # createFields.H levels p and p_rgh at once on a closed domain.
         p = nfb.create_uniform_volume_field(ctx["_neon_runtime"], "p", 0.0)
-        nfb.update_static_pressure(ctx["fields.p_rgh"], ctx["fields.rho"], ctx["fields.gh"], p)
+        _static_pressure(
+            ctx["fields.p_rgh"],
+            p,
+            ctx["fields.rho"],
+            ctx["fields.gh"],
+            ctx["models.pressure_reference"],
+        )
         return p
 
     def create_pressure_fields(ctx: dict[str, Any]) -> PressureFields:
-        return PressureFields(*(ctx[f"fields.{name}"] for name in ("p_rgh", "p", "gh", "ghf")))
+        return PressureFields(
+            p_rgh=ctx["fields.p_rgh"],
+            p=ctx["fields.p"],
+            gh=ctx["fields.gh"],
+            ghf=ctx["fields.ghf"],
+            reference=ctx["models.pressure_reference"],
+            frame_gravity=ctx["models.frame_gravity"],
+        )
 
     def create_state(ctx: dict[str, Any]) -> PimpleVoFState:
         runtime = ctx["_neon_runtime"]
@@ -288,16 +381,48 @@ def build(self: Any) -> list[Any]:
             depends_on=["_neon_runtime"],
             write=True,
         ),
-        field("p_rgh", create_p_rgh, depends_on=["_neon_runtime"], write=True),
+        field(
+            "p_rgh",
+            lambda ctx: nfb.read_scalar_volume_field(ctx["_neon_runtime"], "p_rgh"),
+            depends_on=["_neon_runtime"],
+            write=True,
+        ),
         field("gh", lambda ctx: nfb.create_gh(ctx["_neon_runtime"]), depends_on=["_neon_runtime"]),
         field(
             "ghf", lambda ctx: nfb.create_ghf(ctx["_neon_runtime"]), depends_on=["_neon_runtime"]
         ),
-        field("p", create_p, depends_on=["fields.p_rgh", "fields.rho", "fields.gh"], write=True),
+        model(
+            "frame_gravity",
+            create_frame_gravity,
+            depends_on=["_neon_runtime", "fields.gh", "fields.ghf"],
+        ),
+        model(
+            "pressure_reference",
+            lambda ctx: _read_pressure_reference(ctx["_neon_runtime"]),
+            depends_on=["_neon_runtime", "fields.p_rgh"],
+        ),
+        field(
+            "p",
+            create_p,
+            depends_on=[
+                "fields.p_rgh",
+                "fields.rho",
+                "models.frame_gravity",
+                "models.pressure_reference",
+            ],
+            write=True,
+        ),
         model(
             "pressure_fields",
             create_pressure_fields,
-            depends_on=["fields.p_rgh", "fields.p", "fields.gh", "fields.ghf"],
+            depends_on=[
+                "fields.p_rgh",
+                "fields.p",
+                "fields.gh",
+                "fields.ghf",
+                "models.pressure_reference",
+                "models.frame_gravity",
+            ],
         ),
         model(
             "pimple_state",
@@ -307,7 +432,7 @@ def build(self: Any) -> list[Any]:
     ]
 
 
-@pimpleVoFNeoN.operation(operation_number="1.8")
+@pimpleVoFNeoN.operation()
 def rotate_old_times(
     U: Any,
     mixture: Annotated[MixtureFields, "models"],
@@ -328,7 +453,7 @@ def rotate_old_times(
     return FieldUpdates({})
 
 
-@pimpleVoFNeoN.operation(operation_number="2.1")
+@pimpleVoFNeoN.operation()
 @PimpleFvSchemes.add(
     ddt="ddt(rho,U)",
     div=["div(rhoPhi,U)", "div(((rho*nuEff)*dev2(T(grad(U)))))"],
@@ -393,7 +518,7 @@ def _report_continuity_errors(phi: Any, pimple_state: PimpleVoFState) -> None:
     )
 
 
-@pimpleVoFNeoN.operation(operation_number="2.2", depends_on=["momentum"])
+@pimpleVoFNeoN.operation(depends_on=["momentum"])
 @PimpleFvSchemes.add(
     laplacian="laplacian(rAUf,p_rgh)",
     interpolation=["flux(U)", *_LINEAR_INTERPOLATIONS],
@@ -408,9 +533,9 @@ def continuity(
     pressure_fields: Annotated[PressureFields, "models"],
     pimple_state: Annotated[PimpleVoFState, "models"],
 ) -> FieldUpdates:
-    """The p_rgh correctors of pEqn.H, then ``p = p_rgh + rho*gh``."""
+    """The p_rgh correctors of pEqn.H, then ``p = p_rgh + rho*gh``, levelled if closed."""
     runtime, rho, phi = pimple_state.runtime, mixture.rho, mixture.phi
-    p_rgh = pressure_fields.p_rgh
+    p_rgh, reference = pressure_fields.p_rgh, pressure_fields.reference
     n_correctors = pimple_state.controls.n_correctors
     n_non_orthogonal = pimple_state.controls.n_non_orthogonal_correctors
     relaxation_factor = pimple_state.p_rgh_relaxation_factor
@@ -431,11 +556,7 @@ def continuity(
         # After phig: the fixedFluxPressure gradient balances the face-force flux at the walls.
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
         for non_orthogonal in range(n_non_orthogonal + 1):
-            p_rghEqn = nfb.PDESolverScalar(
-                nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime
-            )
-            # nfb.flux adds back the stored non-orthogonal correction.
-            p_rghEqn.keep_face_flux_correction()
+            p_rghEqn = p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, runtime)
             final_non_orthogonal = non_orthogonal == n_non_orthogonal
             # p_rgh.select(pimple.finalInnerIter()): p_rghFinal on the very last solve only.
             p_rghEqn.set_final_iter(corrector == n_correctors - 1 and final_non_orthogonal)
@@ -449,28 +570,20 @@ def continuity(
                 nfb.update_velocity_buoyant_split(hByA, rAU, phig - nfb.flux(p_rghEqn), rAUf, U)
                 U.correct_boundary_conditions()
         _report_continuity_errors(phi, pimple_state)
-    nfb.update_static_pressure(p_rgh, rho, pressure_fields.gh, pressure_fields.p)
+        # Per corrector as pEqn.H on a closed domain: the next solve starts from the levelled
+        # p_rgh. An open domain needs p only once, after the last corrector.
+        if reference.needs_ref or corrector == n_correctors - 1:
+            _static_pressure(p_rgh, pressure_fields.p, rho, pressure_fields.gh, reference)
     return FieldUpdates({"U": U, "phi": phi, "p_rgh": p_rgh, "p": pressure_fields.p})
 
 
-def _sequential(func: Callable[..., Any], name: str, depends_on: list[str]) -> Operation:
-    return Operation(
-        func=SequentialOp(func),
-        metadata=OperationMetadata(
-            op_name=name, depends_on=depends_on, shape="box", color="lightblue"
-        ),
+@pimpleVoFNeoN.operation()
+def frame_gravity(
+    pressure_fields: Annotated[PressureFields, "models"],
+    pimple_state: Annotated[PimpleVoFState, "models"],
+) -> FieldUpdates:
+    """gh/ghf for g - a(t) at the new time; a no-op without ``constant/frameAcceleration``."""
+    pressure_fields.frame_gravity.update(
+        pimple_state.runtime.t, pressure_fields.gh, pressure_fields.ghf
     )
-
-
-@pimpleVoFNeoN.operation_collection
-def collected_operations(self: Any) -> Operations:
-    """Expose ``rotate_old_times``, ``momentum`` and ``continuity`` (one outer corrector)."""
-    model_ops = Operations()
-    model_ops.add(
-        _sequential(pimpleVoFNeoN.wrap_operation(rotate_old_times, self), "rotate_old_times", [])
-    )
-    model_ops.add(_sequential(pimpleVoFNeoN.wrap_operation(momentum, self), "momentum", []))
-    model_ops.add(
-        _sequential(pimpleVoFNeoN.wrap_operation(continuity, self), "continuity", ["momentum"])
-    )
-    return model_ops
+    return FieldUpdates({})

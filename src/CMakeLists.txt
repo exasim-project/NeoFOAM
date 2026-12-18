@@ -25,6 +25,7 @@ target_sources(
           "algorithms/vof/twoPhaseMixture.cpp"
           "auxiliary/convert.cpp"
           "auxiliary/foamDictionary.cpp"
+          "auxiliary/gravity.cpp"
           "auxiliary/setup.cpp"
           "auxiliary/writers.cpp"
           "auxiliary/comparison.cpp"

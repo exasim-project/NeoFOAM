@@ -93,6 +93,11 @@ UNSUPPORTED: dict[str, tuple[Pipeline, str]] = {
         ),
         "1/p patch(es) yMin use fixedFluxPressure",
     ),
+    # Without the entry, startTime's default 0 must not select 0/p.
+    "startTimeMissing": (
+        empty() | patch("system/controlDict", startFrom="startTime", remove=["startTime"]),
+        "cannot locate the 'p' field this case starts from",
+    ),
     "dynamicMesh": (
         empty()
         | write(
