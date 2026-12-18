@@ -24,7 +24,7 @@ import pybFoam as pyf
 from neofoam import neofoam_bindings as nfb
 
 
-def _probes(rt: Any, alpha: Any, phi: Any) -> dict[str, Callable[[], object]]:
+def _probes(rt: Any, alpha: Any, phi: Any, u: Any) -> dict[str, Callable[[], object]]:
     """Every binding whose boundary loop would treat a processor face as a patch face."""
     return {
         "upwind_flux": lambda: nfb.upwind_flux(alpha, phi),
@@ -39,6 +39,16 @@ def _probes(rt: Any, alpha: Any, phi: Any) -> dict[str, Callable[[], object]]:
         ),
         "mules_correct": lambda: nfb.mules_correct(alpha, phi, phi * 1.0, nfb.MulesControls(0.02)),
         "linear_interpolate": lambda: nfb.linear_interpolate(rt, alpha),
+        "interface_curvature": lambda: nfb.interface_curvature(
+            phi, nfb.create_uniform_volume_field(rt, "K", 0.0)
+        ),
+        "gravity_face_force": lambda: nfb.gravity_face_force(rt, phi, alpha),
+        "surface_tension_face_force": lambda: nfb.surface_tension_face_force(rt, alpha, alpha),
+        "buoyant_momentum_flux": lambda: nfb.buoyant_momentum_flux(rt, phi, alpha),
+        "reconstruct": lambda: nfb.reconstruct(phi, u),
+        "update_velocity_buoyant_split": lambda: nfb.update_velocity_buoyant_split(
+            u, alpha, phi, phi, u
+        ),
     }
 
 
@@ -58,7 +68,8 @@ def _run(case_dir: Path) -> None:
     rt = nfb.create_adapter_run_time(run_time, "Serial")
     alpha = nfb.read_scalar_volume_field(rt, "alpha")
     phi = nfb.create_phi(rt, "U")
-    errors = {name: _raised(probe) for name, probe in _probes(rt, alpha, phi).items()}
+    u = nfb.read_vector_volume_field(rt, "U")
+    errors = {name: _raised(probe) for name, probe in _probes(rt, alpha, phi, u).items()}
     rank = pyf.Pstream.myProcNo()
     (case_dir / f"parallel_errors_{rank}.json").write_text(json.dumps(errors, indent=1))
 

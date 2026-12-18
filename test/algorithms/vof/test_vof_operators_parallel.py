@@ -5,8 +5,9 @@
 
 Their boundary loops treat every boundary face as a face of a non-coupled patch:
 on a processor face that would take the patch value where OpenFOAM takes the
-neighbour rank's cell (the gradient, nHatf, upwind and vanLeer fluxes) or zero a
-compression velocity OpenFOAM keeps. Until the halo values are wired in, each
+neighbour rank's cell (the gradient, nHatf, upwind and vanLeer fluxes, snGrad, the
+curvature's surface integral, reconstruct) or zero a compression velocity OpenFOAM
+keeps. Until the halo values are wired in, each
 binding must raise on a mesh with processor patches, on every rank.
 
 The case is ``sharpSphere`` on the 5x5x5 mesh, split in two along x by its
@@ -18,13 +19,14 @@ under one ``mpirun`` and dumps what every binding raised. ``mpirun`` and
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from .conftest import _stage_case
+from neofoam.tooling.casebuild import run
+
+from .conftest import _sharp_sphere
 
 _WORKER = Path(__file__).parent / "_neon_parallel_worker.py"
 _NPROCS = 2
@@ -44,23 +46,28 @@ EXPECTED_ERRORS = {
     "mules_explicit_solve": _MULES,
     "mules_correct": _MULES,
     "linear_interpolate": f"RuntimeError: linearInterpolate: {_UNSUPPORTED}",
+    "interface_curvature": f"RuntimeError: interfaceCurvature: {_UNSUPPORTED}",
+    "gravity_face_force": f"RuntimeError: snGrad(alpha): {_UNSUPPORTED}",
+    "surface_tension_face_force": f"RuntimeError: snGrad(alpha): {_UNSUPPORTED}",
+    "buoyant_momentum_flux": f"RuntimeError: snGrad(alpha): {_UNSUPPORTED}",
+    "reconstruct": f"RuntimeError: reconstruct: {_UNSUPPORTED}",
+    "update_velocity_buoyant_split": f"RuntimeError: reconstruct: {_UNSUPPORTED}",
 }
-
-
-def _run(command: list[str], case: Path) -> None:
-    result = subprocess.run(command, cwd=case, capture_output=True, text=True, timeout=300)
-    assert result.returncode == 0, (
-        f"{command} failed in {case}:\n{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
-    )
 
 
 @pytest.fixture(scope="module")
 def errors(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, str | None]]:
     """Mesh and decompose the case, probe the bindings on two ranks, return both dumps."""
-    case = _stage_case("cartesian_nx5", tmp_path_factory.mktemp("parallel") / "case")
-    _run(["blockMesh"], case)
-    _run(["decomposePar"], case)
-    _run(["mpirun", "-np", str(_NPROCS), sys.executable, str(_WORKER), str(case)], case)
+    case = (
+        (
+            _sharp_sphere("cartesian_nx5")
+            | run("blockMesh")
+            | run("decomposePar")
+            | run(sys.executable, str(_WORKER), ".", np=_NPROCS)
+        )
+        .build_at(tmp_path_factory.mktemp("parallel") / "case")
+        .path
+    )
     return [
         json.loads((case / f"parallel_errors_{rank}.json").read_text()) for rank in range(_NPROCS)
     ]

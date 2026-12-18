@@ -27,6 +27,12 @@ _frame
     );
 }
 
+_temperature
+{
+    $_frame;
+    expression  #{ 300 + 10*sin(3*x)*cos(2*y) #};
+}
+
 expressions
 (
     // a tilted water/air interface over- and undershooting [0, 1] by 0.05, so the clamp of
@@ -40,8 +46,13 @@ expressions
     T
     {
         field       T;
-        $_frame;
-        expression  #{ 300 + 10*sin(3*x)*cos(2*y) #};
+        $_temperature;
+    }
+    // TfixedGradient (staged from T by conftest) takes T's values
+    TfixedGradient
+    {
+        field       TfixedGradient;
+        $_temperature;
     }
     // a smooth positive rAU
     rAU

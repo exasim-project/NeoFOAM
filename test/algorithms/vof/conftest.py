@@ -16,7 +16,6 @@ no workers and never see it.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -24,7 +23,7 @@ from typing import Callable, Iterator
 
 import pytest
 
-from neofoam.io import DictFile
+from neofoam.tooling.casebuild import Pipeline, copy, empty, from_template, patch
 
 from ._parity_backends import _Mesh, _Simulation, _Worker
 from ._two_phase_backends import _NEON_SCRIPT as _NEON_TWO_PHASE_WORKER
@@ -35,42 +34,75 @@ _OF_WORKER = _TEST_DIR / "_of_parity_worker.py"
 _NEON_WORKER = _TEST_DIR / "_neon_parity_worker.py"
 _TWO_PHASE_CASE = _TEST_DIR / "cases" / "twoPhase"
 
+# nHat for interfaceProperties' normal; the corrected snGrads of the buoyancy and surface
+# tension forces with their Gauss gradients; and schemes the kernels refuse
+# (test_unsupported_scheme_raises)
+_TWO_PHASE_SCHEMES = {
+    ("gradSchemes", "nHat"): "Gauss linear",
+    ("gradSchemes", "grad(rho)"): "Gauss linear",
+    ("gradSchemes", "grad(p_rgh)"): "Gauss linear",
+    ("gradSchemes", "grad(alpha.water)"): "Gauss linear",
+    ("gradSchemes", "grad(gradLeastSquares)"): "leastSquares",
+    ("interpolationSchemes", "interpolate(interpolateUpwind)"): "upwind phi",
+    ("snGradSchemes", "snGrad(rho)"): "corrected",
+    ("snGradSchemes", "snGrad(p_rgh)"): "corrected",
+    ("snGradSchemes", "snGrad(alpha.water)"): "corrected",
+    ("snGradSchemes", "snGrad(snGradLimited)"): "limited corrected 0.5",
+    ("snGradSchemes", "snGrad(gradLeastSquares)"): "corrected",
+}
+
 MESH_NAMES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
 EXECUTORS = ["Serial", "CPU", "GPU"]
 
 
-def _stage_case(mesh: str, dest: Path) -> Path:
-    """Copy the case inputs and this mesh's dictionaries; the pybFoam worker meshes on top."""
-    shutil.copytree(_CASE, dest, ignore=shutil.ignore_patterns("meshes"))
-    shutil.copytree(dest / "0.orig", dest / "0")
-    for name in ("blockMeshDict", "sphereCentre"):
-        shutil.copy(_CASE / "meshes" / mesh / name, dest / "system")
-    return dest
+def _sharp_sphere(mesh: str) -> Pipeline:
+    """The case inputs and this mesh's dictionaries; the pybFoam worker meshes on top."""
+    mesh_dir = _CASE / "meshes" / mesh
+    return (
+        from_template(_CASE)
+        | copy(_CASE / "0.orig", "0")
+        | copy(mesh_dir / "blockMeshDict", "system/blockMeshDict")
+        | copy(mesh_dir / "sphereCentre", "system/sphereCentre")
+    )
 
 
-def _stage_two_phase_case(mesh: str, dest: Path) -> Path:
-    """Copy the two-phase inputs, ``sharpSphere``'s controls and the mesh, its own or theirs."""
-    shutil.copytree(_TWO_PHASE_CASE, dest, ignore=shutil.ignore_patterns("meshes"))
-    shutil.copytree(dest / "0.orig", dest / "0")
-    for name in ("controlDict", "fvSchemes", "fvSolution"):
-        shutil.copy(_CASE / "system" / name, dest / "system")
-    # interfaceProperties of the pybFoam mixture reads cAlpha and the nHat gradient
-    solution = DictFile(dest / "system" / "fvSolution")
-    solution.set(("solvers", "alpha.water", "cAlpha"), 1)
-    solution.write()
-    schemes = DictFile(dest / "system" / "fvSchemes")
-    schemes.set(("gradSchemes", "nHat"), "Gauss linear")
-    schemes.write()
+#: ``TfixedGradient``: T with a nonzero fixedGradient wall (setExprFields sets T's values).
+_FIXED_GRADIENT_FIELD = (
+    empty()
+    | copy(_TWO_PHASE_CASE / "0.orig" / "T", "0/TfixedGradient")
+    | patch(
+        "0/TfixedGradient",
+        {
+            ("FoamFile", "object"): "TfixedGradient",
+            "boundaryField.walls": {"type": "fixedGradient", "gradient": "uniform 50"},
+            "boundaryField.atmosphere": {"type": "fixedValue", "value": "uniform 300"},
+        },
+        remove=['boundaryField."(walls|atmosphere)"'],
+    )
+)
+
+
+def _two_phase(mesh: str) -> Pipeline:
+    """The two-phase inputs, ``sharpSphere``'s controls and the mesh, its own or theirs."""
     own_mesh = _TWO_PHASE_CASE / "meshes" / mesh
     mesh_dir = own_mesh if own_mesh.is_dir() else _CASE / "meshes" / mesh
-    shutil.copy(mesh_dir / "blockMeshDict", dest / "system")
-    return dest
+    pipeline = from_template(_TWO_PHASE_CASE) | copy(_TWO_PHASE_CASE / "0.orig", "0")
+    for name in ("controlDict", "fvSchemes", "fvSolution"):
+        pipeline = pipeline | copy(_CASE / "system" / name, f"system/{name}")
+    return (
+        pipeline
+        | _FIXED_GRADIENT_FIELD
+        # interfaceProperties of the pybFoam mixture reads cAlpha and the nHat gradient
+        | patch("system/fvSolution", {("solvers", "alpha.water"): {"cAlpha": 1}})
+        | patch("system/fvSchemes", _TWO_PHASE_SCHEMES)
+        | copy(mesh_dir / "blockMeshDict", "system/blockMeshDict")
+    )
 
 
 class _WorkerPool:
     """Stages each mesh once and keeps one worker per backend/case/executor."""
 
-    _stage = staticmethod(_stage_case)
+    _case = staticmethod(_sharp_sphere)
     _of_script = _OF_WORKER
     _neon_script = _NEON_WORKER
 
@@ -87,7 +119,7 @@ class _WorkerPool:
     def of_worker(self, mesh: str) -> _Worker:
         key = ("of", mesh)
         if key not in self._workers:
-            case = self._stage(mesh, self._tmp.mktemp(mesh) / "case")
+            case = self._case(mesh).build_at(self._tmp.mktemp(mesh) / "case").path
             worker = _Worker(self._of_script, case, "of", argv=[])
             worker.wait_ready()
             self._cases[mesh] = case
@@ -141,7 +173,7 @@ class _WorkerPool:
 class _TwoPhaseWorkerPool(_WorkerPool):
     """The worker pool of the ``twoPhase`` case."""
 
-    _stage = staticmethod(_stage_two_phase_case)
+    _case = staticmethod(_two_phase)
     _of_script = _TEST_DIR / "_of_two_phase_worker.py"
     _neon_script = _NEON_TWO_PHASE_WORKER
 
