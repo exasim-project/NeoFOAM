@@ -133,22 +133,23 @@ SCENARIOS: dict[str, dict[str, Any]] = {
             "maxDeltaT": 0.05,
         },
     },
-    # 5a. maxCo/maxAlphaCo absent -> interFoam default 1.0 for both. Chosen so
-    # neither the ramp cap nor maxDeltaT clamp engages, isolating the default:
+    # 5a. maxCo absent -> interFoam default 1.0. maxAlphaCo has no default
+    # (alphaCourantNo.H), so it is set, loose. Chosen so neither the ramp cap
+    # nor maxDeltaT clamp engages, isolating the default:
     # CoNum = alphaCoNum = 4*2.0*0.25 = 2.0.
-    # maxDeltaTFact = min(1.0/2.0, 1.0/2.0) = 0.5 (uses the 1.0 default).
+    # maxDeltaTFact = min(1.0/2.0, 10.0/2.0) = 0.5 (uses the 1.0 default).
     # deltaTFact = min(min(0.5, 1+0.1*0.5=1.05), 1.2) = 0.5.
     # newDeltaT = min(0.5*0.25, 1.0) = 0.125.
     "defaults_co": {
         **_ROW4,
         "u_x": 2.0,
-        "control_dict": {"adjustTimeStep": True, "maxDeltaT": 1.0},
+        "control_dict": {"adjustTimeStep": True, "maxAlphaCo": 10.0, "maxDeltaT": 1.0},
     },
-    # 5b. maxCo/maxAlphaCo/maxDeltaT all absent -> defaults 1.0/1.0/1.0. Chosen
+    # 5b. maxCo/maxDeltaT absent -> defaults 1.0/1.0; maxAlphaCo set, loose. Chosen
     # so the ramp cap engages (Courant not limiting) and the maxDeltaT default
     # is what actually clamps the result (distinguishing 1.0 from "no clamp"):
     # CoNum = alphaCoNum = 4*0.01*1.0 = 0.04.
-    # maxDeltaTFact = min(1.0/0.04, 1.0/0.04) = 25 (uses the 1.0 default).
+    # maxDeltaTFact = min(1.0/0.04, 10.0/0.04) = 25 (uses the 1.0 default).
     # deltaTFact = min(min(25, 1+0.1*25=3.5), 1.2) = 1.2.
     # newDeltaT = min(1.2*1.0, 1.0) = 1.0 (the 1.0 maxDeltaT default clamps it;
     # without the clamp this would be 1.2).
@@ -156,7 +157,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         **_ROW4,
         "u_x": 0.01,
         "dt0": 1.0,
-        "control_dict": {"adjustTimeStep": True},
+        "control_dict": {"adjustTimeStep": True, "maxAlphaCo": 10.0},
     },
     # 5c. Same inputs as 2a with only ``maxCo`` loosened, evaluated *after* it in
     # the same worker process (the worker rewrites system/controlDict between
@@ -281,7 +282,7 @@ def test_adjust_time_step_off_leaves_delta_t_unchanged(
             "defaults_co",
             0.125,
             1e-9,
-            "maxCo/maxAlphaCo must default to 1.0 when absent from controlDict",
+            "maxCo must default to 1.0 when absent from controlDict",
             id="default_max_co",
         ),
         pytest.param(

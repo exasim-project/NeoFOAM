@@ -41,6 +41,7 @@ The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -49,15 +50,18 @@ from _helpers import run_worker
 from _templates.control import CONTROL
 from _templates.turbulence import LAMINAR
 
-from neofoam.fields.bc import SlipBC
+from neofoam.fields.bc import CalculatedBC, EmptyBC, SlipBC
 from neofoam.tooling.casebuild import (
+    SURFACE,
     CaseDir,
+    Dim,
     Patch,
     block_mesh,
     box,
     configs,
     field,
     from_template,
+    patch,
     write,
 )
 from neofoam.viscosity.config import TransportPropertiesConfig
@@ -110,11 +114,35 @@ _END_TIME = 1.0
 #: ``0/U``: the uniform inflow the whole solution stays at.
 _FLOW_VELOCITY_X = 1.0
 
+#: The ``1/Uf`` a restart reads: what no ``fvc::interpolate(U)`` of the inflow gives.
+_STORED_UF_X = 7.0
+
 #: Undisplaced cell-centre x of the four unit cells (:data:`_MOVING_ROW`).
 _CENTRES_X0 = np.array([0.5, 1.5, 2.5, 3.5])
 
 #: A few ulp on O(1) fluxes; see the module docstring.
 _ATOL = 1e-12
+
+
+def _copy_initial_fields_to_end_time(case: CaseDir) -> None:
+    """Copy ``0/`` to the end-time folder, so a run can start there."""
+    shutil.copytree(case.path / "0", case.path / "1")
+
+
+#: A ``1/Uf`` holding the face velocity ``(_STORED_UF_X 0 0)``.
+_RESTART_UF = field(
+    "Uf",
+    kind=SURFACE,
+    time=_END_TIME,
+    dimensions=Dim.VELOCITY,
+    internal=(_STORED_UF_X, 0.0, 0.0),
+    bc={
+        "inlet": CalculatedBC(value=(_STORED_UF_X, 0.0, 0.0)),
+        "outlet": CalculatedBC(value=(_STORED_UF_X, 0.0, 0.0)),
+        "walls": CalculatedBC(value=(_STORED_UF_X, 0.0, 0.0)),
+        "frontAndBack": EmptyBC(),
+    },
+)
 
 
 def _run(case: Path) -> dict:
@@ -168,6 +196,28 @@ def test_the_face_velocity_is_built_only_on_a_dynamic_mesh(
         err_msg="moving_four_cell_channel: Uf is not the face velocity fvc::correctUf should leave",
     )
     assert static_four_cell_channel["Uf"] is None
+
+
+def test_a_restart_reads_the_face_velocity_stored_at_its_start_time(tmp_path: Path) -> None:
+    # A restart at the end time: no corrector runs, so Uf is still what the start-up
+    # built (correctUf would recompute it from U and phi in the first step).
+    restart = (
+        _CASE
+        | _copy_initial_fields_to_end_time
+        | _RESTART_UF
+        | patch("system/controlDict", startTime=_END_TIME)
+    )
+    case = restart.build_at(tmp_path / "case").path
+
+    faces = np.asarray(_run(case)["Uf"])
+
+    np.testing.assert_allclose(
+        faces,
+        np.tile([_STORED_UF_X, 0.0, 0.0], (len(faces), 1)),
+        rtol=0,
+        atol=_ATOL,
+        err_msg="moving_four_cell_channel restart: Uf was not read from 1/Uf",
+    )
 
 
 # --- createDyMControls.H defaults -----------------------------------------

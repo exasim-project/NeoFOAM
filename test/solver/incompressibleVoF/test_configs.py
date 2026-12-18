@@ -19,6 +19,8 @@ import shutil
 from pathlib import Path
 
 import pytest
+from _templates.control import CONTROL
+from pydantic import ValidationError
 
 from neofoam.solver.incompressibleVoF.configs import (
     ControlDictConfig,
@@ -28,6 +30,7 @@ from neofoam.solver.incompressibleVoF.configs import (
     TurbulencePropertiesConfig,
     _fmt_component,
 )
+from neofoam.tooling.casebuild import Step, empty, write
 
 _TUTORIAL = Path(__file__).parents[3] / "tutorials" / "damBreak"
 
@@ -183,3 +186,25 @@ def test_turbulence_properties_config_loads_laminar_from_real_case(
     assert cfg.simulationType == "laminar"
     assert cfg.RAS is None
     assert cfg.LES is None
+
+
+def _control_dict(adjust_time_step: bool) -> Step:
+    """A controlDict with or without adaptive stepping, and without maxAlphaCo."""
+    return empty() | write(
+        "system/controlDict",
+        CONTROL | {"endTime": 1, "deltaT": 0.001, "adjustTimeStep": adjust_time_step, "maxCo": 1},
+    )
+
+
+def test_control_dict_config_requires_max_alpha_co_with_adjust_time_step(tmp_path: Path) -> None:
+    """alphaCourantNo.H reads maxAlphaCo without a default, so the config has none either."""
+    case = _control_dict(adjust_time_step=True).build_at(tmp_path / "case")
+
+    with pytest.raises(ValidationError, match="maxAlphaCo"):
+        ControlDictConfig.load(case_dir=case.path)
+
+
+def test_control_dict_config_needs_no_max_alpha_co_for_a_fixed_step(tmp_path: Path) -> None:
+    case = _control_dict(adjust_time_step=False).build_at(tmp_path / "case")
+
+    assert ControlDictConfig.load(case_dir=case.path).maxAlphaCo is None

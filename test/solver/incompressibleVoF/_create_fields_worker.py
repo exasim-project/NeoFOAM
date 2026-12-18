@@ -63,6 +63,7 @@ def run(case_dir: Path) -> dict[str, Any]:
         # None on a static mesh (createUfIfPresent.H builds Uf only when the
         # mesh can move); its name otherwise.
         "Uf": None if ctx.models["Uf"] is None else str(ctx.models["Uf"].name()),
+        "Uf_internal": None if ctx.models["Uf"] is None else _internal(ctx.models["Uf"]),
         "dynamic_mesh_controls": ctx.models["dynamic_mesh_controls"].model_dump(),
         # ``uniformDimensionedScalarField.name()`` (hRef) returns a ``Word``,
         # not a plain ``str`` like ``GeometricField.name()`` does — ``str()``

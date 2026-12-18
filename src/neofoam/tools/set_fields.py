@@ -16,7 +16,7 @@ which also lets it be the pipeline's sink.
 **Never on a restart.** The tool reads and writes the time directory the run *starts
 from*, so on a restart it would overwrite the very fields the run is restarting from —
 and the ``incompressibleFluid`` solver resolves the same ``system/preprocess.yaml``
-again at start, not only ``neofoam preprocess``. :func:`_is_restart` is the guard: a
+again at start, not only ``neofoam preprocess``. :func:`is_restart` is the guard: a
 case that holds a time directory older than the one the run starts from is continuing,
 so the step logs one line and passes the mesh through untouched. Neither ``Time.timeIndex()`` nor
 ``Time.startTimeIndex()`` can be used for this — both read 0 at a restart too, since
@@ -48,13 +48,18 @@ class SetFieldsStep(BaseModel):
 setFieldsTool = Tool("setFields", consumes_mesh=True)
 
 
-def _is_restart(case_dir: Path, start: str) -> bool:
+def is_restart(case_dir: Path, start: str) -> bool:
     """Whether the case holds a time directory older than the one the run starts from.
 
-    ``start`` is the run's time *name*, the string OpenFOAM itself resolved the
-    start time to and reads and writes under — comparing ``Time.value()`` against
-    directory names calls a ``startTime 0.10000001`` beside a ``0.1/`` written at
-    ``timePrecision 6`` a restart, when the two are the same directory.
+    Use it in a tool that writes the start time's fields, to leave a continued run's
+    fields alone (``setFields``, ``setAlphaField``). ``start`` is the run's time *name*,
+    the string OpenFOAM itself resolved the start time to and reads and writes under —
+    comparing ``Time.value()`` against directory names calls a ``startTime 0.10000001``
+    beside a ``0.1/`` written at ``timePrecision 6`` a restart, when the two are the same
+    directory. Reads the directory listing only::
+
+        if is_restart(Path("."), str(mesh.time().timeName())):
+            return mesh
     """
     start_time = float(start)
     for entry in case_dir.iterdir():
@@ -75,7 +80,7 @@ def _build_set_fields(cfg: SetFieldsStep) -> list[InitStep]:
         mesh = ctx["_prev_mesh"]
         case_dir = Path(".")
         time = mesh.time()
-        if _is_restart(case_dir, str(time.timeName())):
+        if is_restart(case_dir, str(time.timeName())):
             logger.warning(
                 "preprocess.setFields: skipped — the run starts at %s, which is not the "
                 "case's earliest time directory, so this is a restart and the fields are "
