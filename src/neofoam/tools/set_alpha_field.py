@@ -5,7 +5,7 @@
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel
 
@@ -60,10 +60,10 @@ def _load_set_alpha(case_dir: Path) -> _SetAlpha:
             f"setAlphaField: {case_dir} has no {SCRIPT_FILE} — remove the tool from "
             f"system/preprocess.yaml or add the script"
         )
-    set_alpha: Any = getattr(module, "set_alpha", None)
+    set_alpha = getattr(module, "set_alpha", None)
     if not callable(set_alpha):
         raise ValueError(f"setAlphaField: {SCRIPT_FILE} must define a function set_alpha(mesh)")
-    return set_alpha  # type: ignore[no-any-return]
+    return cast(_SetAlpha, set_alpha)
 
 
 # The script is loaded and the mesh resolved from the live ``ctx`` at call time, for the

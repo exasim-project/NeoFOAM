@@ -22,7 +22,7 @@ from .block_mesh import (
 )
 from .check_mesh import CheckMeshStep, checkMeshTool
 from .registry import available_tools, register_tool
-from .set_alpha_field import SetAlphaFieldStep
+from .set_alpha_field import SetAlphaFieldStep, setAlphaFieldTool
 from .set_fields import SetFieldsStep, setFieldsTool
 from .snappy_hex_mesh import (
     SnappyHexMeshDictConfig,
@@ -38,6 +38,7 @@ __all__ = [
     "snappyHexMeshTool",
     "checkMeshTool",
     "setFieldsTool",
+    "setAlphaFieldTool",
     "BlockMeshStep",
     "SnappyHexMeshStep",
     "CheckMeshStep",

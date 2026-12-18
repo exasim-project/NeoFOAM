@@ -22,7 +22,6 @@ with its script replaced or removed.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -44,9 +43,8 @@ from neofoam.tooling.casebuild import (
     run,
     write,
 )
-from neofoam.tools import available_tools
+from neofoam.tools import available_tools, setAlphaFieldTool
 from neofoam.tools.run import run_preprocess
-from neofoam.tools.set_alpha_field import setAlphaFieldTool
 
 BOX = Path(__file__).parents[1] / "preprocess" / "cases" / "box"
 CASES = Path(__file__).parent / "cases"
@@ -109,28 +107,20 @@ def test_set_alpha_field_is_registered() -> None:
     assert by_name["setAlphaField"] is setAlphaFieldTool
 
 
-@pytest.mark.parametrize(
-    ("values", "what"),
-    [
-        pytest.param(_cell_values, "cell volume fractions", id="cells"),
-        pytest.param(_wall_values, "wetted area fractions of walls", id="walls"),
-    ],
-)
-def test_preprocess_matches_the_openfoam_utility(
-    tmp_path: Path, values: Callable[[Path], np.ndarray[Any, Any]], what: str
-) -> None:
+def test_preprocess_matches_the_openfoam_utility(tmp_path: Path) -> None:
     reference = (_CASE | run("blockMesh") | run("setAlphaField")).build_at(tmp_path / "reference")
     case = _CASE.build_at(tmp_path / "case").path
 
     run_preprocess(["preprocess", "-case", str(case)])
 
-    assert_allclose(
-        values(case),
-        values(reference.path),
-        rtol=0,
-        atol=1e-12,
-        err_msg=f"cases/set_alpha_field: {what}",
-    )
+    for what, values in (("cells", _cell_values), ("walls", _wall_values)):
+        assert_allclose(
+            values(case),
+            values(reference.path),
+            rtol=0,
+            atol=1e-12,
+            err_msg=f"cases/set_alpha_field: fractions of the {what}",
+        )
 
 
 def test_preprocess_leaves_a_restarted_runs_alpha_alone(tmp_path: Path) -> None:

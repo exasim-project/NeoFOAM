@@ -14,6 +14,9 @@ The field type follows the value: a scalar sets a ``volScalarField``, a 3-vector
 a ``volVectorField``, and the on-disk class is checked against it *before* the
 read — OpenFOAM answers a wrong-class read with a fatal error that takes the
 process down, not an exception.
+
+``setAlphaField`` writes its fractions here too, and :func:`iso_volume_fractions` is
+the cut its case script calls.
 """
 
 from __future__ import annotations
@@ -180,15 +183,14 @@ def _read_field(mesh: Any, name: str, components: int) -> Any:
     expected = _FIELD_CLASS[components]
     path = Path(str(mesh.time().timeName())) / name
     if not path.is_file():
-        raise ValueError(f"setFields: field {name!r} is not in {path.parent}/")
+        raise ValueError(f"preprocess: field {name!r} is not in {path.parent}/")
     on_disk = _class_on_disk(path)
     if on_disk != expected:
-        kind = "scalar" if components == 1 else "3-vector"
         raise ValueError(
-            f"setFields: field {name!r} is a {on_disk} on disk but is set to a {kind} "
-            f"value, which needs a {expected}"
+            f"preprocess: field {name!r} is a {on_disk} on disk, but the values to write "
+            f"need a {expected}"
         )
-    # Unregistered: setFields owns the field for the length of this call, and
+    # Unregistered: the caller owns the field for the length of this call, and
     # registering it would collide with the solver's own read of the same name.
     return _READERS[expected].read_field(mesh, name, False)
 
@@ -204,5 +206,5 @@ def _class_on_disk(path: Path) -> str:
     head = path.open("rb").read(1024).decode("ascii", errors="replace").split("}", 1)[0]
     match = _CLASS_ENTRY.search(head)
     if match is None:
-        raise ValueError(f"setFields: {path} has no FoamFile header — it is not a field file")
+        raise ValueError(f"preprocess: {path} has no FoamFile header — it is not a field file")
     return match.group(1)

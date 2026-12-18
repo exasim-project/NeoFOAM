@@ -257,7 +257,7 @@ def set_time_step(
         return
 
     max_co = float(ctrl_dict.maxCo)
-    max_alpha_co = float(cast(float, ctrl_dict.maxAlphaCo))
+    max_alpha_co = cast(float, ctrl_dict.maxAlphaCo)
     max_delta_t = float(ctrl_dict.maxDeltaT)
 
     # setInitialDeltaT.H runs once before the loop, so it precedes the setDeltaT.H
