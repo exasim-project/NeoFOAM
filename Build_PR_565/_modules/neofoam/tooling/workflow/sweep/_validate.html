@@ -229,7 +229,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../reference/postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../../../reference/sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../../reference/index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../reference/api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -683,12 +682,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ValidationError</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseConfig</span><span class="p">,</span> <span class="n">merged_config</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.tooling.workflow.rules</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESH_DIM</span>
 
 
@@ -707,19 +704,10 @@
     <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span> <span class="k">else</span> <span class="n">exc</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="vm">__name__</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_check_payload</span><span class="p">(</span><span class="bp">cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">],</span> <span class="n">payload</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Validate ``payload`` alone, or laid over ``merge_base``'s config (a merge sweep)."""</span>
-    <span class="k">if</span> <span class="n">merge_base</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">issubclass</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">BaseConfig</span><span class="p">):</span>
-        <span class="bp">cls</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">payload</span><span class="p">))</span>
-        <span class="k">return</span>
-    <span class="n">merged_config</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">,</span> <span class="n">payload</span><span class="p">)</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_variant_error</span><span class="p">(</span>
     <span class="n">dim</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">payload</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span>
-    <span class="n">merge_base</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Validate one variant payload; return a short message or ``None`` if valid.</span>
 
@@ -735,7 +723,7 @@
             <span class="k">if</span> <span class="bp">cls</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="sa">f</span><span class="s2">"unknown config '</span><span class="si">{</span><span class="n">config_name</span><span class="si">}</span><span class="s2">'"</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">_check_payload</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">inner</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">)</span>
+                <span class="bp">cls</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">inner</span><span class="p">))</span>
             <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
                 <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">config_name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_short_validation_error</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="k">return</span> <span class="kc">None</span>
@@ -743,7 +731,7 @@
     <span class="k">if</span> <span class="bp">cls</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"unknown dimension '</span><span class="si">{</span><span class="n">dim</span><span class="si">}</span><span class="s2">'"</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">_check_payload</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">payload</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">)</span>
+        <span class="bp">cls</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">payload</span><span class="p">))</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_short_validation_error</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
     <span class="k">return</span> <span class="kc">None</span>
@@ -752,7 +740,6 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_raise_variant_errors</span><span class="p">(</span>
     <span class="n">dimensions</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span>
-    <span class="n">merge_base</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Raise ``ValueError`` on the first invalid variant — the throwing form.</span>
 
@@ -761,7 +748,7 @@
 <span class="sd">    """</span>
     <span class="k">for</span> <span class="n">dim</span><span class="p">,</span> <span class="n">variants</span> <span class="ow">in</span> <span class="n">dimensions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">payload</span> <span class="ow">in</span> <span class="n">variants</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">msg</span> <span class="o">=</span> <span class="n">_variant_error</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">payload</span><span class="p">,</span> <span class="n">classes</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">)</span>
+            <span class="n">msg</span> <span class="o">=</span> <span class="n">_variant_error</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">payload</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">msg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"variant '</span><span class="si">{</span><span class="n">dim</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' failed validation: </span><span class="si">{</span><span class="n">msg</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
@@ -771,22 +758,18 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">validate_dimensions</span><span class="p">(</span>
     <span class="n">dimensions</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]],</span>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">merge_base</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Validate every variant payload against its dimension's config class.</span>
 
 <span class="sd">    Payloads are validated, not round-tripped: several configs materialize their</span>
 <span class="sd">    content in a wrap serializer (``model_dump()`` of the defaults is ``{}``), so</span>
 <span class="sd">    dumping the validated instance would lose the form values. The runner re-validates</span>
-<span class="sd">    (and thereby coerces) payloads at apply time. With ``merge_base`` (a merge sweep's</span>
-<span class="sd">    base case) each payload is validated laid over that case's config, so a partial</span>
-<span class="sd">    payload passes.</span>
+<span class="sd">    (and thereby coerces) payloads at apply time.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        ValueError: On an unknown dimension or a failing variant, naming ``dim.variant``.</span>
 <span class="sd">    """</span>
-    <span class="n">_raise_variant_errors</span><span class="p">(</span><span class="n">dimensions</span><span class="p">,</span> <span class="n">classes</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">)</span></div>
+    <span class="n">_raise_variant_errors</span><span class="p">(</span><span class="n">dimensions</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span></div>
 
 
 
@@ -795,20 +778,17 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">validate_mesh_dimension</span><span class="p">(</span>
     <span class="n">variants</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">type</span><span class="p">[</span><span class="n">BaseModel</span><span class="p">]],</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">merge_base</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Validate the ``mesh`` dimension's config-name-keyed variant payloads.</span>
 
 <span class="sd">    Each mesh variant holds ``{config_name: payload}`` (e.g.</span>
 <span class="sd">    ``{"block_mesh_dict_config": {...}}``); every inner payload is validated against</span>
-<span class="sd">    its config class (laid over ``merge_base``'s, as :func:`validate_dimensions`).</span>
-<span class="sd">    Empty variants are allowed (the base dicts run unchanged).</span>
+<span class="sd">    its config class. Empty variants are allowed (the base dicts run unchanged).</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        ValueError: Naming the offending ``mesh.variant`` (and inner config).</span>
 <span class="sd">    """</span>
-    <span class="n">_raise_variant_errors</span><span class="p">({</span><span class="n">MESH_DIM</span><span class="p">:</span> <span class="n">variants</span><span class="p">},</span> <span class="n">classes</span><span class="p">,</span> <span class="n">merge_base</span><span class="p">)</span></div>
+    <span class="n">_raise_variant_errors</span><span class="p">({</span><span class="n">MESH_DIM</span><span class="p">:</span> <span class="n">variants</span><span class="p">},</span> <span class="n">classes</span><span class="p">)</span></div>
 
 
 
