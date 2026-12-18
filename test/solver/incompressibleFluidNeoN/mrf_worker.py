@@ -75,7 +75,7 @@ def neon(case: Path, patches: list[str]) -> dict[str, Any]:
     import pybFoam as pyf  # noqa: PLC0415
 
     from neofoam import neofoam_bindings as nfb  # noqa: PLC0415
-    from neofoam.solver.neon_runtime import (  # noqa: PLC0415
+    from neofoam.neon_runtime import (  # noqa: PLC0415
         ensure_neon_initialized,
         requested_executor,
     )

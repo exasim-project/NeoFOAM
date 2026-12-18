@@ -62,7 +62,7 @@ _PISO_BLOCK = {
 # create_pressure_reference and then stops.
 _INIT_DRIVER = (
     "from neofoam.solver.incompressibleFluidNeoN import incompressibleFluidNeoN;"
-    " from neofoam.solver.neon_runtime import ensure_neon_initialized;"
+    " from neofoam.neon_runtime import ensure_neon_initialized;"
     " ensure_neon_initialized(['incompressibleFluidNeoN']);"
     " solver = incompressibleFluidNeoN.instantiate(argv=['incompressibleFluidNeoN']);"
     " solver.initialize();"

@@ -46,8 +46,8 @@ from neofoam.framework.initialization import (
 )
 from neofoam.framework.model import ModelRuntime, ModelSpec
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
+from neofoam.neon_runtime import requested_executor
 from neofoam.postprocess import postProcess
-from neofoam.solver.neon_runtime import requested_executor
 from neofoam.turbulence.config import TurbulencePropertiesConfig
 from neofoam.turbulence.momentumTransport import momentumTransportModel
 from neofoam.turbulence.native import NeoNHandle

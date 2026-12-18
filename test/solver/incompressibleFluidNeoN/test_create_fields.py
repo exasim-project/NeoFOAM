@@ -6,14 +6,14 @@
 ``create_fields`` used to call ``create_adapter_run_time`` with no executor at
 all, so every run silently took the binding's ``Serial`` default and there was no
 way to ask for another one. The executor now comes from the ``executor`` entry of
-``system/controlDict`` (:func:`neofoam.solver.neon_runtime.requested_executor`),
+``system/controlDict`` (:func:`neofoam.neon_runtime.requested_executor`),
 the same entry the C++ solvers read.
 
 The name reaches NeoFOAM's C++ ``createExecutor``, which logs ``Creating Executor
 <name>`` before resolving it. A name no backend answers to is the discriminating
 case: it reaches that log only if the configured string was passed through, and
 the failed run proves it was really resolved. The resolving names are pinned
-cheaply by ``test/solver/test_neon_runtime.py`` and by every other case here. A
+cheaply by ``test/test_neon_runtime.py`` and by every other case here. A
 subprocess is needed: NeoN/Kokkos and OpenFOAM globals do not survive a re-run.
 """
 

@@ -28,16 +28,16 @@ import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.io import Dictionary
+
+# Compatibility re-export: the process-wide Kokkos init guard lives in
+# neofoam.neon_runtime under its public name.
+from neofoam.neon_runtime import (  # noqa: F401
+    ensure_neon_initialized as _ensure_neon_initialized,
+)
+from neofoam.neon_runtime import requested_executor
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
 )
-
-# Compatibility re-export: the process-wide Kokkos init guard lives in
-# neofoam.solver.neon_runtime under its public name.
-from neofoam.solver.neon_runtime import (  # noqa: F401
-    ensure_neon_initialized as _ensure_neon_initialized,
-)
-from neofoam.solver.neon_runtime import requested_executor
 from neofoam.solver.pisoControl import PisoControl
 
 
