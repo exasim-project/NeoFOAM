@@ -28,7 +28,7 @@ from _worker_protocol import _Ops, _serve
 
 from neofoam import neofoam_bindings as nfb
 
-_SCALAR_FIELDS = ("T", "TfixedGradient", "rAU", "alpha.water", "p_rgh")
+_SCALAR_FIELDS = ("T", "TfixedGradient", "rAU", "alpha.water", "alphaInletOutlet", "p_rgh")
 _FOREIGN_MESH_ENTRIES = (
     "interface_curvature",
     "gravity_face_force",
@@ -222,6 +222,11 @@ def _foreign_mesh(case: _Case, properties: Any, entry: str) -> None:
     calls[entry]()
 
 
+def _corrected_with_flux(case: _Case, name: str) -> np.ndarray:
+    nfb.correct_boundary_conditions_with_flux(case.fields[name], case.fields["phi"])
+    return _to_numpy(case.fields[name].boundary_data_value())
+
+
 def _buoyancy_ops(case: _Case, properties: Any) -> _Ops:
     """gh.H, the face forces, the pressure constraint and the velocity update."""
     alpha_water = ("alpha.water",)
@@ -299,6 +304,9 @@ def _ops(case: _Case) -> _Ops:
     }
     for name in _SCALAR_FIELDS:
         ops[("field.reload", (name,))] = lambda d, name=name: _reload_scalar(case, name)
+    ops[("bc.correctWithFlux", ("alphaInletOutlet",))] = lambda d: _corrected_with_flux(
+        case, "alphaInletOutlet"
+    )
     return ops | _buoyancy_ops(case, properties)
 
 

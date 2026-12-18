@@ -8,16 +8,15 @@ from the step's old-time alpha, and a flux changed between them makes ``phiCN``
 blend the two. With ``<rescale>`` the second pass runs at ``rescale*phi`` and
 ``phi`` is restored after it, before the next step.
 
-Usage: ``python _two_pass_worker.py <case-dir> <openfoam|neon> <executor> <rescale|none> <out.npz>``
+Arguments, through ``_helpers.run_worker``: ``<openfoam|neon> <executor> <rescale|none>``.
 """
 
-import os
 import sys
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
 import pybFoam as pyf
+from _worker import emit
 
 from neofoam.algorithms.vof import AlphaTransport, create_transport, run_time_loop
 
@@ -55,16 +54,15 @@ class _TwoPasses:
             self._transport.scale_flux(self._factor)
 
 
-def _main(case: Path, backend: str, executor: str, rescale: str, out: Path) -> None:
-    os.chdir(case)
+def _main(backend: str, executor: str, rescale: str) -> None:
     # Foam::Time keeps a reference to the argList: it must outlive the run.
     arg_list = pyf.argList(["advect", "-noFunctionObjects"])
     runtime = pyf.Time(arg_list)
     transport = create_transport(runtime, backend, executor)  # type: ignore[arg-type]
     two_passes = _TwoPasses(transport, None if rescale == "none" else float(rescale))
     result = run_time_loop(runtime, two_passes)
-    np.savez(out, times=result.times, alpha=result.alpha)
+    emit({"times": result.times.tolist(), "alpha": result.alpha.tolist()})
 
 
 if __name__ == "__main__":
-    _main(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5]))
+    _main(sys.argv[1], sys.argv[2], sys.argv[3])

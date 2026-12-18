@@ -55,8 +55,13 @@ void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& me
 
 /*@brief writes a NeoN surface field back to disk using OF field file format.
  * Adapted to the split-storage SurfaceField (internalVector() is nInternalFaces only;
- * boundary + processor faces live in boundaryData().value()). */
-void write(const fvcc::SurfaceField<NeoN::scalar>& surfField, const Foam::fvMesh& mesh);
+ * boundary + processor faces live in boundaryData().value()). The file carries
+ * `dimensions`, so OpenFOAM can read it back as the field it stands for (a flux). */
+void write(
+    const fvcc::SurfaceField<NeoN::scalar>& surfField,
+    const Foam::fvMesh& mesh,
+    const Foam::dimensionSet& dimensions = Foam::dimless
+);
 
 /*@brief writes a NeoN surface field back to disk using OF field file format*/
 void write(const fvcc::SurfaceField<NeoN::Vec3>& surfField, const Foam::fvMesh& mesh);

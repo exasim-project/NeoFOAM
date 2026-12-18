@@ -32,6 +32,7 @@ from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import (
     incompressibleFluidNeoN,
 )
 from neofoam.solver.incompressibleVoF.incompressibleVoF import incompressibleVoF
+from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import incompressibleVoFNeoN
 
 #: Config classes each solver's models read at run time and must therefore
 #: declare. Pre-existing entries are listed alongside the newer typed ones so a
@@ -103,12 +104,31 @@ _EXPECTED: dict[str, set[str]] = {
         "UFieldConfig",
         "pFieldConfig",
     },
+    "incompressibleVoFNeoN": {
+        "ControlDictConfig",
+        "NeoNControlConfig",
+        "TransportPropertiesConfig",
+        "GravityConfig",
+        "TurbulencePropertiesConfig",
+        "PostProcessConfig",
+        "MULESNeoN_fvSchemes",
+        "MULESNeoN_fvSolution",
+        "PimpleVoFNeoN_fvSchemes",
+        "PimpleVoFNeoN_fvSolution",
+        "VofNeoNPimpleAlgorithmConfig",
+        "MulesAlphaControlsConfig",
+        "SurfaceForcesNeoN_fvSchemes",
+        "UFieldConfig",
+        "p_rghFieldConfig",
+        "alpha.waterFieldConfig",
+    },
 }
 
 _SOLVERS: dict[str, Any] = {
     "incompressibleFluid": incompressibleFluid,
     "incompressibleVoF": incompressibleVoF,
     "incompressibleFluidNeoN": incompressibleFluidNeoN,
+    "incompressibleVoFNeoN": incompressibleVoFNeoN,
 }
 
 

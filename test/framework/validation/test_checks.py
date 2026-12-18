@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
@@ -20,6 +20,7 @@ from neofoam.framework.validation.checks import (
     check_solver_companion,
 )
 from neofoam.mcp.registry import resolve_solver
+from neofoam.tooling.casebuild import empty, from_template, patch
 from neofoam.tools import snappy_hex_mesh
 
 CASES = Path(__file__).parent / "cases"
@@ -66,6 +67,29 @@ def test_pimple_final_checks_a_piso_case() -> None:
     # PISO selects the Final settings on every iteration, so it needs them too.
     findings = check_pimple_final(_ctx(CASES / "piso_without_final"))
     assert [f.message for f in findings] == ["PIMPLE needs a 'UFinal' solver entry (missing)"]
+
+
+# PIMPLE's momentumPredictor per variant of pimple_without_ufinal, and the findings: UEqn.H
+# solves U only with the predictor on (the default), so only then is UFinal looked up.
+MOMENTUM_PREDICTOR: dict[str, tuple[Optional[str], list[str]]] = {
+    "no": ("no", []),
+    "off": ("off", []),
+    "yes": ("yes", ["PIMPLE needs a 'UFinal' solver entry (missing)"]),
+    "absent": (None, ["PIMPLE needs a 'UFinal' solver entry (missing)"]),
+}
+
+
+@pytest.mark.parametrize("name", list(MOMENTUM_PREDICTOR))
+def test_pimple_final_needs_ufinal_only_with_the_momentum_predictor(
+    name: str, tmp_path: Path
+) -> None:
+    switch, expected = MOMENTUM_PREDICTOR[name]
+    edits = patch("system/fvSolution", {"PIMPLE.momentumPredictor": switch}) if switch else empty()
+    case = (from_template(CASES / "pimple_without_ufinal") | edits).build_at(tmp_path / "case")
+
+    findings = check_pimple_final(_ctx(case.path))
+
+    assert [f.message for f in findings] == expected
 
 
 def test_pimple_final_still_checks_a_case_with_no_control_block() -> None:

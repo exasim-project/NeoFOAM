@@ -13,8 +13,6 @@ backend (see ``models.solution_loop``).
 """
 
 import os
-import sys
-from pathlib import Path
 from typing import Annotated, Optional, Union
 
 from pybFoam import Pstream
@@ -36,7 +34,11 @@ from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
 from neofoam.solver.incompressibleFluid.configs import TelemetryDictConfig
 from neofoam.solver.incompressibleFluid.incompressibleFluid import maybe_configure_telemetry
-from neofoam.solver.neon_runtime import NeoNControlConfig, ensure_neon_initialized
+from neofoam.solver.neon_runtime import (
+    NeoNControlConfig,
+    ensure_neon_initialized,
+    stdout_redirected_to,
+)
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 from neofoam.turbulence import momentumTransportModel
@@ -175,36 +177,23 @@ def run(
     """
     ensure_neon_initialized(list(argv) if argv else ["incompressibleFluidNeoN"])
 
-    redirect = log_file is not None
-    saved_fd: Optional[int] = None
-    if redirect:
-        log_path = Path(str(log_file))
-        sys.stdout.flush()
-        saved_fd = os.dup(1)
-        log_fd = os.open(str(log_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-        os.dup2(log_fd, 1)
-        os.close(log_fd)
+    with stdout_redirected_to(log_file):
+        try:
+            # Opt-in via the controlDict `telemetry` dict — activated before
+            # initialize() so the init/build steps are traced too.
+            maybe_configure_telemetry(service_name="incompressibleFluidNeoN")
+            with telemetry.span("solver.run"):
+                solver = incompressibleFluidNeoN.instantiate(argv=argv or [])
+                ctx = solver.initialize()
 
-    try:
-        # Opt-in via the controlDict `telemetry` dict — activated before
-        # initialize() so the init/build steps are traced too.
-        maybe_configure_telemetry(service_name="incompressibleFluidNeoN")
-        with telemetry.span("solver.run"):
-            solver = incompressibleFluidNeoN.instantiate(argv=argv or [])
-            ctx = solver.initialize()
+                # once per run, not once per rank, as OpenFOAM's Info
+                if Pstream.master():
+                    print("Starting time loop")
 
-            # once per run, not once per rank, as OpenFOAM's Info
-            if Pstream.master():
-                print("Starting time loop")
+                solver.resolve_operations(ctx).run(ctx)
 
-            solver.resolve_operations(ctx).run(ctx)
-
-            if Pstream.master():
-                print("End")
-        return ctx
-    finally:
-        telemetry.shutdown()
-        if redirect and saved_fd is not None:
-            sys.stdout.flush()
-            os.dup2(saved_fd, 1)
-            os.close(saved_fd)
+                if Pstream.master():
+                    print("End")
+            return ctx
+        finally:
+            telemetry.shutdown()
