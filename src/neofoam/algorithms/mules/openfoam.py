@@ -11,7 +11,7 @@ from typing import Any, Protocol
 
 import pybFoam as pyf
 import pybFoam.fvm as fvm
-from pybFoam import Info, fvc, surfaceScalarField, volScalarField
+from pybFoam import fvc, surfaceScalarField, volScalarField
 from pybFoam import mules as mules_lib
 
 from .equation import AlphaFields
@@ -142,9 +142,8 @@ class OpenFOAMMulesOps:
             + fvc.flux(neg_phir_flux, fields.alpha1, key=_ALPHAR_SCHEME)
         )
 
-    def implicit_upwind_predictor(
-        self, alpha1: volScalarField, phi_cn: surfaceScalarField
-    ) -> surfaceScalarField:
+    def implicit_upwind_predictor(self, phi_cn: surfaceScalarField) -> surfaceScalarField:
+        alpha1 = self._alpha1
         # alphaEqn.H hard-codes both schemes: the predictor stays Euler even under a
         # CrankNicolson ddt(alpha), whose off-centring phiCN carries.
         alpha1_eqn = pyf.fvScalarMatrix(
@@ -153,18 +152,11 @@ class OpenFOAMMulesOps:
         alpha1_eqn.solve()
         return surfaceScalarField(pyf.Word("alphaPhi1UD"), alpha1_eqn.flux())
 
-    def explicit_solve(
-        self, alpha1: volScalarField, phi_cn: surfaceScalarField, alpha_phi: surfaceScalarField
-    ) -> None:
-        mules_lib.explicit_solve(alpha1, phi_cn, alpha_phi)
+    def explicit_solve(self, phi_cn: surfaceScalarField, alpha_phi: surfaceScalarField) -> None:
+        mules_lib.explicit_solve(self._alpha1, phi_cn, alpha_phi)
 
-    def correct(
-        self,
-        alpha1: volScalarField,
-        alpha_phi: surfaceScalarField,
-        alpha_phi_corr: surfaceScalarField,
-    ) -> None:
-        mules_lib.correct(alpha1, alpha_phi, alpha_phi_corr)
+    def correct(self, alpha_phi: surfaceScalarField, alpha_phi_corr: surfaceScalarField) -> None:
+        mules_lib.correct(self._alpha1, alpha_phi, alpha_phi_corr)
 
     def copy(self, field: Any) -> Any:
         return type(field)(pyf.Word(f"{field.name()}Copy"), 1.0 * field)
@@ -176,9 +168,6 @@ class OpenFOAMMulesOps:
 
     def correct_interface(self) -> None:
         self._interface.correct()
-
-    def info(self, message: str) -> None:
-        Info(message)
 
     def sub_steps(self, n_sub_cycles: int) -> Generator[float, None, None]:
         if n_sub_cycles == 1:

@@ -10,6 +10,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Any, NamedTuple, Optional, Protocol
 
+import pybFoam as pyf
+
 from .controls import MulesAlphaControls
 
 __all__ = ["AlphaFields", "MulesOps", "VolumetricFlux", "alpha_eqn", "sub_cycled_alpha_eqn"]
@@ -48,7 +50,7 @@ class VolumetricFlux(NamedTuple):
 
 
 class MulesOps(Protocol):
-    """The backend operations of one ``alphaEqn.H`` pass.
+    """The backend operations of one ``alphaEqn.H`` pass, on the ``alpha1`` they were built for.
 
     Implement it to run :func:`alpha_eqn` on another field backend.
     ``OpenFOAMMulesOps`` implements it on pybFoam fields, ``NeoNMulesOps`` on
@@ -71,13 +73,13 @@ class MulesOps(Protocol):
     def phase_flux(self, fields: AlphaFields, phi: Any, phic: Any) -> None:
         """``alphaPhiUn`` (scheme flux plus compression) assigned into ``fields.phi_un``."""
 
-    def implicit_upwind_predictor(self, alpha1: Any, phi_cn: Any) -> Any:
+    def implicit_upwind_predictor(self, phi_cn: Any) -> Any:
         """Solve the Euler implicit-upwind alpha equation in place; return its face flux."""
 
-    def explicit_solve(self, alpha1: Any, phi_cn: Any, alpha_phi: Any) -> None:
+    def explicit_solve(self, phi_cn: Any, alpha_phi: Any) -> None:
         """``MULES::explicitSolve``: limit ``alpha_phi`` and advance ``alpha1``."""
 
-    def correct(self, alpha1: Any, alpha_phi: Any, alpha_phi_corr: Any) -> None:
+    def correct(self, alpha_phi: Any, alpha_phi_corr: Any) -> None:
         """``MULES::correct``: limit ``alpha_phi_corr`` and apply it to ``alpha1``."""
 
     def copy(self, field: Any) -> Any:
@@ -88,9 +90,6 @@ class MulesOps(Protocol):
 
     def correct_interface(self) -> None:
         """Refresh the interface state after ``alpha1`` changed (``mixture.correct()``)."""
-
-    def info(self, message: str) -> None:
-        """Log ``message`` as the backend's solver output."""
 
     def sub_steps(self, n_sub_cycles: int) -> Generator[float, None, None]:
         """Set up each of the ``n_sub_cycles`` sub-steps; yield its fraction of the step."""
@@ -118,7 +117,7 @@ def alpha_eqn(
             _limited_correction(ops, fields, first=corrector == 0)
         else:
             fields.phi10.assign(fields.phi_un)
-            ops.explicit_solve(fields.alpha1, flux.phi_cn, fields.phi10)
+            ops.explicit_solve(flux.phi_cn, fields.phi10)
         _update_alpha2(ops, fields)
 
     _cache_compression_correction(ops, fields, controls)
@@ -167,13 +166,13 @@ def _implicit_predictor(
     """The MULESCorr implicit-upwind predictor, plus the previous pass's correction."""
     # The pure upwind flux stays alive alongside alphaPhi10, which is about to grow
     # by the previous pass's correction; the cache at the end measures against it.
-    upwind_flux = ops.implicit_upwind_predictor(fields.alpha1, phi_cn)
+    upwind_flux = ops.implicit_upwind_predictor(phi_cn)
     fields.phi10.assign(upwind_flux)
 
     previous_corr = fields.corr0
     if controls.alphaApplyPrevCorr and previous_corr is not None:
-        ops.info("Applying the previous iteration compression flux")
-        ops.correct(fields.alpha1, fields.phi10, previous_corr)
+        pyf.Info("Applying the previous iteration compression flux")
+        ops.correct(fields.phi10, previous_corr)
         ops.linear_combination(1.0, fields.phi10, 1.0, previous_corr, fields.phi10)
 
     fields.corr0 = upwind_flux
@@ -187,7 +186,7 @@ def _limited_correction(ops: MulesOps, fields: AlphaFields, first: bool) -> None
     alpha10 = ops.copy(alpha1)
     correction = ops.copy(fields.phi_un)
     ops.linear_combination(1.0, fields.phi_un, -1.0, phi10, correction)
-    ops.correct(alpha1, fields.phi_un, correction)
+    ops.correct(fields.phi_un, correction)
 
     if first:
         ops.linear_combination(1.0, phi10, 1.0, correction, phi10)
