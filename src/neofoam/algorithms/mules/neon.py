@@ -81,6 +81,11 @@ class NeoNMulesOps:
         self._phic: Any = None
         self._nhatf: Any = None
         self._copies: dict[int, Any] = {}
+        executor, mesh = neon_runtime.executor, neon_runtime.nf_mesh
+        self._upwind, self._van_leer = (
+            nn.SurfaceInterpolationScalar(executor, mesh, nn.TokenList([scheme]))
+            for scheme in ("upwind", "vanLeer")
+        )
         self._predictors: dict[int, Any] = {}
         self._upwind_fluxes: list[Any] = []
         self._phi_old: Any = None
@@ -112,14 +117,15 @@ class NeoNMulesOps:
 
     def phase_flux(self, phases: PhaseFractions, phi: Any, phic: Any, out: Any) -> Any:
         alpha1 = phases.alpha1
-        nfb.vanleer_flux(self._neon_runtime, alpha1, phi, out=out)
+        self._van_leer.interpolate_into(phi, alpha1, out)
+        out *= phi
         # Without compression the nHatf gradient would be computed for nothing.
         if self._c_alpha != 0.0:
             if self._nhatf is None:
                 self._nhatf = phi * 0.0
-            nfb.interface_nhatf(self._neon_runtime, alpha1, out=self._nhatf)
+            nfb.interface_nhatf(alpha1, out=self._nhatf)
             # phir = phic*nHatf and the sum, folded into one kernel: no field per corrector.
-            nfb.add_interface_compression_flux(self._neon_runtime, alpha1, phic, self._nhatf, out)
+            nfb.add_interface_compression_flux(alpha1, phic, self._nhatf, out)
         return out
 
     def implicit_upwind_predictor(self, alpha1: Any, phi_cn: Any) -> Any:
@@ -132,7 +138,7 @@ class NeoNMulesOps:
         finally:
             self._neon_runtime.dt = delta_t
         # fvMatrix::solve corrects the boundary values; NeoN's PDE solve does not.
-        nfb.correct_boundary_conditions_with_flux(alpha1, self._phi)
+        alpha1.correct_boundary_conditions(self._phi)
         if not self._upwind_fluxes:
             self._upwind_fluxes = [phi_cn * 0.0, phi_cn * 0.0]
         # Two buffers in turn: the loop applies the previous pass's correction, which
@@ -140,7 +146,8 @@ class NeoNMulesOps:
         self._upwind_fluxes.reverse()
         flux = self._upwind_fluxes[0]
         # Equal to fvMatrix::flux() of the upwind matrix: its upwind weights are 0 or 1.
-        nfb.upwind_flux(alpha1, phi_cn, out=flux)
+        self._upwind.interpolate_into(phi_cn, alpha1, flux)
+        flux *= phi_cn
         return flux
 
     def _controls(self) -> Any:
@@ -152,11 +159,11 @@ class NeoNMulesOps:
         # The kernel corrects the boundary values with the flux it advects with, phiCN;
         # alpha1.correctBoundaryConditions() reads phi (an inletOutlet patch's "phi").
         if phi_cn is not self._phi:
-            nfb.correct_boundary_conditions_with_flux(alpha1, self._phi)
+            alpha1.correct_boundary_conditions(self._phi)
 
     def correct(self, alpha1: Any, alpha_phi: Any, alpha_phi_corr: Any) -> None:
         nfb.mules_correct(alpha1, alpha_phi, alpha_phi_corr, self._controls())
-        nfb.correct_boundary_conditions_with_flux(alpha1, self._phi)
+        alpha1.correct_boundary_conditions(self._phi)
 
     def copy(self, field: Any) -> Any:
         # One buffer per source field: the loop copies only its persistent fields.
