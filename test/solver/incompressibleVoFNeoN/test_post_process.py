@@ -8,13 +8,14 @@ module pins the VoF solver's seam: it loads the declaration, steps it after ``wr
 puts the adapter's mesh on ``Context.mesh``, and the tables name its registry fields (``alpha1``,
 not the on-disk ``alpha.water``). ``STATIONARY_DROPLET`` runs three steps with a write every
 step, so the last time directory and the last CSV row describe the same state. The time-loop
-order tests run ``execution_graph`` on stub models only.
+order test runs ``execution_graph`` on stub models only.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Callable
 
 import numpy as np
 import pytest
@@ -54,11 +55,6 @@ def _solved_droplet(path: Path, declaration: Pipeline) -> CaseDir:
     return run_solver("incompressibleVoFNeoN", case).case
 
 
-def _written(case: CaseDir, field_name: str) -> np.ndarray:
-    """The internal field at the end time."""
-    return case.read_field(field_name, time=_END_TIME)
-
-
 @pytest.fixture(scope="module")
 def droplet_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
     return _solved_droplet(
@@ -67,42 +63,35 @@ def droplet_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
     )
 
 
-def test_a_declared_table_gets_one_row_per_time_step(droplet_with_tables: CaseDir) -> None:
-    header, rows = read_table(droplet_with_tables, "volume_alpha1")
+# Each declared table: the written field it reduces and the reduction its last row holds.
+TABLES: dict[str, tuple[str, Callable[[np.ndarray], float]]] = {
+    "volume_alpha1": ("alpha.water", lambda alpha: alpha.sum() * _CELL_VOLUME),
+    "max_mag_U": ("U", lambda velocity: np.linalg.norm(velocity, axis=1).max()),
+}
 
-    assert header == ["time", "volume_alpha1"]
+
+@pytest.mark.parametrize("table", list(TABLES))
+def test_a_declared_table_gets_one_row_per_time_step(
+    table: str, droplet_with_tables: CaseDir
+) -> None:
+    header, rows = read_table(droplet_with_tables, table)
+
+    assert header == ["time", table]
     assert_allclose(
-        [float(row[0]) for row in rows],
-        [2e-5, 4e-5, 6e-5],
-        rtol=_RTOL,
-        err_msg="stationaryDroplet: volume_alpha1 times",
+        [float(row[0]) for row in rows], [2e-5, 4e-5, 6e-5], rtol=_RTOL, err_msg=f"{table} times"
     )
 
 
-def test_the_alpha1_row_is_the_water_volume_as_written(droplet_with_tables: CaseDir) -> None:
-    written_alpha = _written(droplet_with_tables, "alpha.water")
+@pytest.mark.parametrize("table", list(TABLES))
+def test_the_last_row_is_the_reduction_of_the_written_field(
+    table: str, droplet_with_tables: CaseDir
+) -> None:
+    field_name, reduction = TABLES[table]
+    written = droplet_with_tables.read_field(field_name, time=_END_TIME)
 
-    _, rows = read_table(droplet_with_tables, "volume_alpha1")
+    _, rows = read_table(droplet_with_tables, table)
 
-    assert float(rows[-1][1]) == pytest.approx(
-        float(written_alpha.sum()) * _CELL_VOLUME, rel=_RTOL
-    ), "volume_alpha1 at the last step is not the volume integral of the written alpha.water"
-
-
-def test_the_max_row_is_the_peak_speed_as_written(droplet_with_tables: CaseDir) -> None:
-    written_u = _written(droplet_with_tables, "U")
-
-    _, rows = read_table(droplet_with_tables, "max_mag_U")
-
-    assert float(rows[-1][1]) == pytest.approx(
-        float(np.linalg.norm(written_u, axis=1).max()), rel=_RTOL
-    ), "max_mag_U at the last step is not the peak of the written |U|"
-
-
-def test_the_max_table_names_its_columns(droplet_with_tables: CaseDir) -> None:
-    header, _ = read_table(droplet_with_tables, "max_mag_U")
-
-    assert header == ["time", "max_mag_U"]
+    assert_allclose(float(rows[-1][1]), reduction(written), rtol=_RTOL, err_msg=table)
 
 
 def test_a_case_without_a_declaration_writes_no_post_processing(tmp_path: Path) -> None:
@@ -111,16 +100,12 @@ def test_a_case_without_a_declaration_writes_no_post_processing(tmp_path: Path) 
     assert not (case.path / "postProcessing").exists()
 
 
-def _operations(op_names: list[str]) -> list[Operation]:
-    return [
+def _core_model(spec_name: str, op_names: list[str]) -> ModelRuntime:
+    """A built core model as the graph step reads it: a spec name and named ops."""
+    operations = [
         Operation(func=SequentialOp(lambda _ctx: None), metadata=OperationMetadata(op_name=name))
         for name in op_names
     ]
-
-
-def _core_model(spec_name: str, op_names: list[str]) -> ModelRuntime:
-    """A built core model as the graph step reads it: a spec name and named ops."""
-    operations = _operations(op_names)
     return ModelRuntime(
         spec=SimpleNamespace(name=spec_name, _build_operations_for=lambda _rt: operations),
         name=spec_name,
@@ -128,36 +113,29 @@ def _core_model(spec_name: str, op_names: list[str]) -> ModelRuntime:
     )
 
 
-def _solver_with_core_models() -> SimpleNamespace:
-    """The solver as the graph step reads it: the core models, no optional ones."""
-    state = SimpleNamespace(
-        core_models=[
-            _core_model("MULESNeoN", ["alpha_advection"]),
-            _core_model("PimpleVoFNeoN", ["rotate_old_times", "momentum", "continuity"]),
-            _core_model("solutionLoop", ["set_time_step", "increment_time"]),
-            _core_model("fieldWriter", ["write_output"]),
-            _core_model("postProcess", ["post_process"]),
-        ],
-        optional_models=[],
-    )
-    return SimpleNamespace(state=state)
+_CORE_MODELS = {
+    "MULESNeoN": ["alpha_advection"],
+    "PimpleVoFNeoN": ["rotate_old_times", "momentum", "continuity"],
+    "solutionLoop": ["set_time_step", "increment_time"],
+    "fieldWriter": ["write_output"],
+    "postProcess": ["post_process"],
+}
 
 
-def test_the_time_loop_ends_with_write_output_then_post_process() -> None:
-    builder, _ = execution_graph(_solver_with_core_models(), Context(fields={}, models={}))
+def test_the_time_loop_of_a_fixed_step_runs_interFoams_order() -> None:
+    core_models = [_core_model(name, ops) for name, ops in _CORE_MODELS.items()]
+    solver = SimpleNamespace(state=SimpleNamespace(core_models=core_models, optional_models=[]))
 
-    time_loop = builder.operations["time_loop"]
-    assert [op.operation_name for op in time_loop.sub_operations][-2:] == [
+    builder, _ = execution_graph(solver, Context(fields={}, models={}))
+
+    assert [op.operation_name for op in builder.operations["time_loop"].sub_operations] == [
+        "report_courant_numbers",
+        "set_time_step",
+        "increment_time",
+        "rotate_old_times",
+        "alpha_advection",
+        "momentum",
+        "continuity",
         "write_output",
         "post_process",
     ]
-
-
-def test_the_time_loop_rotates_old_times_once_before_u_and_phi_are_read() -> None:
-    builder, _ = execution_graph(_solver_with_core_models(), Context(fields={}, models={}))
-
-    names = [op.operation_name for op in builder.operations["time_loop"].sub_operations]
-    assert names.count("rotate_old_times") == 1
-    rotate = names.index("rotate_old_times")
-    assert names.index("increment_time") < rotate < names.index("alpha_advection")
-    assert rotate < names.index("momentum")

@@ -17,30 +17,18 @@ from neofoam.algorithms.pressure_velocity.neon import (
     p_rgh_equation,
     report_continuity_errors,
 )
-from neofoam.fields import (
-    CalculatedBC,
-    CyclicBC,
-    EmptyBC,
-    FixedFluxPressureBC,
-    FixedValueBC,
-    GenericBC,
-    InletOutletBC,
-    NoSlipBC,
-    PressureInletOutletVelocityBC,
-    Scalar,
-    SlipBC,
-    SymmetryBC,
-    SymmetryPlaneBC,
-    Vector,
-    ZeroGradientBC,
-)
+from neofoam.fields import Scalar, Vector
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.supported_schemes import require_scheme
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import InitStep, field, model
 from neofoam.framework.model import Model, ModelRuntime
 from neofoam.io import OF, IOStrategy
-from neofoam.solver.incompressibleVoF.configs import TurbulencePropertiesConfig
+from neofoam.solver.incompressibleVoF.configs import (
+    P_RGH_BCS,
+    VELOCITY_BCS,
+    TurbulencePropertiesConfig,
+)
 from neofoam.solver.incompressibleVoF.models.pressure_velocity.control_factory import (
     VofPimpleAlgorithmConfig,
 )
@@ -102,37 +90,14 @@ pimpleVoFNeoN.field(
     "U",
     dimensions=[0, 1, -1, 0, 0, 0, 0],
     value_type=Vector,
-    allowed_bcs=[
-        NoSlipBC,
-        FixedValueBC,
-        ZeroGradientBC,
-        SlipBC,
-        InletOutletBC,
-        PressureInletOutletVelocityBC,
-        EmptyBC,
-        SymmetryBC,
-        SymmetryPlaneBC,
-        CyclicBC,
-        GenericBC,
-    ],
+    allowed_bcs=VELOCITY_BCS,
     write=True,
 )
 pimpleVoFNeoN.field(
     "p_rgh",
     dimensions=[1, -1, -2, 0, 0, 0, 0],
     value_type=Scalar,
-    allowed_bcs=[
-        FixedFluxPressureBC,
-        FixedValueBC,
-        ZeroGradientBC,
-        InletOutletBC,
-        CalculatedBC,
-        EmptyBC,
-        SymmetryBC,
-        SymmetryPlaneBC,
-        CyclicBC,
-        GenericBC,
-    ],
+    allowed_bcs=P_RGH_BCS,
     write=True,
 )
 
@@ -207,7 +172,7 @@ def _check_no_pressure_reference(runtime: nfb.RunTime) -> None:
         )
 
 
-def _read_controls() -> VofNeoNPimpleAlgorithmConfig:
+def _check_case_and_read_controls() -> VofNeoNPimpleAlgorithmConfig:
     """The ``PIMPLE`` dict, after refusing the case settings this solver does not run."""
     _check_laminar()
     _check_schemes()
@@ -247,7 +212,7 @@ def build(self: ModelRuntime) -> list[InitStep]:
         # no relaxation without it.
         relaxation = PimpleFvSolution.load_relaxation_factors()
         return PimpleVoFState(
-            controls=_read_controls(),
+            controls=_check_case_and_read_controls(),
             p_rgh_relaxation_factor=relaxation.field_factor("p_rgh", True),
             forces=SurfaceForces(ctx["models.phase_properties"].sigma, ctx["fields.phi"], runtime),
             nut=nfb.create_uniform_volume_field(runtime, "nut", 0.0),
@@ -286,9 +251,9 @@ def build(self: ModelRuntime) -> list[InitStep]:
 def rotate_old_times(
     U: nn.VectorVolumeField, mixture: Annotated[MixtureFields, "models"]
 ) -> FieldUpdates:
-    """Store U and phi as their old times, the values ddt(rho, U) and ddtCorr read.
+    """Store U, rho and phi as their old times, the values ddt(rho, U) and ddtCorr read.
 
-    Step it once per time step, after ``increment_time`` and before ``continuity`` writes them.
+    Step it once per time step, after ``increment_time`` and before ``alpha_advection``.
 
     Example::
 
@@ -296,6 +261,7 @@ def rotate_old_times(
         time_builder.step(pimple_ops["rotate_old_times"])
     """
     nn.rotate_old_times(U)
+    nn.rotate_old_times(mixture.rho)
     nn.rotate_old_times(mixture.phi)
     return FieldUpdates({})
 
@@ -359,7 +325,8 @@ def continuity(
     n_correctors = state.controls.nCorrectors
     n_non_orthogonal = state.controls.nNonOrthogonalCorrectors
     prev_p_rgh = nfb.field_relaxation_snapshot(p_rgh)
-    # alpha1 and rho stay fixed through the correctors, and so does the force.
+    # alpha1 and rho stay fixed through the correctors, and so does the force; a ported
+    # momentum predictor would need it before ``momentum``.
     state.forces.update(mixture.alpha1, rho, pressure_fields.ghf)
 
     for corrector in range(n_correctors):

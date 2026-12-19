@@ -46,17 +46,7 @@ from neofoam.algorithms.mules import (
     read_mules_alpha_controls,
     sub_cycled_alpha_eqn,
 )
-from neofoam.fields import (
-    CyclicBC,
-    EmptyBC,
-    FixedValueBC,
-    GenericBC,
-    InletOutletBC,
-    Scalar,
-    SymmetryBC,
-    SymmetryPlaneBC,
-    ZeroGradientBC,
-)
+from neofoam.fields import Scalar
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import model
@@ -67,6 +57,7 @@ from neofoam.framework.operations import (
 )
 from neofoam.framework.types import OperationMetadata
 
+from ....configs import ALPHA_BCS
 from ..advectionModel import Model, advectionModel
 from ..shared import (
     MixtureProtocol,
@@ -90,16 +81,7 @@ mules.field(
     "alpha.water",
     dimensions=[0, 0, 0, 0, 0, 0, 0],
     value_type=Scalar,
-    allowed_bcs=[
-        FixedValueBC,
-        ZeroGradientBC,
-        InletOutletBC,
-        EmptyBC,
-        SymmetryBC,
-        SymmetryPlaneBC,
-        CyclicBC,
-        GenericBC,
-    ],
+    allowed_bcs=ALPHA_BCS,
     write=True,
 )
 

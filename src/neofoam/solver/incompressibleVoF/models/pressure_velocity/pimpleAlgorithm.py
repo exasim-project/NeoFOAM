@@ -31,23 +31,7 @@ from pybFoam import (
 from neofoam.algorithms import PressureReference, correct_phi
 from neofoam.algorithms.pressure_reference import PressureReferenceConfig
 from neofoam.algorithms.solution_loop.control import PimpleControl
-from neofoam.fields import (
-    CalculatedBC,
-    CyclicBC,
-    EmptyBC,
-    FixedFluxPressureBC,
-    FixedValueBC,
-    GenericBC,
-    InletOutletBC,
-    NoSlipBC,
-    PressureInletOutletVelocityBC,
-    Scalar,
-    SlipBC,
-    SymmetryBC,
-    SymmetryPlaneBC,
-    Vector,
-    ZeroGradientBC,
-)
+from neofoam.fields import Scalar, Vector
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.algorithm_configs import DynamicMeshControls
 from neofoam.foam.initialization import read_vol_field
@@ -63,6 +47,7 @@ from neofoam.framework.operations import (
 from neofoam.framework.types import OperationMetadata
 from neofoam.io import Label
 
+from ...configs import P_RGH_BCS, VELOCITY_BCS
 from ..alpha_advection.shared import MixtureProtocol
 from ..incompressibleVoFModel import Model
 from .control_factory import (
@@ -127,40 +112,14 @@ pimple.field(
     "U",
     dimensions=[0, 1, -1, 0, 0, 0, 0],
     value_type=Vector,
-    allowed_bcs=[
-        NoSlipBC,
-        FixedValueBC,
-        ZeroGradientBC,
-        SlipBC,
-        InletOutletBC,
-        PressureInletOutletVelocityBC,
-        EmptyBC,
-        SymmetryBC,
-        SymmetryPlaneBC,
-        CyclicBC,
-        GenericBC,
-    ],
+    allowed_bcs=VELOCITY_BCS,
     write=True,
 )
 pimple.field(
     "p_rgh",
     dimensions=[1, -1, -2, 0, 0, 0, 0],
     value_type=Scalar,
-    # Buoyant pressure: fixedFluxPressure dominates on walls/tubes, fixedValue
-    # at the outlet, inletOutlet/calculated round out the survey; topology arms
-    # cover thin / periodic cases.
-    allowed_bcs=[
-        FixedFluxPressureBC,
-        FixedValueBC,
-        ZeroGradientBC,
-        InletOutletBC,
-        CalculatedBC,
-        EmptyBC,
-        SymmetryBC,
-        SymmetryPlaneBC,
-        CyclicBC,
-        GenericBC,
-    ],
+    allowed_bcs=P_RGH_BCS,
     write=True,
 )
 

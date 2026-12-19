@@ -17,7 +17,7 @@ from neofoam.framework.solver.configurations import configurations
 from neofoam.io import default_values
 from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import incompressibleVoFNeoN
 from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorithm import (
-    _read_controls,
+    _check_case_and_read_controls,
 )
 from neofoam.tooling.casebuild import CaseDir, configs
 
@@ -45,7 +45,7 @@ def starter_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_starter_pimple_block_and_schemes_pass_the_build(starter_case: Path) -> None:
-    controls = _read_controls()
+    controls = _check_case_and_read_controls()
 
     assert (controls.nCorrectors, controls.nNonOrthogonalCorrectors) == (1, 0)
 

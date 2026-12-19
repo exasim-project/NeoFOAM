@@ -4,10 +4,12 @@
 """The case settings incompressibleVoFNeoN's PIMPLE refuses at build, and the counts it reads.
 
 Each variant edits damBreak's dictionaries (``DAM_BREAK_DICTS``: laminar, Euler,
-``momentumPredictor no``, one outer and three pressure correctors). ``_read_controls`` is what
-the build calls. The refusal that needs the mesh is ``test_closed_domain_is_refused``'s.
+``momentumPredictor no``, one outer and three pressure correctors). Which fvSchemes entry a
+refusal judges is ``test_supported_schemes``'s; the refusal that needs the mesh is
+``test_start_up_refusals``'s.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -15,7 +17,7 @@ from pydantic import ValidationError
 
 from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
-    _read_controls,
+    _check_case_and_read_controls,
 )
 from neofoam.tooling.casebuild import Pipeline, Step, empty, patch
 
@@ -50,29 +52,18 @@ REFUSED: dict[str, tuple[Step, str]] = {
         _scheme("ddtSchemes", "ddt(rho,U)", "CrankNicolson 0.9"),
         "ddtSchemes/ddt\\(rho,U\\)",
     ),
-    "backward_default": (_scheme("ddtSchemes", "default", "backward"), "ddtSchemes/default"),
-    "limitedLinear_default": (
-        _scheme("interpolationSchemes", "default", "limitedLinear 1"),
-        "interpolationSchemes/default",
-    ),
-    "limitedLinear_rho": (
-        _scheme("interpolationSchemes", "interpolate(rho)", "limitedLinear 1"),
-        "interpolate\\(rho\\)",
-    ),
-    "limitedLinear_nHat": (
-        _scheme("interpolationSchemes", "interpolate(nHat)", "limitedLinear 1"),
-        "interpolate\\(nHat\\)",
-    ),
-    "limitedLinear_sigmaK": (
-        _scheme(
-            "interpolationSchemes", "interpolate((sigma*interfaceProperties:K))", "limitedLinear 1"
-        ),
-        "interpolate\\(\\(sigma\\*interfaceProperties:K\\)\\)",
-    ),
-    "limitedLinear_rAU": (
-        _scheme("interpolationSchemes", "interpolate(rAU)", "limitedLinear 1"),
-        "interpolate\\(rAU\\)",
-    ),
+    # What createFields.H, interfaceProperties and pEqn.H interpolate.
+    **{
+        key: (_scheme("interpolationSchemes", key, "limitedLinear 1"), re.escape(key))
+        for key in (
+            "interpolate(rho)",
+            "interpolate(nHat)",
+            "interpolate((sigma*interfaceProperties:K))",
+            "interpolate(rAU)",
+            "flux(HbyA)",
+            "interpolate((rho*rAU))",
+        )
+    },
 }
 
 # The edit, nCorrectors and nNonOrthogonalCorrectors.
@@ -82,11 +73,6 @@ ACCEPTED: dict[str, tuple[Pipeline | Step, int, int]] = {
     "nCorrectors_absent": (patch("system/fvSolution", remove=["PIMPLE.nCorrectors"]), 1, 0),
     # flux(U) is OpenFOAM's own createPhi, so NeoN need not implement its scheme.
     "limitedLinear_flux_U": (_scheme("interpolationSchemes", "flux(U)", "limitedLinear 1"), 3, 0),
-    "Euler_momentum_over_another_default": (
-        patch("system/fvSchemes", {"ddtSchemes": {"default": "backward", "ddt(rho,U)": "Euler"}}),
-        3,
-        0,
-    ),
     # interFoam's own keys cover the laplacians without a default.
     "explicit_laplacians_default_none": (
         patch(
@@ -106,14 +92,14 @@ ACCEPTED: dict[str, tuple[Pipeline | Step, int, int]] = {
 
 
 @pytest.mark.parametrize("name", list(REFUSED))
-def test_read_controls_refuses_what_the_solver_does_not_run(
+def test_check_case_refuses_what_the_solver_does_not_run(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     edit, setting = REFUSED[name]
     monkeypatch.chdir((DAM_BREAK_DICTS | edit).build_at(tmp_path / "case").path)
 
     with pytest.raises(NotImplementedError, match=setting):
-        _read_controls()
+        _check_case_and_read_controls()
 
 
 # An entry the typed schemes cannot parse and a missing one, both named before the time loop.
@@ -124,24 +110,24 @@ INVALID_MOMENTUM_SCHEME: dict[str, Step] = {
 
 
 @pytest.mark.parametrize("name", list(INVALID_MOMENTUM_SCHEME))
-def test_read_controls_names_an_invalid_momentum_scheme(
+def test_check_case_names_an_invalid_momentum_scheme(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     case = (DAM_BREAK_DICTS | INVALID_MOMENTUM_SCHEME[name]).build_at(tmp_path / "case")
     monkeypatch.chdir(case.path)
 
     with pytest.raises(ValidationError, match="div\\(rhoPhi,U\\)"):
-        _read_controls()
+        _check_case_and_read_controls()
 
 
 @pytest.mark.parametrize("name", list(ACCEPTED))
-def test_read_controls_returns_the_corrector_counts(
+def test_check_case_returns_the_corrector_counts(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     edit, n_correctors, n_non_orthogonal = ACCEPTED[name]
     monkeypatch.chdir((DAM_BREAK_DICTS | edit).build_at(tmp_path / "case").path)
 
-    controls = _read_controls()
+    controls = _check_case_and_read_controls()
 
     assert controls.nCorrectors == n_correctors
     assert controls.nNonOrthogonalCorrectors == n_non_orthogonal
