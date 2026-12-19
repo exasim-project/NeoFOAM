@@ -20,9 +20,15 @@ import atexit
 import gc
 import os
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Optional, Union, cast
 
 import neon._neon as nn  # NeoN Python bindings
+import pybFoam as pyf
 
+import neofoam.neofoam_bindings as nfb
+from neofoam.framework.initialization import InitStep, lazy, model
 from neofoam.io import OF, BaseConfig, IOStrategy
 
 _neon_initialized = False
@@ -125,3 +131,73 @@ def ensure_neon_initialized(argv: list[str]) -> None:
         raise RuntimeError(_gpu_init_report(error)) from error
     _neon_initialized = True
     atexit.register(_finalize_neon)
+
+
+def neon_runtime_steps(
+    argv: list[str], map_dictionaries: Callable[[nfb.RunTime], None]
+) -> list[InitStep]:
+    """The init steps of ``Foam::Time``, the NeoN ``RunTime`` adapter and its mesh.
+
+    Put them first in a NeoN solver's build; the pybFoam solvers read their own mesh.
+    ``_arg_list``, ``_foam_time`` and ``_neon_runtime`` are init-only (kept off the Context);
+    operations inject the adapter as ``models.neon_runtime``. ``map_dictionaries`` rewrites its
+    fvSchemes/fvSolution to NeoN's names once, before any operator reads them.
+
+    Example::
+
+        builder.extend(neon_runtime_steps(runner.argv, map_dictionaries))
+    """
+
+    def create_foam_time(ctx: dict[str, object]) -> pyf.Time:
+        # Foam::Time keeps a raw reference to the argList: it must stay alive for the whole run
+        # (the RunTimeSync backend pins both), or later dictionary reads are corrupted.
+        return pyf.Time(cast(pyf.argList, ctx["_arg_list"]))
+
+    def create_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
+        runtime = nfb.create_adapter_run_time(ctx["_foam_time"], requested_executor())
+        map_dictionaries(runtime)
+        return runtime
+
+    def alias_neon_runtime(ctx: dict[str, object]) -> nfb.RunTime:
+        return cast(nfb.RunTime, ctx["_neon_runtime"])
+
+    def alias_mesh(ctx: dict[str, object]) -> nfb.MeshAdapter:
+        # The MeshAdapter *is* a Foam::fvMesh (see runtime.cpp): the postProcess sources get the
+        # cell geometry they get from the pybFoam solvers, without a second registered fvMesh.
+        return alias_neon_runtime(ctx).mesh
+
+    return [
+        lazy("_arg_list", lambda _ctx: pyf.argList(argv)),
+        lazy("_foam_time", create_foam_time, depends_on=["_arg_list"]),
+        lazy("_neon_runtime", create_neon_runtime, depends_on=["_foam_time"]),
+        model("neon_runtime", alias_neon_runtime, depends_on=["_neon_runtime"]),
+        lazy("mesh", alias_mesh, depends_on=["_neon_runtime"]),
+    ]
+
+
+@contextmanager
+def stdout_redirected_to(log_file: Optional[Union[str, os.PathLike[str]]]) -> Iterator[None]:
+    """Redirect fd 1 to ``log_file``, truncated, for the block; no redirect for ``None``.
+
+    Use it around a NeoN solver's run: OpenFOAM's ``Info`` and NeoN write to fd 1 directly,
+    which ``contextlib.redirect_stdout`` would not catch. One redirect per process at a time.
+
+    Example::
+
+        with stdout_redirected_to("log.solver"):
+            solver.resolve_operations(ctx).run(ctx)
+    """
+    if log_file is None:
+        yield
+        return
+    sys.stdout.flush()
+    saved_fd = os.dup(1)
+    log_fd = os.open(log_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    os.dup2(log_fd, 1)
+    os.close(log_fd)
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved_fd, 1)
+        os.close(saved_fd)
