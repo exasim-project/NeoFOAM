@@ -16,12 +16,13 @@ double. The fields are compared as in ``test_damBreak_comparison``, ceilings 3x 
 """
 
 import re
-from dataclasses import dataclass
 
 import numpy as np
 import pytest
 from _helpers import Run, run_solver
 from _templates.control import run_for
+
+from neofoam.tooling.casebuild import patch
 
 from .dam_break import (
     COMMON_ATMOSPHERE,
@@ -54,48 +55,43 @@ def _logged(pattern: re.Pattern[str], run: Run) -> np.ndarray:
     return np.array([float(value) for value in pattern.findall(run.stdout)])
 
 
-@dataclass(frozen=True)
-class _AdaptiveRun:
-    """One executor's pair of runs and the fields' relL2 per write time."""
+_CASE = (
+    DAM_BREAK
+    | run_for(_END_TIME, _WRITE_INTERVAL, writePrecision=17)
+    | COMMON_ATMOSPHERE
+    | sigma(0)
+    | DIAGONAL_P_RGH
+)
 
-    executor: str
-    neon: Run
-    native: Run
-    rel_l2: dict[float, dict[str, float]]
+
+@pytest.fixture(scope="module")
+def native(tmp_path_factory: pytest.TempPathFactory) -> Run:
+    case = _CASE.build_at(tmp_path_factory.mktemp("adaptive") / "native")
+    return run_solver("interFoam", case, timeout=1200)
 
 
 @pytest.fixture(scope="module", params=["Serial", "CPU", "GPU"])
-def adaptive_run(
+def neon(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
-) -> _AdaptiveRun:
-    """The NeoN solver and interFoam on the adaptive damBreak, once per executor."""
-    executor: str = request.param
-    case = (
-        DAM_BREAK
-        | run_for(_END_TIME, _WRITE_INTERVAL, writePrecision=17, executor=executor)
-        | COMMON_ATMOSPHERE
-        | sigma(0)
-        | DIAGONAL_P_RGH
-    ).build_at(tmp_path_factory.mktemp(f"damBreak_neon_adaptive_{executor}") / "damBreak")
-
-    neon = run_solver("incompressibleVoFNeoN", case, timeout=1200)
-    native = run_solver("interFoam", case, timeout=1200)
-
-    rel_l2 = rel_l2_per_write_time(neon, native, list(_CEILINGS), _END_TIME)
-    return _AdaptiveRun(executor, neon, native, rel_l2)
+) -> tuple[str, Run]:
+    """The executor and its run."""
+    case = (_CASE | patch("system/controlDict", executor=request.param)).build_at(
+        tmp_path_factory.mktemp("adaptive") / request.param
+    )
+    return request.param, run_solver("incompressibleVoFNeoN", case, timeout=1200)
 
 
-def test_adaptive_damBreak_time_steps_match_interFoam(adaptive_run: _AdaptiveRun) -> None:
-    label = f"damBreak adaptive/{adaptive_run.executor}"
-    neon, native = adaptive_run.neon, adaptive_run.native
-    delta_t = _logged(_DELTA_T, neon)
+def test_adaptive_damBreak_time_steps_match_interFoam(neon: tuple[str, Run], native: Run) -> None:
+    executor, run = neon
+    label = f"damBreak adaptive/{executor}"
+    delta_t = _logged(_DELTA_T, run)
 
     np.testing.assert_array_equal(
         delta_t, _logged(_DELTA_T, native), err_msg=f"deltaT sequence, {label}"
     )
     assert delta_t.size >= 20, f"only {delta_t.size} time steps logged by {label}"
     np.testing.assert_allclose(
-        _logged(_COURANT, neon)[:_ROUND_OFF_STEPS],
+        _logged(_COURANT, run)[:_ROUND_OFF_STEPS],
         _logged(_COURANT, native)[:_ROUND_OFF_STEPS],
         rtol=_ROUND_OFF_RTOL,
         atol=0,
@@ -103,7 +99,7 @@ def test_adaptive_damBreak_time_steps_match_interFoam(adaptive_run: _AdaptiveRun
     )
     for pattern in (_COURANT, _INTERFACE_COURANT):
         np.testing.assert_allclose(
-            _logged(pattern, neon),
+            _logged(pattern, run),
             _logged(pattern, native),
             rtol=_COURANT_RTOL,
             atol=0,
@@ -112,8 +108,10 @@ def test_adaptive_damBreak_time_steps_match_interFoam(adaptive_run: _AdaptiveRun
 
 
 def test_adaptive_damBreak_fields_match_interFoam_within_the_solver_tolerance(
-    adaptive_run: _AdaptiveRun,
+    neon: tuple[str, Run], native: Run
 ) -> None:
-    exceeded = above_ceilings(adaptive_run.rel_l2, _CEILINGS)
+    executor, run = neon
 
-    assert not exceeded, f"damBreak adaptive/{adaptive_run.executor}: " + "; ".join(exceeded)
+    rel_l2 = rel_l2_per_write_time(run, native, list(_CEILINGS), _END_TIME)
+    exceeded = above_ceilings(rel_l2, _CEILINGS)
+    assert not exceeded, f"damBreak adaptive/{executor}: " + "; ".join(exceeded)

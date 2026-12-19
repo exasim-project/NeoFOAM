@@ -14,13 +14,14 @@ agreement with interFoam. Measured, on every executor: jump 29.9007 vs 29.9009 P
 0.19889 vs 0.19927 m/s, relL2 alpha.water 2.9e-6, p_rgh 1.1e-5, U 2.0e-3.
 """
 
-from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 from _helpers import run_solver
 
-from neofoam.tooling.casebuild import CaseDir, patch, run
+from neofoam.tooling.casebuild import Pipeline, patch, run
 
 from ..incompressibleFluid.comparison_helpers import relative_l2_error
 from .vof_neon_cases import STATIONARY_DROPLET
@@ -38,108 +39,79 @@ _SPURIOUS_RTOL = 1.5e-2
 _CEILINGS = {"alpha.water": 8.5e-6, "p_rgh": 2.9e-5, "U": 5.2e-3}
 
 
-@dataclass(frozen=True)
-class _Measures:
-    """The end-time measures of one solver run."""
-
-    jump: float
-    spurious: float
-
-
-@dataclass(frozen=True)
-class _Comparison:
-    """Both runs on one executor: their measures, sigma/R and the fields' relL2."""
-
-    executor: str
-    neon: _Measures
-    native: _Measures
-    laplace: float
-    rel_l2: dict[str, float]
-
-
 def _radius(alpha: np.ndarray) -> float:
     """The radius of the water cylinder that ``alpha`` holds."""
     cell_volume = 8e-3 * 8e-3 * _THICKNESS / alpha.size
     return float(np.sqrt(alpha.sum() * cell_volume / (np.pi * _THICKNESS)))
 
 
-def _droplet_measures(case: CaseDir, centres: np.ndarray, radius: float) -> _Measures:
-    """The Laplace pressure and the peak |U| at the end time."""
-    p_rgh, velocity = (case.read_field(name, time=_END_TIME) for name in ("p_rgh", "U"))
-    distance = np.linalg.norm(centres[:, :2] - _CENTRE, axis=1)
-    jump = p_rgh[distance < 0.5 * radius].mean() - p_rgh[distance > 1.5 * radius].mean()
-    return _Measures(float(jump), float(np.linalg.norm(velocity, axis=1).max()))
-
-
-def _rel_l2(case: CaseDir, native: CaseDir) -> dict[str, float]:
+def _solve(solver: str, case: Pipeline, path: Path) -> dict[str, Any]:
+    """The end-time fields of *solver* on the droplet, its Laplace pressure and peak |U|."""
+    built = case.build_at(path)
+    centres, alpha = (built.read_field(name, time="0") for name in ("C", "alpha.water"))
+    radius = _radius(alpha)
+    solved = run_solver(solver, built, timeout=1200).case
+    fields = {name: solved.read_field(name, time=_END_TIME) for name in _CEILINGS}
+    distance, p_rgh = np.linalg.norm(centres[:, :2] - _CENTRE, axis=1), fields["p_rgh"]
     return {
-        name: relative_l2_error(
-            case.read_field(name, time=_END_TIME), native.read_field(name, time=_END_TIME)
-        )
-        for name in _CEILINGS
+        "fields": fields,
+        "laplace": _SIGMA / radius,
+        "jump": p_rgh[distance < 0.5 * radius].mean() - p_rgh[distance > 1.5 * radius].mean(),
+        "spurious": np.linalg.norm(fields["U"], axis=1).max(),
     }
+
+
+_DROPLET = STATIONARY_DROPLET | run("postProcess", "-func", "writeCellCentres")
+
+
+@pytest.fixture(scope="module")
+def native(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """interFoam on the droplet."""
+    return _solve("interFoam", _DROPLET, tmp_path_factory.mktemp("droplet") / "native")
 
 
 @pytest.fixture(scope="module", params=["Serial", "CPU", "GPU"])
 def droplet(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
-) -> _Comparison:
-    """The droplet run with incompressibleVoFNeoN on the executor and with interFoam."""
-    executor: str = request.param
-    # interFoam ignores the executor.
-    case = (
-        STATIONARY_DROPLET
-        | run("postProcess", "-func", "writeCellCentres")
-        | patch("system/controlDict", executor=executor)
-    ).build_at(tmp_path_factory.mktemp(f"droplet_{executor}") / "base")
-    centres, alpha = (case.read_field(name, time="0") for name in ("C", "alpha.water"))
-    radius = _radius(alpha)
-
-    neon = run_solver("incompressibleVoFNeoN", case, timeout=1200).case
-    native = run_solver("interFoam", case, timeout=1200).case
-
-    comparison = _Comparison(
-        executor=executor,
-        neon=_droplet_measures(neon, centres, radius),
-        native=_droplet_measures(native, centres, radius),
-        laplace=_SIGMA / radius,
-        rel_l2=_rel_l2(neon, native),
-    )
-    print(comparison)
-    return comparison
+) -> dict[str, Any]:
+    """incompressibleVoFNeoN on the droplet, per executor."""
+    case = _DROPLET | patch("system/controlDict", executor=request.param)
+    path = tmp_path_factory.mktemp("droplet") / request.param
+    return _solve("incompressibleVoFNeoN", case, path) | {"label": f"droplet/{request.param}"}
 
 
-def test_stationary_droplet_jump_approximates_the_laplace_pressure(droplet: _Comparison) -> None:
+def test_stationary_droplet_jump_approximates_the_laplace_pressure(
+    droplet: dict[str, Any],
+) -> None:
     np.testing.assert_allclose(
-        droplet.neon.jump,
-        droplet.laplace,
-        rtol=_LAPLACE_RTOL,
-        err_msg=f"droplet/{droplet.executor}",
+        droplet["jump"], droplet["laplace"], rtol=_LAPLACE_RTOL, err_msg=droplet["label"]
     )
 
 
-def test_stationary_droplet_jump_matches_interFoam(droplet: _Comparison) -> None:
+def test_stationary_droplet_jump_matches_interFoam(
+    droplet: dict[str, Any], native: dict[str, Any]
+) -> None:
     np.testing.assert_allclose(
-        droplet.neon.jump,
-        droplet.native.jump,
-        rtol=_JUMP_RTOL,
-        err_msg=f"droplet/{droplet.executor}",
+        droplet["jump"], native["jump"], rtol=_JUMP_RTOL, err_msg=droplet["label"]
     )
 
 
-def test_stationary_droplet_spurious_current_matches_interFoam(droplet: _Comparison) -> None:
+def test_stationary_droplet_spurious_current_matches_interFoam(
+    droplet: dict[str, Any], native: dict[str, Any]
+) -> None:
     np.testing.assert_allclose(
-        droplet.neon.spurious,
-        droplet.native.spurious,
-        rtol=_SPURIOUS_RTOL,
-        err_msg=f"droplet/{droplet.executor}",
+        droplet["spurious"], native["spurious"], rtol=_SPURIOUS_RTOL, err_msg=droplet["label"]
     )
 
 
-def test_stationary_droplet_fields_stay_within_the_ceilings(droplet: _Comparison) -> None:
-    # Written as "not <=" so that a NaN relL2 is reported, not passed.
-    exceeded = {
-        name: value for name, value in droplet.rel_l2.items() if not value <= _CEILINGS[name]
+def test_stationary_droplet_fields_stay_within_the_ceilings(
+    droplet: dict[str, Any], native: dict[str, Any]
+) -> None:
+    rel_l2 = {
+        name: relative_l2_error(droplet["fields"][name], native["fields"][name])
+        for name in _CEILINGS
     }
 
-    assert not exceeded, f"droplet/{droplet.executor}: relL2 above ceiling {exceeded}"
+    # Written as "not <=" so that a NaN relL2 is reported, not passed.
+    exceeded = {name: value for name, value in rel_l2.items() if not value <= _CEILINGS[name]}
+    assert not exceeded, f"{droplet['label']}: relL2 above ceiling {exceeded}"

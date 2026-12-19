@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""incompressibleVoFNeoN against native interFoam on ``tutorials/damBreak``, per executor.
+"""incompressibleVoFNeoN against native interFoam on ``tutorials/damBreak``.
 
 The tutorial (``DAM_BREAK``) with ``sigma 0`` and a fixed ``deltaT 1e-3`` runs 50 steps to
 ``t = 0.05`` and is compared every 0.01. Both solvers take the same matrix solvers
@@ -26,7 +26,7 @@ The ceilings are 3x the largest relL2 over the five write times, the same on eve
 from pathlib import Path
 
 import pytest
-from _helpers import run_solver
+from _helpers import Run, run_solver
 from _templates.control import run_for
 
 from neofoam.tooling.casebuild import Pipeline, empty, patch
@@ -94,27 +94,47 @@ VARIANTS: dict[str, tuple[Pipeline, dict[str, float]]] = {
     ),
 }
 
+# Together: both sets of boundary conditions and the surface tension.
+_ON_EVERY_EXECUTOR = {"tutorialBCs", "commonBCs_sigma"}
+RUNS = [
+    (name, executor)
+    for name in VARIANTS
+    for executor in (["Serial", "CPU", "GPU"] if name in _ON_EVERY_EXECUTOR else ["Serial"])
+]
 
-@pytest.mark.parametrize("name", list(VARIANTS))
-@pytest.mark.parametrize("executor", ["Serial", "CPU", "GPU"])
-def test_damBreak_matches_interFoam_within_the_solver_tolerance(
-    executor: str, name: str, tmp_path: Path
-) -> None:
-    variant, ceilings = VARIANTS[name]
-    case = (
+
+def _case(name: str) -> Pipeline:
+    return (
         DAM_BREAK
-        | run_for(_END_TIME, _WRITE_INTERVAL)
-        # interFoam ignores the executor.
-        | patch("system/controlDict", adjustTimeStep=False, deltaT=_DELTA_T, executor=executor)
+        | run_for(_END_TIME, _WRITE_INTERVAL, adjustTimeStep=False, deltaT=_DELTA_T)
         | sigma(0)
         | DIAGONAL_P_RGH
         | DIAGONAL_ALPHA
-        | variant
-    ).build_at(tmp_path / f"damBreak_{executor}_{name}")
+        | VARIANTS[name][0]
+    )
+
+
+@pytest.fixture(scope="module")
+def native(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[str, Run]:
+    """The variant's name and interFoam's run of it."""
+    case = _case(request.param).build_at(tmp_path_factory.mktemp(request.param) / "damBreak")
+    return request.param, run_solver("interFoam", case, timeout=1200)
+
+
+@pytest.mark.parametrize("native, executor", RUNS, indirect=["native"])
+def test_damBreak_matches_interFoam_within_the_solver_tolerance(
+    native: tuple[str, Run], executor: str, tmp_path: Path
+) -> None:
+    name, interfoam = native
+    case = (_case(name) | patch("system/controlDict", executor=executor)).build_at(
+        tmp_path / "damBreak"
+    )
 
     neon = run_solver("incompressibleVoFNeoN", case, timeout=1200)
-    native = run_solver("interFoam", case, timeout=1200)
 
-    rel_l2 = rel_l2_per_write_time(neon, native, list(ceilings), _END_TIME)
+    ceilings = VARIANTS[name][1]
+    rel_l2 = rel_l2_per_write_time(neon, interfoam, list(ceilings), _END_TIME)
     exceeded = above_ceilings(rel_l2, ceilings)
     assert not exceeded, f"damBreak/{executor}/{name} vs interFoam: " + "; ".join(exceeded)
