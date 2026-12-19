@@ -47,8 +47,14 @@ void write(
     const std::string fieldName
 );
 
-/*@brief writes a NeoN field back to disk using OF field file format*/
-void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& mesh);
+/*@brief writes a NeoN field back to disk using OF field file format.
+ * The file carries the dimensions of the registered or start-time field of that name,
+ * `dimensions` if there is neither. */
+void write(
+    const fvcc::VolumeField<NeoN::scalar>& volField,
+    const Foam::fvMesh& mesh,
+    const Foam::dimensionSet& dimensions = Foam::dimless
+);
 
 /*@brief writes a NeoN field back to disk using OF field file format*/
 void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& mesh);

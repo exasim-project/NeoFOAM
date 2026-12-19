@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 from _helpers import Run, run_solver
 from _templates.control import run_for
+from foamlib import FoamFile
 
 from neofoam.tooling.casebuild import Pipeline, empty, patch
 
@@ -37,8 +38,7 @@ from .dam_break import (
     DAM_BREAK,
     DIAGONAL_ALPHA,
     DIAGONAL_P_RGH,
-    above_ceilings,
-    rel_l2_per_write_time,
+    assert_fields_match_per_write_time,
     sigma,
 )
 
@@ -123,6 +123,15 @@ def native(
     return request.param, run_solver("interFoam", case, timeout=1200)
 
 
+def _written_dimensions(run: Run) -> dict[str, object]:
+    """The dimensions in the files of the end time; the case has no ``p`` to copy them from."""
+    files = run.case.path / f"{_END_TIME:g}"
+    return {
+        name: FoamFile(files / name)["dimensions"]
+        for name in ("alpha.water", "p_rgh", "p", "U", "phi")
+    }
+
+
 @pytest.mark.parametrize("native, executor", RUNS, indirect=["native"])
 def test_damBreak_matches_interFoam_within_the_solver_tolerance(
     native: tuple[str, Run], executor: str, tmp_path: Path
@@ -134,7 +143,6 @@ def test_damBreak_matches_interFoam_within_the_solver_tolerance(
 
     neon = run_solver("incompressibleVoFNeoN", case, timeout=1200)
 
-    ceilings = VARIANTS[name][1]
-    rel_l2 = rel_l2_per_write_time(neon, interfoam, list(ceilings), _END_TIME)
-    exceeded = above_ceilings(rel_l2, ceilings)
-    assert not exceeded, f"damBreak/{executor}/{name} vs interFoam: " + "; ".join(exceeded)
+    label = f"damBreak/{executor}/{name}"
+    assert_fields_match_per_write_time(neon, interfoam, VARIANTS[name][1], _END_TIME, label)
+    assert _written_dimensions(neon) == _written_dimensions(interfoam), label
