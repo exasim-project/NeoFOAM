@@ -67,6 +67,7 @@ REFUSED: dict[str, tuple[Pipeline | Step, str]] = {
         "boundaryExtremaCoeff",
     ),
     "smoothLimiter": (alpha_controls(smoothLimiter=0.5), "smoothLimiter"),
+    "curvature_smoothing": (alpha_controls(nAlphaSmoothCurvature=2), "nAlphaSmoothCurvature"),
 }
 
 ACCEPTED: dict[str, Pipeline | Step] = {
