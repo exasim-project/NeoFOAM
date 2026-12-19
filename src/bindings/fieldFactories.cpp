@@ -271,37 +271,25 @@ void registerFieldFactories(nb::module_& m)
            const std::string& pisoDict,
            const std::string& solvedFieldName) -> std::tuple<int, double, bool>
         {
-            // Read the OF fields temporarily just to check needReference
-            auto readField = [&rt](const std::string& name)
-            {
-                return Foam::volScalarField(
-                    Foam::IOobject(
-                        name,
-                        rt.mesh.time().timeName(),
-                        rt.mesh,
-                        Foam::IOobject::MUST_READ,
-                        Foam::IOobject::NO_WRITE,
-                        Foam::IOobject::NO_REGISTER
-                    ),
-                    rt.mesh
-                );
-            };
-            const Foam::volScalarField ofField(readField(fieldName));
-            // A Boussinesq solver references p (pRefCell/pRefValue) but solves for p_rgh,
+            // A Boussinesq or VoF solver references p (pRefCell/pRefValue) but solves for p_rgh,
             // whose boundary conditions decide whether a reference is needed.
-            const Foam::volScalarField solvedField(
-                readField(solvedFieldName.empty() ? fieldName : solvedFieldName)
+            Foam::volScalarField field(
+                Foam::IOobject(
+                    solvedFieldName.empty() ? fieldName : solvedFieldName,
+                    rt.mesh.time().timeName(),
+                    rt.mesh,
+                    Foam::IOobject::MUST_READ,
+                    Foam::IOobject::NO_WRITE,
+                    Foam::IOobject::NO_REGISTER
+                ),
+                rt.mesh
             );
+            // setRefCell names its keys after the field; an interFoam case has no 0/p to read.
+            field.rename(fieldName);
             Foam::label refCell = 0;
             Foam::scalar refValue = 0.0;
-            Foam::setRefCell(
-                ofField,
-                solvedField,
-                rt.mesh.solutionDict().subDict(pisoDict),
-                refCell,
-                refValue
-            );
-            bool needs = solvedField.needReference() && refCell >= 0;
+            Foam::setRefCell(field, rt.mesh.solutionDict().subDict(pisoDict), refCell, refValue);
+            bool needs = field.needReference() && refCell >= 0;
             return {static_cast<int>(refCell), refValue, needs};
         },
         "runtime"_a,

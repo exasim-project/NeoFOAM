@@ -13,13 +13,25 @@ import re
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
+from neofoam.fields.bc import (
+    FixedValueBC,
+    GenericBC,
+    InletOutletBC,
+    NoSlipBC,
+    PressureInletOutletVelocityBC,
+    SlipBC,
+    SymmetryPlaneBC,
+    ZeroGradientBC,
+)
 from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorithm import (
     PimpleFvSolution,
+    VofNeoNPimpleAlgorithmConfig,
     _check_case_and_read_controls,
+    _check_no_boundary_flux,
 )
-from neofoam.tooling.casebuild import Pipeline, Step, empty, patch
+from neofoam.tooling.casebuild import Dim, Pipeline, Step, empty, field, patch
 
 from ....incompressibleVoF.dam_break import DAM_BREAK_DICTS
 
@@ -131,6 +143,65 @@ def test_check_case_returns_the_corrector_counts(
 
     assert controls.nCorrectors == n_correctors
     assert controls.nNonOrthogonalCorrectors == n_non_orthogonal
+
+
+def test_pimple_config_reads_the_pressure_reference(tmp_path: Path) -> None:
+    reference = {"PIMPLE.pRefPoint": "(0.5 0.0125 0.5625)", "PIMPLE.pRefValue": 1e5}
+    case = (DAM_BREAK_DICTS | patch("system/fvSolution", reference)).build_at(tmp_path / "case")
+
+    config = VofNeoNPimpleAlgorithmConfig.load(case_dir=case.path)
+
+    assert (config.pRefCell, config.pRefPoint, config.pRefValue) == (
+        None,
+        [0.5, 0.0125, 0.5625],
+        1e5,
+    )
+
+
+# U patches of a closed domain: only adjustPhi could balance the flux the second group may carry.
+NO_FLUX: dict[str, BaseModel] = {
+    "noSlip": NoSlipBC(),
+    "slip": SlipBC(),
+    "symmetryPlane": SymmetryPlaneBC(),
+    "fixedValue_zero": FixedValueBC(value=(0.0, 0.0, 0.0)),
+    "fixedValue_signed_zero": GenericBC(type="fixedValue", value="uniform (0.0 -0 0)"),
+}
+MAY_CARRY_FLUX: dict[str, BaseModel] = {
+    "zeroGradient": ZeroGradientBC(),
+    "fixedValue_inflow": FixedValueBC(value=(0.0, 0.0, 1.0)),
+    "fixedValue_lid": FixedValueBC(value=(1.0, 0.0, 0.0)),
+    "inletOutlet": InletOutletBC(inletValue=(0.0, 0.0, 0.0), value=(0.0, 0.0, 0.0)),
+    "pressureInletOutletVelocity": PressureInletOutletVelocityBC(value=(0.0, 0.0, 0.0)),
+}
+
+
+# The key of the patch entry: its name or a regex, which OpenFOAM applies too.
+PATCH_KEYS = ["walls", '"wall.*"']
+
+
+def _u_file(key: str, walls: BaseModel, tmp_path: Path) -> Path:
+    u_field = field("U", dimensions=Dim.VELOCITY, internal=(0.0, 0.0, 0.0), bc={key: walls})
+    return (empty() | u_field).build_at(tmp_path / "case").path / "0" / "U"
+
+
+@pytest.mark.parametrize("key", PATCH_KEYS)
+@pytest.mark.parametrize("name", list(NO_FLUX))
+def test_check_no_boundary_flux_accepts_a_patch_without_flux(
+    name: str, key: str, tmp_path: Path
+) -> None:
+    _check_no_boundary_flux(_u_file(key, NO_FLUX[name], tmp_path))
+
+
+@pytest.mark.parametrize("key", PATCH_KEYS)
+@pytest.mark.parametrize("name", list(MAY_CARRY_FLUX))
+def test_check_no_boundary_flux_refuses_a_patch_that_may_carry_flux(
+    name: str, key: str, tmp_path: Path
+) -> None:
+    u_file = _u_file(key, MAY_CARRY_FLUX[name], tmp_path)
+
+    message = re.escape(f"'{key}': '{name.split('_')[0]}'")
+    with pytest.raises(NotImplementedError, match=f"{message}.*adjustPhi"):
+        _check_no_boundary_flux(u_file)
 
 
 # relaxationFactors/fields entries and the factor of the only, final, outer pass; the key forms
