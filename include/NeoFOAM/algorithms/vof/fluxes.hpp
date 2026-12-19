@@ -12,8 +12,8 @@ namespace NeoFOAM
 namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 
 // The interface compression flux of interFoam's alphaEqn.H. The functions overwrite an existing
-// field (internal and boundary values), so a time loop reuses its buffers. All of them throw on a
-// mesh with processor patches.
+// field (internal and boundary values), so a time loop reuses its buffers. The ghost cells of a
+// volume field they read must be filled.
 
 /* @brief Interface unit-normal flux of interfaceProperties::calculateK, without contact angle.
  *

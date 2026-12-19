@@ -73,10 +73,13 @@ GHOSTS_EXCHANGED = {
     "x = stale; x.assign(T)": True,
     "x = T; nfb.linear_combination(1.0, T, 1.0, stale, x)": False,
     "x = stale; nfb.linear_combination(1.0, T, 1.0, T, x)": True,
+    "x = T; nfb.update_mixture_density(stale, 1000.0, 1.0, x)": False,
+    "x = stale; nfb.update_mixture_density(T, 1000.0, 1.0, x)": True,
     "x = T; nfb.evaluate_explicit(nn.exp.div(phi), gauss_linear, x.internal_vector())": False,
     "x = T; np.asarray(x.internal_vector())[0] = 0.0": False,
     "x = U; nfb.update_velocity(U, T, T, x, rt)": False,
     "x = U; nfb.update_velocity_buoyant(U, T, phi, one, x)": False,
+    "x = T; nfb.mules_correct(x, phi, phi * 1.0, nfb.MulesControls(0.02))": False,
 }
 
 

@@ -9,7 +9,11 @@ stop at other iterates), so every common write time is compared field by field a
 ceiling on ``|neon - native| / |native|``.
 """
 
+import re
+
+import numpy as np
 from _helpers import Run
+from _templates.control import run_for
 
 from neofoam.fields.bc import FixedValueBC, ZeroGradientBC
 from neofoam.tooling.casebuild import Step, empty, field, patch
@@ -52,6 +56,44 @@ COMMON_ATMOSPHERE = (
 def sigma(value: float) -> Step:
     """The surface tension coefficient of ``constant/transportProperties``."""
     return patch("constant/transportProperties", sigma=value)
+
+
+#: interFoam's adaptive time step (the tutorial's) to t = 0.1, a write every 0.025, in 17 digits.
+ADAPTIVE_DAM_BREAK = (
+    DAM_BREAK
+    | run_for(0.1, 0.025, writePrecision=17)
+    | COMMON_ATMOSPHERE
+    | sigma(0)
+    | DIAGONAL_P_RGH
+)
+
+COURANT = re.compile(r"^Courant Number (?:mean: \S+ )?max: (\S+)$", re.M)
+_INTERFACE_COURANT = re.compile(r"^Interface Courant Number (?:mean: \S+ )?max: (\S+)$", re.M)
+_DELTA_T = re.compile(r"^deltaT = (\S+)$", re.M)
+
+
+def logged(pattern: re.Pattern[str], run: Run) -> np.ndarray:
+    """The numbers *pattern* finds in the run's log."""
+    return np.array([float(value) for value in pattern.findall(run.stdout)])
+
+
+def assert_adaptive_time_steps_match(
+    neon: Run, native: Run, courant_rtol: float, label: str
+) -> None:
+    """The deltaT sequences are equal, the Courant numbers within *courant_rtol*."""
+    delta_t = logged(_DELTA_T, neon)
+    np.testing.assert_array_equal(
+        delta_t, logged(_DELTA_T, native), err_msg=f"deltaT sequence, {label}"
+    )
+    assert delta_t.size >= 20, f"only {delta_t.size} time steps logged by {label}"
+    for pattern in (COURANT, _INTERFACE_COURANT):
+        np.testing.assert_allclose(
+            logged(pattern, neon),
+            logged(pattern, native),
+            rtol=courant_rtol,
+            atol=0,
+            err_msg=f"{pattern.pattern}, {label}",
+        )
 
 
 def assert_fields_match_per_write_time(

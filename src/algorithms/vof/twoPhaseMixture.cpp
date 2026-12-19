@@ -133,6 +133,7 @@ void updateMixtureDensity(
 {
     mixtureDensityValues(alpha1.internalVector(), rho1, rho2, rho.internalVector());
     mixtureDensityValues(alpha1.boundaryData().value(), rho1, rho2, rho.boundaryData().value());
+    rho.boundaryData().markGhostsExchanged(alpha1.boundaryData().ghostsExchanged());
 }
 
 void updateMixtureViscosity(
@@ -143,6 +144,7 @@ void updateMixtureViscosity(
 {
     mixtureViscosityValues(alpha1.internalVector(), properties, nu.internalVector());
     mixtureViscosityValues(alpha1.boundaryData().value(), properties, nu.boundaryData().value());
+    nu.boundaryData().markGhostsExchanged(alpha1.boundaryData().ghostsExchanged());
 }
 
 } // namespace NeoFOAM

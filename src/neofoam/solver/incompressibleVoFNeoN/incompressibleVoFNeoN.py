@@ -6,6 +6,8 @@
 from collections.abc import Callable
 from typing import Annotated, Any, Optional
 
+from pybFoam import Info
+
 from neofoam import telemetry
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
@@ -74,7 +76,7 @@ incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
 
 def _report_time_step(ctx: Context) -> None:
     """setDeltaT.H's ``deltaT = ...`` line, at full precision."""
-    print(f"deltaT = {ctx.models['solution_loop'].current_delta_t()!r}", flush=True)
+    Info(f"deltaT = {ctx.models['solution_loop'].current_delta_t()!r}")
 
 
 def _report_courant_numbers(ctx: Context) -> None:
@@ -166,7 +168,7 @@ def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Con
                 solver = incompressibleVoFNeoN.instantiate(argv=argv or [])
                 ctx = solver.initialize()
                 solver.resolve_operations(ctx).run(ctx)
-                print("End")
+                Info("End")
             return ctx
         finally:
             telemetry.shutdown()

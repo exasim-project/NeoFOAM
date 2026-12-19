@@ -4,8 +4,8 @@
 """The pybFoam side of the VoF parity tests: each op as interFoam writes it.
 
 An op is a function of the case and the request's parameters. It advances a copy of its
-field, so no op sees what another one changed. Face results hold the internal faces, then
-the faces of the non-empty patches: NeoN's layout.
+field, so no op sees what another one changed. Face results hold the internal faces, the
+processor faces, then those of the other non-empty patches: NeoN's layout.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import pybFoam as pyf
 from _outputs import pack
-from _worker import serve
+from _worker import arg_list, faces_in_neon_order, in_neon_order, serve
 from pybFoam import (
     fvc,
     multiphase,
@@ -54,11 +54,9 @@ class _Case:
 
 
 def _with_boundary(case: _Case, field: Any) -> np.ndarray:
-    """Internal then boundary values, the patches in mesh order."""
+    """The values in NeoN's layout, the patches in mesh order."""
     patches = [p for p in ("walls", "atmosphere") if case.mesh.boundary().findPatchID(p) >= 0]
-    return np.concatenate(
-        [np.asarray(field.internalField()), *(np.asarray(field[patch]) for patch in patches)]
-    )
+    return in_neon_order(field, patches)
 
 
 def _alpha(case: _Case, name: str, velocity: str) -> Any:
@@ -76,7 +74,9 @@ def _nhatf_values(case: _Case, alpha: Any) -> np.ndarray:
         fvc.interpolate(fvc.grad(alpha, scheme="Gauss linear"), scheme="linear"),
     )
     grad_f, sf = _with_boundary(case, grad), _with_boundary(case, case.mesh.Sf())
-    delta_n = 1e-8 / np.cbrt(np.asarray(case.mesh.V()).mean())
+    volumes = np.asarray(case.mesh.V())
+    volume, n_cells = (pyf.sum(pyf.scalarField([x])) for x in (volumes.sum(), volumes.size))
+    delta_n = 1e-8 / np.cbrt(volume / n_cells)
     magnitude = np.sqrt(np.sum(grad_f * grad_f, axis=1))
     return np.sum(grad_f / (magnitude + delta_n)[:, None] * sf, axis=1)
 
@@ -85,8 +85,11 @@ def _nhatf_field(case: _Case, alpha: Any) -> Any:
     # an oriented, dimensioned copy of phi to hold the values; phic zeroes its boundary
     unit_velocity = pyf.dimensionedScalar("unitVelocity", pyf.dimVelocity, 1.0)
     nhatf = surfaceScalarField(pyf.Word("nHatf"), case.phi / unit_velocity)
-    internal = np.asarray(nhatf.internalField())
-    internal[:] = _nhatf_values(case, alpha)[: len(internal)]
+    # in place: the internal and processor faces, in the order of in_neon_order
+    values, start = _nhatf_values(case, alpha), 0
+    for faces in faces_in_neon_order(nhatf):
+        faces[:] = values[start : start + len(faces)]
+        start += len(faces)
     return nhatf
 
 
@@ -148,7 +151,8 @@ def courant_numbers(case: _Case, field: str, velocity: str, delta_t: float) -> n
     sum_phi = volScalarField(pyf.Word("sumPhi"), fvc.surfaceSum(pyf.mag(case.phi)))
     courant = np.array(sum_phi.internalField()) / np.array(case.mesh.V())
     interface = (alpha > 0.01) & (alpha < 0.99)
-    return np.array([0.5 * np.max(courant) * delta_t, 0.5 * np.max(interface * courant) * delta_t])
+    maxima = (pyf.gMax(pyf.scalarField(values)) for values in (courant, interface * courant))
+    return np.array([0.5 * maximum * delta_t for maximum in maxima])
 
 
 def mules_explicit(
@@ -359,8 +363,8 @@ def volumes(case: _Case) -> np.ndarray:
 
 def _main() -> None:
     # pybFoam holds raw references across these objects: they stay in this frame while serving
-    arg_list = pyf.argList(["openfoamVofWorker"])
-    runtime = pyf.Time(arg_list)
+    args = arg_list("openfoamVofWorker")
+    runtime = pyf.Time(args)
     mesh = pyf.fvMesh(runtime)
     fields = {name: volScalarField.read_field(mesh, name) for name in _SCALAR_FIELDS}
     fields |= {name: volVectorField.read_field(mesh, name) for name in _VELOCITIES}

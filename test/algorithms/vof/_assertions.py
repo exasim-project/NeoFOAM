@@ -19,3 +19,13 @@ def assert_relative_l2(
     error = np.linalg.norm(result - expected)
     limit = tol * np.linalg.norm(expected) + round_off
     np.testing.assert_allclose(error, 0.0, rtol=0, atol=limit, err_msg=f"{msg}: L2 error")
+
+
+def assert_matches_openfoam(result: np.ndarray, expected: np.ndarray, *, exact: bool) -> None:
+    """Equal where *exact*, else within a few ulps of the peak of *expected*.
+
+    The kernels follow OpenFOAM's operation order, but the GPU may fuse multiply-adds, and OpenFOAM
+    computes a processor face from the own cell and adds its flux last.
+    """
+    rtol, atol = (0.0, 0.0) if exact else (1e-12, 1e-14)
+    np.testing.assert_allclose(result, expected, rtol=rtol, atol=atol * np.abs(expected).max())

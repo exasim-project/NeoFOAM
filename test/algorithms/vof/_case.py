@@ -164,7 +164,7 @@ def parity_case(mesh: str) -> Pipeline:
     pipeline = meshed_case(mesh)
     for name, entries in _FIELDS.items():
         pipeline = pipeline | field(name, **entries, precision=17)
-    if mesh == "damBreak":
+    if mesh.startswith("damBreak"):
         for name, value in _ATMOSPHERE.items():
             pipeline = pipeline | field(name, bc={"atmosphere": FixedValueBC(value=value)})
     return pipeline

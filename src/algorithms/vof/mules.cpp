@@ -5,15 +5,14 @@
 
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/fields/ghostCells.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/boundaryContext.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/upwind.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
 
-#include "NeoFOAM/algorithms/vof/fluxes.hpp"
 #include "NeoFOAM/algorithms/vof/mules.hpp"
 #include "NeoFOAM/auxiliary/fieldAlgebra.hpp"
-#include "../meshChecks.hpp"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 
@@ -26,6 +25,9 @@ namespace
 using NeoN::localIdx;
 using NeoN::scalar;
 using ScalarVector = NeoN::Vector<scalar>;
+
+// The per-cell vectors have entries for the ghost cells too, so the face loops treat a processor
+// face like an internal face. What they add up in a ghost cell is incomplete and never read.
 
 // OpenFOAM doubleScalar constants (doubleScalar.H).
 constexpr scalar rootVSmall = 1.0e-150;
@@ -42,8 +44,8 @@ struct InOut
     ScalarVector out;
 
     explicit InOut(const NeoN::UnstructuredMesh& mesh)
-        : in(mesh.exec(), mesh.nCells())
-        , out(mesh.exec(), mesh.nCells())
+        : in(mesh.exec(), mesh.nCells() + mesh.nGhostCells())
+        , out(mesh.exec(), mesh.nCells() + mesh.nGhostCells())
     {}
 };
 
@@ -100,10 +102,11 @@ struct Extrema
 // not included.
 Extrema localExtrema(const fvcc::VolumeField<scalar>& alpha)
 {
+    fvcc::requireGhostCells(alpha);
     const auto& mesh = alpha.mesh();
     Extrema extrema {
-        ScalarVector(mesh.exec(), mesh.nCells(), alphaMin),
-        ScalarVector(mesh.exec(), mesh.nCells(), alphaMax)
+        ScalarVector(mesh.exec(), alpha.size(), alphaMin),
+        ScalarVector(mesh.exec(), alpha.size(), alphaMax)
     };
     const auto [own, nei, bOwn, a, aB] = NeoN::views(
         mesh.faceOwners(),
@@ -115,7 +118,7 @@ Extrema localExtrema(const fvcc::VolumeField<scalar>& alpha)
     auto [highest, lowest] = NeoN::views(extrema.max, extrema.min);
     NeoN::parallelFor(
         mesh.exec(),
-        {0, mesh.nInternalFaces()},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const localIdx f) {
             Kokkos::atomic_max(&highest[own[f]], a[nei[f]]);
             Kokkos::atomic_min(&lowest[own[f]], a[nei[f]]);
@@ -191,7 +194,7 @@ void sumLimitedFlux(
     auto [in, out] = NeoN::views(sums.in, sums.out);
     NeoN::parallelFor(
         mesh.exec(),
-        {0, mesh.nInternalFaces()},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const localIdx f) {
             const scalar limited = l[f] * pc[f];
             const bool leavesOwner = limited > 0.0;
@@ -221,20 +224,28 @@ KOKKOS_INLINE_FUNCTION scalar clampFraction(scalar value)
 
 // The fraction of its full correction fluxes each cell accepts: what enters may use the capacity
 // and, in addition, what the limited fluxes take out, and the other way round.
-void updateCellLimits(const InOut& capacity, const InOut& full, const InOut& limited, InOut& limits)
+void updateCellLimits(
+    const NeoN::UnstructuredMesh& mesh,
+    const InOut& capacity,
+    const InOut& full,
+    const InOut& limited,
+    InOut& limits
+)
 {
     const auto [capacityIn, capacityOut, fullIn, fullOut, limitedIn, limitedOut] =
         NeoN::views(capacity.in, capacity.out, full.in, full.out, limited.in, limited.out);
     auto [in, out] = NeoN::views(limits.in, limits.out);
     NeoN::parallelFor(
-        limits.in.exec(),
-        {0, limits.in.size()},
+        mesh.exec(),
+        {0, mesh.nCells()},
         NEON_LAMBDA(const localIdx c) {
             in[c] = clampFraction((limitedOut[c] + capacityIn[c]) / (fullIn[c] + rootVSmall));
             out[c] = clampFraction((limitedIn[c] + capacityOut[c]) / (fullOut[c] + rootVSmall));
         },
         "mules::cellLimits"
     );
+    NeoN::exchangeGhostCells(mesh, limits.in);
+    NeoN::exchangeGhostCells(mesh, limits.out);
 }
 
 // Each face takes the smaller limit of its two cells. A boundary face is limited, by its only
@@ -260,7 +271,7 @@ void limitFaces(
     auto [l, lB] = NeoN::views(lambda.internalVector(), lambda.boundaryData().value());
     NeoN::parallelFor(
         mesh.exec(),
-        {0, mesh.nInternalFaces()},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const localIdx f) {
             const bool leavesOwner = pc[f] > 0.0;
             const scalar from = out[leavesOwner ? own[f] : nei[f]];
@@ -302,7 +313,7 @@ void limitFlux(
     for (int sweep = 0; sweep < nLimiterIter; ++sweep)
     {
         sumLimitedFlux(flux, lambda, limited);
-        updateCellLimits(capacity, full, limited, limits);
+        updateCellLimits(mesh, capacity, full, limited, limits);
         limitFaces(limits, flux, phi, lambda);
     }
     flux.internalVector() *= lambda.internalVector();
@@ -319,7 +330,6 @@ void mulesExplicitSolve(
     const MulesControls& controls
 )
 {
-    requireNoProcessorFaces(alpha.mesh(), "mulesExplicitSolve");
     correctBoundaryConditions(alpha, phi);
 
     // MULES' phiBD: the upwind flux, but alphaPhi itself on the (non-coupled) patches, whose
@@ -352,11 +362,11 @@ void mulesCorrect(
     scalar relaxOld
 )
 {
-    requireNoProcessorFaces(alpha.mesh(), "mulesCorrect");
     auto& values = alpha.internalVector();
     limitFlux(fluxCapacity(alpha, values, controls.deltaT), phi, controls.nLimiterIter, phiCorr);
     // (1 - relaxOld)*corrected + relaxOld*previous is the step with the scaled deltaT
     advance(values, phiCorr, (1.0 - relaxOld) * controls.deltaT, values);
+    alpha.markGhostsStale();
 }
 
 } // namespace NeoFOAM

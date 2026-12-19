@@ -3,20 +3,21 @@
 
 """interFoam's face forces, pressure constraint and velocity update against pybFoam.
 
-``gh``, ``ghf`` and the static pressure follow OpenFOAM's operation order: exact on Serial and
-CPU, a few ulps of the peak on the GPU, which may fuse multiply-adds. The other terms use NeoN's
-snGrad and surfaceIntegrate, which divide by the cell volume and the cell distance in another
-order, and on CPU and GPU add a cell's faces in an order that changes from run to run: within
-``ROUNDING`` of the peak.
+Where ``gh``, ``ghf`` and the static pressure are exact, see ``assert_matches_openfoam``. The
+other terms use NeoN's snGrad and surfaceIntegrate, which divide by the cell volume and the cell
+distance in another order, and on CPU and GPU add a cell's faces in an order that changes from
+run to run: within ``ROUNDING`` of the peak.
 
-``nHatf`` and what is built on it use NeoN's gradient too. On CPU and GPU
+``nHatf`` and what is built on it use NeoN's gradient too. On two ranks the ulp at processor
+faces is amplified by ``1/(h*|grad(alpha)|)``: 2.5e-13 (seen: 8e-14). On CPU and GPU
 ``gradAlphaf/(|gradAlphaf| + deltaN)`` with ``deltaN = 1e-8/h`` amplifies the round-off where
 alpha is nearly flat: 1e-9 there (seen: 5e-15).
 
 ``sheared`` is non-orthogonal, so it tests the correction of snGrad. ``damBreak`` is graded
 and 2-D: fixedFluxPressure walls next to a fixed-value atmosphere, which the pressure
 constraint must leave alone, and an empty direction, which takes the 2-D branch of
-reconstruct's tensor inverse.
+reconstruct's tensor inverse. On two ranks its cells have another mean volume on each, which
+deltaN must average over both.
 """
 
 from __future__ import annotations
@@ -26,10 +27,12 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 from _parity import Worker
+from _templates.meshes import PARITY_MESHES, TWO_RANKS
 
-from .conftest import EXECUTORS, SERIAL_MESHES, Workers
+from ._assertions import assert_matches_openfoam
+from .conftest import EXECUTORS, Workers
 
-MESHES = [*SERIAL_MESHES, "damBreak"]
+MESHES = [*PARITY_MESHES, "damBreak", "damBreak_np2"]
 ROUNDING = 5e-15  # relative; seen: 6.3e-16 on Serial and CPU, 7e-16 on the GPU
 
 
@@ -37,18 +40,12 @@ def _peak(values: np.ndarray) -> float:
     return float(np.abs(values).max())
 
 
-def _assert_matches(result: np.ndarray, expected: np.ndarray, executor: str, msg: str) -> None:
-    rtol, atol = (1e-12, 1e-14) if executor == "GPU" else (0.0, 0.0)
-    np.testing.assert_allclose(
-        result, expected, rtol=rtol, atol=atol * _peak(expected), err_msg=msg
-    )
-
-
 def _assert_matches_with_nhatf(
-    result: np.ndarray, expected: np.ndarray, executor: str, scale: float
+    result: np.ndarray, expected: np.ndarray, mesh: str, executor: str, scale: float
 ) -> None:
     """The rounding of the term, and the error of nHatf, which the term multiplies by *scale*."""
-    nhatf_error = ROUNDING if executor == "Serial" else 1e-9
+    on_serial = 2.5e-13 if mesh.endswith(TWO_RANKS) else ROUNDING
+    nhatf_error = on_serial if executor == "Serial" else 1e-9
     atol = nhatf_error * scale + ROUNDING * _peak(expected)
     np.testing.assert_allclose(result, expected, rtol=0, atol=atol)
 
@@ -74,7 +71,8 @@ def test_hydrostatic_term_matches_openfoam(
     expected = openfoam.evaluate(term)
     result = neon.evaluate(term)
 
-    _assert_matches(result, expected, executor, f"{mesh}/{executor} {term}")
+    exact = executor != "GPU" and not mesh.endswith(TWO_RANKS)
+    assert_matches_openfoam(result, expected, exact=exact)
 
 
 # (term, its inputs, the scale of its error where the peak is too small: NeoN recovers the
@@ -138,7 +136,7 @@ def test_interface_normal_matches_openfoam(
     expected = openfoam.evaluate("interface_normal")
     result = neon.evaluate("interface_normal", into=into)
 
-    _assert_matches_with_nhatf(result, expected, executor, _peak(expected))
+    _assert_matches_with_nhatf(result, expected, mesh, executor, _peak(expected))
 
 
 # term -> the scale of its error: K's peak, which the force multiplies by sigma*snGrad(alpha)
@@ -163,7 +161,7 @@ def test_term_built_on_nhatf_matches_openfoam(
     expected = openfoam.evaluate(term)
     result = neon.evaluate(term)
 
-    _assert_matches_with_nhatf(result, expected, executor, NHATF_TERMS[term](openfoam))
+    _assert_matches_with_nhatf(result, expected, mesh, executor, NHATF_TERMS[term](openfoam))
 
 
 @pytest.mark.parametrize(

@@ -20,6 +20,7 @@ from typing import Callable
 import numpy as np
 import pytest
 from _helpers import run_solver
+from _templates.meshes import simple_decomposition
 from numpy.testing import assert_allclose
 
 from neofoam.framework.context import Context
@@ -30,7 +31,7 @@ from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import execution
 from neofoam.tooling.casebuild import CaseDir, Pipeline, copy, empty, patch
 
 from ..incompressibleFluid.solved_case import read_table
-from .vof_neon_cases import STATIONARY_DROPLET
+from .vof_neon_cases import STATIONARY_DROPLET, solve_on_ranks
 
 _CASES = Path(__file__).parent / "cases"
 
@@ -45,21 +46,28 @@ _END_TIME = "6e-05"
 _RTOL = 1e-9
 
 
-def _solved_droplet(path: Path, declaration: Pipeline) -> CaseDir:
-    """The droplet with *declaration* on it, solved for three steps."""
+def _solved_droplet(path: Path, declaration: Pipeline, ranks: int = 1) -> CaseDir:
+    """The droplet with *declaration* on it, solved for three steps on *ranks* ranks."""
     case = (
         STATIONARY_DROPLET
         | patch("system/controlDict", endTime=_END_TIME, writeControl="timeStep", writeInterval=1)
         | declaration
+        | simple_decomposition(ranks, {"n": f"({ranks} 1 1)"})
     ).build_at(path)
+    if ranks > 1:
+        solve_on_ranks("incompressibleVoFNeoN", case, ranks)
+        return case
     return run_solver("incompressibleVoFNeoN", case).case
 
 
-@pytest.fixture(scope="module")
-def droplet_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
+@pytest.fixture(scope="module", params=[1, 2], ids=["serial", "two_ranks"])
+def droplet_with_tables(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> CaseDir:
     return _solved_droplet(
         tmp_path_factory.mktemp("postprocess") / "droplet",
         empty() | copy(_CASES / "postprocess_yaml", "."),
+        request.param,
     )
 
 

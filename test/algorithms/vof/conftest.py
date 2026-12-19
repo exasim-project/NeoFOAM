@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from _parity import Worker, WorkerPool, require_executor
-from _templates.meshes import PARITY_MESHES, TWO_RANKS
+from _templates.meshes import PARITY_MESHES
 
 from ._case import parity_case
 
@@ -23,16 +23,13 @@ _TEST_DIR = Path(__file__).parent
 
 EXECUTORS = ["Serial", "CPU", "GPU"]
 
-#: The VoF kernels refuse processor faces.
-SERIAL_MESHES = [mesh for mesh in PARITY_MESHES if not mesh.endswith(TWO_RANKS)]
-
 Workers = Callable[[str, str], tuple[Worker, Worker]]
 
 
 def variants_on_meshes(
     variants: Sequence[tuple[Any, ...]],
     representatives: Sequence[tuple[Any, ...]],
-    meshes: Sequence[str] = ("cartesian_nx5", "cartesian_nx20", "sheared"),
+    meshes: Sequence[str] = tuple(PARITY_MESHES),
 ) -> list[Any]:
     """``(mesh, *variant)`` rows: all *variants* on the first mesh, *representatives* elsewhere."""
     rows = [(meshes[0], *variant) for variant in variants]

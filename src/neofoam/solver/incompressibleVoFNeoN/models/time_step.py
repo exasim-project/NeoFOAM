@@ -9,6 +9,7 @@
 from typing import Any, cast
 
 import neon._neon as nn
+from pybFoam import Info
 
 import neofoam.neofoam_bindings as nfb
 from neofoam.algorithms.solution_loop.interfaces import (
@@ -38,8 +39,8 @@ def report_courant_numbers(
         co_num, alpha_co_num = report_courant_numbers(alpha1, phi, 1e-3)
     """
     co_num, alpha_co_num = nfb.courant_numbers(alpha1, phi, float(delta_t))
-    print(f"Courant Number max: {co_num!r}", flush=True)
-    print(f"Interface Courant Number max: {alpha_co_num!r}", flush=True)
+    Info(f"Courant Number max: {co_num!r}")
+    Info(f"Interface Courant Number max: {alpha_co_num!r}")
     return co_num, alpha_co_num
 
 
@@ -57,7 +58,7 @@ def _courant_limit(alpha1: Any, phi: Any, deltaT: float, cfg: ControlDictConfig)
 def _courant_initial_limit(alpha1: Any, phi: Any, deltaT: float, cfg: ControlDictConfig) -> float:
     """setInitialDeltaT.H: only for a flow already moving at the start (CoNum > SMALL)."""
     co_num, _alpha_co_num = nfb.courant_numbers(alpha1, phi, float(deltaT))
-    print(f"Courant Number max: {co_num!r}", flush=True)
+    Info(f"Courant Number max: {co_num!r}")
     if co_num <= SMALL:
         return VGREAT
     return float(cfg.maxCo * deltaT / co_num)

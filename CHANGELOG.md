@@ -1,4 +1,5 @@
 # Version 0.4.0 (unreleased)
+- `incompressibleVoFNeoN` runs on several ranks (`mpirun ... -parallel`), tested against `interFoam -parallel` on 2 and 4 ranks on Serial, CPU and GPU; the pressure reference may lie on any rank, and the log is printed once
 - OpenFOAM's processor patches become internal faces of the NeoN mesh, whose neighbour is a ghost cell: a volume field holds its owned cells and the ghost cells, a surface field its internal and processor faces, and `boundary_data()` the physical patches only. In Python `internal_vector()` of a volume field is its owned cells
 - The C++ and the Python turbulence closures, `nfb.residual` and the post-processing kernels give the serial result on several ranks; SIMPLEC's flux correction now covers the processor faces
 - A `PDESolver` solve exchanges the ghost cells of its field: the first pressure corrector after the momentum predictor, and `bound` after a turbulence solve, read the neighbour rank's new values
@@ -15,7 +16,7 @@
 - `constrain_pressure` writes the fixedFluxPressure boundary values as OpenFOAM rounds them (`P + refGrad/deltaCoeffs`), which can shift them by one ulp; the next `correct_boundary_conditions()` rounds them NeoN's way again
 - Fix the volume field reader for `fixedGradient` patches: it took the gradient from the `value` entry instead of `gradient`
 - Add two-phase mixture building blocks on NeoN (transport properties, interFoam's mixture density and viscosity) with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU
-- Add device-safe VoF alpha flux operators (interface compression, `nHatf`, in-place `linear_combination`) and Courant numbers with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU (`nHatf` within tolerance on CPU and GPU: its gradient is summed atomically, not reproducible run to run); processor patches throw
+- Add device-safe VoF alpha flux operators (interface compression, `nHatf`, in-place `linear_combination`) and Courant numbers with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU (`nHatf` within tolerance on CPU and GPU: its gradient is summed atomically, not reproducible run to run)
 - Add the device-safe MULES limiter for VoF (`explicitSolve`, `correct`) with Python bindings, tested for parity with OpenFOAM's MULES on Serial, CPU and GPU within tolerance (CPU and GPU are not reproducible run to run: atomic per-cell sums)
 - Add the script-driven `setAlphaField` preprocessing tool: the case's `system/setAlphaField.py` sets volume fractions with `iso_volume_fractions`, an iso-surface cut of cells and patch faces by OpenFOAM's `cutCellIso`/`cutFaceIso`
 - Read the face velocity `Uf` of a dynamic-mesh restart from `<time>/Uf` in incompressibleFluid and incompressibleVoF, and write `Uf` at every write time, as OpenFOAM's `createUfIfPresent.H` does; incompressibleVoF's pressure reference uses pybFoam's `setRefCellInfo`/`getRefCellValue`

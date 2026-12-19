@@ -26,13 +26,4 @@ inline void requireSameMesh(
     }
 }
 
-// For kernels that loop over the internal faces only.
-inline void requireNoProcessorFaces(const NeoN::UnstructuredMesh& mesh, const std::string& what)
-{
-    if (mesh.nInternalAndProcFaces() > mesh.nInternalFaces())
-    {
-        throw std::runtime_error(what + ": coupled (processor) patches are not supported");
-    }
-}
-
 } // namespace NeoFOAM
