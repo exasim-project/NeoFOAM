@@ -34,6 +34,11 @@ from pydantic import create_model
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms import PressureReference
+from neofoam.algorithms.pressure_velocity.neon import (
+    hydrostatic_pressure,
+    p_rgh_equation,
+    report_continuity_errors,
+)
 from neofoam.fields import (
     CalculatedBC,
     CyclicBC,
@@ -625,7 +630,7 @@ def continuity_boussinesq(
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
 
         while state.piso.correct_non_orthogonal():
-            pEqn = _p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, rt)
+            pEqn = p_rgh_equation(p_rgh, rAUf, phiHbyA, rt, reference)
             pEqn.set_final_iter(final_outer and state.piso.final_inner_iter())
             stats = pEqn.solve()
             p_res = p_res or (stats.entries[0].initial_residual, stats.entries[0].final_residual)
@@ -642,56 +647,13 @@ def continuity_boussinesq(
                 nfb.update_velocity_buoyant(hByA, rAU, phig - nfb.flux(pEqn), rAUf, U)
                 U.correct_boundary_conditions()
 
-        _report_continuity_errors(phi, state, rt)
-        _hydrostatic_pressure(p, p_rgh, rhok, gh, reference)
+        state.cumulative_cont_err = report_continuity_errors(phi, rt, state.cumulative_cont_err)
+        hydrostatic_pressure(p, p_rgh, rhok, gh, reference)
 
     if p_res is not None:
         state.residuals["p_rgh"] = p_res
 
     return FieldUpdates({"U": U, "p": p, "p_rgh": p_rgh, "phi": phi})
-
-
-def _p_rgh_equation(
-    p_rgh: nn.ScalarVolumeField,
-    rAUf: nn.ScalarSurfaceField,
-    phiHbyA: nn.ScalarSurfaceField,
-    reference: PressureReference,
-    runtime: nfb.RunTime,
-) -> nfb.PDESolverScalar:
-    """The p_rgh equation of pEqn.H, pinned in the reference cell when p needs a reference."""
-    pEqn = nfb.PDESolverScalar(nn.imp.laplacian(rAUf, p_rgh) - nn.exp.div(phiHbyA), p_rgh, runtime)
-    # nfb.flux adds back the stored non-orthogonal correction
-    pEqn.keep_face_flux_correction()
-    if reference.needs_ref:
-        # as pEqn.H: the reference value is p_rgh's own current value there
-        pEqn.set_reference(reference.cell, nfb.cell_value(p_rgh, reference.cell))
-    return pEqn
-
-
-def _report_continuity_errors(
-    phi: nn.ScalarSurfaceField, state: PimpleState, runtime: nfb.RunTime
-) -> None:
-    """continuityErrs.H."""
-    sum_local, global_err = nfb.compute_continuity_error(phi, runtime)
-    state.cumulative_cont_err += global_err
-    print(
-        f"time step continuity errors : sum local = {sum_local}, "
-        f"global = {global_err}, cumulative = {state.cumulative_cont_err}"
-    )
-
-
-def _hydrostatic_pressure(
-    p: nn.ScalarVolumeField,
-    p_rgh: nn.ScalarVolumeField,
-    rhok: nn.ScalarVolumeField,
-    gh: nn.ScalarVolumeField,
-    reference: PressureReference,
-) -> None:
-    """``p = p_rgh + rhok*gh``, shifted to ``pRefValue`` (and ``p_rgh`` with it) when referenced."""
-    p[:] = p_rgh + rhok * gh
-    if reference.needs_ref:
-        p += reference.value - nfb.cell_value(p, reference.cell)
-        p_rgh[:] = p - rhok * gh
 
 
 def _alias_operation(
