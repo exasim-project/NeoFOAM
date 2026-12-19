@@ -1,4 +1,5 @@
 # Version 0.4.0 (unreleased)
+- The PIMPLE validation asks for a `UFinal` solver entry only when the momentum predictor is on
 - Share interFoam's MULES alpha loop (`alphaEqn.H` with sub-cycling) in `neofoam.algorithms.mules` over a backend protocol, with an OpenFOAM and a NeoN implementation (`MULESCorr` through Ginkgo; no LTS, `extremaCoeff`, `boundaryExtremaCoeff` or `smoothLimiter`)
 - Add the advection-only library `neofoam.algorithms.vof.advect` (advectorVoF with MULES) on OpenFOAM and NeoN, tested for parity on Serial, CPU and GPU
 - `incompressibleVoF` requires `nAlphaCorr` and `nAlphaSubCycles` in the alpha solver dict, as OpenFOAM does, and refuses a nonzero `icAlpha` or `scAlpha` instead of ignoring it. A second sub-cycled alpha pass in one time step starts from the real old-time alpha, as OpenFOAM's `subCycleField` does
