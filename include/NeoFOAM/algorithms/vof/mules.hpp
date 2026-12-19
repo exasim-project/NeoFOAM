@@ -14,7 +14,7 @@ namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 // The MULES limiter of interFoam's alphaEqn.H for a phase fraction in [0, 1], with rho == 1,
 // Sp == Su == 0, a static mesh, an Euler time step and extremaCoeff == boundaryExtremaCoeff ==
 // smoothLimiter == 0. The fluxes come from fluxes.hpp. Both functions throw on a mesh with
-// processor patches (requireNoProcessorFaces).
+// processor patches.
 //
 // The per-cell sums use atomics: on CPU (threads) and GPU their order, and with it the round-off,
 // changes from run to run, and the nonlinear limiter amplifies it.

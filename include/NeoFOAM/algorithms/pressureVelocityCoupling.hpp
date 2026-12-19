@@ -4,6 +4,7 @@
 #pragma once
 
 #include "NeoFOAM/datastructures/pde.hpp"
+#include "NeoFOAM/datastructures/runTime.hpp"
 
 #include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
@@ -36,10 +37,11 @@ void constrainHbyA(
  * Foam::constrainPressure (rho == 1, no MRF): for every boundary patch whose BC is
  * fixedFluxPressure, sets the per-face reference gradient
  *   refGrad_b = (phiHbyA_b - (Sf_b & U_b)) / (magSf_b * rAUf_b)
- * then calls pRgh.correctBoundaryConditions(). On noSlip walls U_b == 0, so the wall
- * gradient reduces to phiHbyA_b/(magSf_b*rAUf_b) — exactly the buoyancy face flux
- * carried in phiHbyA (via phig), which the pressure projection then cancels (zero wall-normal
- * flux). Patches with any other BC are left untouched.
+ * and corrects pRgh's boundary, the fixedFluxPressure values as OpenFOAM's
+ * fixedGradientFvPatchField::evaluate rounds them (P + refGrad/deltaCoeffs). On noSlip walls
+ * U_b == 0, so the wall gradient reduces to phiHbyA_b/(magSf_b*rAUf_b) — exactly the buoyancy
+ * face flux carried in phiHbyA (via phig), which the pressure projection then cancels (zero
+ * wall-normal flux). Patches with any other BC are left untouched.
  * @throws std::invalid_argument if the fields do not share one mesh
  */
 void constrainPressure(
@@ -73,6 +75,23 @@ void updateVelocityBuoyant(
  */
 nnfvcc::SurfaceField<scalar>
 snGrad(const nnfvcc::VolumeField<scalar>& field, const NeoN::Dictionary& fvSchemes);
+
+/* @brief fvc::snGrad(field) into out, with the scheme OpenFOAM selects, pattern keys included.
+ *
+ * Prefer it to snGrad() where a scheme that NeoN cannot follow must not pass unnoticed:
+ * snGradSchemes must give corrected, with a Gauss linear grad(<name>), or uncorrected.
+ * @throws std::runtime_error for other schemes and on a mesh with processor faces
+ * @throws std::invalid_argument if field or out is not on the runtime's mesh
+ *
+ * @code
+ * NeoFOAM::snGradInto(runTime, rho, snGradRho);
+ * @endcode
+ */
+void snGradInto(
+    const RunTime& runTime,
+    const nnfvcc::VolumeField<scalar>& field,
+    nnfvcc::SurfaceField<scalar>& out
+);
 
 /* @brief The value of one cell of this rank, as OpenFOAM's getRefCellValue on its owner.
  *

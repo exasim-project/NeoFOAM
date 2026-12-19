@@ -139,6 +139,15 @@ void registerBuoyancy(nb::module_& m)
         "schemes"_a,
         "Face-normal gradient fvc::snGrad(field) with snGradSchemes snGrad(<name>), else default"
     );
+    m.def(
+        "sn_grad_into",
+        &nf::snGradInto,
+        "runtime"_a,
+        "field"_a,
+        "out"_a,
+        "sn_grad(runtime, field) into out, with the scheme OpenFOAM selects, pattern keys "
+        "included; refuses all but corrected (with a Gauss linear grad(<name>)) and uncorrected"
+    );
 }
 
 } // namespace NeoFOAM::bindings
