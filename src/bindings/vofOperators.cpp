@@ -153,6 +153,15 @@ void registerVofOperators(nb::module_& m)
     );
 
     m.def(
+        "interface_curvature",
+        &nf::interfaceCurvature,
+        "nhatf"_a,
+        "out"_a,
+        "Interface curvature K = -div(nHatf) (interfaceProperties::calculateK) written into out; "
+        "boundary faces take their cell's value"
+    );
+
+    m.def(
         "add_interface_compression_flux",
         &nf::addInterfaceCompressionFlux,
         "alpha1"_a,

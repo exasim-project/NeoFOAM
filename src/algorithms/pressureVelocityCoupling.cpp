@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/error.hpp"
@@ -22,10 +23,12 @@
 #include "NeoN/finiteVolume/cellCentred/interpolation/surfaceInterpolation.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gradOperator.hpp"
-#include "NeoN/finiteVolume/cellCentred/operators/reconstruct.hpp"
 #include "NeoN/linearAlgebra/matrix.hpp"
 
 #include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
+#include "NeoFOAM/auxiliary/convert.hpp"
+#include "exactReconstruct.hpp"
+#include "meshChecks.hpp"
 #include "Kokkos_Core.hpp"
 
 namespace la = NeoN::la;
@@ -57,26 +60,6 @@ void constrainHbyA(
     }
 }
 
-namespace
-{
-
-// The kernels index every operand with the first one's face and cell numbers, so fields of
-// another mesh (another region of a multi-region case) would be read out of bounds.
-void requireSameMesh(
-    const NeoN::UnstructuredMesh& mesh,
-    const NeoN::UnstructuredMesh& other,
-    const std::string& caller,
-    const std::string& operand
-)
-{
-    if (&mesh != &other)
-    {
-        throw std::invalid_argument(caller + ": " + operand + " lives on another mesh");
-    }
-}
-
-} // namespace
-
 void constrainPressure(
     nnfvcc::VolumeField<scalar>& pRgh,
     const nnfvcc::VolumeField<Vec3>& U,
@@ -88,13 +71,17 @@ void constrainPressure(
     requireSameMesh(mesh, U.mesh(), "constrain_pressure", "U");
     requireSameMesh(mesh, phiHbyA.mesh(), "constrain_pressure", "phiHbyA");
     requireSameMesh(mesh, rAUf.mesh(), "constrain_pressure", "rAUf");
-    auto refGrad = pRgh.boundaryData().refGrad().view();
-    const auto [phiHbyABc, uBc, rAUfBc, sfBc, magSfBc] = views(
+    pRgh.correctBoundaryConditions();
+    auto [refGrad, pBc] = views(pRgh.boundaryData().refGrad(), pRgh.boundaryData().value());
+    const auto [pIn, phiHbyABc, uBc, rAUfBc, sfBc, magSfBc, bOwn, deltaCoeffs] = views(
+        pRgh.internalVector(),
         phiHbyA.boundaryData().value(),
         U.boundaryData().value(),
         rAUf.boundaryData().value(),
         mesh.boundaryMesh().faceNormals(),
-        mesh.boundaryMesh().faceAreas()
+        mesh.boundaryMesh().faceAreas(),
+        mesh.boundaryMesh().faceOwners(),
+        mesh.boundaryMesh().deltaCoeffs()
     );
 
     const auto& pBCs = pRgh.boundaryConditions();
@@ -111,12 +98,12 @@ void constrainPressure(
                 // geometricOneField / NullMRF branch: rho == 1, MRF.relative == identity.
                 refGrad[bfacei] = (phiHbyABc[bfacei] - (sfBc[bfacei] & uBc[bfacei]))
                                 / (magSfBc[bfacei] * rAUfBc[bfacei]);
+                // NeoN's fixedFluxPressure multiplies by 1/deltaCoeffs, which rounds differently
+                pBc[bfacei] = pIn[bOwn[bfacei]] + refGrad[bfacei] / deltaCoeffs[bfacei];
             },
             "constrainPressure"
         );
     }
-
-    pRgh.correctBoundaryConditions();
 }
 
 void updateVelocityBuoyant(
@@ -158,10 +145,9 @@ void updateVelocityBuoyant(
         "updateVelocityBuoyantBoundary"
     );
 
-    auto uCorr = nnfvcc::reconstruct(scaledFlux);
+    const auto uCorr = exactReconstruct(scaledFlux);
 
-    auto [iHbyA, iRAU, iCorr] =
-        views(hByA.internalVector(), rAU.internalVector(), uCorr.internalVector());
+    const auto [iHbyA, iRAU, iCorr] = views(hByA.internalVector(), rAU.internalVector(), uCorr);
     u.internalVector().apply(NEON_LAMBDA(const std::size_t celli) {
         return iHbyA[celli] + iRAU[celli] * iCorr[celli];
     });
@@ -389,6 +375,40 @@ NeoN::Input readSnGradScheme(const NeoN::Dictionary& fvSchemes, const std::strin
     return NeoN::TokenList({std::string("corrected")});
 }
 
+bool isScheme(const NeoN::TokenList& scheme, const std::vector<std::string>& words)
+{
+    if (scheme.size() != words.size()) return false;
+    for (std::size_t i = 0; i < words.size(); ++i)
+    {
+        if (!scheme.isType<std::string>(i) || scheme.get<std::string>(i) != words[i]) return false;
+    }
+    return true;
+}
+
+// The scheme of snGrad(name) as OpenFOAM selects it: the runtime's NeoN dictionaries drop regex
+// entries, and readSnGradScheme would take the default instead. NeoN's correction always uses a
+// Gauss linear gradient.
+NeoN::TokenList checkedSnGradScheme(const Foam::fvMesh& mesh, const std::string& name)
+{
+    const std::string snGradName = "snGrad(" + name + ")";
+    const NeoN::TokenList scheme = convert(mesh.snGradScheme(snGradName));
+    if (isScheme(scheme, {"uncorrected"})) return scheme;
+    if (!isScheme(scheme, {"corrected"}))
+    {
+        throw std::runtime_error(
+            snGradName + ": only the corrected and uncorrected snGrad schemes are supported"
+        );
+    }
+    const std::string gradName = "grad(" + name + ")";
+    if (!isScheme(convert(mesh.gradScheme(gradName)), {"Gauss", "linear"}))
+    {
+        throw std::runtime_error(
+            snGradName + " corrected: the correction needs " + gradName + " under Gauss linear"
+        );
+    }
+    return scheme;
+}
+
 } // namespace
 
 nnfvcc::SurfaceField<scalar>
@@ -400,6 +420,20 @@ snGrad(const nnfvcc::VolumeField<scalar>& field, const NeoN::Dictionary& fvSchem
         readSnGradScheme(fvSchemes, field.name)
     );
     return scheme.faceNormalGrad(field);
+}
+
+void snGradInto(
+    const RunTime& runTime,
+    const nnfvcc::VolumeField<scalar>& field,
+    nnfvcc::SurfaceField<scalar>& out
+)
+{
+    requireSameMesh(runTime.nfMesh, field.mesh(), "sn_grad_into", "field");
+    requireSameMesh(runTime.nfMesh, out.mesh(), "sn_grad_into", "out");
+    requireNoProcessorFaces(runTime.nfMesh, "snGradInto");
+    const NeoN::Input scheme = checkedSnGradScheme(runTime.mesh, field.name);
+    nnfvcc::FaceNormalGradient<scalar>(field.exec(), field.mesh(), scheme)
+        .faceNormalGrad(field, out);
 }
 
 void addConsistentFluxCorrection(

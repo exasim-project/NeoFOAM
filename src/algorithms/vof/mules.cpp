@@ -13,6 +13,7 @@
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
 #include "NeoFOAM/algorithms/vof/mules.hpp"
 #include "NeoFOAM/auxiliary/fieldAlgebra.hpp"
+#include "../meshChecks.hpp"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 

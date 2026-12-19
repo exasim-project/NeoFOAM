@@ -15,7 +15,8 @@ endif()
 
 target_sources(
   NeoFOAM
-  PRIVATE "algorithms/pressureVelocityCoupling.cpp"
+  PRIVATE "algorithms/exactReconstruct.cpp"
+          "algorithms/pressureVelocityCoupling.cpp"
           "algorithms/vof/courant.cpp"
           "algorithms/vof/fluxes.cpp"
           "algorithms/vof/mules.cpp"
