@@ -22,6 +22,7 @@ import pybFoam as pyf
 from pybFoam import Info, surfaceScalarField, volScalarField
 
 from neofoam.algorithms.vof.courant import compute_alpha_courant_number
+from neofoam.foam.parallel import abort_parallel_run_on_uncaught_error
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.operations import (
@@ -162,6 +163,7 @@ def run(
     If ``log_file`` is given, fd 1 (stdout) is redirected to that file for the
     duration of the solve so C++ ``Info`` output ends up there.
     """
+    abort_parallel_run_on_uncaught_error()
     redirect = log_file is not None
     saved_fd: Optional[int] = None
     if redirect:

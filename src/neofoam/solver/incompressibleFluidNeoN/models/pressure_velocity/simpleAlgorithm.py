@@ -38,6 +38,7 @@ import neon._neon as nn  # NeoN Python bindings
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.algorithms import PressureReference
+from neofoam.algorithms.pressure_velocity.neon import report_continuity_errors
 from neofoam.fields import (
     CalculatedBC,
     CyclicBC,
@@ -368,12 +369,7 @@ def continuity(
         if state.piso.final_non_orthogonal_iter():
             phi[:] = phiHbyA - nfb.flux(pEqn)
 
-    sum_local, global_err = nfb.compute_continuity_error(phi, rt)
-    state.cumulative_cont_err += global_err
-    print(
-        f"time step continuity errors : sum local = {sum_local}, "
-        f"global = {global_err}, cumulative = {state.cumulative_cont_err}"
-    )
+    state.cumulative_cont_err = report_continuity_errors(phi, rt, state.cumulative_cont_err)
 
     # Explicit pressure under-relaxation (relaxationFactors.fields), then the
     # velocity correction — the simpleFoam ordering.

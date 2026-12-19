@@ -65,7 +65,7 @@ class FieldWriteHook(FieldHook):
     dimensions: Mapping[str, object] = {}
 
     def write_fields(self, fields: Mapping[str, object]) -> None:
-        print("Writing fields")
+        pyf.Info("Writing fields")
         runtime = cast(nfb.RunTime, self.runtime)
         for name, fld in fields.items():
             if name in self.scalar_names:
