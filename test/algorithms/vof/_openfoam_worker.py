@@ -35,6 +35,8 @@ _SCALAR_FIELDS = (
     "alphaOutletInlet",
     "alphaSmooth",
     "T",
+    "TfixedGradient",
+    "p_rgh",
     "rAU",
 )
 
@@ -201,22 +203,150 @@ def viscosity(case: _Case) -> np.ndarray:
     return _with_boundary(case, volScalarField(pyf.Word("nuMixture"), case.mixture.nu()))
 
 
-def rho_phi(case: _Case) -> np.ndarray:
+def _rho_phi(case: _Case) -> Any:
     """createFields.H's ``fvc::interpolate(rho)*phi``."""
     case.use_velocity("URotation")
-    return _with_boundary(
-        case, surfaceScalarField(pyf.Word("rhoPhi"), fvc.interpolate(_rho(case)) * case.phi)
-    )
+    return surfaceScalarField(pyf.Word("rhoPhi"), fvc.interpolate(_rho(case)) * case.phi)
+
+
+def rho_phi(case: _Case) -> np.ndarray:
+    return _with_boundary(case, _rho_phi(case))
 
 
 def rauf(case: _Case) -> np.ndarray:
-    faces = fvc.interpolate(case.fields["rAU"])
-    return _with_boundary(case, surfaceScalarField(pyf.Word("rAUf"), faces))
+    return _with_boundary(case, _rauf(case))
 
 
 def multiply(case: _Case) -> np.ndarray:
     product = volScalarField(pyf.Word("product"), case.fields["T"] * case.fields["rAU"])
     return _with_boundary(case, product)
+
+
+def _gravity_head(case: _Case) -> tuple[Any, Any]:
+    """gh.H's (gh, ghf), with ghRef = g & (cmptMag(g)/mag(g))*hRef in OpenFOAM's order."""
+    g = pyf.uniformDimensionedVectorField(case.mesh, "g")
+    h_ref = pyf.uniformDimensionedScalarField(case.mesh, "hRef").value()
+    gx, gy, gz = (g.value()[i] for i in range(3))
+    mag_g = np.sqrt(gx * gx + gy * gy + gz * gz)
+    hx, hy, hz = (abs(c) / mag_g * h_ref for c in (gx, gy, gz))
+    gh_ref = pyf.dimensionedScalar(
+        "ghRef", g.dimensions() * pyf.dimLength, gx * hx + gy * hy + gz * hz
+    )
+    return (
+        volScalarField(pyf.Word("gh"), (g & case.mesh.C()) - gh_ref),
+        surfaceScalarField(pyf.Word("ghf"), (g & case.mesh.Cf()) - gh_ref),
+    )
+
+
+def gh(case: _Case) -> np.ndarray:
+    return _with_boundary(case, _gravity_head(case)[0])
+
+
+def ghf(case: _Case) -> np.ndarray:
+    return _with_boundary(case, _gravity_head(case)[1])
+
+
+def static_pressure(case: _Case) -> np.ndarray:
+    pressure = case.fields["p_rgh"] + _rho(case) * _gravity_head(case)[0]
+    return _with_boundary(case, volScalarField(pyf.Word("p"), pressure))
+
+
+def _rauf(case: _Case) -> Any:
+    return surfaceScalarField(pyf.Word("rAUf"), fvc.interpolate(case.fields["rAU"]))
+
+
+def _gravity_force(case: _Case) -> Any:
+    ghf_sn_grad = surfaceScalarField(
+        pyf.Word("ghfSnGradRho"), _gravity_head(case)[1] * fvc.snGrad(_rho(case))
+    )
+    return surfaceScalarField(pyf.Word("gravityForce"), -ghf_sn_grad)
+
+
+def _surface_tension_force(case: _Case) -> Any:
+    case.mixture.correct()
+    return surfaceScalarField(pyf.Word("stf"), case.mixture.surfaceTensionForce())
+
+
+def _phig(case: _Case, force: Any) -> Any:
+    return surfaceScalarField(pyf.Word("phig"), force * _rauf(case) * case.mesh.magSf())
+
+
+def _constrained_pressure(case: _Case) -> Any:
+    """pEqn.H's constrainPressure for phiHbyA = phi + phig, then the patch evaluation."""
+    case.use_velocity("URotation")
+    phig_force = _phig(case, _gravity_force(case))
+    phi_hbya = surfaceScalarField(pyf.Word("phiHbyA"), case.phi + phig_force)
+    pressure = volScalarField(case.fields["p_rgh"])
+    pyf.constrainPressure(pressure, case.fields["URotation"], phi_hbya, _rauf(case))
+    pressure.correctBoundaryConditions()
+    return pressure
+
+
+def constrained_pressure(case: _Case) -> np.ndarray:
+    return _with_boundary(case, _constrained_pressure(case))
+
+
+def sn_grad(case: _Case, field: str) -> np.ndarray:
+    """``p_rgh`` after constrainPressure has set its wall gradient."""
+    if field == "p_rgh":
+        values = _constrained_pressure(case)
+    elif field == "alpha.water":
+        values = case.mixture.alpha1()
+    else:
+        values = case.fields[field]
+    return _with_boundary(case, surfaceScalarField(pyf.Word("snGrad"), fvc.snGrad(values)))
+
+
+def gravity_force(case: _Case) -> np.ndarray:
+    """``-ghf*snGrad(rho)``."""
+    return _with_boundary(case, _gravity_force(case))
+
+
+def phig(case: _Case) -> np.ndarray:
+    return _with_boundary(case, _phig(case, _gravity_force(case)))
+
+
+def curvature_of_rho_phi(case: _Case) -> np.ndarray:
+    """``-fvc::div(rhoPhi)`` in the curvature's place: phi itself is free of divergence."""
+    return _with_boundary(case, volScalarField(pyf.Word("K"), -fvc.div(_rho_phi(case))))
+
+
+def curvature(case: _Case) -> np.ndarray:
+    case.mixture.correct()
+    return _with_boundary(case, volScalarField(pyf.Word("K"), -fvc.div(case.mixture.nHatf())))
+
+
+def interface_normal(case: _Case) -> np.ndarray:
+    case.mixture.correct()
+    return _with_boundary(case, case.mixture.nHatf())
+
+
+def surface_tension_force(case: _Case) -> np.ndarray:
+    return _with_boundary(case, _surface_tension_force(case))
+
+
+def phig_with_surface_tension(case: _Case) -> np.ndarray:
+    """pEqn.H's phig of ``surfaceTensionForce() - ghf*snGrad(rho)``."""
+    force = surfaceScalarField(
+        pyf.Word("faceForce"), _surface_tension_force(case) + _gravity_force(case)
+    )
+    return _with_boundary(case, _phig(case, force))
+
+
+def phig_scale(case: _Case) -> np.ndarray:
+    """``rAUf*magSf``, what a face force is multiplied by."""
+    return _with_boundary(
+        case, surfaceScalarField(pyf.Word("scale"), _rauf(case) * case.mesh.magSf())
+    )
+
+
+def buoyant_velocity(case: _Case) -> np.ndarray:
+    """U + rAU*reconstruct((phig - phi)/rAUf): HbyA = U and phi as the pressure flux."""
+    case.use_velocity("URotation")
+    numerator = _phig(case, _gravity_force(case)) - case.phi
+    update = case.fields["rAU"] * fvc.reconstruct(numerator / _rauf(case))
+    velocity = volVectorField(pyf.Word("velocity"), case.fields["URotation"] + update)
+    return np.array(velocity.internalField())
 
 
 def n_wall_faces(case: _Case) -> np.ndarray:

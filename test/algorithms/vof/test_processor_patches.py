@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The VoF kernels throw on a decomposed mesh, on every rank.
+"""The VoF kernels on a decomposed mesh: they throw on every rank, but for the velocity update.
 
 Their boundary loops take a boundary face for one of a non-coupled patch; on a processor
-face OpenFOAM uses the neighbour rank's cell instead.
+face OpenFOAM uses the neighbour rank's cell instead. ``update_velocity_buoyant`` needs only
+the face's flux, so it must match OpenFOAM there.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from neofoam.tooling.casebuild import run, write
@@ -28,12 +30,14 @@ KERNELS = {
     "add_interface_compression_flux": "addInterfaceCompressionFlux",
     "mules_explicit_solve": "mulesExplicitSolve",
     "mules_correct": "mulesCorrect",
+    "interface_curvature": "interfaceCurvature",
+    "sn_grad_into": "snGradInto",
 }
 
 
 @pytest.fixture(scope="module")
-def errors(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, str | None]]:
-    """What every binding raised, by rank, on the 5x5x5 cube split in two along x."""
+def two_rank_case(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The results of ``_two_rank_worker`` on the 5x5x5 cube split in two along x."""
     case = (
         parity_case("cartesian_nx5")
         | write(
@@ -41,14 +45,25 @@ def errors(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, str | Non
             {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
         )
         | run("decomposePar")
-        | run(sys.executable, str(Path(__file__).parent / "_refusal_worker.py"), np=2)
+        | run(sys.executable, str(Path(__file__).parent / "_two_rank_worker.py"), np=2)
     ).build_at(tmp_path_factory.mktemp("parallel") / "case")
-    return [json.loads((case.path / f"errors_{rank}.json").read_text()) for rank in range(2)]
+    return case.path
 
 
 @pytest.mark.parametrize("binding, kernel", KERNELS.items())
 def test_vof_binding_refuses_processor_patches(
-    errors: list[dict[str, str | None]], binding: str, kernel: str
+    two_rank_case: Path, binding: str, kernel: str
 ) -> None:
+    errors = [json.loads((two_rank_case / f"errors_{rank}.json").read_text()) for rank in range(2)]
+
     expected = f"RuntimeError: {kernel}: {_UNSUPPORTED}"
     assert [rank[binding] for rank in errors] == [expected, expected]
+
+
+@pytest.mark.parametrize("rank", [0, 1])
+def test_update_velocity_buoyant_matches_openfoam_on_two_ranks(
+    two_rank_case: Path, rank: int
+) -> None:
+    result, expected = np.load(two_rank_case / f"velocity_{rank}.npy")
+
+    np.testing.assert_array_equal(result, expected)

@@ -14,6 +14,10 @@ phase fractions differ in what they exercise:
 - ``alphaSmooth``: a tanh sphere whose interface cells lie away from the fastest cells.
 - ``alpha.water``: a tilted water/air interface that leaves [0, 1] by 0.05 (and more on the
   walls), so the clamp of the mixture viscosity acts.
+
+``p_rgh`` is a hydrostatic pressure with a horizontal ramp and fixedFluxPressure walls,
+``TfixedGradient`` is ``T`` with a wall gradient. ``g`` is oblique and ``hRef`` set, so every
+term of gh.H counts.
 """
 
 from __future__ import annotations
@@ -24,13 +28,22 @@ from typing import Any
 
 import numpy as np
 from _templates.control import PARITY_CONTROL
-from _templates.meshes import parity_mesh
+from _templates.meshes import ONE_WALL, parity_mesh
 
-from neofoam.fields.bc import FixedValueBC, GenericBC, InletOutletBC, ZeroGradientBC
+from neofoam.fields.bc import (
+    FixedFluxPressureBC,
+    FixedValueBC,
+    GenericBC,
+    InletOutletBC,
+    ZeroGradientBC,
+)
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     Dim,
     Pipeline,
+    block_mesh,
+    box,
+    empty,
     field,
     from_template,
     write,
@@ -93,6 +106,8 @@ _ALPHAS: dict[str, dict[str, Any]] = {
     },
 }
 
+_TEMPERATURE = _wave(lambda x, y: 300 + 10 * np.sin(3 * x) * np.cos(2 * y))
+
 _FIELDS: dict[str, dict[str, Any]] = {
     **{name: {"dimensions": Dim.NONE, **alpha} for name, alpha in _ALPHAS.items()},
     "URotation": {
@@ -107,15 +122,32 @@ _FIELDS: dict[str, dict[str, Any]] = {
     },
     "T": {
         "dimensions": Dim.TEMPERATURE,
-        "internal": _wave(lambda x, y: 300 + 10 * np.sin(3 * x) * np.cos(2 * y)),
+        "internal": _TEMPERATURE,
         "bc": _ZERO_GRADIENT,
     },
+    "TfixedGradient": {
+        "dimensions": Dim.TEMPERATURE,
+        "internal": _TEMPERATURE,
+        "bc": {ALL_PATCHES: GenericBC(type="fixedGradient", gradient=50.0)},
+    },
+    "p_rgh": {
+        "dimensions": Dim(mass=1, length=-1, time=-2),
+        "internal": _wave(lambda x, y: 1000 * 9.81 * (0.5 - y) + 20 * x),
+        "bc": {ALL_PATCHES: FixedFluxPressureBC(value=0.0)},
+    },
     "rAU": {
-        "dimensions": Dim(time=1),
+        "dimensions": Dim(mass=-1, length=3, time=1),
         "internal": _wave(lambda x, y: 1e-3 * (1 + 0.5 * np.sin(3 * x + 1) * np.cos(2 * y))),
         "bc": _ZERO_GRADIENT,
     },
 }
+
+
+#: 5 x 5 x 5 cells a million times wider than high.
+FLAT_CELLS = box(n=(5, 5, 5), dims=(1.0, 1e-6, 1.0), patches=ONE_WALL)
+
+#: The values of damBreak's atmosphere patch, where they differ from the walls'.
+_ATMOSPHERE = {"alpha.water": -0.1, "p_rgh": 50.0, "TfixedGradient": 300.0}
 
 
 def meshed_case(mesh: str) -> Pipeline:
@@ -123,7 +155,7 @@ def meshed_case(mesh: str) -> Pipeline:
     return (
         from_template(_CASES / "parity")
         | write("system/controlDict", PARITY_CONTROL)
-        | parity_mesh(mesh, _CASES)
+        | (empty() | block_mesh(FLAT_CELLS) if mesh == "flat_cells" else parity_mesh(mesh, _CASES))
     )
 
 
@@ -133,5 +165,6 @@ def parity_case(mesh: str) -> Pipeline:
     for name, entries in _FIELDS.items():
         pipeline = pipeline | field(name, **entries, precision=17)
     if mesh == "damBreak":
-        pipeline = pipeline | field("alpha.water", bc={"atmosphere": FixedValueBC(value=-0.1)})
+        for name, value in _ATMOSPHERE.items():
+            pipeline = pipeline | field(name, bc={"atmosphere": FixedValueBC(value=value)})
     return pipeline
