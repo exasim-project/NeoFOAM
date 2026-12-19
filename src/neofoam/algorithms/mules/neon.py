@@ -29,7 +29,7 @@ def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None
     alone, without a mesh. Reads ``system/fvSchemes`` from the working directory. Raises
     ``NotImplementedError`` for a nonzero ``extremaCoeff``, ``boundaryExtremaCoeff`` or
     ``smoothLimiter``, a ``localEuler`` ``ddt(alpha)``, and alpha schemes other than the
-    kernels' (Gauss vanLeer and linear, the interface gradient Gauss linear).
+    kernels' (Gauss vanLeer and linear, the interface and vanLeer gradients Gauss linear).
 
     Example::
 
@@ -53,8 +53,10 @@ def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None
     if controls.cAlpha != 0:
         _require_scheme(schemes, ("divSchemes", "div(phirb,alpha)"), "Gauss linear")
     default_grad = ("gradSchemes", "default")
-    grad_key = _first_found(schemes, ("gradSchemes", "nHat"), default_grad) or default_grad
-    _require_scheme(schemes, grad_key, "Gauss linear")
+    # vanLeer's limiter reads grad(<alpha>), LimitedScheme's fvc::grad of the advected field.
+    for name in ("nHat", f"grad({alpha_name})"):
+        grad_key = _first_found(schemes, ("gradSchemes", name), default_grad) or default_grad
+        _require_scheme(schemes, grad_key, "Gauss linear")
 
 
 def _first_found(schemes: DictFile, *keys: tuple[str, str]) -> Optional[tuple[str, str]]:

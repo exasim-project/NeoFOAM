@@ -49,6 +49,17 @@ REFUSED: dict[str, tuple[Pipeline | Step, str]] = {
         _schemes("gradSchemes", "nHat", "leastSquares"),
         "gradSchemes/nHat",
     ),
+    "least_squares_alpha_gradient": (
+        _schemes("gradSchemes", "grad(alpha.water)", "leastSquares"),
+        "gradSchemes/grad\\(alpha.water\\)",
+    ),
+    # nHat has its own scheme; vanLeer's gradient falls back to the default.
+    "least_squares_default_under_linear_nHat": (
+        empty()
+        | _schemes("gradSchemes", "default", "leastSquares")
+        | _schemes("gradSchemes", "nHat", "Gauss linear"),
+        "gradSchemes/default",
+    ),
     "localEuler": (_schemes("ddtSchemes", "default", "localEuler"), "localEuler"),
     "extremaCoeff": (alpha_controls(extremaCoeff=0.5), "extremaCoeff"),
     "boundaryExtremaCoeff": (
@@ -66,11 +77,12 @@ ACCEPTED: dict[str, Pipeline | Step] = {
         | alpha_controls(cAlpha=0)
         | _schemes("divSchemes", "div(phirb,alpha)", "Gauss interfaceCompression")
     ),
-    # nHat is the gradient the interface normal reads; it overrides the default.
-    "linear_nHat_over_least_squares_default": (
+    # The interface normal reads nHat and vanLeer grad(alpha.water); both override the default.
+    "linear_alpha_gradients_over_least_squares_default": (
         empty()
         | _schemes("gradSchemes", "default", "leastSquares")
         | _schemes("gradSchemes", "nHat", "Gauss linear")
+        | _schemes("gradSchemes", "grad(alpha.water)", "Gauss linear")
     ),
     "CrankNicolson": _schemes("ddtSchemes", "ddt(alpha)", "CrankNicolson 0.9"),
 }
