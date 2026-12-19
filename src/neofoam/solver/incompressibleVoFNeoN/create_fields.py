@@ -7,6 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Optional
 
+import pybFoam as pyf
+
 import neofoam.neofoam_bindings as nfb
 from neofoam.framework.initialization import (
     ConfigContext,
@@ -140,7 +142,9 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             ]
         )
         builder.extend(loop_backend_steps())
-        builder.extend(writer_backend_steps(with_turbulence=False))
+        builder.extend(
+            writer_backend_steps(with_turbulence=False, dimensions={"p": pyf.dimPressure})
+        )
 
         # Not add_core_models: its run_build would synthesize the field declarations, a
         # pybFoam-only path; each @build reads or creates the NeoN fields itself.

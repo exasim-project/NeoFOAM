@@ -61,13 +61,15 @@ class FieldWriteHook(FieldHook):
     scalar_names: tuple[str, ...] = ("p", "p_rgh", "alphat", "T", "alpha1")
     vector_names: tuple[str, ...] = ("U",)
     flux_names: tuple[str, ...] = ("phi",)
+    # pyf.dimensionSet of a scalar that the case has no start-time file for, by field name.
+    dimensions: Mapping[str, object] = {}
 
     def write_fields(self, fields: Mapping[str, object]) -> None:
         print("Writing fields")
         runtime = cast(nfb.RunTime, self.runtime)
         for name, fld in fields.items():
             if name in self.scalar_names:
-                nfb.write_scalar_field(fld, runtime)
+                nfb.write_scalar_field(fld, runtime, self.dimensions.get(name, pyf.dimless))
             elif name in self.vector_names:
                 nfb.write_vector_field(fld, runtime)
             elif name in self.flux_names:
@@ -76,7 +78,9 @@ class FieldWriteHook(FieldHook):
             cast(NeoNHandle, self.turbulence).write(runtime.mesh)
 
 
-def writer_backend_steps(with_turbulence: bool = True) -> list[InitStep]:
+def writer_backend_steps(
+    with_turbulence: bool = True, dimensions: Mapping[str, object] = {}
+) -> list[InitStep]:
     """Init steps wiring the NeoN backend into the framework ``fieldWriter``.
 
     * injects the :class:`FieldWriteHook` into the framework-built
@@ -85,12 +89,17 @@ def writer_backend_steps(with_turbulence: bool = True) -> list[InitStep]:
       ``write_output`` calls (``pybFoam.Time.printExecutionTime``, matching the
       legacy port's per-step print).
 
-    A solver without a ``turbulence`` model passes ``with_turbulence=False``.
+    A solver without a ``turbulence`` model passes ``with_turbulence=False``; one that
+    computes a scalar the case has no file for passes its ``dimensions``.
     """
     turbulence = ["models.turbulence"] if with_turbulence else []
 
     def inject_hook(ctx: dict[str, object]) -> FieldHook:
-        hook = FieldWriteHook(runtime=ctx["_neon_runtime"], turbulence=ctx.get("models.turbulence"))
+        hook = FieldWriteHook(
+            runtime=ctx["_neon_runtime"],
+            turbulence=ctx.get("models.turbulence"),
+            dimensions=dimensions,
+        )
         cast(FieldWriter, ctx["models.writer"]).hook = hook
         return hook
 

@@ -31,11 +31,14 @@ void registerFieldWriters(nb::module_& m)
     // -------------------------------------------------------------------
     m.def(
         "write_scalar_field",
-        [](const fvcc::VolumeField<NeoN::scalar>& field, nf::RunTime& rt)
-        { nf::write(field, rt.mesh); },
+        [](const fvcc::VolumeField<NeoN::scalar>& field,
+           nf::RunTime& rt,
+           const Foam::dimensionSet& dimensions) { nf::write(field, rt.mesh, dimensions); },
         "field"_a,
         "runtime"_a,
-        "Write a NeoN scalar VolumeField via OpenFOAM IO"
+        "dimensions"_a = Foam::dimless,
+        "Write a NeoN scalar VolumeField via OpenFOAM IO; dimensions apply when the case has "
+        "no field of that name at the start time"
     );
 
     m.def(

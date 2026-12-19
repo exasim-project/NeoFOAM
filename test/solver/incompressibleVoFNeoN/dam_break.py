@@ -54,10 +54,10 @@ def sigma(value: float) -> Step:
     return patch("constant/transportProperties", sigma=value)
 
 
-def rel_l2_per_write_time(
-    neon: Run, native: Run, names: list[str], end_time: float
-) -> dict[float, dict[str, float]]:
-    """relL2 of every field in *names* at every write time after 0.
+def assert_fields_match_per_write_time(
+    neon: Run, native: Run, ceilings: dict[str, float], end_time: float, label: str
+) -> None:
+    """relL2 of every field in *ceilings* stays below its ceiling at every write time after 0.
 
     Both runs must have written the same times, the last one *end_time*.
     """
@@ -69,22 +69,14 @@ def rel_l2_per_write_time(
     assert abs(max(native_times) - end_time) <= 1e-12 * end_time, (
         f"the last write time is {max(native_times)}, not the end time {end_time}"
     )
-    measured: dict[float, dict[str, float]] = {}
+    exceeded = []
     for time in sorted(time for time in native_times if time > 0):
-        ours = read_internal_fields(neon.case.path, neon_times[time], names)
-        theirs = read_internal_fields(native.case.path, native_times[time], names)
-        measured[time] = {name: relative_l2_error(ours[name], theirs[name]) for name in names}
-        print(f"t = {time}: " + ", ".join(f"{n} {v:.3e}" for n, v in measured[time].items()))
-    return measured
-
-
-def above_ceilings(
-    measured: dict[float, dict[str, float]], ceilings: dict[str, float]
-) -> list[str]:
-    """Each relL2 above its ceiling; written as ``not <=`` so that a NaN is reported."""
-    return [
-        f"{name} at t={time}: {values[name]:.3e} > {ceiling:.1e}"
-        for time, values in measured.items()
-        for name, ceiling in ceilings.items()
-        if not values[name] <= ceiling
-    ]
+        ours = read_internal_fields(neon.case.path, neon_times[time], list(ceilings))
+        theirs = read_internal_fields(native.case.path, native_times[time], list(ceilings))
+        for name, ceiling in ceilings.items():
+            rel_l2 = relative_l2_error(ours[name], theirs[name])
+            print(f"t = {time}: {name} {rel_l2:.3e}")
+            # not <=, so that a NaN counts
+            if not rel_l2 <= ceiling:
+                exceeded.append(f"{name} at t={time}: {rel_l2:.3e} > {ceiling:.1e}")
+    assert not exceeded, f"{label} vs interFoam: " + "; ".join(exceeded)

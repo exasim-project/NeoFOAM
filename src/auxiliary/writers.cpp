@@ -64,7 +64,11 @@ void write(
     }
 }
 
-void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& mesh)
+void write(
+    const fvcc::VolumeField<NeoN::scalar>& volField,
+    const Foam::fvMesh& mesh,
+    const Foam::dimensionSet& dimensions
+)
 {
     // Prefer an already-registered OF field (preserves original BC types such as fixedValue/
     // zeroGradient). If the caller registered ofP/ofU in the mesh object registry (without
@@ -103,7 +107,7 @@ void write(const fvcc::VolumeField<NeoN::scalar>& volField, const Foam::fvMesh& 
             Foam::IOobject::NO_WRITE
         ),
         mesh,
-        Foam::dimensionedScalar(Foam::dimless, Foam::Zero)
+        Foam::dimensionedScalar(dimensions, Foam::Zero)
     );
     foamField.writeOpt(Foam::IOobject::AUTO_WRITE);
     foamField.rename(volField.name);

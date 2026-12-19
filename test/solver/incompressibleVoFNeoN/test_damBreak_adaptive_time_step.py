@@ -28,8 +28,7 @@ from .dam_break import (
     COMMON_ATMOSPHERE,
     DAM_BREAK,
     DIAGONAL_P_RGH,
-    above_ceilings,
-    rel_l2_per_write_time,
+    assert_fields_match_per_write_time,
     sigma,
 )
 
@@ -112,6 +111,5 @@ def test_adaptive_damBreak_fields_match_interFoam_within_the_solver_tolerance(
 ) -> None:
     executor, run = neon
 
-    rel_l2 = rel_l2_per_write_time(run, native, list(_CEILINGS), _END_TIME)
-    exceeded = above_ceilings(rel_l2, _CEILINGS)
-    assert not exceeded, f"damBreak adaptive/{executor}: " + "; ".join(exceeded)
+    label = f"damBreak adaptive/{executor}"
+    assert_fields_match_per_write_time(run, native, _CEILINGS, _END_TIME, label)
