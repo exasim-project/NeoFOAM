@@ -26,7 +26,13 @@ from neofoam.io import OF, BaseConfig, IOStrategy, mentions
 from ...configs import TransportPropertiesConfig
 from .advectionModel import ModelSpec, advectionModel
 
-__all__ = ["AdvectionSchemeConfig", "model_name", "select_advection_scheme", "select_from_case"]
+__all__ = [
+    "AdvectionSchemeConfig",
+    "model_name",
+    "scheme_name_from_case",
+    "select_advection_scheme",
+    "select_from_case",
+]
 
 _DEFAULT_SCHEME = "MULES"
 _ISO_ADVECTOR_SCHEME = "isoAdvector"
@@ -95,13 +101,21 @@ def _isoadvector_controls_present(fv_solution: Path) -> bool:
     return mentions(fv_solution, keys)
 
 
-def select_from_case(case_dir: str = ".") -> ModelSpec:
-    """Read ``advectionScheme`` from ``system/fvSolution`` and select the scheme.
+def scheme_name_from_case() -> str:
+    """The advection-scheme name the case in the working directory asks for.
 
-    An explicit ``advectionScheme`` key always wins; otherwise isoAdvector is
-    selected when the alpha field's ``solvers`` block carries isoAdvector controls
-    (see :data:`_ISO_ADVECTOR_DISCRIMINATOR_KEYS`), and MULES is the fallback.
+    Use it to resolve the name against your own family, as ``incompressibleVoFNeoN``
+    does, so a case selects the same scheme in both solvers; :func:`select_from_case`
+    is the alternative that also looks up the pybFoam spec.
+
+    An explicit ``advectionScheme`` key always wins; otherwise ``isoAdvector``
+    when the alpha field's ``solvers`` block carries isoAdvector controls (see
+    :data:`_ISO_ADVECTOR_DISCRIMINATOR_KEYS`), and ``MULES`` is the fallback.
     A missing/unreadable fvSolution is logged so the scheme never changes silently.
+
+    Example::
+
+        name = scheme_name_from_case()
     """
     fv_solution = Path("system/fvSolution")
     if not fv_solution.is_file():
@@ -109,10 +123,23 @@ def select_from_case(case_dir: str = ".") -> ModelSpec:
             f"select_from_case: cannot read system/fvSolution (no such file); "
             f"using advectionScheme '{_DEFAULT_SCHEME}'."
         )
-        return select_advection_scheme(_DEFAULT_SCHEME)
+        return _DEFAULT_SCHEME
     scheme = AdvectionSchemeConfig.load().advectionScheme
     if scheme is not None:
-        return select_advection_scheme(scheme)
+        return str(scheme)
     if _isoadvector_controls_present(fv_solution):
-        return select_advection_scheme(_ISO_ADVECTOR_SCHEME)
-    return select_advection_scheme(_DEFAULT_SCHEME)
+        return _ISO_ADVECTOR_SCHEME
+    return _DEFAULT_SCHEME
+
+
+def select_from_case(case_dir: str = ".") -> ModelSpec:
+    """Select the registered scheme :func:`scheme_name_from_case` names.
+
+    Use it for the pybFoam family; :func:`select_advection_scheme` is the alternative
+    when the name is already known. An unregistered name raises ``ValueError``.
+
+    Example::
+
+        spec = select_from_case()
+    """
+    return select_advection_scheme(scheme_name_from_case())
