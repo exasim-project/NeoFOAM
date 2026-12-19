@@ -6,6 +6,7 @@
 from collections.abc import Callable
 from typing import Annotated, Any, Optional
 
+from neofoam import telemetry
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.model import ModelSpec
@@ -26,6 +27,8 @@ from neofoam.neon_runtime import (
 )
 from neofoam.postprocess import PostProcessConfig, postProcess
 from neofoam.preprocess import SetFieldsConfig
+from neofoam.solver.incompressibleFluid.configs import TelemetryDictConfig
+from neofoam.solver.incompressibleFluid.incompressibleFluid import maybe_configure_telemetry
 from neofoam.solver.incompressibleFluidNeoN.models.field_writer import fieldWriter
 from neofoam.solver.incompressibleFluidNeoN.models.solution_loop import (
     SolutionLoopPredicate,
@@ -59,6 +62,7 @@ incompressibleVoFNeoN.config(TransportPropertiesConfig)
 incompressibleVoFNeoN.config(GravityConfig)
 incompressibleVoFNeoN.config(TurbulencePropertiesConfig)
 incompressibleVoFNeoN.config(SetFieldsConfig)
+incompressibleVoFNeoN.config(TelemetryDictConfig)  # opt-in tracing (controlDict subdict)
 # In-situ tables (system/postProcess.yaml); only the ``internal`` source works on NeoN
 # fields (see doc/reference/postprocessing.rst).
 incompressibleVoFNeoN.config(PostProcessConfig)
@@ -155,8 +159,14 @@ def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Con
     """
     ensure_neon_initialized(list(argv) if argv else ["incompressibleVoFNeoN"])
     with stdout_redirected_to(log_file):
-        solver = incompressibleVoFNeoN.instantiate(argv=argv or [])
-        ctx = solver.initialize()
-        solver.resolve_operations(ctx).run(ctx)
-        print("End")
-        return ctx
+        try:
+            # Before initialize(), so that the init is traced too.
+            maybe_configure_telemetry(service_name="incompressibleVoFNeoN")
+            with telemetry.span("solver.run"):
+                solver = incompressibleVoFNeoN.instantiate(argv=argv or [])
+                ctx = solver.initialize()
+                solver.resolve_operations(ctx).run(ctx)
+                print("End")
+            return ctx
+        finally:
+            telemetry.shutdown()
