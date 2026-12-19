@@ -28,7 +28,7 @@ from .vof_neon_cases import STATIONARY_DROPLET
 
 _END_TIME = "0.004"
 _SIGMA = 0.07
-_THICKNESS = 2e-4  # the one-cell z extent of the blockMeshDict
+_THICKNESS = 2e-4  # the one-cell z extent
 _CENTRE = np.array([0.004, 0.004])
 
 # The droplet's Laplace pressure may fall short of sigma/R by interFoam's -14.7% and some.
