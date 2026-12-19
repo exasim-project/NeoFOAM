@@ -35,7 +35,7 @@ Operator notes:
   ``add_consistent_flux_correction`` the same way ``fvc::snGrad`` reads it,
   without disturbing the schemes every other op shares. Applied to a zeroed
   ``phiHbyA``, so the result is the correction term alone.
-- the buoyancy helpers (``sn_grad``, ``mag_sf``, ``create_gh``/``create_ghf``,
+- the buoyancy helpers (``sn_grad``, ``mag_sf``, ``create_gh``/``create_ghf``, ``FrameGravity``,
   ``constrain_pressure``, ``update_velocity_buoyant``) answer with internal faces
   followed by the boundary faces; ``snGrad`` swaps a copy of the mapped dictionary
   with the requested ``snGradSchemes/default`` into the runtime for the one call,
@@ -110,6 +110,7 @@ def serve(executor: str) -> None:
         "phi": nfb.create_phi(rt, "U"),
     }
     n_cells = fields["T"].size()
+    frame_gravity = nfb.FrameGravity(rt)
     volumes = _to_numpy(rt.nf_mesh.cell_volumes)
 
     def reload_field(name: str, reader: Callable[[], Any]) -> None:
@@ -325,6 +326,10 @@ def serve(executor: str) -> None:
         result = _to_numpy(nfb.residual(eqn.linear_system(), values))
         return (result.T / volumes).T
 
+    def frame_gravity_at(t: str) -> Any:
+        frame_gravity.update(float(t))
+        return frame_gravity
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -358,6 +363,8 @@ def serve(executor: str) -> None:
             ]
         ),
         ("ghf", ()): lambda s, d: _surface(nfb.create_ghf(rt)),
+        ("frameGravity.gh", ()): lambda s, d: _surface(frame_gravity_at(s).gh),
+        ("frameGravity.ghf", ()): lambda s, d: _surface(frame_gravity_at(s).ghf),
         ("constrainPressure", ("p_rgh", "U", "rAU", "T")): lambda s, d: constrain_pressure(),
         ("constrainPressure.foreignMesh", ("p_rgh", "U", "rAU")): lambda s, d: (
             constrain_pressure_foreign_mesh()

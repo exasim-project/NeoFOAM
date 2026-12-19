@@ -40,8 +40,10 @@ from neofoam.solver.incompressibleVoF.configs import (
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 
+from .configs import FrameAccelerationConfig
 from .create_fields import core_model, create_init
 from .models.alpha_advection import advectionModelNeoN
+from .models.frame_acceleration import frameAcceleration
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
 from .models.time_step import adaptiveTimeStepNeoN, report_courant_numbers
 
@@ -60,6 +62,7 @@ incompressibleVoFNeoN.config(SetFieldsConfig)
 # In-situ tables (system/postProcess.yaml); only the ``internal`` source works on NeoN
 # fields (see doc/reference/postprocessing.rst).
 incompressibleVoFNeoN.config(PostProcessConfig)
+incompressibleVoFNeoN.config(FrameAccelerationConfig)  # optional file
 
 incompressibleVoFNeoN.models(advectionModelNeoN, required=True)
 incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
@@ -90,9 +93,10 @@ def initialize(self: Any, init: Annotated[StagedInitRunner, Depends(create_init)
 def execution_graph(
     self: Any, ctx: Context, domain_name: Optional[str] = None
 ) -> tuple[StepBuilder, Operations]:
-    """The time loop: old times, alpha, momentum, continuity, write, post-process."""
+    """The time loop: old times, frame, alpha, momentum, continuity, write, post-process."""
     _ = domain_name
     core_models = self.state.core_models
+    optional_models = {model.name: model for model in self.state.optional_models}
 
     def operations_of(*specs: ModelSpec) -> Operations:
         return Operations(core_model(core_models, *specs).operations)
@@ -110,7 +114,7 @@ def execution_graph(
     )
     with builder.loop(time_loop_op) as time_builder:
         # setDeltaT.H prints the step only when it adjusts it.
-        if any(model.name == adaptiveTimeStepNeoN.name for model in self.state.optional_models):
+        if adaptiveTimeStepNeoN.name in optional_models:
             time_builder.step(loop_ops["set_time_step"])
             time_builder.step(_step(_report_time_step, "report_time_step"))
         else:
@@ -120,6 +124,9 @@ def execution_graph(
         # The start of the step, as in the single-phase solvers: up to momentum nothing writes
         # U or phi or reads their old times, and alpha_advection writes rho.
         time_builder.step(pimple_ops["rotate_old_times"])
+        if frameAcceleration.name in optional_models:
+            frame_ops = Operations(optional_models[frameAcceleration.name].operations)
+            time_builder.step(frame_ops["move_frame"])
         time_builder.step(alpha_ops["alpha_advection"])
         time_builder.step(pimple_ops["momentum"])
         time_builder.step(pimple_ops["continuity"])
@@ -134,8 +141,8 @@ def run(argv: Optional[list[str]] = None, log_file: Optional[Any] = None) -> Con
     """Run one incompressibleVoFNeoN simulation in the working directory; return the Context.
 
     Use it for laminar MULES cases with a fixed or adaptive deltaT and constant surface
-    tension on Serial, CPU or GPU; ``neofoam.solver.incompressibleVoF`` runs the other
-    cases on pybFoam.
+    tension, open or closed, optionally in an accelerating frame, on Serial, CPU or GPU;
+    ``neofoam.solver.incompressibleVoF`` runs the other cases on pybFoam.
 
     Kokkos can be initialized once per process, so run one case per process. With
     ``log_file``, fd 1 is redirected to it for the duration of the solve. Boundary conditions

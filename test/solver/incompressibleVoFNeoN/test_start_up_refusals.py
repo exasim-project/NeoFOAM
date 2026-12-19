@@ -15,7 +15,7 @@ from _helpers import run_solver
 from _templates.control import run_for
 
 from neofoam.fields.bc import FixedFluxPressureBC
-from neofoam.tooling.casebuild import Pipeline, empty, field, patch
+from neofoam.tooling.casebuild import Pipeline, empty, field, patch, write
 
 from .dam_break import DAM_BREAK
 
@@ -35,6 +35,13 @@ REFUSED: dict[str, tuple[Pipeline, str]] = {
         | field("p_rgh", bc={"atmosphere": FixedFluxPressureBC(value=0.0)})
         | patch("system/fvSolution", {"PIMPLE.pRefCell": 0, "PIMPLE.pRefValue": 0}),
         "{'atmosphere': 'pressureInletOutletVelocity'}; interFoam's adjustPhi",
+    ),
+    # The file switches the frame on; one OpenFOAM cannot read must not keep g silently.
+    "unreadable_frame_acceleration": (
+        empty()
+        | write("constant/frameAcceleration", {"acceleration": "constant (0 0 0)"})
+        | patch("constant/frameAcceleration", {"FoamFile.class": "volScalarField"}),
+        "while reading object frameAcceleration",
     ),
 }
 
