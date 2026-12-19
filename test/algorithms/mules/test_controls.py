@@ -74,21 +74,27 @@ ACCEPTED: dict[str, tuple[Pipeline | Step, dict[str, float]]] = {
     **{f"MULESCorr_{on}": (alpha_controls(MULESCorr=on), {}) for on in ("y", "t", "on", "true")},
 }
 
-INCOMPLETE: dict[str, tuple[Step, type[Exception], str]] = {
-    "nAlphaCorr_missing": (_without("nAlphaCorr"), ValueError, "nAlphaCorr"),
+#: The edits, the phase read, and the error, which names the entry.
+REFUSED: dict[str, tuple[Pipeline | Step, str, type[Exception], str]] = {
+    "nAlphaCorr_missing": (_without("nAlphaCorr"), "alpha.water", ValueError, "nAlphaCorr"),
     "nAlphaSubCycles_missing": (
         _without("nAlphaSubCycles"),
+        "alpha.water",
         ValueError,
         "nAlphaSubCycles",
     ),
-    "cAlpha_missing": (_without("cAlpha"), ValueError, "cAlpha"),
-    "alpha_dict_missing": (patch("system/fvSolution", remove=[_ALPHA]), KeyError, "alpha.water"),
-}
-
-# alphaEqn.H's isotropic and shear compression, which the alpha equation does not implement.
-UNSUPPORTED: dict[str, Step] = {
-    "icAlpha": alpha_controls(icAlpha=0.5),
-    "scAlpha": alpha_controls(scAlpha=0.5),
+    "cAlpha_missing": (_without("cAlpha"), "alpha.water", ValueError, "cAlpha"),
+    "alpha_dict_missing": (
+        patch("system/fvSolution", remove=[_ALPHA]),
+        "alpha.water",
+        KeyError,
+        "alpha.water",
+    ),
+    # "alpha.water.*" does not answer for another phase.
+    "other_phase": (empty(), "alpha.oil", KeyError, "alpha.oil"),
+    # alphaEqn.H's isotropic and shear compression, which the alpha equation does not implement.
+    "icAlpha": (alpha_controls(icAlpha=0.5), "alpha.water", NotImplementedError, "icAlpha"),
+    "scAlpha": (alpha_controls(scAlpha=0.5), "alpha.water", NotImplementedError, "scAlpha"),
 }
 
 
@@ -106,27 +112,13 @@ def test_read_mules_alpha_controls_returns_the_case_controls(name: str, tmp_path
     assert {key: getattr(controls, key) for key in _DAMBREAK} == {**_DAMBREAK, **changed}
 
 
-@pytest.mark.parametrize("name", list(INCOMPLETE))
-def test_read_mules_alpha_controls_refuses_an_incomplete_dict(name: str, tmp_path: Path) -> None:
-    edits, error, entry = INCOMPLETE[name]
+@pytest.mark.parametrize("name", list(REFUSED))
+def test_read_mules_alpha_controls_refuses_an_unusable_dict(name: str, tmp_path: Path) -> None:
+    edits, phase, error, entry = REFUSED[name]
     case = _case_with(edits, tmp_path)
 
     with pytest.raises(error, match=entry):
-        read_mules_alpha_controls("alpha.water", case)
-
-
-@pytest.mark.parametrize("name", list(UNSUPPORTED))
-def test_read_mules_alpha_controls_refuses_extra_compression(name: str, tmp_path: Path) -> None:
-    case = _case_with(UNSUPPORTED[name], tmp_path)
-
-    with pytest.raises(NotImplementedError, match=name):
-        read_mules_alpha_controls("alpha.water", case)
-
-
-def test_read_mules_alpha_controls_refuses_a_phase_without_a_solver_dict() -> None:
-    """``"alpha.water.*"`` does not answer for another phase."""
-    with pytest.raises(KeyError, match="alpha.oil"):
-        read_mules_alpha_controls("alpha.oil", _DAM_BREAK)
+        read_mules_alpha_controls(phase, case)
 
 
 def test_declared_controls_load_from_the_regex_key() -> None:
@@ -152,33 +144,26 @@ def test_declared_controls_validate_their_own_dump() -> None:
     assert revalidated == loaded
 
 
+# alpha_ddt_off_centring's scheme name and coefficient, nAlphaSubCycles, and whether the first
+# time step is over.
 @pytest.mark.parametrize(
-    "scheme_name, scheme_coefficient, n_alpha_sub_cycles, after_first_time_step, expected",
+    "arguments, expected",
     [
-        pytest.param("Euler", 0.0, 1, True, 0.0, id="Euler"),
-        pytest.param("localEuler", 0.0, 1, True, 0.0, id="localEuler"),
+        pytest.param(("Euler", 0.0, 1, True), 0.0, id="Euler"),
+        pytest.param(("localEuler", 0.0, 1, True), 0.0, id="localEuler"),
         # An Euler ddt(alpha) is never off-centred, so sub-cycling it is fine.
-        pytest.param("Euler", 0.0, 4, True, 0.0, id="Euler_sub_cycled"),
-        pytest.param("CrankNicolson", 0.5, 1, True, 0.5, id="CrankNicolson"),
-        pytest.param("CrankNicolson", 0.9, 1, True, 0.9, id="CrankNicolson_0_9"),
+        pytest.param(("Euler", 0.0, 4, True), 0.0, id="Euler_sub_cycled"),
+        pytest.param(("CrankNicolson", 0.5, 1, True), 0.5, id="CrankNicolson"),
+        pytest.param(("CrankNicolson", 0.9, 1, True), 0.9, id="CrankNicolson_0_9"),
         # No old-time alpha flux to off-centre against yet.
-        pytest.param("CrankNicolson", 0.5, 1, False, 0.0, id="CrankNicolson_first_step"),
+        pytest.param(("CrankNicolson", 0.5, 1, False), 0.0, id="CrankNicolson_first_step"),
     ],
 )
 def test_alpha_ddt_off_centring_of_a_supported_scheme(
-    scheme_name: str,
-    scheme_coefficient: float,
-    n_alpha_sub_cycles: int,
-    after_first_time_step: bool,
-    expected: float,
+    arguments: tuple[str, float, int, bool], expected: float
 ) -> None:
     """ocCoeff is the scheme's coefficient only once Crank-Nicolson has started."""
-    assert (
-        alpha_ddt_off_centring(
-            scheme_name, scheme_coefficient, n_alpha_sub_cycles, after_first_time_step
-        )
-        == expected
-    )
+    assert alpha_ddt_off_centring(*arguments) == expected
 
 
 @pytest.mark.parametrize(
