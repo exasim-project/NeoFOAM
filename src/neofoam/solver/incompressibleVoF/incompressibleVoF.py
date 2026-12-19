@@ -16,7 +16,7 @@ they read the Foam::Time that ``create_time_mesh`` routes onto
 
 import os
 import sys
-from typing import Annotated, Any, Optional, Protocol
+from typing import Annotated, Any, Optional, Protocol, cast
 
 import pybFoam as pyf
 from pybFoam import (
@@ -250,14 +250,14 @@ def set_time_step(
     # runTimeModifiable handling of adjustTimeStep/maxCo/maxAlphaCo/maxDeltaT
     # (Time.controlDict() is not bound, so the file is read directly), hence a
     # fresh config per step rather than one frozen into the runtime config;
-    # ``validate=False`` falls back to the interFoam default for absent keys.
-    ctrl_dict = ControlDictConfig.load(validate=False)
+    # validated, so a missing maxAlphaCo fails as alphaCourantNo.H does.
+    ctrl_dict = ControlDictConfig.load()
 
     if not ctrl_dict.adjustTimeStep:
         return
 
     max_co = float(ctrl_dict.maxCo)
-    max_alpha_co = float(ctrl_dict.maxAlphaCo)
+    max_alpha_co = cast(float, ctrl_dict.maxAlphaCo)
     max_delta_t = float(ctrl_dict.maxDeltaT)
 
     # setInitialDeltaT.H runs once before the loop, so it precedes the setDeltaT.H

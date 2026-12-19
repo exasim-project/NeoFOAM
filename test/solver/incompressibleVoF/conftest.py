@@ -29,6 +29,8 @@ pipeline of them, composed onto a template:
   gravity) so the mesh *selection* goes through ``dynamicFvMesh::New``
   (``test_dynamic_mesh.py``), with the ``correctPhi`` switch the moving tests
   fork on;
+* :data:`RESTART_UF` — a stored ``0/Uf``, layered on :func:`moving`, so the face
+  velocity is read rather than interpolated (``test_dynamic_mesh.py``);
 * :data:`DIVERGENT` — an inlet that feeds half of what the interior carries, so
   ``createPhi(U)`` is *not* divergence-free and ``initCorrectPhi.H`` has
   something to do (``test_flux_correction.py``);
@@ -72,6 +74,7 @@ from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
 from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import (
+    CalculatedBC,
     FixedFluxPressureBC,
     FixedValueBC,
     GenericBC,
@@ -83,6 +86,7 @@ from neofoam.fields.bc import (
 from neofoam.postprocess import Box
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
+    SURFACE,
     Dim,
     Patch,
     Pipeline,
@@ -312,6 +316,18 @@ HREF = write(
     },
 )
 
+#: A face velocity no ``fvc::interpolate(U)`` of the moving case's still fluid gives,
+#: so reading ``0/Uf`` is observable.
+STORED_UF = (7.0, 0.0, 0.0)
+
+RESTART_UF = field(
+    "Uf",
+    kind=SURFACE,
+    dimensions=Dim.VELOCITY,
+    internal=STORED_UF,
+    bc={"inlet": CalculatedBC(value=STORED_UF), "walls": CalculatedBC(value=STORED_UF)},
+)
+
 #: The inlet supplies half of what the interior carries, so the flux createPhi(U)
 #: builds does not close cell-wise: div(phi) is 4 1/s in the first cell and the
 #: row carries twice the mass it is fed. This is what initCorrectPhi.H exists to fix.
@@ -434,6 +450,12 @@ def vof_four_cell_channel_href(tmp_path_factory: pytest.TempPathFactory) -> Buil
 def vof_four_cell_channel_moving(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
     """The moving case (has a ``constant/dynamicMeshDict``), through the pipeline."""
     return _run_pipeline(tmp_path_factory, "vofFourCellChannelMoving", moving())
+
+
+@pytest.fixture(scope="session")
+def vof_four_cell_channel_restart_uf(tmp_path_factory: pytest.TempPathFactory) -> BuiltCase:
+    """The moving case with :data:`RESTART_UF` (a stored ``0/Uf``), through the pipeline."""
+    return _run_pipeline(tmp_path_factory, "vofFourCellChannelRestartUf", moving() | RESTART_UF)
 
 
 @pytest.fixture(scope="session")

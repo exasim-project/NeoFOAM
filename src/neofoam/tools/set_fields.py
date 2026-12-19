@@ -69,21 +69,34 @@ def _is_restart(case_dir: Path, start: str) -> bool:
     return False
 
 
+def skips_restart(mesh: Any, tool: str) -> bool:
+    """Whether the run continues an earlier one, so ``tool`` must leave its fields alone.
+
+    Use it first in a tool that writes the start time's fields. Reads the directory
+    listing of the working directory and logs a warning when it answers true::
+
+        if skips_restart(mesh, "setFields"):
+            return mesh
+    """
+    start = str(mesh.time().timeName())
+    if not _is_restart(Path("."), start):
+        return False
+    logger.warning(
+        "preprocess.%s: skipped — the run starts at %s, which is not the case's earliest "
+        "time directory, so this is a restart and the fields are left as they are",
+        tool,
+        start,
+    )
+    return True
+
+
 @setFieldsTool.build
 def _build_set_fields(cfg: SetFieldsStep) -> list[InitStep]:
     def run(ctx: dict[str, Any]) -> Any:
         mesh = ctx["_prev_mesh"]
-        case_dir = Path(".")
-        time = mesh.time()
-        if _is_restart(case_dir, str(time.timeName())):
-            logger.warning(
-                "preprocess.setFields: skipped — the run starts at %s, which is not the "
-                "case's earliest time directory, so this is a restart and the fields are "
-                "left as they are",
-                time.timeName(),
-            )
+        if skips_restart(mesh, "setFields"):
             return mesh
-        setup = set_fields_for_case(case_dir)
+        setup = set_fields_for_case(Path("."))
         try:
             apply_set_fields(mesh, setup.defaults, setup.regions)
         except (ValueError, TypeError):

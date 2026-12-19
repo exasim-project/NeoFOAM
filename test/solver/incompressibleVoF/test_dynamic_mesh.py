@@ -39,7 +39,7 @@ from _helpers import run_worker
 
 from neofoam.tooling.casebuild import block_mesh
 
-from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
+from .conftest import STORED_UF, VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
 
 _HERE = Path(__file__).parent
 _WORKER = _HERE / "_dynamic_mesh_worker.py"
@@ -78,6 +78,35 @@ def test_the_dynamicMeshDict_decides_the_mesh_class_and_the_face_velocity(
     assert built.result["mesh_type"] == expected_type
     assert built.result["mesh_dynamic"] is expected_dynamic
     assert built.result["Uf"] == expected_Uf
+
+
+def test_the_face_velocity_is_read_from_the_start_time(
+    vof_four_cell_channel_restart_uf: BuiltCase,
+) -> None:
+    # ``RESTART_UF`` stores Uf = (7 0 0), which no fvc::interpolate(U) of the moving
+    # case's still fluid gives.
+    built = vof_four_cell_channel_restart_uf
+
+    faces = np.asarray(built.result["Uf_internal"])
+
+    np.testing.assert_allclose(
+        faces,
+        np.tile(STORED_UF, (built.result["n_internal_faces"], 1)),
+        rtol=0,
+        atol=0,
+        err_msg="vof_four_cell_channel moving + RESTART_UF: Uf was not read from 0/Uf",
+    )
+
+
+def test_the_face_velocity_is_written_with_the_fields(
+    vof_four_cell_channel_restart_uf: BuiltCase,
+) -> None:
+    # The worker writes the AUTO_WRITE fields one step on, into a time directory of its own.
+    built = vof_four_cell_channel_restart_uf
+
+    written = built.case / built.result["written_time"] / "Uf"
+
+    assert written.is_file()
 
 
 # --- createDyMControls.H defaults -----------------------------------------
