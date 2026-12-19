@@ -105,21 +105,24 @@ def _field_aliases(section: type[BaseModel]) -> list[str]:
     return [_alias(name, info) for name, info in section.model_fields.items()]
 
 
-def _to_python(foam_dict: Any, section: Optional[type[BaseModel]] = None) -> dict[str, Any]:
+def _to_python(
+    foam_dict: Any, section: Optional[type[BaseModel]] = None, *, patterns: bool = False
+) -> dict[str, Any]:
     """Convert a dictionary into a plain ``dict`` of typed leaves and sub-dicts.
 
     Only literal entries are taken: a regex entry such as ``"(U|k)"`` is no key of
-    the result. A key a field of ``section`` is read from that no literal entry
-    spells is read through OpenFOAM's own matching, so ``"(U|k)"`` gives ``U`` when
-    ``section`` declares it. Nested sections declared as models resolve their keys
-    the same way.
+    the result, except in ``boundaryField``, whose patch names no schema declares.
+    A key a field of ``section`` is read from that no literal entry spells is read
+    through OpenFOAM's own matching, so ``"(U|k)"`` gives ``U`` when ``section``
+    declares it. Nested sections declared as models resolve their keys the same way.
     """
     if not isinstance(foam_dict, Dictionary):
         foam_dict = Dictionary(foam_dict)  # callers on develop pass a pybFoam dictionary
-    out: dict[str, Any] = {}
-    for key in foam_dict._backend.keys():
-        if not _is_pattern(key):
-            out[key] = _entry(foam_dict, key, section)
+    out = {
+        key: _entry(foam_dict, key, section)
+        for key in foam_dict._backend.keys()
+        if patterns or not _is_pattern(key)
+    }
     if section is None:
         return out
     for key in _field_aliases(section):
@@ -132,7 +135,7 @@ def _entry(foam_dict: Dictionary, key: str, section: Optional[type[BaseModel]]) 
     """One leaf as pybFoam types it, or a sub-dict converted with its declared section model."""
     value = foam_dict[key]
     if isinstance(value, Dictionary):
-        return _to_python(value, _section_model(section, key))
+        return _to_python(value, _section_model(section, key), patterns=key == "boundaryField")
     # The field type validates the value: no text round trip, so ``2.0`` reaches an int as 2.0.
     return value
 

@@ -51,6 +51,15 @@ def test_save_leaves_an_untouched_file_unchanged(tmp_path: Path, case: Path, con
     assert path.read_bytes() == before
 
 
+def test_load_keeps_a_pattern_patch() -> None:
+    field = _config_class("UFieldConfig").load(case_dir=_CASES / "pattern_boundary")
+
+    assert {name: patch.type for name, patch in field.boundaryField.items()} == {
+        "inlet": "fixedValue",
+        '".*"': "noSlip",
+    }
+
+
 def test_save_keeps_a_pattern_patch_beside_an_edit(tmp_path: Path) -> None:
     case_dir = Path(shutil.copytree(_CASES / "pattern_boundary", tmp_path / "case"))
     field = _config_class("UFieldConfig").load(case_dir=case_dir)
