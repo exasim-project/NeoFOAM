@@ -41,9 +41,9 @@ _WATER_COLUMN = Box(min=(0.0, 0.0, -1.0), max=(0.1461, 0.292, 1.0))
 
 #: ``cases/damBreak``, the interFoam tutorial with its macros spelled out and its controlDict
 #: (without the sampling function object), run to 0.05 s: about seven adaptive steps of the
-#: collapsing column, written once at the end. Its fields are the tutorial's ``0.orig``, the
-#: water column set as its ``setFieldsDict`` does.
-DAM_BREAK = (
+#: collapsing column, written once at the end. Unmeshed, for a test that reads its
+#: dictionaries only.
+DAM_BREAK_DICTS = (
     from_template(Path(__file__).parent / "cases" / "damBreak")
     | write(
         "system/controlDict",
@@ -59,6 +59,12 @@ DAM_BREAK = (
         },
     )
     | run_for(0.05)
+)
+
+#: :data:`DAM_BREAK_DICTS` meshed. Its fields are the tutorial's ``0.orig``, the water column
+#: set as its ``setFieldsDict`` does.
+DAM_BREAK = (
+    DAM_BREAK_DICTS
     | block_mesh()
     | field(
         "alpha.water",

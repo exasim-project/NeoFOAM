@@ -181,7 +181,11 @@ void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& me
     foamField.write();
 }
 
-void write(const fvcc::SurfaceField<NeoN::scalar>& surfField, const Foam::fvMesh& mesh)
+void write(
+    const fvcc::SurfaceField<NeoN::scalar>& surfField,
+    const Foam::fvMesh& mesh,
+    const Foam::dimensionSet& dimensions
+)
 {
     Foam::surfaceScalarField foamField(
         Foam::IOobject(
@@ -192,7 +196,7 @@ void write(const fvcc::SurfaceField<NeoN::scalar>& surfField, const Foam::fvMesh
             Foam::IOobject::AUTO_WRITE
         ),
         mesh,
-        Foam::dimensionedScalar(Foam::dimless, Foam::Zero)
+        Foam::dimensionedScalar(dimensions, Foam::Zero)
     );
     // split storage: internalVector() is nInternalFaces; primitiveFieldRef() is the same size
     detail::copyImpl(surfField.internalVector(), foamField.primitiveFieldRef());
