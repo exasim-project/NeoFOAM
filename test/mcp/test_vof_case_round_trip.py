@@ -18,8 +18,6 @@ from solver.incompressibleVoF.dam_break import DAM_BREAK
 from neofoam.framework.solver.registry import resolve_solver
 from neofoam.mcp import tools
 
-SOLVERS = ["incompressibleVoF", "incompressibleVoFNeoN"]
-
 
 def _lost_settings(before: Any, after: Any, path: str = "") -> list[str]:
     """The paths of the leaves of ``before`` that ``after`` lacks or holds another value at."""
@@ -34,26 +32,30 @@ def _lost_settings(before: Any, after: Any, path: str = "") -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("solver_name", SOLVERS)
-def test_save_case_keeps_every_loaded_setting(solver_name: str, tmp_path: Path) -> None:
-    solver = resolve_solver(solver_name)
-    source = DAM_BREAK.build_at(tmp_path / "source").path
+@pytest.fixture(scope="module", params=["incompressibleVoF", "incompressibleVoFNeoN"])
+def round_trip(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[Any, Path, Path]:
+    """The solver, its damBreak and what save_case writes of the loaded case."""
+    solver = resolve_solver(request.param)
+    work_dir = tmp_path_factory.mktemp(request.param)
+    source, saved = DAM_BREAK.build_at(work_dir / "source").path, work_dir / "saved"
     loaded = tools.load_case(solver, str(source)).values
-
-    tools.save_case(solver, loaded, str(tmp_path / "saved"), source_dir=str(source))
-
-    reloaded = tools.load_case(solver, str(tmp_path / "saved")).values
-    assert _lost_settings(loaded, reloaded) == []
+    tools.save_case(solver, loaded, str(saved), source_dir=str(source))
+    return solver, source, saved
 
 
-@pytest.mark.parametrize("solver_name", SOLVERS)
-def test_save_case_adds_no_validation_finding(solver_name: str, tmp_path: Path) -> None:
-    solver = resolve_solver(solver_name)
-    source = DAM_BREAK.build_at(tmp_path / "source").path
-    loaded = tools.load_case(solver, str(source)).values
+def test_save_case_keeps_every_loaded_setting(round_trip: tuple[Any, Path, Path]) -> None:
+    solver, source, saved = round_trip
 
-    tools.save_case(solver, loaded, str(tmp_path / "saved"), source_dir=str(source))
+    before, after = (tools.load_case(solver, str(case)).values for case in (source, saved))
 
-    source_findings = tools.validate_case(solver, str(source)).findings
-    saved_findings = tools.validate_case(solver, str(tmp_path / "saved")).findings
-    assert [finding for finding in saved_findings if finding not in source_findings] == []
+    assert _lost_settings(before, after) == []
+
+
+def test_save_case_adds_no_validation_finding(round_trip: tuple[Any, Path, Path]) -> None:
+    solver, source, saved = round_trip
+
+    before, after = (tools.validate_case(solver, str(case)).findings for case in (source, saved))
+
+    assert [finding for finding in after if finding not in before] == []
