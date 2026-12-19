@@ -57,6 +57,9 @@ from _serve import Op, serve_ops
 from schemes import div_scheme, grad_key
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.algorithms.pressure_reference import PressureReference
+from neofoam.algorithms.pressure_velocity.neon import p_rgh_equation
+from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 
 
 def _is_number(token: str) -> bool:
@@ -90,6 +93,7 @@ def serve(executor: str) -> None:
     run_time = pyf.Time(arg_list)
     rt = nfb.create_adapter_run_time(run_time, executor)
     fv_schemes = nfb.map_fv_schemes(rt.fv_schemes_dict)
+    build_neon_solver_settings(rt.fv_solution_dict.subDict("solvers"), ("T",))
 
     def read_diffusivity(name: str) -> Any:
         """``name`` interpolated linearly to the faces, as fvc.laplacian does with it."""
@@ -330,6 +334,14 @@ def serve(executor: str) -> None:
         frame_gravity.update(float(t))
         return frame_gravity
 
+    def solve_closed_box(reference_cell: str) -> np.ndarray:
+        """T solved by ``p_rgh_equation`` without a flux, pinned in ``reference_cell``."""
+        psi = nfb.read_scalar_volume_field(rt, "T")
+        no_flux = nfb.create_uniform_surface_field(rt, "phiHbyA", 0.0)
+        reference = PressureReference(cell=int(reference_cell), value=0.0, needs_ref=True)
+        p_rgh_equation(psi, fields["Gamma"], no_flux, rt, reference).solve()
+        return _to_numpy(psi.internal_vector())
+
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
         return _to_numpy(interp.interpolate(fields["T"]).internal_vector())
@@ -389,6 +401,7 @@ def serve(executor: str) -> None:
         ("exp.grad", ("T",)): lambda s, d: explicit_vector(nn.exp.grad(fields["T"]), fv_schemes),
         ("evaluate", ("T",)): lambda s, d: evaluate_sum("T", s),
         ("evaluate", ("U",)): lambda s, d: evaluate_sum("U", s),
+        ("p_rghEquation", ("T",)): lambda s, d: solve_closed_box(s),
         ("residual", ("T",)): lambda s, d: system_residual("T", s),
         ("residual", ("U",)): lambda s, d: system_residual("U", s),
         ("exp.gradTensor", ("U",)): lambda s, d: grad_tensor(s, "U"),

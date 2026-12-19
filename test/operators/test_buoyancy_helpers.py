@@ -18,6 +18,10 @@ flux(U)*interpolate(T)`` stands in for the buoyancy flux; with a seeded ``U`` th
 every wall it differs from ``Sf & U`` there, so the gradient it sets is nonzero on every
 wall face.
 
+``p_rgh_equation`` is solved in a closed box without a flux, with T as the unknown: the
+solution is uniform, at the value its reference cell started with. Unpinned, the level would
+be the linear solver's choice.
+
 ``nfb.FrameGravity`` is the same head for g - a(t), with a(t) the ``table`` of
 ``cases/common/constant/frameAcceleration``. The worker moves one object through the times,
 so a value kept from an earlier one fails. The effective g and ghRef per time are written
@@ -194,3 +198,14 @@ def test_update_velocity_buoyant_matches_openfoam(mesh: str, executor: str) -> N
         atol=1e-12 * np.abs(expected).max(),
         err_msg=f"{mesh}: U + rAU*reconstruct(phi/rAUf)",
     )
+
+
+@pytest.mark.parametrize("executor", EXECUTORS)
+def test_p_rgh_equation_keeps_the_value_of_the_reference_cell(executor: str) -> None:
+    T = simulation("cartesian_nx5", executor).field("T")
+    start = 1.0 + np.arange(len(np.asarray(T)))
+    T[:] = start
+
+    result = nb.buoyancy.p_rgh_equation(T, reference_cell=3)
+
+    np.testing.assert_allclose(result, np.full_like(start, start[3]), rtol=1e-9)

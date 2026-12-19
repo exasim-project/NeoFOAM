@@ -279,6 +279,10 @@ class NeonBuoyancy:
         """``FrameGravity``'s ``gh`` or ``ghf`` moved to ``t``, then the boundary faces."""
         return POOL.neon_worker(case, executor).evaluate(f"frameGravity.{head}", (), repr(t))
 
+    def p_rgh_equation(self, field: "Field", reference_cell: int) -> np.ndarray:
+        """``field`` solved by ``p_rgh_equation`` without a flux, pinned in ``reference_cell``."""
+        return _neon_worker(field).evaluate("p_rghEquation", (field.name,), str(reference_cell))
+
     def constrain_pressure(
         self, p_rgh: "Field", u: "Field", rau: "Field", t: "Field"
     ) -> np.ndarray:
