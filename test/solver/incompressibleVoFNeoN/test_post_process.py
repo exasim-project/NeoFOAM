@@ -34,7 +34,7 @@ from .vof_neon_cases import STATIONARY_DROPLET
 
 _CASES = Path(__file__).parent / "cases"
 
-#: ``cases/stationaryDroplet/system/blockMeshDict``: 8 mm x 8 mm x 0.2 mm in 40 x 40 x 1 cells.
+#: ``STATIONARY_DROPLET``: 8 mm x 8 mm x 0.2 mm in 40 x 40 x 1 cells.
 _CELL_VOLUME = 8e-3 / 40 * 8e-3 / 40 * 2e-4
 
 #: Three steps of the case's ``deltaT 2e-5``.

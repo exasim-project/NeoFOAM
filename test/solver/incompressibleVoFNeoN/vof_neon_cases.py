@@ -3,16 +3,15 @@
 
 """The stationary droplet: damBreak's dictionaries on a mesh and fields of its own."""
 
-from pathlib import Path
-
 from _templates.control import CONTROL
 
 from neofoam.fields.bc import FixedFluxPressureBC, FixedValueBC, NoSlipBC, ZeroGradientBC
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     Dim,
+    Patch,
     block_mesh,
-    copy,
+    box,
     field,
     patch,
     run,
@@ -21,8 +20,6 @@ from neofoam.tooling.casebuild import (
 
 from ..incompressibleVoF.dam_break import DAM_BREAK_DICTS
 from .dam_break import DIAGONAL_P_RGH
-
-_CASES = Path(__file__).parent / "cases"
 
 _PRESSURE = Dim(mass=1, length=-1, time=-2)
 
@@ -55,18 +52,37 @@ _TIGHT_P_RGH = (
     )
 )
 
-#: ``cases/stationaryDroplet``, meshed: a 2 mm water cylinder at the centre of an 8 mm box
-#: without gravity, cut exactly by ``setAlphaField``; the top is the open ``atmosphere``, with
-#: the patch types NeoN and OpenFOAM evaluate alike.
+#: A 2 mm water cylinder at the centre of an 8 mm box, 40 x 40 cells, without gravity, cut
+#: exactly by ``setAlphaField``; the top is the open ``atmosphere``, with the patch types NeoN
+#: and OpenFOAM evaluate alike.
 STATIONARY_DROPLET = (
     _TIGHT_P_RGH
-    | copy(_CASES / "stationaryDroplet", ".")
     | patch("constant/g", value="(0 0 0)")
     | write(
         "system/controlDict",
         _FIXED_STEP | {"endTime": 0.004, "deltaT": 2e-5, "writeInterval": 0.004},
     )
-    | block_mesh()
+    | write(
+        "system/setAlphaFieldDict",
+        {
+            "field": "alpha.water",
+            "type": "cylinder",
+            "radius": 0.002,
+            "origin": "(0.004 0.004 0)",
+            "direction": "(0 0 1)",
+        },
+    )
+    | block_mesh(
+        box(
+            n=(40, 40, 1),
+            dims=(8e-3, 8e-3, 2e-4),
+            patches={
+                "walls": Patch("xMin", "xMax", "yMin", type="wall"),
+                "atmosphere": Patch("yMax"),
+                "frontAndBack": Patch("zMin", "zMax", type="empty"),
+            },
+        )
+    )
     | field(
         "U",
         dimensions=Dim.VELOCITY,
