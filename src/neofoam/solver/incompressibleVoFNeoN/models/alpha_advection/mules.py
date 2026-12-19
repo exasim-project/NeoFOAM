@@ -204,7 +204,9 @@ def _advance_alpha(state: MulesNeoNState, mixture: MixtureFields) -> None:
 
 
 @mulesNeoN.operation()
-@MulesFvSchemes.add(ddt="ddt(alpha)", div=["div(phi,alpha)", "div(phirb,alpha)"], grad="nHat")
+@MulesFvSchemes.add(
+    ddt="ddt(alpha)", div=["div(phi,alpha)", "div(phirb,alpha)"], grad=["nHat", "grad(alpha.water)"]
+)
 @MulesFvSolution.add("alpha.water", backend="ginkgo")
 def alpha_advection(
     mixture: Annotated[MixtureFields, "models"],
