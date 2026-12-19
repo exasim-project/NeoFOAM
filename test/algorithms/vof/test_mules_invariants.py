@@ -12,17 +12,16 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from _templates.meshes import PARITY_MESHES
 
 from ._outputs import unpack
-from .conftest import EXECUTORS, Workers
+from .conftest import EXECUTORS, SERIAL_MESHES, Workers
 
 # deltaT 0.02: Courant number below 0.3 on all meshes
 _STEP = {"field": "alpha", "velocity": "UTranslation", "delta_t": 0.02, "n_corr": 1}
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh", PARITY_MESHES)
+@pytest.mark.parametrize("mesh", SERIAL_MESHES)
 def test_mules_explicit_solve_stays_bounded(workers: Workers, mesh: str, executor: str) -> None:
     _, neon = workers(mesh, executor)
 
@@ -34,7 +33,7 @@ def test_mules_explicit_solve_stays_bounded(workers: Workers, mesh: str, executo
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh", PARITY_MESHES)
+@pytest.mark.parametrize("mesh", SERIAL_MESHES)
 def test_mules_explicit_solve_conserves_mass(workers: Workers, mesh: str, executor: str) -> None:
     """One step: the wall cells hold alpha = 0, so no alpha crosses the walls."""
     openfoam, neon = workers(mesh, executor)

@@ -16,16 +16,20 @@
 namespace NeoFOAM
 {
 
-/** @brief the patch names in the order of computeOffset: regular, then processor patches */
+/** @brief the names of the physical patches, in the order of computeOffset */
 std::vector<std::string> computePatchNames(const Foam::fvMesh& mesh);
 
+/** @brief the patch offsets of the physical patches; the processor patches are no boundary */
 std::vector<NeoN::localIdx> computeOffset(const Foam::fvMesh& mesh);
 
-int32_t computeNBoundaryFaces(const Foam::fvMesh& mesh);
+/** @brief the processor patches in OpenFOAM's patch order, their faces follow the internal faces */
+NeoN::ProcessorPatches computeProcessorPatches(const Foam::fvMesh& mesh);
 
-NeoN::localIdx computeProcBoundaryPatches(const Foam::fvMesh& mesh);
-
-std::vector<NeoN::localIdx> computeNeighbourRank(const Foam::fvMesh& mesh);
+/** @brief the OpenFOAM face of each NeoN face: NeoN orders the faces
+ * [internal | processor | physical], OpenFOAM [internal | physical | processor]. The only place
+ * that maps between the two orders, besides the field conversion in readers.hpp and writers.
+ */
+std::vector<Foam::label> computeFacePermutation(const Foam::fvMesh& mesh);
 
 template<typename FieldT>
 FieldT flatBCField(const Foam::fvMesh& mesh, std::function<FieldT(const Foam::fvPatch&)> f);

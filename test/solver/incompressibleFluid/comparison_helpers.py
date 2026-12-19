@@ -17,17 +17,15 @@ from typing import Dict, List, Literal, Mapping, Optional
 
 import numpy as np
 from _helpers import run_utility
+from _templates.meshes import simple_decomposition
 from foamlib import FoamFile
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh, write
+from neofoam.tooling.casebuild import CaseDir, block_mesh
 
 #: Two subdomains so the parallel tests run on a CI runner with only two cores.
 #: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
 #: the cavity and hotRoom cases alike.
-DECOMPOSE_IN_TWO = write(
-    "system/decomposeParDict",
-    {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
-)
+DECOMPOSE_IN_TWO = simple_decomposition(2, {"n": "(2 1 1)"})
 
 #: The two incompressible solvers the comparison suites run on the same case.
 SOLVERS = ("incompressibleFluid", "incompressibleFluidNeoN")

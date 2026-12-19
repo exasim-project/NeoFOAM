@@ -54,6 +54,7 @@ import neon._neon as nn
 import numpy as np
 import pybFoam as pyf
 from _serve import Op, serve_ops
+from _worker import arg_list
 from schemes import div_scheme, grad_key
 
 from neofoam import neofoam_bindings as nfb
@@ -75,7 +76,7 @@ def _to_numpy(vec: Any) -> np.ndarray:
 
 
 def _surface(field: Any) -> np.ndarray:
-    """Internal faces followed by the boundary faces."""
+    """Cells, or internal and processor faces, followed by the boundary faces."""
     return np.concatenate(
         [_to_numpy(field.internal_vector()), _to_numpy(field.boundary_data_value())]
     )
@@ -84,13 +85,13 @@ def _surface(field: Any) -> np.ndarray:
 def serve(executor: str) -> None:
     """Read the case once, then serve requests.
 
-    Everything lives in this frame for the whole serve loop: ``arg_list`` and
+    Everything lives in this frame for the whole serve loop: ``args`` and
     ``run_time`` must stay referenced (pybFoam holds raw references), and all
     NeoN objects must be destroyed when this frame ends — before ``main``
     finalizes Kokkos.
     """
-    arg_list = pyf.argList(["neonOpsWorker"])
-    run_time = pyf.Time(arg_list)
+    args = arg_list("neonOpsWorker")
+    run_time = pyf.Time(args)
     rt = nfb.create_adapter_run_time(run_time, executor)
     fv_schemes = nfb.map_fv_schemes(rt.fv_schemes_dict)
     build_neon_solver_settings(rt.fv_solution_dict.subDict("solvers"), ("T",))
@@ -113,7 +114,7 @@ def serve(executor: str) -> None:
         "DT": read_diffusivity("DT"),
         "phi": nfb.create_phi(rt, "U"),
     }
-    n_cells = fields["T"].size()
+    n_cells = fields["T"].n_owned()
     frame_gravity = nfb.FrameGravity(rt)
     volumes = _to_numpy(rt.nf_mesh.cell_volumes)
 
@@ -214,11 +215,14 @@ def serve(executor: str) -> None:
         nfb.update_velocity_buoyant(fields["U"], fields["rAU"], numerator, rauf, corrected)
         return _to_numpy(corrected.internal_vector())
 
-    def viscous_stress() -> np.ndarray:
+    def viscous_stress(gradient: str) -> np.ndarray:
         """div(nu*dev2(T(grad(U)))) with nu = 1, nut = 0, the momentum equation's explicit term."""
         nu = nfb.create_uniform_volume_field(rt, "nu", 1.0)
         nut = nfb.create_uniform_volume_field(rt, "nut", 0.0)
-        grad_u = nfb.GradScheme(rt, "U").grad_tensor(fields["U"])
+        operator = (
+            nfb.GaussGreenGrad(rt) if gradient == "GaussGreenGrad" else nfb.GradScheme(rt, "U")
+        )
+        grad_u = operator.grad_tensor(fields["U"])
         return explicit_vector(nfb.viscous_stress(nu, nut, grad_u), fv_schemes)
 
     def grad_tensor_from_schemes(scheme: str, field: str) -> np.ndarray:
@@ -326,7 +330,7 @@ def serve(executor: str) -> None:
             expr = nn.ExpressionVector(rt.executor) + operators[0] + operators[1]
             eqn, wrong = nfb.PDESolverVec3(expr, psi, rt), nn.VectorVector(rt.executor, 1)
         eqn.assemble()
-        values = psi.internal_vector() if x == "field" else wrong
+        values = psi if x == "field" else wrong
         result = _to_numpy(nfb.residual(eqn.linear_system(), values))
         return (result.T / volumes).T
 
@@ -338,9 +342,49 @@ def serve(executor: str) -> None:
         """T solved by ``p_rgh_equation`` without a flux, pinned in ``reference_cell``."""
         psi = nfb.read_scalar_volume_field(rt, "T")
         no_flux = nfb.create_uniform_surface_field(rt, "phiHbyA", 0.0)
-        reference = PressureReference(cell=int(reference_cell), value=0.0, needs_ref=True)
+        # setRefCell gives -1 on the ranks that do not own the cell
+        cell = int(reference_cell) if pyf.Pstream.master() else -1
+        reference = PressureReference(cell=cell, value=0.0, needs_ref=True)
         p_rgh_equation(psi, fields["Gamma"], no_flux, rt, reference).solve()
         return _to_numpy(psi.internal_vector())
+
+    def write_flux() -> None:
+        """phi written as ``phiWritten`` for the pybFoam worker to read."""
+        phi = fields["phi"] * 1.0
+        phi.name = "phiWritten"
+        nfb.write_flux(phi, rt)
+
+    def bounded(lower: str) -> np.ndarray:
+        """The cells of T after ``nfb.bound``, then its linear face values."""
+        field = nfb.read_scalar_volume_field(rt, "T")
+        nfb.bound(field, float(lower))
+        return np.concatenate(
+            [_to_numpy(field.internal_vector()), _surface(linear().interpolate(field))]
+        )
+
+    def after(statement: str) -> Any:
+        """The field ``x`` that *statement* makes of ``T``, ``U`` and ``stale``.
+
+        ``T`` and ``U`` are read from the case; ``stale`` is uniform 2, its ghost cells never
+        exchanged. ``one`` is a uniform surface field."""
+        stale = nn.ScalarVolumeField(rt.executor, "stale", rt.nf_mesh)
+        stale[:] = 2.0
+        names = {"T": nfb.read_scalar_volume_field(rt, "T"), "stale": stale}
+        names["U"] = nfb.read_vector_volume_field(rt, "U")
+        names |= {"nfb": nfb, "nn": nn, "rt": rt, "phi": fields["phi"], "np": np}
+        names["one"] = nfb.create_uniform_surface_field(rt, "one", 1.0)
+        names["gauss_linear"] = nn.TokenList(["Gauss", "linear"])
+        exec(statement, names)  # noqa: S102 — the statements are the rows of a test table
+        return names["x"]
+
+    def interpolation_raises(statement: str) -> np.ndarray:
+        """Whether interpolating ``x`` after *statement* raises."""
+        field = after(statement)
+        try:
+            linear().interpolate(field)
+        except RuntimeError:
+            return np.array(True)
+        return np.array(False)
 
     def interpolate_t(_s: Any, _d: Any) -> np.ndarray:
         interp = nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
@@ -383,6 +427,12 @@ def serve(executor: str) -> None:
         ),
         ("updateVelocityBuoyant", ("U", "rAU", "T")): lambda s, d: update_velocity_buoyant(),
         ("flux.update", ("U",)): lambda s, d: reload_field("phi", lambda: nfb.create_phi(rt, "U")),
+        ("phi", ()): lambda s, d: _surface(fields["phi"]),
+        ("flux.write", ()): lambda s, d: write_flux(),
+        ("bound", ("T",)): lambda s, d: bounded(s),
+        ("ghosts_exchanged", ()): lambda s, d: np.array(after(s).ghosts_exchanged()),
+        ("interpolate.raises", ()): lambda s, d: interpolation_raises(s),
+        ("interpolate.after", ()): lambda s, d: _surface(linear().interpolate(after(s))),
         ("interpolate", ("T",)): interpolate_t,
         ("interpolate.schemes", ("T",)): lambda s, d: _to_numpy(
             nn.exp.interpolate(fields["T"], fv_schemes).internal_vector()
@@ -406,7 +456,7 @@ def serve(executor: str) -> None:
         ("residual", ("U",)): lambda s, d: system_residual("U", s),
         ("exp.gradTensor", ("U",)): lambda s, d: grad_tensor(s, "U"),
         ("exp.gradTensor.schemes", ("U",)): lambda s, d: grad_tensor_from_schemes(s, "U"),
-        ("exp.viscousStress", ("U",)): lambda s, d: viscous_stress(),
+        ("exp.viscousStress", ("U",)): lambda s, d: viscous_stress(s),
         ("exp.div", ("phi",)): lambda s, d: explicit_scalar(nn.exp.div(fields["phi"]), fv_schemes),
         ("exp.div", ("phi", "T")): lambda s, d: explicit_scalar(
             nn.exp.div(fields["phi"], fields["T"]), div_tokens(s, "T")

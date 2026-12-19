@@ -17,9 +17,9 @@ extern Foam::Time* timePtr; // A single time object (parallel runtime set up by 
 
 // Distributed bound() regression test. The serial test_bound cannot exercise processor faces: the
 // refill value is fvc::average(max(vsf, lowerBound)), so a cell touching a processor boundary
-// draws part of its face-area-weighted average from the other rank. The proc tail of
-// boundaryData().value() holds the neighbour GHOST-CELL value, not a face value, so it has to be
-// interpolated with the boundary weight before entering the average; treating it as a face value
+// draws part of its face-area-weighted average from the other rank. The ghost cell behind the
+// processor face holds the neighbour CELL value, not a face value, so it has to be
+// interpolated with the face weight before entering the average; treating it as a face value
 // makes the repaired cell depend on where the decomposition happens to cut.
 //
 // Only the processor-face cells ON RANK 0 are driven negative, over an otherwise smooth, strictly

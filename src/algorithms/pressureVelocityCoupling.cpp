@@ -12,6 +12,7 @@
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
 #include "NeoN/core/vector/vector.hpp"
+#include "NeoN/distributed/reduce.hpp"
 #include "NeoN/dsl/coeff.hpp"
 #include "NeoN/dsl/explicit.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
@@ -23,7 +24,9 @@
 #include "NeoN/finiteVolume/cellCentred/interpolation/surfaceInterpolation.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gradOperator.hpp"
+#include "NeoN/linearAlgebra/linearSystem.hpp"
 #include "NeoN/linearAlgebra/matrix.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 #include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
 #include "NeoFOAM/auxiliary/convert.hpp"
@@ -134,7 +137,7 @@ void updateVelocityBuoyant(
     );
     NeoN::parallelFor(
         exec,
-        {0, mesh.nInternalFaces()},
+        {0, scaledFlux.internalVector().size()},
         NEON_LAMBDA(const NeoN::localIdx facei) { sfIn[facei] = numIn[facei] / rAUfIn[facei]; },
         "updateVelocityBuoyantInternal"
     );
@@ -148,14 +151,23 @@ void updateVelocityBuoyant(
     const auto uCorr = exactReconstruct(scaledFlux);
 
     const auto [iHbyA, iRAU, iCorr] = views(hByA.internalVector(), rAU.internalVector(), uCorr);
-    u.internalVector().apply(NEON_LAMBDA(const std::size_t celli) {
-        return iHbyA[celli] + iRAU[celli] * iCorr[celli];
-    });
+    auto iU = u.internalVector().view();
+    NeoN::parallelFor(
+        exec,
+        {0, mesh.nCells()},
+        NEON_LAMBDA(const NeoN::localIdx celli) {
+            iU[celli] = iHbyA[celli] + iRAU[celli] * iCorr[celli];
+        },
+        "updateVelocityBuoyant"
+    );
+    u.markGhostsStale();
 }
 
 scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell)
 {
-    if (cell < 0 || cell >= field.internalVector().size())
+    // setRefCell gives -1 on the ranks that do not own the cell; they add 0 to the sum.
+    const bool onOtherRank = cell < 0 && field.mesh().isDistributed();
+    if (!onOtherRank && (cell < 0 || cell >= field.nOwned()))
     {
         throw std::out_of_range(
             "cell_value: cell " + std::to_string(cell) + " is not a cell of '" + field.name + "'"
@@ -163,12 +175,16 @@ scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell)
     }
     const auto values = field.internalVector().view();
     scalar value = 0.0;
-    NeoN::parallelReduce(
-        field.exec(),
-        {cell, cell + 1},
-        NEON_LAMBDA(const NeoN::localIdx celli, scalar& sum) { sum += values[celli]; },
-        value
-    );
+    if (!onOtherRank)
+    {
+        NeoN::parallelReduce(
+            field.exec(),
+            {cell, cell + 1},
+            NEON_LAMBDA(const NeoN::localIdx celli, scalar& sum) { sum += values[celli]; },
+            value
+        );
+    }
+    NeoN::mpi::reduce(field.mesh(), value, NeoN::mpi::ReduceOp::Sum);
     return value;
 }
 
@@ -221,43 +237,28 @@ computeRAUandHByA(const PDE<Vec3>& expr)
         hByA.internalVector()
     );
 
-    // Subtract processor ghost-cell contributions missing from the CSR pass above.
-    // The CSR matrix only contains internal-face off-diagonals; proc ghost coupling lives in
-    // offDiagonalMatrix (indexed by proc face, 0..nProcFaces-1).  Owner cell index comes from
-    // the mesh topology (boundaryMesh().faceOwners() at the proc-face tail), NOT from the
-    // offDiagonalMatrix sparsity which is never populated with cell indices.
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
-    if (nProcFaces > 0)
-    {
-        const auto nBoundaryFaces = mesh.nBoundaryFaces();
-        const auto nlValues = ls.offDiagonalMatrix().values().view();
-        const auto bfOwners = mesh.boundaryMesh().faceOwners().view();
-        const auto uGhostV = u.boundaryData().value().view();
-        const auto rAUV = rAU.internalVector().view();
-        const auto volV = mesh.cellVolumes().view();
-        auto hByAV = hByA.internalVector().view();
-        const auto rowOrderV = mesh.boundaryMesh().getRowOrderWriteIndex().view();
-
-        NeoN::parallelFor(
-            expr.exec(),
-            {0, nProcFaces},
-            NEON_LAMBDA(const NeoN::localIdx procFacei) {
-                auto own = static_cast<std::size_t>(bfOwners[nBoundaryFaces + procFacei]);
-                // scalar off-diagonal coupling (segregated vector-solve form): the single
-                // coefficient applies to every velocity component. The future coupled Vec3
-                // matrix path would index coeff per component (coeff[0..2]).
-                // nlValues are stored in row-sorted order; use rowOrderV to map original
-                // proc-face index to its sorted position.
-                auto coeff = nlValues[rowOrderV[procFacei]];
-                auto uG = uGhostV[nBoundaryFaces + procFacei];
-                auto scale = rAUV[own] / volV[own];
-                Kokkos::atomic_sub(&hByAV[own][0], coeff * uG[0] * scale);
-                Kokkos::atomic_sub(&hByAV[own][1], coeff * uG[1] * scale);
-                Kokkos::atomic_sub(&hByAV[own][2], coeff * uG[2] * scale);
-            },
-            "computeHbyAProcBoundary"
-        );
-    }
+    // The matrix holds the couplings within the rank; those to the ghost cells are the processor
+    // face coefficients, whose contributions are subtracted here.
+    nnfvcc::requireGhostCells(u);
+    const auto faces = NeoN::ghostFaceAddressing(mesh);
+    const auto coeffs = NeoN::la::procFaceCoeffs(ls, mesh);
+    const auto [uV, rAUV, volV] =
+        views(u.internalVector(), rAU.internalVector(), mesh.cellVolumes());
+    auto hByAV = hByA.internalVector().view();
+    NeoN::parallelFor(
+        expr.exec(),
+        {0, faces.nProcFaces},
+        NEON_LAMBDA(const NeoN::localIdx procFacei) {
+            const auto facei = faces.nInternalFaces + procFacei;
+            const auto own = faces.owner(facei);
+            const Vec3 coupling =
+                coeffs(procFacei) * rAUV[own] / volV[own] * uV[faces.neighbour(facei)];
+            Kokkos::atomic_sub(&hByAV[own][0], coupling[0]);
+            Kokkos::atomic_sub(&hByAV[own][1], coupling[1]);
+            Kokkos::atomic_sub(&hByAV[own][2], coupling[2]);
+        },
+        "computeHbyAProcFaces"
+    );
 
     rAU.correctBoundaryConditions();
     hByA.correctBoundaryConditions();
@@ -306,28 +307,18 @@ computeRAtU(const PDESolver<Vec3>& expr, const nnfvcc::VolumeField<scalar>& rAU)
         "computeRAtUSumOffDiag"
     );
 
-    // Processor ghost-cell coupling lives in offDiagonalMatrix (indexed per proc face),
-    // not in the CSR sparsity. Fold it into the owner row's off-diagonal sum exactly as
-    // computeRAUandHByA treats the same coupling for HbyA.
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
-    if (nProcFaces > 0)
-    {
-        const auto nBoundaryFaces = mesh.nBoundaryFaces();
-        const auto nlValues = ls.offDiagonalMatrix().values().view();
-        const auto bfOwners = mesh.boundaryMesh().faceOwners().view();
-        const auto rowOrderV = mesh.boundaryMesh().getRowOrderWriteIndex().view();
-
-        NeoN::parallelFor(
-            expr.exec(),
-            {0, nProcFaces},
-            NEON_LAMBDA(const NeoN::localIdx procFacei) {
-                auto own = static_cast<std::size_t>(bfOwners[nBoundaryFaces + procFacei]);
-                auto coeff = nlValues[rowOrderV[procFacei]];
-                Kokkos::atomic_add(&sumOffV[own], coeff);
-            },
-            "computeRAtUProcBoundary"
-        );
-    }
+    // the couplings to the ghost cells, as in computeRAUandHByA
+    const auto faces = NeoN::ghostFaceAddressing(mesh);
+    const auto coeffs = NeoN::la::procFaceCoeffs(ls, mesh);
+    NeoN::parallelFor(
+        expr.exec(),
+        {0, faces.nProcFaces},
+        NEON_LAMBDA(const NeoN::localIdx procFacei) {
+            const auto own = faces.owner(faces.nInternalFaces + procFacei);
+            Kokkos::atomic_add(&sumOffV[own], coeffs(procFacei));
+        },
+        "computeRAtUProcFaces"
+    );
 
     const auto volV = mesh.cellVolumes().view();
     const auto rAUV = rAU.internalVector().view();
@@ -430,7 +421,6 @@ void snGradInto(
 {
     requireSameMesh(runTime.nfMesh, field.mesh(), "sn_grad_into", "field");
     requireSameMesh(runTime.nfMesh, out.mesh(), "sn_grad_into", "out");
-    requireNoProcessorFaces(runTime.nfMesh, "snGradInto");
     const NeoN::Input scheme = checkedSnGradScheme(runTime.mesh, field.name);
     nnfvcc::FaceNormalGradient<scalar>(field.exec(), field.mesh(), scheme)
         .faceNormalGrad(field, out);
@@ -464,14 +454,13 @@ void addConsistentFluxCorrection(
     auto sng = nnfvcc::FaceNormalGradient<scalar>(exec, mesh, readSnGradScheme(fvSchemes, p.name));
     auto snGradP = sng.faceNormalGrad(p);
 
-    const auto nInternalFaces = mesh.nInternalFaces();
     {
         const auto [df, sg, magSf] =
             views(drAUf.internalVector(), snGradP.internalVector(), mesh.faceAreas());
         auto phiV = phiHbyA.internalVector().view();
         NeoN::parallelFor(
             exec,
-            {0, nInternalFaces},
+            {0, mesh.nInternalAndProcFaces()},
             NEON_LAMBDA(const NeoN::localIdx facei) {
                 phiV[facei] += df[facei] * sg[facei] * magSf[facei];
             },
@@ -479,8 +468,6 @@ void addConsistentFluxCorrection(
         );
     }
 
-    // Regular boundary faces (processor faces excluded: their interpolated drAU is not
-    // populated here, and updateFaceVelocity reconstructs the proc-face flux separately).
     {
         const auto [dfB, sgB, magSfB] = views(
             drAUf.boundaryData().value(),
@@ -552,7 +539,8 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
     // p) is what makes the closure exact, and avoids an extra snGrad evaluation. Null pointer ⇒
     // orthogonal / uncorrected scheme ⇒ no correction.
     const auto& ffcPtr = ls.faceFluxCorrection();
-    const bool hasCorrection = (ffcPtr != nullptr) && (ffcPtr->size() == nInternalFaces);
+    const bool hasCorrection =
+        (ffcPtr != nullptr) && (ffcPtr->size() == mesh.nInternalAndProcFaces());
     // A corrected laplacian always allocates the correction storage, but fills it only when
     // the system opted in; a flux rebuilt without it silently breaks continuity.
     if (ffcPtr != nullptr && !hasCorrection)
@@ -602,30 +590,23 @@ nnfvcc::SurfaceField<scalar> flux(const PDE<scalar>& expr)
         }
     );
 
-    // Processor-boundary faces: proc patch sits at the tail of boundaryData().value()
-    // starting at index nBoundaryFaces. Indexed directly as [0, nProcFaces) to stay
-    // within the boundary-data buffer (phi.internalVector() only covers internal faces).
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
-    if (nProcFaces > 0)
-    {
-        const auto nlValues = ls.offDiagonalMatrix().values().view();
-        const auto pBoundV = p.boundaryData().value().view();
-        const auto rowOrderV = mesh.boundaryMesh().getRowOrderWriteIndex().view();
-
-        NeoN::parallelFor(
-            exec,
-            {0, nProcFaces},
-            NEON_LAMBDA(const NeoN::sizeType procFacei) {
-                auto bfacei = nBoundaryFaces + procFacei;
-                auto own = static_cast<std::size_t>(faceCells[bfacei]);
-                // the owner's own coefficient is recorded in the boundary matrix; it equals the
-                // coupling only for a symmetric (laplacian) term
-                auto coupling = nlValues[rowOrderV[procFacei]];
-                auto pGhost = pBoundV[bfacei];
-                bvalue[bfacei] = coupling * pGhost - mValue.values[bfacei] * internalP[own];
-            }
-        );
-    }
+    // The processor faces: their coupling is no entry of the matrix, and the owner's coefficient
+    // follows those of the physical faces in the boundary matrix; the two are equal only for a
+    // symmetric (laplacian) term.
+    nnfvcc::requireGhostCells(p);
+    const auto faces = NeoN::ghostFaceAddressing(mesh);
+    const auto coeffs = NeoN::la::procFaceCoeffs(ls, mesh);
+    NeoN::parallelFor(
+        exec,
+        {0, faces.nProcFaces},
+        NEON_LAMBDA(const NeoN::localIdx procFacei) {
+            const auto facei = faces.nInternalFaces + procFacei;
+            const scalar corrFlux = hasCorrection ? ffc[facei] : scalar(0);
+            iFlux[facei] = coeffs(procFacei) * internalP[faces.neighbour(facei)]
+                         - mValue.values[nBoundaryFaces + procFacei] * internalP[faces.owner(facei)]
+                         + corrFlux;
+        }
+    );
     return pFlux;
 }
 
@@ -659,6 +640,7 @@ void updateVelocity(
     u.internalVector().apply(NEON_LAMBDA(const std::size_t celli) {
         return iHbyA[celli] - iRAU[celli] * iGradP[celli];
     });
+    u.markGhostsStale(); // grad(p) has none
 }
 
 void updateVelocity(
@@ -677,7 +659,6 @@ nnfvcc::SurfaceField<scalar> flux(const nnfvcc::VolumeField<Vec3>& volField)
     const auto exec = volField.exec();
 
     const auto& mesh = volField.mesh();
-    const auto nInternalFaces = mesh.nInternalFaces();
     const auto nBoundaryFaces = mesh.boundaryMesh().nBoundaryFaces();
     NeoN::Input input = NeoN::TokenList({std::string("linear")});
     auto linear = nnfvcc::SurfaceInterpolation<Vec3>(exec, mesh, input);
@@ -700,9 +681,10 @@ nnfvcc::SurfaceField<scalar> flux(const nnfvcc::VolumeField<Vec3>& volField)
 
     auto [faceFluxIn, bvalue] = views(faceFlux.internalVector(), faceFlux.boundaryData().value());
 
+    nnfvcc::requireGhostCells(volField);
     NeoN::parallelFor(
         exec,
-        {0, nInternalFaces},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const NeoN::sizeType facei) {
             auto own = static_cast<std::size_t>(owner[facei]);
             auto nei = static_cast<std::size_t>(neighbour[facei]);
@@ -718,24 +700,6 @@ nnfvcc::SurfaceField<scalar> flux(const nnfvcc::VolumeField<Vec3>& volField)
         {0, nBoundaryFaces},
         NEON_LAMBDA(const NeoN::sizeType faceBCI) {
             bvalue[faceBCI] = bSf[faceBCI] & volFieldBc[faceBCI];
-        }
-    );
-
-    // Processor-boundary faces.
-    // faceBCI = nBoundaryFaces + proci -> proc tail of boundaryData().value()
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
-    const auto procFaceCells = mesh.boundaryMesh().faceOwners().view();
-    const auto bndWeights = mesh.boundaryMesh().weights().view();
-
-    NeoN::parallelFor(
-        exec,
-        {0, nProcFaces},
-        NEON_LAMBDA(const NeoN::sizeType proci) {
-            auto faceBCI = static_cast<NeoN::sizeType>(nBoundaryFaces) + proci;
-            auto own = static_cast<std::size_t>(procFaceCells[faceBCI]);
-            auto w = bndWeights[faceBCI];
-            auto faceVal = w * (volFieldIn[own] - volFieldBc[faceBCI]) + volFieldBc[faceBCI];
-            bvalue[faceBCI] = bSf[faceBCI] & faceVal;
         }
     );
 

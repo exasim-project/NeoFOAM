@@ -43,11 +43,13 @@ from typing import Any
 import numpy as np
 import pybFoam as pyf
 from _serve import Op, serve_ops
+from _worker import arg_list, in_neon_order
 from pybFoam import (
     fvc,
     fvm,
     fvScalarMatrix,
     fvVectorMatrix,
+    surfaceScalarField,
     volScalarField,
     volVectorField,
 )
@@ -55,12 +57,12 @@ from schemes import div_scheme, grad_scheme
 
 
 def _internal(result: Any) -> np.ndarray:
-    return np.asarray(result.ref().internalField())
+    return in_neon_order(result.ref())
 
 
 def _with_walls(field: Any) -> np.ndarray:
-    """Internal faces followed by the ``walls`` faces: NeoN's surface-field layout."""
-    return np.concatenate([np.asarray(field.internalField()), np.asarray(field["walls"])])
+    """The cells or internal and processor faces, then the ``walls`` faces."""
+    return in_neon_order(field, ["walls"])
 
 
 def _unit(dimensions: Any) -> Any:
@@ -100,13 +102,26 @@ def _relaxed_diagonal(matrix: Any, alpha: float) -> np.ndarray:
     return _internal(matrix.A())
 
 
+def _bounded(t: Any, lower: float) -> np.ndarray:
+    """The cells of a copy of T after ``Foam::bound``, then its linear face values."""
+    field = volScalarField(t)
+    pyf.bound(field, pyf.dimensionedScalar("lower", pyf.dimTemperature, lower))
+    return np.concatenate(
+        [np.asarray(field.internalField()), _with_walls(fvc.interpolate(field).ref())]
+    )
+
+
 def _set_field(field: Any, values: np.ndarray | None, correct: bool = True) -> None:
-    """Copy pushed values into the field and persist 0/<name> for neon."""
+    """Copy pushed values into the field and persist 0/<name> for neon.
+
+    On two ranks *values* are those of rank 0, then those of rank 1.
+    """
     # correct=False for a fixedFluxPressure field, which may not evaluate its boundary
     # before constrainPressure gave it a gradient
     assert values is not None
     view = np.asarray(field.internalField())
-    view[:] = values.reshape(view.shape)
+    own = values[: len(view)] if pyf.Pstream.master() else values[-len(view) :]
+    view[:] = own.reshape(view.shape)
     if correct:
         field.correctBoundaryConditions()
     pyf.write(field)
@@ -116,11 +131,11 @@ def run() -> None:
     """Read the mesh and the fields, then serve requests.
 
     Everything lives in this frame for the whole serve loop — the operator
-    closures capture the fields, but ``arg_list``/``runtime``/``mesh`` must
+    closures capture the fields, but ``args``/``runtime``/``mesh`` must
     stay referenced too (pybFoam holds raw references across these objects).
     """
-    arg_list = pyf.argList(["ofOpsWorker"])
-    runtime = pyf.Time(arg_list)
+    args = arg_list("ofOpsWorker")
+    runtime = pyf.Time(args)
     mesh = pyf.fvMesh(runtime)
 
     t = volScalarField.read_field(mesh, "T")
@@ -135,6 +150,7 @@ def run() -> None:
 
     ops: dict[tuple[str, tuple[str, ...]], Op] = {
         ("mesh.C", ()): lambda s, d: centres,
+        ("mesh.C.walls", ()): lambda s, d: _with_walls(mesh.C()),
         ("field.get", ("T",)): lambda s, d: np.array(t.internalField()),
         ("field.get", ("U",)): lambda s, d: np.array(u.internalField()),
         ("field.get", ("Gamma",)): lambda s, d: np.array(gamma.internalField()),
@@ -161,6 +177,11 @@ def run() -> None:
         ("flux.update", ("U",)): lambda s, d: phi.assign(fvc.flux(u)),
         ("fvc.interpolate", ("T",)): lambda s, d: _internal(fvc.interpolate(t)),
         ("fvc.flux", ("U",)): lambda s, d: _internal(fvc.flux(u)),
+        ("phi", ()): lambda s, d: _with_walls(phi),
+        ("flux.written", ()): lambda s, d: _with_walls(
+            surfaceScalarField.read_field(mesh, "phiWritten", False)
+        ),
+        ("bound", ("T",)): lambda s, d: _bounded(t, float(s)),
         ("fvc.grad", ("T",)): lambda s, d: _internal(fvc.grad(t)),
         ("fvc.gradTensor", ("U",)): lambda s, d: _internal(fvc.grad(u, scheme=grad_scheme(s))),
         ("fvc.div", ("phi",)): lambda s, d: _internal(fvc.div(phi)),

@@ -11,8 +11,13 @@ Roles (``python _parity_worker.py <role>``, run in the case directory):
 
 * ``reference`` — build the trusted pybFoam turbulence model, advance one
   ``correct`` step, write ``reference_<field>.npy`` for each of :data:`COMPARE_FIELDS`.
-* ``subject``   — build the pure-Python NeoN ModelSpec model, advance one
-  ``correct`` step, write ``subject_<field>.npy`` for each field it owns.
+* ``subject [<executor> [<backend> [-parallel]]]`` — build the NeoN model, advance one
+  ``correct`` step, write ``subject_<field>.npy`` for each field it owns. The backend is the
+  ModelSpec one (``python``) or the C++ one (``native``, ``nut`` only). On several ranks
+  each one writes ``subject_<field>_<rank>.npy`` and its cell centres as the field ``C``.
+* ``refreshed_wall_cells <executor> [-parallel]`` — set the near-wall ``omega`` and
+  ``epsilon`` as the closures do before their equations, write ``grad(k) . grad(omega)``
+  and ``grad(k) . grad(epsilon)`` as the subject fields ``grad_omega`` and ``grad_epsilon``.
 * ``subject_fb`` — build the pybFoam-fallback handle and run its op, writing
   ``subject_fb_nut.npy``.
 * ``near_wall_dist`` — build the native NeoN closure and write its near-wall
@@ -21,9 +26,11 @@ Roles (``python _parity_worker.py <role>``, run in the case directory):
 
 from __future__ import annotations
 
+import gc
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import neon._neon as nn
 import numpy as np
@@ -73,8 +80,15 @@ def role_reference(case: Path) -> None:
             )
 
 
-def role_subject(case: Path) -> None:
-    """NeoN ModelSpec model, one ``correct`` step → ``subject_<field>.npy``."""
+def _save_subject(case: Path, name: str, values: np.ndarray) -> None:
+    rank = f"_{pyf.Pstream.myProcNo()}" if pyf.Pstream.parRun() else ""
+    np.save(case / f"subject_{name}{rank}.npy", values)
+
+
+def role_subject(
+    case: Path, executor: str = "Serial", backend: str = "python", *parallel: str
+) -> None:
+    """NeoN model, one ``correct`` step → ``subject_<field>.npy``."""
     nn.initialize(["neon"])
 
     cfg = TurbulencePropertiesConfig.load(case_dir=str(case))
@@ -83,9 +97,9 @@ def role_subject(case: Path) -> None:
     # Foam::Time registry; Foam::Time keeps a *raw* reference to the argList, so
     # both must stay alive for the whole solve (the two-arg Time(rootPath, case)
     # constructor doesn't wire that environment and segfaults inside solve()).
-    arg_list = pyf.argList(["subject", "-case", str(case)])
+    arg_list = pyf.argList(["subject", "-case", str(case), *parallel])
     neon_time = pyf.Time(arg_list)
-    rt = nfb.create_adapter_run_time(neon_time)
+    rt = nfb.create_adapter_run_time(neon_time, executor)
     rt.fv_schemes_dict = nfb.map_fv_schemes(rt.fv_schemes_dict)
     solvers = rt.fv_solution_dict.subDict("solvers")
     for solver_name in (
@@ -105,19 +119,44 @@ def role_subject(case: Path) -> None:
     U_neon = nfb.read_vector_volume_field(rt, "U")
     phi_neon = nfb.create_phi(rt, "U")
     nu = nfb.create_uniform_volume_field(rt, "nu", nfb.read_transport_viscosity(rt))
-    turbulence = select_turbulence_model(cfg, fallback=False, runtime=rt, nu=nu, case_dir=case)
+    native = backend == "native"
+    turbulence: Any = (
+        nfb.create_turbulence_model(rt, nu)
+        if native
+        else select_turbulence_model(cfg, fallback=False, runtime=rt, nu=nu, case_dir=case)
+    )
     turbulence.validate(U_neon)
     turbulence.correct(U_neon, phi_neon, rt)
 
-    for name in COMPARE_FIELDS:
+    _save_subject(case, "C", np.asarray(rt.mesh.C().internalField()))
+    for name in ("nut",) if native else COMPARE_FIELDS:
         try:
-            field = turbulence.field(name)
+            field = turbulence.nut() if native else turbulence.field(name)
         except KeyError:
             continue  # the model does not own this field (e.g. laminar has no k)
-        np.save(
-            case / f"subject_{name}.npy",
-            np.asarray(field.internal_vector().copy_to_host()),
-        )
+        _save_subject(case, name, np.asarray(field.internal_vector().copy_to_host()))
+
+
+def role_refreshed_wall_cells(case: Path, executor: str, *parallel: str) -> None:
+    """Wall-function cell values, then their ``grad_dot_grad`` → ``subject_grad_<field>.npy``."""
+    nn.initialize(["neon"])
+    # the Time holds a raw reference to the argList (see role_subject)
+    arg_list = pyf.argList(["refreshed_wall_cells", "-case", str(case), *parallel])
+    neon_time = pyf.Time(arg_list)
+    rt = nfb.create_adapter_run_time(neon_time, executor)
+    k, omega, epsilon = (
+        nfb.read_scalar_volume_field(rt, name) for name in ("k", "omega", "epsilon")
+    )
+    nu = nfb.create_uniform_volume_field(rt, "nu", nfb.read_transport_viscosity(rt))
+    near_wall_dist = nfb.build_near_wall_dist(rt, pyf.nearWallDist(rt.mesh))
+
+    nfb.refresh_omega_wall_cells(omega, k, nu, near_wall_dist, rt)
+    nfb.refresh_epsilon_wall_cells(epsilon, k, near_wall_dist, rt)
+
+    _save_subject(case, "C", np.asarray(rt.mesh.C().internalField()))
+    for name, field in (("omega", omega), ("epsilon", epsilon)):
+        product = nfb.grad_dot_grad(rt, k, field)
+        _save_subject(case, f"grad_{name}", np.asarray(product.internal_vector().copy_to_host()))
 
 
 def role_subject_fb(case: Path) -> None:
@@ -202,13 +241,19 @@ def role_near_wall_dist(case: Path) -> None:
 _ROLES = {
     "reference": role_reference,
     "subject": role_subject,
+    "refreshed_wall_cells": role_refreshed_wall_cells,
     "subject_fb": role_subject_fb,
     "near_wall_dist": role_near_wall_dist,
 }
 
 
 def main() -> None:
-    _ROLES[sys.argv[1]](Path.cwd())
+    _ROLES[sys.argv[1]](Path.cwd(), *sys.argv[2:])
+    if "-parallel" in sys.argv:
+        # mpirun takes the hard exit below, without MPI_Finalize, for a failure
+        gc.collect()
+        nn.finalize()
+        return
     # The role's result is already flushed to its .npy file. NeoN/Kokkos + OpenFOAM
     # teardown at normal interpreter exit is fragile (Kokkos finalize segfaults after
     # a solve), so skip atexit entirely with a hard, successful exit — a crash *here*

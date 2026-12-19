@@ -94,59 +94,20 @@ namespace
 // the type mapping constructFrom would apply.
 // --------------------------------------------------------------------------
 
-// Flatten a boundary field into the patch/face order the NeoN boundary ranges
-// expect: non-processor patches first, then the processor tail.
-template<class FoamValueType, class BoundaryFieldType>
-Foam::Field<FoamValueType> flattenBoundary(const BoundaryFieldType& bField, localIdx nBnd)
+template<typename ValueType, typename FoamField>
+fvcc::VolumeField<ValueType> toNeoNVolume(const nf::RunTime& rt, const FoamField& in)
 {
-    Foam::Field<FoamValueType> bval(static_cast<Foam::label>(nBnd), Foam::Zero);
-    Foam::label bi = 0;
-    for (const bool processorPass : {false, true})
-    {
-        forAll(bField, patchi)
-        {
-            const auto& pin = bField[patchi];
-            if ((pin.patch().type() == "processor") != processorPass)
-            {
-                continue;
-            }
-            forAll(pin, i)
-            {
-                bval[bi++] = pin[i];
-            }
-        }
-    }
-    NF_ASSERT_EQUAL(bi, static_cast<Foam::label>(nBnd));
-    return bval;
-}
-
-fvcc::VolumeField<Vec3> toNeoNVolume(const nf::RunTime& rt, const Foam::volVectorField& in)
-{
-    fvcc::VolumeField<Vec3> out(
+    fvcc::VolumeField<ValueType> out(
         rt.exec,
         in.name(),
         rt.nfMesh,
-        fvcc::createCalculatedBCs<fvcc::VolumeBoundary<Vec3>>(rt.nfMesh)
+        fvcc::createCalculatedBCs<fvcc::VolumeBoundary<ValueType>>(rt.nfMesh)
     );
-    out.internalVector() = nf::fromFoamField(rt.exec, in.primitiveField());
-    const localIdx nBnd = out.boundaryData().value().size();
+    const auto owned = nf::fromFoamField(rt.exec, in.primitiveField());
+    NeoN::setContainer(out.internalVector(), owned.view(), {0, out.nOwned()});
     out.boundaryData().value() =
-        nf::fromFoamField(rt.exec, flattenBoundary<Foam::vector>(in.boundaryField(), nBnd));
-    return out;
-}
-
-fvcc::VolumeField<scalar> toNeoNVolume(const nf::RunTime& rt, const Foam::volScalarField& in)
-{
-    fvcc::VolumeField<scalar> out(
-        rt.exec,
-        in.name(),
-        rt.nfMesh,
-        fvcc::createCalculatedBCs<fvcc::VolumeBoundary<scalar>>(rt.nfMesh)
-    );
-    out.internalVector() = nf::fromFoamField(rt.exec, in.primitiveField());
-    const localIdx nBnd = out.boundaryData().value().size();
-    out.boundaryData().value() =
-        nf::fromFoamField(rt.exec, flattenBoundary<Foam::scalar>(in.boundaryField(), nBnd));
+        nf::fromFoamField(rt.exec, nf::physicalPatchValues(in.boundaryField()));
+    out.exchangeGhostCells();
     return out;
 }
 
@@ -158,16 +119,9 @@ fvcc::SurfaceField<scalar> toNeoNSurface(const nf::RunTime& rt, const Foam::surf
         rt.nfMesh,
         fvcc::createCalculatedBCs<fvcc::SurfaceBoundary<scalar>>(rt.nfMesh)
     );
-    const localIdx nInt = out.internalVector().size();
-    Foam::scalarField internalData(static_cast<Foam::label>(nInt));
-    for (Foam::label facei = 0; facei < static_cast<Foam::label>(nInt); ++facei)
-    {
-        internalData[facei] = in[facei];
-    }
-    const localIdx nBnd = out.boundaryData().value().size();
-    out.internalVector() = nf::fromFoamField(rt.exec, internalData);
+    out.internalVector() = nf::fromFoamField(rt.exec, nf::internalAndProcessorValues(in));
     out.boundaryData().value() =
-        nf::fromFoamField(rt.exec, flattenBoundary<Foam::scalar>(in.boundaryField(), nBnd));
+        nf::fromFoamField(rt.exec, nf::physicalPatchValues(in.boundaryField()));
     return out;
 }
 
@@ -416,7 +370,7 @@ private:
         {
             omegaC[celli] = Foam::vector(aY[celli].z(), aZ[celli].x(), aX[celli].y());
         }
-        return toNeoNVolume(rt, omega);
+        return toNeoNVolume<Vec3>(rt, omega);
     }
 
     // makeRelative on a zero flux leaves -(Omega x r).Sf on every face it
@@ -461,7 +415,7 @@ private:
         Foam::volVectorField probe(uniformVolVector(rt.mesh, Foam::vector::zero));
         mrf.correctBoundaryVelocity(probe);
         probe.rename("MRF:boundaryVelocity");
-        return toNeoNVolume(rt, probe);
+        return toNeoNVolume<Vec3>(rt, probe);
     }
 
     // As for relativeKeep: correctBoundaryVelocity *assigns* Omega x r, so the
@@ -504,7 +458,7 @@ private:
             }
             keep.boundaryFieldRef()[patchi] == kp;
         }
-        return toNeoNVolume(rt, keep);
+        return toNeoNVolume<scalar>(rt, keep);
     }
 
     Foam::IOMRFZoneList mrf_;

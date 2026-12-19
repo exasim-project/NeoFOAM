@@ -70,13 +70,13 @@ nnfvcc::SurfaceField<NeoN::Vec3> faceCentres(const RunTime& rt)
 nnfvcc::VolumeField<NeoN::scalar> emptyGh(const RunTime& rt)
 {
     using Boundary = nnfvcc::VolumeBoundary<NeoN::scalar>;
-    return {rt.exec, "gh", rt.nfMesh, nnfvcc::createCalculatedProcBCs<Boundary>(rt.nfMesh)};
+    return {rt.exec, "gh", rt.nfMesh, nnfvcc::createCalculatedBCs<Boundary>(rt.nfMesh)};
 }
 
 nnfvcc::SurfaceField<NeoN::scalar> emptyGhf(const RunTime& rt)
 {
     using Boundary = nnfvcc::SurfaceBoundary<NeoN::scalar>;
-    return {rt.exec, "ghf", rt.nfMesh, nnfvcc::createCalculatedProcBCs<Boundary>(rt.nfMesh)};
+    return {rt.exec, "ghf", rt.nfMesh, nnfvcc::createCalculatedBCs<Boundary>(rt.nfMesh)};
 }
 
 // gh.H's (g & centres) - ghRef on the internal values and the boundary faces of head.
@@ -110,6 +110,7 @@ nnfvcc::VolumeField<NeoN::scalar> createGh(const RunTime& rt)
 {
     auto gh = emptyGh(rt);
     fillHead(gh, cellCentres(rt), readGravity(rt), readHRef(rt));
+    gh.exchangeGhostCells();
     return gh;
 }
 
@@ -136,6 +137,7 @@ void FrameGravity::update(NeoN::scalar t)
 {
     const Foam::vector g = g_ - acceleration_->value(t);
     fillHead(gh_, cellCentres_, g, hRef_);
+    gh_.exchangeGhostCells();
     fillHead(ghf_, faceCentres_, g, hRef_);
 }
 

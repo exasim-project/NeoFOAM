@@ -20,7 +20,7 @@ wall face.
 
 ``p_rgh_equation`` is solved in a closed box without a flux, with T as the unknown: the
 solution is uniform, at the value its reference cell started with. Unpinned, the level would
-be the linear solver's choice.
+be the linear solver's choice. On two ranks the reference cell is one of rank 0.
 
 ``nfb.FrameGravity`` is the same head for g - a(t), with a(t) the ``table`` of
 ``cases/common/constant/frameAcceleration``. The worker moves one object through the times,
@@ -139,7 +139,7 @@ HEADS = [
 def test_head_is_the_geopotential_of_the_centres(
     head: str, mesh: str, t: float | None, executor: str
 ) -> None:
-    sim = simulation(mesh, executor)
+    simulation(mesh, executor)
 
     if t is None:
         g_eff, gh_ref = G, GH_REF
@@ -148,11 +148,8 @@ def test_head_is_the_geopotential_of_the_centres(
         g_eff, gh_ref = FRAME_GRAVITY[t]
         result = nb.buoyancy.frame_head(head, mesh, executor, t)
 
-    centres = pyb.buoyancy.face_centres(mesh)
-    if head == "gh":
-        # the boundary values sit on the wall faces, the tail of the face centres
-        n_boundary = len(result) - len(sim.mesh.cell_centres)
-        centres = np.concatenate([sim.mesh.cell_centres, centres[-n_boundary:]])
+    buoyancy = pyb.buoyancy
+    centres = (buoyancy.cell_and_wall_centres if head == "gh" else buoyancy.face_centres)(mesh)
     np.testing.assert_allclose(
         result, centres @ g_eff - gh_ref, rtol=1e-13, atol=1e-13, err_msg=f"{head} {mesh} t={t}"
     )
@@ -201,8 +198,9 @@ def test_update_velocity_buoyant_matches_openfoam(mesh: str, executor: str) -> N
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-def test_p_rgh_equation_keeps_the_value_of_the_reference_cell(executor: str) -> None:
-    T = simulation("cartesian_nx5", executor).field("T")
+@pytest.mark.parametrize("mesh", ["cartesian_nx5", "sheared_np2"])
+def test_p_rgh_equation_keeps_the_value_of_the_reference_cell(mesh: str, executor: str) -> None:
+    T = simulation(mesh, executor).field("T")
     start = 1.0 + np.arange(len(np.asarray(T)))
     T[:] = start
 

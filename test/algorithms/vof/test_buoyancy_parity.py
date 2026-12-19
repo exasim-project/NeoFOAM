@@ -26,11 +26,10 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 from _parity import Worker
-from _templates.meshes import PARITY_MESHES
 
-from .conftest import EXECUTORS, Workers
+from .conftest import EXECUTORS, SERIAL_MESHES, Workers
 
-MESHES = [*PARITY_MESHES, "damBreak"]
+MESHES = [*SERIAL_MESHES, "damBreak"]
 ROUNDING = 5e-15  # relative; seen: 6.3e-16 on Serial and CPU, 7e-16 on the GPU
 
 

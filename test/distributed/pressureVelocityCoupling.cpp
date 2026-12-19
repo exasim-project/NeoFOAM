@@ -94,14 +94,14 @@ TEST_CASE("Distributed PressureVelocityCoupling")
     NeoN::fill(nfUEqn.linearSystem().rhs(), NeoN::Vec3(0.0, 0.0, 0.0));
 
     REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(epsilon)));
-    REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar(epsilon)));
+    REQUIRE_THAT(nfP, EqualsBoundary(ofp, ApproxScalar(epsilon)));
     REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-    REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+    REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
 
     SECTION("rAU" + execName)
     {
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+        REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
 
         Foam::volScalarField forAU("rAU", 1.0 / ofUEqn.A());
         forAU.correctBoundaryConditions();
@@ -128,7 +128,7 @@ TEST_CASE("Distributed PressureVelocityCoupling")
         // the prior crAU.correctBoundaryConditions() exchange done inside
         // computeRAU.
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+        REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
 
         Foam::volScalarField forAU("rAU", 1.0 / ofUEqn.A());
         forAU.correctBoundaryConditions();
@@ -166,21 +166,17 @@ TEST_CASE("Distributed PressureVelocityCoupling")
         // This is the cell-centred pressure gradient that drives the velocity
         // correction `u = HbyA - rAU * gradP` at the end of every PISO step.
         //
-        // The call exercises three distinct paths in computeGrad:
-        //   1. Internal-face accumulation (`computeGradInternal`).
-        //   2. Physical-boundary extrapolation via computeBoundaryGrad.
-        //   3. Processor-boundary face accumulation (`computeProcGradBoundary`).
-        // Path (3) requires p.boundaryData().value() at the proc tail to hold
-        // the ghost cell value — populated by p.correctBoundaryConditions().
+        // The processor faces read p's ghost cells, which must hold the neighbour
+        // cell value — exchanged by p.correctBoundaryConditions().
         // Mirror neoIcoFoam.cpp:140 where p.correctBoundaryConditions() is
         // called between the pressure solve and updateVelocity.
         //
         // Compared at internal-cell level (withBoundaries=false). Proc-adjacent
-        // cells exercise the proc-boundary loop without relying on the proc
+        // cells exercise the processor faces without relying on the proc
         // patch comparison which `nf::compare` currently skips for processor
         // patches.
         REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(epsilon)));
-        REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar(epsilon)));
+        REQUIRE_THAT(nfP, EqualsBoundary(ofp, ApproxScalar(epsilon)));
 
         ofp.correctBoundaryConditions();
         nfP.correctBoundaryConditions();
@@ -194,9 +190,9 @@ TEST_CASE("Distributed PressureVelocityCoupling")
     SECTION("HbyA" + execName)
     {
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+        REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
         REQUIRE_THAT(nfPhi, EqualsInternal(ofPhi, ApproxScalar(epsilon)));
-        REQUIRE_THAT(nfPhi.boundaryData(), EqualsBoundary(ofPhi, ApproxScalar(epsilon)));
+        REQUIRE_THAT(nfPhi, EqualsBoundary(ofPhi, ApproxScalar(epsilon)));
         REQUIRE_THAT(
             nfUEqn.linearSystem().rhs(),
             EqualsInternal(ofUEqn.source(), ApproxVector(epsilon))
@@ -230,7 +226,7 @@ TEST_CASE("Distributed PressureVelocityCoupling")
     SECTION("constrainHbyA")
     {
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+        REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
         Foam::volScalarField forAU("rAU", 1.0 / ofUEqn.A());
         Foam::volVectorField HbyA("HbyA", forAU * ofUEqn.H());
         Foam::volVectorField ofConstrainHbyA(
@@ -250,7 +246,7 @@ TEST_CASE("Distributed PressureVelocityCoupling")
     SECTION("compute flux")
     {
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+        REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
         Foam::volScalarField forAU("rAU", 1.0 / ofUEqn.A());
         Foam::volVectorField HbyA("HbyA", forAU * ofUEqn.H());
         Foam::volVectorField ofConstrainHbyA(
@@ -359,8 +355,8 @@ TEST_CASE("Distributed PressureVelocityCoupling")
         REQUIRE(finalResNorm < initResNorm);
 
         REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(1e-12)));
-        REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar(1e-12)));
+        REQUIRE_THAT(nfP, EqualsBoundary(ofp, ApproxScalar(1e-12)));
         REQUIRE_THAT(nfPhi, EqualsInternal(ofPhi, ApproxScalar(1e-12)));
-        REQUIRE_THAT(nfPhi.boundaryData(), EqualsBoundary(ofPhi, ApproxScalar(1e-12)));
+        REQUIRE_THAT(nfPhi, EqualsBoundary(ofPhi, ApproxScalar(1e-12)));
     }
 }

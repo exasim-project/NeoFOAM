@@ -51,22 +51,15 @@ TEST_CASE("Distributed snGrad schemes")
     auto ofU = nf::randomVectorField(runTime, mesh, "U");
     auto nfU = nf::constructFrom(rt.exec, nfMesh, ofU);
 
-    // Verify the processor-patch halo directly: constructFrom() runs
-    // nfU.correctBoundaryConditions() → setProcBoundaryValue (seeds owner) then the batched
-    // processor-halo exchange, so nfU.boundaryData().value() proc-tail must equal OpenFOAM's
-    // processor-patch value (the neighbour cell value), NOT the owner value. This checks the
-    // processor-halo exchange independently of any snGrad scheme.
+    // Verify the halo directly: constructFrom() exchanges the ghost cells, so they must equal
+    // OpenFOAM's processor-patch value (the neighbour cell value), NOT the owner value. This
+    // checks the halo exchange independently of any snGrad scheme.
     {
-        Foam::label nNonProcBndFaces = 0;
-        forAll(ofU.boundaryField(), patchi)
-        {
-            if (ofU.boundaryField()[patchi].patch().type() != "processor")
-                nNonProcBndFaces += ofU.boundaryField()[patchi].size();
-        }
-        auto haloH = nfU.boundaryData().value().copyToHost();
+        // the ghost cells, behind the owned cells in processor-patch order
+        auto haloH = nfU.internalVector().copyToHost();
         auto haloView = haloH.view();
 
-        std::size_t haloIdx = static_cast<std::size_t>(nNonProcBndFaces);
+        std::size_t haloIdx = static_cast<std::size_t>(nfU.nOwned());
         double worstVsNei = 0.0;
         forAll(ofU.boundaryField(), patchi)
         {
@@ -93,7 +86,7 @@ TEST_CASE("Distributed snGrad schemes")
     };
 
     // Builds OF and NeoN snGrad(U) for the given scheme and asserts they agree on internal faces
-    // AND on every boundary patch — non-processor first, then processor (EqualsBoundary ordering).
+    // AND on every boundary patch, processor patches included.
     auto checkScheme = [&](const std::string& ofScheme, NeoN::Input nfInput)
     {
         Foam::IStringStream is(ofScheme);
@@ -107,7 +100,7 @@ TEST_CASE("Distributed snGrad schemes")
             ->faceNormalGrad(nfU, nfSnGradU);
 
         REQUIRE_THAT(nfSnGradU, EqualsInternal(ofSnGradU, ApproxVector(1e-12)));
-        REQUIRE_THAT(nfSnGradU.boundaryData(), EqualsBoundary(ofSnGradU, ApproxVector(1e-12)));
+        REQUIRE_THAT(nfSnGradU, EqualsBoundary(ofSnGradU, ApproxVector(1e-12)));
     };
 
     SECTION("uncorrected Vec3 matches OpenFOAM across processor boundaries on " + execName)

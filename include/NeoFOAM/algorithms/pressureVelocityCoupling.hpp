@@ -80,7 +80,8 @@ snGrad(const nnfvcc::VolumeField<scalar>& field, const NeoN::Dictionary& fvSchem
  *
  * Prefer it to snGrad() where a scheme that NeoN cannot follow must not pass unnoticed:
  * snGradSchemes must give corrected, with a Gauss linear grad(<name>), or uncorrected.
- * @throws std::runtime_error for other schemes and on a mesh with processor faces
+ * The ghost cells of field must be filled.
+ * @throws std::runtime_error for other schemes
  * @throws std::invalid_argument if field or out is not on the runtime's mesh
  *
  * @code
@@ -93,10 +94,11 @@ void snGradInto(
     nnfvcc::SurfaceField<scalar>& out
 );
 
-/* @brief The value of one cell of this rank, as OpenFOAM's getRefCellValue on its owner.
+/* @brief The value of one cell, as OpenFOAM's getRefCellValue: summed over the ranks.
  *
+ * In a parallel run every rank calls it, the owner with its local cell and the others with -1.
  * Reads the single value on the field's executor, so a device field is not copied to the host.
- * @throws std::out_of_range if cell is not a cell of the field
+ * @throws std::out_of_range if cell is not a cell of the field, or negative in a serial run
  */
 scalar cellValue(const nnfvcc::VolumeField<scalar>& field, NeoN::localIdx cell);
 
@@ -125,7 +127,7 @@ computeRAtU(const PDESolver<Vec3>& expr, const nnfvcc::VolumeField<scalar>& rAU)
 /* @brief SIMPLEC flux correction: phiHbyA += interpolate(rAtU - rAU)*snGrad(p)*magSf.
  *
  * The face-normal gradient scheme is resolved from the snGradSchemes subdict of fvSchemes,
- * as fvc::snGrad(p) does. Applied to internal and non-processor boundary faces.
+ * as fvc::snGrad(p) does.
  */
 void addConsistentFluxCorrection(
     nnfvcc::SurfaceField<scalar>& phiHbyA,

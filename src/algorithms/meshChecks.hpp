@@ -26,10 +26,10 @@ inline void requireSameMesh(
     }
 }
 
-// For kernels whose boundary values are those of non-coupled patches.
+// For kernels that loop over the internal faces only.
 inline void requireNoProcessorFaces(const NeoN::UnstructuredMesh& mesh, const std::string& what)
 {
-    if (mesh.nProcBoundaryFaces() > 0)
+    if (mesh.nInternalAndProcFaces() > mesh.nInternalFaces())
     {
         throw std::runtime_error(what + ": coupled (processor) patches are not supported");
     }

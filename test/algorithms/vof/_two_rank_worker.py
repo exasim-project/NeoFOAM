@@ -70,7 +70,6 @@ def _run() -> None:
             "mules_explicit_solve": (alpha, alpha, phi, flux, controls),
             "mules_correct": (alpha, phi, flux, controls),
             "interface_curvature": (phi, curvature),
-            "sn_grad_into": (rt, alpha, flux),
         }.items()
     }
     rank = pyf.Pstream.myProcNo()

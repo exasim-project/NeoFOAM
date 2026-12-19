@@ -177,21 +177,9 @@ void registerWallFunctions(nb::module_& m)
                 rt.nfMesh,
                 fvcc::createCalculatedBCs<fvcc::VolumeBoundary<scalar>>(rt.nfMesh)
             );
-            const auto nBF = static_cast<Foam::label>(nearWallDist.boundaryData().value().size());
-            // Patch order, face order — the boundary ordering constructFrom uses for
-            // volume fields, which is what the NeoN boundary ranges expect.
-            Foam::scalarField bval(nBF, Foam::scalar(0));
-            Foam::label bi = 0;
-            forAll(y, patchi)
-            {
-                const auto& yp = y[patchi];
-                forAll(yp, i)
-                {
-                    bval[bi++] = yp[i];
-                }
-            }
-            NF_ASSERT_EQUAL(bi, nBF);
-            nearWallDist.boundaryData().value() = NeoFOAM::fromFoamField(rt.exec, bval);
+            const auto values = NeoFOAM::physicalPatchValues(y);
+            NF_ASSERT_EQUAL(values.size(), nearWallDist.boundaryData().value().size());
+            nearWallDist.boundaryData().value() = NeoFOAM::fromFoamField(rt.exec, values);
             return nearWallDist;
         },
         "runtime"_a,
@@ -437,6 +425,8 @@ void registerWallFunctions(nb::module_& m)
                     "refresh_epsilon_wall_cells::faces"
                 );
             }
+            // the neighbour ranks read the changed cells (kEpsilon.C: evaluateCoupled)
+            epsilon.exchangeGhostCells();
         },
         "epsilon"_a,
         "k"_a,
@@ -663,6 +653,8 @@ void registerWallFunctions(nb::module_& m)
                     "refresh_omega_wall_cells::faces"
                 );
             }
+            // the neighbour ranks read the changed cells (kOmegaSSTBase.C: evaluateCoupled)
+            omega.exchangeGhostCells();
         },
         "omega"_a,
         "k"_a,

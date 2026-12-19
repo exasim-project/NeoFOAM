@@ -44,6 +44,9 @@ void linearCombination(scalar a, const Field& x, scalar b, const Field& y, Field
         y.boundaryData().value(),
         out.boundaryData().value()
     );
+    out.boundaryData().markGhostsExchanged(
+        x.boundaryData().ghostsExchanged() && y.boundaryData().ghostsExchanged()
+    );
 }
 
 template void

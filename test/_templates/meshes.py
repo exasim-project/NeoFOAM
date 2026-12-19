@@ -21,10 +21,12 @@ from neofoam.tooling.casebuild import (
     Patch,
     Pipeline,
     Side,
+    Step,
     block_mesh,
     box,
     copy,
     empty,
+    write,
 )
 
 #: Laminar 1 x 0.5 x 0.5 duct of 16 x 8 x 8 cells: inlet at x = 0, outlet at x = 1.
@@ -81,7 +83,19 @@ DDT_CORR_CUBE = box(
 ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type="wall")}
 
 #: The meshes of the operator and VoF parity tests: two unit cubes and a non-orthogonal box.
-PARITY_MESHES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
+#: The last one runs on two ranks (:data:`TWO_RANKS`).
+PARITY_MESHES = ["cartesian_nx5", "cartesian_nx20", "sheared", "sheared_np2"]
+
+#: The suffix of a parity mesh that ``_parity.WorkerPool`` decomposes in two along x.
+TWO_RANKS = "_np2"
+
+
+def simple_decomposition(ranks: int, coeffs: dict[str, object]) -> Step:
+    """The ``simple`` decomposition into *ranks* subdomains with *coeffs* (``n``, ``transform``)."""
+    return write(
+        "system/decomposeParDict",
+        {"numberOfSubdomains": ranks, "method": "simple", "coeffs": coeffs},
+    )
 
 
 def parity_mesh(name: str, cases_dir: Path) -> Pipeline:
@@ -89,6 +103,9 @@ def parity_mesh(name: str, cases_dir: Path) -> Pipeline:
 
     Any other name is a test area's own mesh, ``<cases_dir>/<name>/blockMeshDict``.
     """
+    if name.endswith(TWO_RANKS):
+        one_rank = parity_mesh(name.removesuffix(TWO_RANKS), cases_dir)
+        return one_rank | simple_decomposition(2, {"n": "(2 1 1)"})
     if name.startswith("cartesian_nx"):
         n = int(name.removeprefix("cartesian_nx"))
         return empty() | block_mesh(box(n=(n, n, n), dims=(1.0, 1.0, 1.0), patches=ONE_WALL))

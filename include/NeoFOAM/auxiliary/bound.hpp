@@ -4,7 +4,6 @@
 #pragma once
 
 #include "NeoN/core/logging.hpp"
-#include "NeoN/core/mpi/environment.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/scalar.hpp"
 #include "NeoN/core/vector/vector.hpp"

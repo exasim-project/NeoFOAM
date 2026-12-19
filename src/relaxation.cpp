@@ -11,10 +11,8 @@
 #include "NeoN/core/error.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
+#include "NeoN/distributed/reduce.hpp"
 #include "NeoN/dsl/solver.hpp" // componentMag, componentMax, componentCopySign
-#ifdef NF_WITH_MPI_SUPPORT
-#include "NeoN/core/mpi/operators.hpp"
-#endif
 
 namespace NeoFOAM
 {
@@ -44,7 +42,7 @@ KOKKOS_INLINE_FUNCTION scalar componentOf(const Vec3& value, const int cmpt) { r
 template<typename MatrixValueType, typename RHSValueType>
 MatrixValueType systemSign(
     const NeoN::la::LinearSystem<MatrixValueType, RHSValueType>& ls,
-    [[maybe_unused]] const fvcc::VolumeField<RHSValueType>& psi
+    const fvcc::VolumeField<RHSValueType>& psi
 )
 {
     constexpr int nComponents = std::is_same_v<MatrixValueType, Vec3> ? 3 : 1;
@@ -62,12 +60,7 @@ MatrixValueType systemSign(
             },
             sums[cmpt]
         );
-#ifdef NF_WITH_MPI_SUPPORT
-        if (psi.mesh().boundaryMesh().isDistributed())
-        {
-            NeoN::mpi::allReduce(sums[cmpt], NeoN::mpi::ReduceOp::Sum, ls.commPattern().env.comm());
-        }
-#endif
+        NeoN::mpi::reduce(psi.mesh(), sums[cmpt], NeoN::mpi::ReduceOp::Sum);
     }
 
     const auto one = NeoN::one<MatrixValueType>();

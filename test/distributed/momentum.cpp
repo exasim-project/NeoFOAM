@@ -98,9 +98,9 @@ TEST_CASE("DistributedMomentum")
         // NOTE we skip comparing boundary values for now, since in distributed they have
         // different order
         REQUIRE_THAT(nfP, EqualsInternal(ofp, ApproxScalar(epsilon)));
-        REQUIRE_THAT(nfP.boundaryData(), EqualsBoundary(ofp, ApproxScalar(epsilon)));
+        REQUIRE_THAT(nfP, EqualsBoundary(ofp, ApproxScalar(epsilon)));
         REQUIRE_THAT(nfU, EqualsInternal(ofU, ApproxVector(epsilon)));
-        REQUIRE_THAT(nfU.boundaryData(), EqualsBoundary(ofU, ApproxVector(epsilon)));
+        REQUIRE_THAT(nfU, EqualsBoundary(ofU, ApproxVector(epsilon)));
 
         // TODO will be added by a separate PR
         auto& solverDict = rt.fvSolutionDict.subDict("solvers");

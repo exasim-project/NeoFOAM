@@ -15,12 +15,16 @@ from typing import Any
 
 import pytest
 from _parity import Worker, WorkerPool, require_executor
+from _templates.meshes import PARITY_MESHES, TWO_RANKS
 
 from ._case import parity_case
 
 _TEST_DIR = Path(__file__).parent
 
 EXECUTORS = ["Serial", "CPU", "GPU"]
+
+#: The VoF kernels refuse processor faces.
+SERIAL_MESHES = [mesh for mesh in PARITY_MESHES if not mesh.endswith(TWO_RANKS)]
 
 Workers = Callable[[str, str], tuple[Worker, Worker]]
 

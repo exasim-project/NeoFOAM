@@ -80,7 +80,7 @@ NeoN::Vector<Vec3> exactReconstruct(const nnfvcc::SurfaceField<scalar>& flux)
             flux.internalVector(),
             flux.boundaryData().value()
         );
-    const localIdx nInternal = mesh.nInternalFaces();
+    const localIdx nInternal = mesh.nInternalAndProcFaces();
     NeoN::Vector<Vec3> reconstructed(mesh.exec(), mesh.nCells());
     auto result = reconstructed.view();
     NeoN::parallelFor(
