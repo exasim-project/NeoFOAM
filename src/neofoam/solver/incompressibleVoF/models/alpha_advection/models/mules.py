@@ -125,8 +125,8 @@ def build(self: object) -> list[object]:
 
 
 # ---------------------------------------------------------------------------
-# Composable Python steps — the alphaEqn.H loop itself lives in
-# neofoam.algorithms.mules; these are the mixture-specific tails.
+# The alphaEqn.H loop itself lives in neofoam.algorithms.mules; this is its
+# mixture-specific tail.
 # ---------------------------------------------------------------------------
 
 
@@ -160,63 +160,6 @@ def update_rho_phi(
     rhoPhi.assign(alpha_phi10 * rho1 - alpha_phi10 * rho2 + phi * rho2)
 
 
-def update_rho(
-    rho: volScalarField,
-    alpha1: volScalarField,
-    alpha2: volScalarField,
-    mixture: MixtureProtocol,
-) -> None:
-    """``rho = alpha1*rho1 + alpha2*rho2`` — the last line of ``alphaEqnSubCycle.H``.
-
-    Once per time step, *after* any sub-cycle: writing ``rho`` rolls its old-time
-    value, and the momentum ``fvm::ddt(rho, U)`` needs the one from the start of
-    the real time step, not from a sub-step.
-    """
-    rho.assign(alpha1 * mixture.rho1() + alpha2 * mixture.rho2())
-
-
-def _solve_alpha_python(
-    alpha1: volScalarField,
-    alpha2: volScalarField,
-    phi: surfaceScalarField,
-    rhoPhi: surfaceScalarField,
-    rho: volScalarField,
-    mixture: MixtureProtocol,
-    alphaPhiUn: surfaceScalarField,
-    alphaPhi10: surfaceScalarField,
-    alphaPhi1Corr0: list[Optional[surfaceScalarField]],
-) -> None:
-    """Pure-Python MULES phase-fraction advection (transcription of alphaEqn.H)."""
-    controls = read_mules_alpha_controls(alpha1.name())
-    oc_coeff = read_alpha_ddt_off_centring(alpha1.mesh(), controls.nAlphaSubCycles)
-    ops = OpenFOAMMulesOps(alpha1, mixture)
-    flux = VolumetricFlux(phi, ops.crank_nicolson_flux(phi, oc_coeff))
-    # alphaPhi1Corr0 is the talphaPhi1Corr0 holder that survives between passes.
-    fields = AlphaFields(alpha1, alphaPhiUn, alphaPhi10, alpha2, alphaPhi1Corr0[0])
-    sub_cycled = controls.nAlphaSubCycles > 1
-    # Only rhoPhi accumulates across sub-steps (alphaEqnSubCycle.H).
-    rho_phi_sum = surfaceScalarField(pyf.Word("rhoPhiSum"), 0.0 * rhoPhi) if sub_cycled else rhoPhi
-
-    def add_rho_phi(fraction: float, alpha_phi10: surfaceScalarField) -> None:
-        update_rho_phi(rhoPhi, phi, flux.phi_cn, alpha_phi10, mixture, oc_coeff)
-        if sub_cycled:
-            rho_phi_sum.assign(rho_phi_sum + fraction * rhoPhi)
-
-    sub_cycled_alpha_eqn(ops, fields, flux, controls, add_rho_phi)
-    if sub_cycled:
-        rhoPhi.assign(rho_phi_sum)
-    alphaPhi1Corr0[0] = fields.corr0
-    update_rho(rho, alpha1, alpha2, mixture)
-
-    # interFoam.C:154 — one more correct() after the whole alphaEqnSubCycle.H
-    # block; an alphaContactAngle patch rewrites alpha1's gradient on every call.
-    mixture.correct()
-
-    Info(
-        f"Phase-1 volume fraction: nAlphaCorr={controls.nAlphaCorr}  MULESCorr={controls.MULESCorr}"
-    )
-
-
 # ---------------------------------------------------------------------------
 # Operation
 # ---------------------------------------------------------------------------
@@ -241,8 +184,35 @@ def alpha_advection(
     alphaPhi1Corr0: Annotated[list[Optional[surfaceScalarField]], "models"],
 ) -> FieldUpdates:
     """Solve alpha equation (MULES) and update rho / rhoPhi / alphaPhiUn / alphaPhi10."""
-    _solve_alpha_python(
-        alpha1, alpha2, phi, rhoPhi, rho, mixture, alphaPhiUn, alphaPhi10, alphaPhi1Corr0
+    controls = read_mules_alpha_controls(alpha1.name())
+    oc_coeff = read_alpha_ddt_off_centring(alpha1.mesh(), controls.nAlphaSubCycles)
+    ops = OpenFOAMMulesOps(alpha1, mixture)
+    flux = VolumetricFlux(phi, ops.crank_nicolson_flux(phi, oc_coeff))
+    # alphaPhi1Corr0 is the talphaPhi1Corr0 holder that survives between passes.
+    fields = AlphaFields(alpha1, alphaPhiUn, alphaPhi10, alpha2, alphaPhi1Corr0[0])
+    sub_cycled = controls.nAlphaSubCycles > 1
+    # Only rhoPhi accumulates across sub-steps (alphaEqnSubCycle.H).
+    rho_phi_sum = surfaceScalarField(pyf.Word("rhoPhiSum"), 0.0 * rhoPhi) if sub_cycled else rhoPhi
+
+    def add_rho_phi(fraction: float, alpha_phi10: surfaceScalarField) -> None:
+        update_rho_phi(rhoPhi, phi, flux.phi_cn, alpha_phi10, mixture, oc_coeff)
+        if sub_cycled:
+            rho_phi_sum.assign(rho_phi_sum + fraction * rhoPhi)
+
+    sub_cycled_alpha_eqn(ops, fields, flux, controls, add_rho_phi)
+    if sub_cycled:
+        rhoPhi.assign(rho_phi_sum)
+    alphaPhi1Corr0[0] = fields.corr0
+    # Once per time step, after any sub-cycle: writing rho rolls its old-time value, and the
+    # momentum fvm::ddt(rho, U) needs the one from the start of the real time step.
+    rho.assign(alpha1 * mixture.rho1() + alpha2 * mixture.rho2())
+
+    # interFoam.C:154 — one more correct() after the whole alphaEqnSubCycle.H
+    # block; an alphaContactAngle patch rewrites alpha1's gradient on every call.
+    mixture.correct()
+
+    Info(
+        f"Phase-1 volume fraction: nAlphaCorr={controls.nAlphaCorr}  MULESCorr={controls.MULESCorr}"
     )
     return FieldUpdates(
         {
