@@ -177,8 +177,8 @@ def crank_nicolson(ctx: Any) -> dict[str, Any]:
     """The alpha off-centring a Crank-Nicolson case produces over two time steps.
 
     The off-centring depends on how far the run has advanced. ``alpha_advection`` is
-    called on each step so the run is the one the solver would do; a rejected scheme
-    combination surfaces as ``error`` instead of a second ``oc_coeff`` entry.
+    called on each step so the run is the one the solver would do; ``error`` is what it
+    raises for a rejected scheme combination, before the coefficient is read here.
     """
     runtime = ctx.models["runtime"]
     alpha1 = ctx.fields["alpha1"]
@@ -188,10 +188,10 @@ def crank_nicolson(ctx: Any) -> dict[str, Any]:
     for _ in range(2):
         runtime.increment()
         try:
-            oc_coeffs.append(mules.read_alpha_ddt_off_centring(alpha1.mesh(), n_alpha_sub_cycles))
             _advect(ctx)
         except ValueError as err:
             return {"oc_coeffs": oc_coeffs, "error": str(err)}
+        oc_coeffs.append(mules.read_alpha_ddt_off_centring(alpha1.mesh(), n_alpha_sub_cycles))
     return {"oc_coeffs": oc_coeffs, "error": None}
 
 
