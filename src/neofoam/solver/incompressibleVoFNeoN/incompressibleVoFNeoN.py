@@ -3,6 +3,7 @@
 
 """incompressibleVoFNeoN: laminar interFoam on NeoN, surface tension, fixed or adaptive deltaT."""
 
+from collections.abc import Callable
 from typing import Annotated, Any, Optional
 
 from neofoam.framework.context import Context
@@ -42,7 +43,7 @@ from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 from .create_fields import core_model, create_init
 from .models.alpha_advection import advectionModelNeoN
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
-from .models.time_step import adaptiveTimeStepNeoN
+from .models.time_step import adaptiveTimeStepNeoN, report_courant_numbers
 
 incompressibleVoFNeoN = Solver("incompressibleVoFNeoN")
 
@@ -67,6 +68,16 @@ incompressibleVoFNeoN.models(PressureVelocityAlgorithmVoFNeoN, required=True)
 def _report_time_step(ctx: Context) -> None:
     """setDeltaT.H's ``deltaT = ...`` line, at full precision."""
     print(f"deltaT = {ctx.models['solution_loop'].current_delta_t()!r}", flush=True)
+
+
+def _report_courant_numbers(ctx: Context) -> None:
+    """The Courant numbers of a fixed step; an adaptive one reports them as it limits deltaT."""
+    delta_t = ctx.models["solution_loop"].current_delta_t()
+    report_courant_numbers(ctx.fields["alpha1"], ctx.fields["phi"], delta_t)
+
+
+def _step(func: Callable[[Context], None], op_name: str) -> Operation:
+    return Operation(func=SequentialOp(func), metadata=OperationMetadata(op_name=op_name))
 
 
 @incompressibleVoFNeoN.initializer
@@ -98,18 +109,16 @@ def execution_graph(
         metadata=OperationMetadata(op_name="time_loop"),
     )
     with builder.loop(time_loop_op) as time_builder:
-        time_builder.step(loop_ops["set_time_step"])
         # setDeltaT.H prints the step only when it adjusts it.
         if any(model.name == adaptiveTimeStepNeoN.name for model in self.state.optional_models):
-            time_builder.step(
-                Operation(
-                    func=SequentialOp(_report_time_step),
-                    metadata=OperationMetadata(op_name="report_time_step"),
-                )
-            )
+            time_builder.step(loop_ops["set_time_step"])
+            time_builder.step(_step(_report_time_step, "report_time_step"))
+        else:
+            time_builder.step(_step(_report_courant_numbers, "report_courant_numbers"))
+            time_builder.step(loop_ops["set_time_step"])
         time_builder.step(loop_ops["increment_time"])
         # The start of the step, as in the single-phase solvers: up to momentum nothing writes
-        # U or phi or reads their old times.
+        # U or phi or reads their old times, and alpha_advection writes rho.
         time_builder.step(pimple_ops["rotate_old_times"])
         time_builder.step(alpha_ops["alpha_advection"])
         time_builder.step(pimple_ops["momentum"])

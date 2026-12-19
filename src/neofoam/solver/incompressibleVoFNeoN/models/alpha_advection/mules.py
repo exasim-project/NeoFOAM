@@ -22,22 +22,13 @@ from neofoam.algorithms.mules import (
     sub_cycled_alpha_eqn,
 )
 from neofoam.algorithms.mules.neon import NeoNMulesOps
-from neofoam.fields import (
-    CyclicBC,
-    EmptyBC,
-    FixedValueBC,
-    GenericBC,
-    InletOutletBC,
-    Scalar,
-    SymmetryBC,
-    SymmetryPlaneBC,
-    ZeroGradientBC,
-)
+from neofoam.fields import Scalar
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.schemes import GaussDiv, Linear, VanLeer
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import InitStep, field, model
 from neofoam.framework.model import Model, ModelRuntime
+from neofoam.solver.incompressibleVoF.configs import ALPHA_BCS
 
 __all__ = ["MixtureFields", "MulesNeoNState", "mulesNeoN"]
 
@@ -69,16 +60,7 @@ mulesNeoN.field(
     "alpha.water",
     dimensions=[0, 0, 0, 0, 0, 0, 0],
     value_type=Scalar,
-    allowed_bcs=[
-        FixedValueBC,
-        ZeroGradientBC,
-        InletOutletBC,
-        EmptyBC,
-        SymmetryBC,
-        SymmetryPlaneBC,
-        CyclicBC,
-        GenericBC,
-    ],
+    allowed_bcs=ALPHA_BCS,
     write=True,
 )
 
@@ -230,8 +212,6 @@ def alpha_advection(
 ) -> FieldUpdates:
     """Advance alpha1 by MULES, then rhoPhi, rho and the mixture nu (interFoam.C's alpha block)."""
     rho, properties = mixture.rho, mules_state.properties
-    # ddt(rho, U) reads rho.oldTime(): the density at the start of this time step.
-    nn.rotate_old_times(rho)
     _advance_alpha(mules_state, mixture)
     nfb.update_mixture_density(mixture.alpha1, properties.rho1, properties.rho2, rho)
     # mixture.correct() after alphaEqnSubCycle.H: calcNu on the new alpha1.

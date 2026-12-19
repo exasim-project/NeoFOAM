@@ -35,8 +35,8 @@ def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None
     alone, without a mesh. Reads ``system/fvSchemes`` from the working directory. Raises
     ``NotImplementedError`` for a nonzero ``extremaCoeff``, ``boundaryExtremaCoeff``,
     ``smoothLimiter`` or ``nAlphaSmoothCurvature``, a ``localEuler`` ``ddt(alpha)``, and alpha
-    schemes other than the kernels' (Gauss vanLeer and linear, the interface and vanLeer
-    gradients Gauss linear).
+    schemes other than the kernels' (Gauss vanLeer and linear, the interface normal Gauss
+    linear and linear, vanLeer's gradient Gauss linear).
 
     Example::
 
@@ -55,9 +55,10 @@ def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None
             "local time stepping; use Euler or CrankNicolson"
         )
     require_scheme("divSchemes", "div(phi,alpha)", "Gauss vanLeer")
-    # Without compression the div(phirb,alpha) flux is never formed.
+    # Without compression neither the div(phirb,alpha) flux nor its nHatf is formed.
     if controls.cAlpha != 0:
         require_scheme("divSchemes", "div(phirb,alpha)", "Gauss linear")
+        require_scheme("interpolationSchemes", "interpolate(nHat)", "linear")
     require_scheme("gradSchemes", "nHat", "Gauss linear")
     # vanLeer's limiter reads grad(<alpha>), LimitedScheme's fvc::grad of the advected field.
     require_scheme("gradSchemes", f"grad({alpha_name})", "Gauss linear")
