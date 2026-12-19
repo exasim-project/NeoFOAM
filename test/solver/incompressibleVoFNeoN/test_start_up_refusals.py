@@ -14,8 +14,8 @@ import pytest
 from _helpers import run_solver
 from _templates.control import run_for
 
-from neofoam.fields.bc import FixedFluxPressureBC, NoSlipBC
-from neofoam.tooling.casebuild import Pipeline, empty, field, patch
+from neofoam.fields.bc import FixedFluxPressureBC
+from neofoam.tooling.casebuild import Pipeline, empty, field, patch, write
 
 from .dam_break import DAM_BREAK
 
@@ -29,13 +29,19 @@ REFUSED: dict[str, tuple[Pipeline, str]] = {
         ),
         "NotImplementedError: system/fvSchemes: divSchemes/div(phi,alpha)",
     ),
-    # No patch fixes p_rgh. OpenFOAM's setRefCell exits by itself without a p_rghRefCell.
-    "closed_domain": (
+    # No patch fixes p_rgh, and the atmosphere lets U through.
+    "closed_domain_with_an_open_U_patch": (
         empty()
         | field("p_rgh", bc={"atmosphere": FixedFluxPressureBC(value=0.0)})
-        | field("U", bc={"atmosphere": NoSlipBC()})
-        | patch("system/fvSolution", {"PIMPLE.p_rghRefCell": 0, "PIMPLE.p_rghRefValue": 0}),
-        "closed domains are not implemented",
+        | patch("system/fvSolution", {"PIMPLE.pRefCell": 0, "PIMPLE.pRefValue": 0}),
+        "{'atmosphere': 'pressureInletOutletVelocity'}; interFoam's adjustPhi",
+    ),
+    # The file switches the frame on; one OpenFOAM cannot read must not keep g silently.
+    "unreadable_frame_acceleration": (
+        empty()
+        | write("constant/frameAcceleration", {"acceleration": "constant (0 0 0)"})
+        | patch("constant/frameAcceleration", {"FoamFile.class": "volScalarField"}),
+        "while reading object frameAcceleration",
     ),
 }
 

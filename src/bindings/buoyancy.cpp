@@ -16,12 +16,12 @@
 
 // NeoFOAM headers
 #include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
+#include "NeoFOAM/auxiliary/gravity.hpp"
 #include "NeoFOAM/auxiliary/readers.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
 
 // OpenFOAM headers
 #include "fvCFD.H"
-#include "uniformDimensionedFields.H"
 
 #include "bindings.hpp"
 
@@ -34,57 +34,11 @@ namespace nf = NeoFOAM;
 namespace NeoFOAM::bindings
 {
 
-namespace
-{
-
-// constant/g, as readGravitationalAcceleration.H reads it: a missing file is a FatalError there
-// too, so a case with buoyancy must carry one.
-Foam::uniformDimensionedVectorField readGravity(const nf::RunTime& rt)
-{
-    return Foam::uniformDimensionedVectorField(Foam::IOobject(
-        "g",
-        rt.mesh.time().constant(),
-        rt.mesh,
-        Foam::IOobject::MUST_READ,
-        Foam::IOobject::NO_WRITE,
-        Foam::IOobject::NO_REGISTER
-    ));
-}
-
-// ghRef of readhRef.H + gh.H: constant/hRef (optional, default 0) projected on g's direction.
-Foam::dimensionedScalar
-readGhRef(const nf::RunTime& rt, const Foam::uniformDimensionedVectorField& g)
-{
-    Foam::uniformDimensionedScalarField hRef(
-        Foam::IOobject(
-            "hRef",
-            rt.mesh.time().constant(),
-            rt.mesh,
-            Foam::IOobject::READ_IF_PRESENT,
-            Foam::IOobject::NO_WRITE,
-            Foam::IOobject::NO_REGISTER
-        ),
-        Foam::dimensionedScalar(Foam::word::null, Foam::dimLength, Foam::Zero)
-    );
-    if (Foam::mag(g.value()) > Foam::SMALL)
-    {
-        return g & (Foam::cmptMag(g.value()) / Foam::mag(g.value())) * hRef;
-    }
-    return Foam::dimensionedScalar("ghRef", g.dimensions() * Foam::dimLength, 0);
-}
-
-} // namespace
-
 void registerBuoyancy(nb::module_& m)
 {
     m.def(
         "create_gh",
-        [](nf::RunTime& rt)
-        {
-            const auto g = readGravity(rt);
-            const Foam::volScalarField gh("gh", (g & rt.mesh.C()) - readGhRef(rt, g));
-            return nf::constructFrom(rt.exec, rt.nfMesh, gh);
-        },
+        &nf::createGh,
         "runtime"_a,
         "The geopotential gh = (g & C) - ghRef of OpenFOAM's gh.H, from constant/g and the "
         "optional constant/hRef; boundary values on the face centres"
@@ -92,15 +46,22 @@ void registerBuoyancy(nb::module_& m)
 
     m.def(
         "create_ghf",
-        [](nf::RunTime& rt)
-        {
-            const auto g = readGravity(rt);
-            const Foam::surfaceScalarField ghf("ghf", (g & rt.mesh.Cf()) - readGhRef(rt, g));
-            return nf::constructFrom(rt.exec, rt.nfMesh, ghf);
-        },
+        &nf::createGhf,
         "runtime"_a,
         "The face geopotential ghf = (g & Cf) - ghRef of OpenFOAM's gh.H"
     );
+
+    // No keep_alive on the runtime: by convention it outlives every object built on it.
+    nb::class_<nf::FrameGravity>(
+        m,
+        "FrameGravity",
+        "gh/ghf for g - a(t), a(t) the Function1 'acceleration' of constant/frameAcceleration; "
+        "built at the start time"
+    )
+        .def(nb::init<const nf::RunTime&>(), "runtime"_a)
+        .def("update", &nf::FrameGravity::update, "t"_a, "Move gh and ghf to the time t, in place")
+        .def_prop_ro("gh", &nf::FrameGravity::gh, nb::rv_policy::reference_internal)
+        .def_prop_ro("ghf", &nf::FrameGravity::ghf, nb::rv_policy::reference_internal);
 
     m.def(
         "mag_sf",

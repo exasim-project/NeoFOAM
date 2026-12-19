@@ -39,6 +39,7 @@ from neofoam.solver.incompressibleFluidNeoN.neon_fv_solution import (
 from neofoam.solver.incompressibleVoF.configs import ControlDictConfig
 
 from .models.alpha_advection import advectionModelNeoN
+from .models.frame_acceleration import frameAcceleration
 from .models.pressure_velocity import PressureVelocityAlgorithmVoFNeoN
 from .models.time_step import adaptiveTimeStepNeoN
 
@@ -50,15 +51,15 @@ _CASE_STRESS_KEY = "div(((rho*nuEff)*dev2(T(grad(U)))))"
 _NEON_STRESS_KEY = "div((nuEff*dev2(T(grad(U)))))"
 
 
-def _time_step_models(case_dir: Path) -> list[ModelRuntime]:
-    """With ``adjustTimeStep yes``: the Courant limits and, if the case sets it, maxDeltaT."""
+def _optional_models(case_dir: Path) -> list[ModelRuntime]:
+    """The accelerating frame; with ``adjustTimeStep yes`` the Courant limits and maxDeltaT."""
+    specs = [frameAcceleration] if frameAcceleration.run_detect() else []
     # Validated: adjustTimeStep yes needs maxAlphaCo, which has no default.
-    if not ControlDictConfig.load(case_dir=case_dir).adjustTimeStep:
-        return []
-    models = [adaptiveTimeStepNeoN.instantiate(case_dir, adaptiveTimeStepNeoN.name)]
-    if maxDeltaT.run_detect():
-        models.append(maxDeltaT.instantiate(case_dir, maxDeltaT.name))
-    return models
+    if ControlDictConfig.load(case_dir=case_dir).adjustTimeStep:
+        specs.append(adaptiveTimeStepNeoN)
+        if maxDeltaT.run_detect():
+            specs.append(maxDeltaT)
+    return [spec.instantiate(case_dir, spec.name) for spec in specs]
 
 
 def _dictionary_mapper(models: list[ModelRuntime], case_dir: Path) -> Callable[[nfb.RunTime], None]:
@@ -119,7 +120,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
             postProcess.instantiate(resolved_case_dir, "main"),
         ]
         return LoadResult(
-            core_models=core_models, optional_models=_time_step_models(resolved_case_dir)
+            core_models=core_models, optional_models=_optional_models(resolved_case_dir)
         )
 
     @spec_builder.resolve
@@ -155,6 +156,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # In ctx.models by name: the solution-loop limits dispatch to active models only.
         for optional_model in optional_models:
             builder.add_model(optional_model.name, optional_model)
+        builder.add_optional_models(optional_models)
 
         builder.add(
             init_model(

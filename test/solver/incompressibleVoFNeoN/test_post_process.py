@@ -122,9 +122,13 @@ _CORE_MODELS = {
 }
 
 
-def test_the_time_loop_of_a_fixed_step_runs_interFoams_order() -> None:
+@pytest.mark.parametrize("frame", [["move_frame"], []], ids=["frame", "no_frame"])
+def test_the_time_loop_of_a_fixed_step_moves_a_frame_before_alpha(frame: list[str]) -> None:
     core_models = [_core_model(name, ops) for name, ops in _CORE_MODELS.items()]
-    solver = SimpleNamespace(state=SimpleNamespace(core_models=core_models, optional_models=[]))
+    optional_models = [_core_model("frameAcceleration", frame)] if frame else []
+    solver = SimpleNamespace(
+        state=SimpleNamespace(core_models=core_models, optional_models=optional_models)
+    )
 
     builder, _ = execution_graph(solver, Context(fields={}, models={}))
 
@@ -133,6 +137,7 @@ def test_the_time_loop_of_a_fixed_step_runs_interFoams_order() -> None:
         "set_time_step",
         "increment_time",
         "rotate_old_times",
+        *frame,
         "alpha_advection",
         "momentum",
         "continuity",
