@@ -8,9 +8,10 @@
 sum. Both are hooked into each algorithm's ``momentum`` operation behind an
 optional injected ``mrf_zones``, which the solver only puts on the Context when
 the case has ``constant/MRFProperties`` —
-so this module pins three things: the model activates on that file and nothing
-else, the rotating patch faces pick up the frame wall velocity, and the momentum
-source gains the frame acceleration *inside the rotating cell zone only*.
+so this module pins that the model activates on that file and nothing else, the
+rotating patch faces pick up the frame wall velocity, the term the model hands to the
+momentum equation is the frame acceleration of each cell's own velocity, *inside the
+rotating cell zone only*, and the assembled momentum source contains it.
 
 **Cases.** The ``cases/four_cell_channel`` base — four unit cells in a row along x, the first
 two in a ``modelZone`` cellZone, with ``0/U`` a uniform ``(1 0 0)`` (see
@@ -42,7 +43,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run
+from _helpers import call, run
+from pybFoam import fvVectorMatrix
 
 from neofoam.framework.model import BoundExtension
 from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
@@ -56,7 +58,7 @@ from neofoam.solver.incompressibleFluid.models.pressure_velocity.pimpleAlgorithm
 from neofoam.solver.incompressibleFluid.models.pressure_velocity.simpleAlgorithm import (
     momentum as simple_momentum,
 )
-from neofoam.tooling.casebuild import block_mesh
+from neofoam.tooling.casebuild import block_mesh, field
 
 from .four_cell_channel_cases import four_cell_channel
 
@@ -102,19 +104,9 @@ def assemble(*, mrf: bool, corrected_walls: bool = False) -> Momentum:
     U = ctx.fields["U"]
 
     def source(extension: BoundExtension) -> np.ndarray:
-        common = dict(
-            U=U,
-            phi=ctx.fields["phi"],
-            p=ctx.fields["p"],
-            viscousStress=ctx.models["viscousStress"],
-            ctx=ctx,
-            ext=extension,
-        )
         # The case's own choice: the SIMPLE or PIMPLE dict of its fvSolution.
-        if "simple_control" in ctx.models:
-            updates = simple_momentum(simple_control=ctx.models["simple_control"], **common)
-        else:
-            updates = pimple_momentum(pimple_control=ctx.models["pimple_control"], **common)
+        momentum = simple_momentum if "simple_control" in ctx.models else pimple_momentum
+        updates = call(momentum, ctx, ext=extension)
         return np.asarray(updates["UEqn"].source()).copy()
 
     with_zones = momentum_extension.resolve(ctx)
@@ -128,6 +120,26 @@ def assemble(*, mrf: bool, corrected_walls: bool = False) -> Momentum:
         cell_centres=np.asarray(ctx.mesh.C().internalField()).copy(),
         cell_volumes=np.asarray(ctx.mesh.V()).copy(),
         walls_face_centres=np.asarray(ctx.mesh.Cf()["walls"]).copy(),
+    )
+
+
+@dataclass(frozen=True)
+class Terms:
+    """The source of the terms the models add to the momentum equation, per cell."""
+
+    source: np.ndarray
+    cell_centres: np.ndarray
+    cell_volumes: np.ndarray
+
+
+def momentum_terms() -> Terms:
+    """The ``ext.terms(U)`` the case's models hand to the momentum equation."""
+    ctx = incompressibleFluid.instantiate(argv=["incompressibleFluid"]).initialize()
+    terms = fvVectorMatrix(momentum_extension.resolve(ctx).terms(ctx.fields["U"]))
+    return Terms(
+        source=np.asarray(terms.source()).copy(),
+        cell_centres=np.asarray(ctx.mesh.C().internalField()).copy(),
+        cell_volumes=np.asarray(ctx.mesh.V()).copy(),
     )
 
 
@@ -170,7 +182,20 @@ def test_only_the_rotating_wall_faces_get_the_frame_velocity(
     assert rotating.walls_U[~in_zone] == pytest.approx(plain.walls_U[~in_zone], rel=0, abs=_ATOL)
 
 
-# --- MRF.DDt(U) in the momentum equation ----------------------------------
+# --- MRF.DDt(U) --------------------------------------------------------------
+
+
+def test_the_zone_returns_the_coriolis_term_of_each_cells_velocity(tmp_path: Path) -> None:
+    U = np.array([[1.0, 2.0, 3.0], [4.0, -5.0, 6.0], [7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
+    channel = four_cell_channel("mrf") | field("U", internal=U) | block_mesh()
+    case = channel.build_at(tmp_path / "case")
+
+    terms = run(case, momentum_terms)
+
+    in_zone = terms.cell_centres[:, 0] < _ROTOR_X_MAX
+    coriolis = -terms.cell_volumes[:, None] * np.cross(_OMEGA, U)
+    expected = np.where(in_zone[:, None], coriolis, 0.0)
+    assert terms.source == pytest.approx(expected, rel=0, abs=_ATOL)
 
 
 @_ALGORITHMS

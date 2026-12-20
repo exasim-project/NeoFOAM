@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for ``_helpers``: the runners ``run``, ``run_solver``, ``run_python``,
+"""Unit tests for ``_helpers``: the runners ``run``, ``call``, ``run_solver``, ``run_python``,
 ``run_utility``, ``run_worker``, and ``prepare_case``.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
@@ -18,15 +18,17 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Annotated, Any
 
 import _helpers
 import numpy as np
 import pybFoam as pyf
 import pytest
-from _helpers import FPE_TRAP_OFF, run, run_python, run_solver, run_utility, run_worker
+from _helpers import FPE_TRAP_OFF, call, run, run_python, run_solver, run_utility, run_worker
 from _templates import LAMINAR_BOX
 from _worker import RESULT
 
+from neofoam.framework.context import Context
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, empty, patch, write
 
 #: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
@@ -206,6 +208,21 @@ def test_run_fails_when_the_function_returns_a_view_of_openfoam_memory(tmp_path:
 
     with pytest.raises(pytest.fail.Exception, match="values is a view, return a copy"):
         run(case, return_a_view)
+
+
+def test_call_injects_from_the_context_and_lets_given_arguments_win() -> None:
+    def step(
+        U: Annotated[Any, "fields"], rho: Annotated[Any, "fields"], UEqn: Any
+    ) -> tuple[Any, Any, Any]:
+        return U, rho, UEqn
+
+    ctx = Context(fields={"U": "context U", "rho": "context rho"}, models={})
+
+    assert call(step, ctx, rho="given rho", UEqn="given UEqn") == (
+        "context U",
+        "given rho",
+        "given UEqn",
+    )
 
 
 def test_run_python_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:

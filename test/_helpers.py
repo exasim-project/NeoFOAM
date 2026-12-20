@@ -42,6 +42,7 @@ import numpy as np
 import pytest
 from _worker import RESULT
 
+from neofoam.framework.dependency_resolver import DependencyResolver
 from neofoam.tooling.casebuild import CaseDir, Pipeline
 
 #: The directory that holds this module; workers import ``_worker`` from it.
@@ -169,6 +170,18 @@ def run(
             )
         returned: T = pickle.loads(result.read_bytes())
     return returned
+
+
+def call(step: Callable[..., T], ctx: Any, **given: Any) -> T:
+    """Call a solver *step* with the arguments the solver would inject from *ctx*.
+
+    *given* replaces or adds arguments: the result of an earlier step, or a stand-in. Use
+    it inside a function that :func:`run` calls::
+
+        UEqn = call(momentum, ctx)["UEqn"]
+        call(continuity, ctx, UEqn=UEqn)
+    """
+    return step(**DependencyResolver().resolve_arguments(step, ctx, **given))
 
 
 def run_python(
