@@ -16,7 +16,7 @@ from neofoam.algorithms.solution_loop.config import SMALL
 from neofoam.solver.incompressibleVoF.configs import ControlDictConfig
 
 from ._neon_backend import _NeoNBackend
-from ._openfoam_backend import VelocityFunction, _OpenFOAMBackend
+from ._openfoam_backend import _OpenFOAMBackend
 
 Backend = Literal["openfoam", "neon"]
 
@@ -97,14 +97,11 @@ class FluxModulation:
         return factor
 
 
-def advect(
-    backend: Backend, executor: str = "Serial", velocity: Optional[VelocityFunction] = None
-) -> AdvectionResult:
+def advect(backend: Backend, executor: str = "Serial") -> AdvectionResult:
     """Advect ``alpha.water`` of the case in the working directory to ``endTime``.
 
     The equivalent of TwoPhaseFlow's ``advectorVoF`` with its MULES scheme: no momentum and
-    no pressure, only the phase fraction moving through the flux of ``U``. ``velocity``
-    replaces ``U`` by ``U(cell centres, t)`` at the middle of every step (openfoam only).
+    no pressure, only the phase fraction moving through the flux of ``U``.
 
     The MULES source is interFoam's ``Su = 0``, not advectorVoF's
     ``Su = div(phi)*min(alpha, 1)``: the two agree when ``phi`` is divergence-free.
@@ -115,20 +112,15 @@ def advect(
     # Foam::Time keeps a reference to the argList: it must outlive the run.
     arg_list = pyf.argList(["advect", "-noFunctionObjects"])
     runtime = pyf.Time(arg_list)
-    return run_time_loop(runtime, create_transport(runtime, backend, executor, velocity))
+    return run_time_loop(runtime, create_transport(runtime, backend, executor))
 
 
 def create_transport(
-    runtime: pyf.Time,
-    backend: Backend,
-    executor: str = "Serial",
-    velocity: Optional[VelocityFunction] = None,
+    runtime: pyf.Time, backend: Backend, executor: str = "Serial"
 ) -> AlphaTransport:
     """The backend's alpha transport; wrap it to change what one time step does."""
     if backend == "openfoam":
-        return _OpenFOAMBackend(runtime, "alpha.water", velocity)
-    if velocity is not None:
-        raise NotImplementedError("a velocity function needs backend='openfoam'")
+        return _OpenFOAMBackend(runtime, "alpha.water")
     return _NeoNBackend(runtime, "alpha.water", executor)
 
 

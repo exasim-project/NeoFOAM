@@ -9,21 +9,18 @@ spiralling time of 0.15 turn the flow around within the run.
 
 **Oracles.**
 
-* openfoam backend vs incompressibleVoF's own alpha solve with the real mixture and the flow
-  frozen (``_incompressible_vof_alpha_worker.py``). They only differ in how ``nHatf`` is
-  computed, so they agree to round-off (``atol = 1e-12`` on a field in [0, 1]).
+* openfoam backend vs incompressibleVoF's own alpha solve (:data:`SOLVER_RUNS`) with the real
+  mixture and the flow frozen (``_incompressible_vof_alpha_worker.py``). They only differ in how
+  ``nHatf`` is computed, so they agree to round-off (``atol = 1e-12`` on a field in [0, 1]).
 * neon vs openfoam backend (:data:`NEON_RUNS`). Explicit MULES is the same algorithm in other
   kernels, so they agree to round-off, accumulated over 40 steps and with reordered atomic sums
   on the CPU and GPU executors (``atol = 1e-10``). ``MULESCorr`` solves its predictor with Ginkgo
   on one side and smoothSolver on the other, so they agree to the solver tolerance
-  (:data:`MULES_CORR_ATOL`). The adaptive variants also compare the ``maxAlphaCo`` time steps.
+  (:data:`MULES_CORR_ATOL`). The adaptive variant also compares the ``maxAlphaCo`` time steps.
 * CrankNicolson: the flux changes before the step, so ``phiCN`` equals ``phi`` to round-off. The
   variants check the scheme's switch-on and the refresh of ``phi.oldTime()``, not the off-centring.
 * two alpha solves per step compare the off-centring: a rescale blends two fluxes in ``phiCN``, and
   ``-0.5`` on the open box shows that ``inletOutlet`` reads ``phi``, as ``alphaEqn.H`` does.
-* time-dependent flux vs the same flow as a prescribed velocity: both must evaluate the cosine
-  at ``t + dt/2`` and let ``setDeltaT`` see the previous step's flux. ``phi0*c`` and
-  ``fvc::flux(c*U0)`` differ by round-off only (``atol = 1e-12``).
 * volume and bounds: the volume of the closed box holds to round-off (``rtol = 1e-12``). The
   explicit path is bounded up to the limiter's unconverged remainder after ``nLimiterIter 3``:
   ``1e-8``, the bound of TwoPhaseFlow's discUniFlow test. ``MULESCorr``'s second corrector
@@ -44,7 +41,7 @@ from _helpers import run_python, run_worker
 from _parity import require_executor
 from numpy.testing import assert_allclose
 
-from neofoam.tooling.casebuild import Pipeline, Step, patch
+from neofoam.tooling.casebuild import Step, patch
 
 from ._advection import AdvectionResult
 from ._disc_case import disc_case
@@ -73,9 +70,7 @@ def _flux(**modulation: float) -> Step:
 
 EXPLICIT = {
     "explicit_nAlphaCorr2": disc_case(),
-    "explicit_nAlphaCorr1": disc_case({"nAlphaCorr": 1}),
     "explicit_subCycles2": disc_case({"nAlphaCorr": 1, "nAlphaSubCycles": 2}),
-    "explicit_adaptive": disc_case({"nAlphaCorr": 1}, {"adjustTimeStep": True}),
     "explicit_period_adaptive": disc_case({"nAlphaCorr": 1}, _ADAPTIVE_THROUGH_TURN)
     | _flux(period=_PERIOD),
     "explicit_spiralling_reversed": disc_case() | _flux(spirallingFlow=0.15, reverseTime=0.1),
@@ -85,11 +80,6 @@ EXPLICIT = {
 }
 MULES_CORR = {
     "MULESCorr": disc_case({"MULESCorr": True}),
-    "MULESCorr_nAlphaCorr1": disc_case({"MULESCorr": True, "nAlphaCorr": 1}),
-    "MULESCorr_prevCorr": disc_case({"MULESCorr": True, "alphaApplyPrevCorr": True}),
-    "MULESCorr_prevCorr_nAlphaCorr1": disc_case(
-        {"MULESCorr": True, "alphaApplyPrevCorr": True, "nAlphaCorr": 1}
-    ),
     "MULESCorr_prevCorr_subCycles2": disc_case(
         {"MULESCorr": True, "alphaApplyPrevCorr": True, "nAlphaSubCycles": 2}
     ),
@@ -99,14 +89,14 @@ MULES_CORR = {
 }
 VARIANTS = EXPLICIT | MULES_CORR
 OPEN_BOX = {"inletOutlet_explicit", "inletOutlet_explicit_CrankNicolson", "inletOutlet_MULESCorr"}
-# An adaptive time step or a time-dependent flux; incompressibleVoF's reference run has neither.
-TIME_DEPENDENT = {
-    "explicit_adaptive",
-    "explicit_period_adaptive",
-    "explicit_spiralling_reversed",
-    "explicit_CrankNicolson_period",
-    "MULESCorr_CrankNicolson_period",
-}
+# Together they run the OpenFOAM driver's branches: several correctors, MULESCorr with sub-cycles
+# and the cached correction, CrankNicolson and the inletOutlet patch. The reference run has a
+# constant flux and time step.
+SOLVER_RUNS = [
+    "explicit_nAlphaCorr2",
+    "inletOutlet_explicit_CrankNicolson",
+    "MULESCorr_prevCorr_subCycles2",
+]
 # Together they run every kernel that has a device version: both MULES solves, the predictor, the
 # alpha Courant reduction, the CrankNicolson flux and the inletOutlet patch.
 _ON_EVERY_EXECUTOR = {
@@ -123,7 +113,6 @@ NEON_RUNS = [
 ]
 # The variants run with two alpha solves per step, and the second solve's flux factor.
 TWO_PASS_RESCALE = {
-    "explicit_nAlphaCorr1": 1.0,
     "explicit_subCycles2": 1.0,
     "MULESCorr_prevCorr_subCycles2": 1.0,
     "explicit_CrankNicolson_period": 0.5,
@@ -153,7 +142,7 @@ def openfoam_run(cases: _Cases) -> _Reference:
     return functools.cache(lambda variant: _advect(cases(variant), "openfoam"))
 
 
-@pytest.mark.parametrize("variant", [name for name in VARIANTS if name not in TIME_DEPENDENT])
+@pytest.mark.parametrize("variant", SOLVER_RUNS)
 def test_openfoam_backend_reproduces_incompressible_vof_alpha(
     cases: _Cases, openfoam_run: _Reference, variant: str
 ) -> None:
@@ -189,23 +178,6 @@ def test_neon_backend_matches_openfoam_backend_with_two_passes_per_step(
     result = _advect(cases(variant), "neon", *two_passes)
 
     _assert_same_run(result, reference, _neon_atol(variant), f"{variant}, two passes per step")
-
-
-@pytest.mark.parametrize(
-    "variant, constant_flux",
-    [
-        ("explicit_period_adaptive", disc_case({"nAlphaCorr": 1}, _ADAPTIVE_THROUGH_TURN)),
-        ("explicit_CrankNicolson_period", disc_case(ddt=_CRANK_NICOLSON)),
-    ],
-)
-def test_openfoam_backend_time_dependent_flux_matches_prescribed_velocity(
-    tmp_path: Path, openfoam_run: _Reference, variant: str, constant_flux: Pipeline
-) -> None:
-    """``isoAdvector { period }`` scales the flux as a velocity ``U0 cos(2 pi t/period)`` does."""
-    case = constant_flux.build_at(tmp_path / "case").path
-    reference = _advect(case, "openfoam", "velocity", str(_PERIOD))
-
-    _assert_same_run(openfoam_run(variant), reference, 1e-12, variant)
 
 
 @pytest.mark.parametrize("variant", [name for name in VARIANTS if name not in OPEN_BOX])

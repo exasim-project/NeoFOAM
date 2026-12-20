@@ -5,9 +5,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Optional
-
 import numpy as np
 import pybFoam as pyf
 from pybFoam import Word, dimensionedScalar, fvc, surfaceScalarField, volScalarField
@@ -20,9 +17,6 @@ from neofoam.algorithms.mules import (
     read_mules_alpha_controls,
     sub_cycled_alpha_eqn,
 )
-
-VelocityFunction = Callable[[np.ndarray, float], np.ndarray]
-"""A prescribed velocity ``U(x, t)``: cell centres ``(n, 3)`` and time to ``(n, 3)``."""
 
 _DIM_INVERSE_LENGTH = pyf.dimensionSet(0, -1, 0, 0, 0, 0, 0)
 
@@ -62,15 +56,10 @@ class _InterfaceStandIn:
 class _OpenFOAMBackend:
     """alpha, the fixed flux and the MULES fluxes as pybFoam fields."""
 
-    def __init__(
-        self, runtime: pyf.Time, alpha_name: str, velocity: Optional[VelocityFunction]
-    ) -> None:
+    def __init__(self, runtime: pyf.Time, alpha_name: str) -> None:
         self._runtime = runtime
         self._mesh = pyf.fvMesh(runtime)
-        self._velocity = velocity
         self._U = pyf.volVectorField.read_field(self._mesh, "U")
-        if velocity is not None:
-            self._set_velocity(velocity, runtime.value())
         self.phi = pyf.createPhi(self._U)
         # advectorVoF's phi0: the start-time flux that scale_flux modulates.
         self._phi0 = surfaceScalarField(Word("phi0"), self.phi * 1.0)
@@ -105,17 +94,6 @@ class _OpenFOAMBackend:
         self.phi.assign(self._phi0 * factor)
 
     def advance(self) -> None:
-        if self._velocity is not None:
-            mid_step = self._runtime.value() - 0.5 * self._runtime.deltaTValue()
-            self._set_velocity(self._velocity, mid_step)
-            self.phi.assign(fvc.flux(self._U))
-            # Already the mid-step flux: phiCN must not blend it with the previous step's.
-            self.phi.oldTime().assign(self.phi)
         oc_coeff = read_alpha_ddt_off_centring(self._mesh, self._controls.nAlphaSubCycles)
         flux = VolumetricFlux(self.phi, self._ops.crank_nicolson_flux(self.phi, oc_coeff))
         sub_cycled_alpha_eqn(self._ops, self._fields, flux, self._controls)
-
-    def _set_velocity(self, velocity: VelocityFunction, time: float) -> None:
-        cell_centres = np.asarray(self._mesh.C().internalField()).copy()
-        np.asarray(self._U.internalField())[:] = velocity(cell_centres, time)
-        self._U.correctBoundaryConditions()

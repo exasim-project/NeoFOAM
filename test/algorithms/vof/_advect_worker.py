@@ -8,17 +8,13 @@ Arguments, through ``_helpers.run_worker``: ``<openfoam|neon> <executor>``, then
 - nothing: ``advect`` as it is.
 - ``two_passes <rescale>``: two alpha solves per time step, the second at ``rescale*phi``, as
   interFoam with ``nOuterCorrectors 2``. ``phi`` is restored before the next step.
-- ``velocity <period>``: ``U cos(2 pi t/period)`` as a prescribed velocity instead of a scaled
-  flux.
 """
 
 from __future__ import annotations
 
-import math
 import sys
 from typing import Any
 
-import numpy as np
 import pybFoam as pyf
 from _worker import emit
 
@@ -29,7 +25,6 @@ from algorithms.vof._advection import (
     create_transport,
     run_time_loop,
 )
-from algorithms.vof._disc_case import U0
 
 
 class _TwoPasses:
@@ -64,19 +59,9 @@ def _two_passes(backend: Any, executor: str, rescale: str) -> AdvectionResult:
     return run_time_loop(runtime, _TwoPasses(transport, float(rescale)))
 
 
-def _velocity(backend: Any, executor: str, period: str) -> AdvectionResult:
-    def velocity(cell_centres: np.ndarray, time: float) -> np.ndarray:
-        factor = math.cos(2.0 * math.pi * time / float(period))
-        return np.tile(np.array(U0) * factor, (len(cell_centres), 1))
-
-    return advect(backend, executor, velocity)
-
-
 def _main(backend: Any, executor: str, mode: str = "advect", value: str = "") -> None:
     if mode == "two_passes":
         result = _two_passes(backend, executor, value)
-    elif mode == "velocity":
-        result = _velocity(backend, executor, value)
     else:
         result = advect(backend, executor)
     emit({name: values.tolist() for name, values in vars(result).items()})
