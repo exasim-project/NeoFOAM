@@ -3,7 +3,7 @@
 
 """Advection-only VoF (``neofoam.algorithms.vof``) on the disc in uniform flow (``_disc_case``).
 
-Each regime changes the MULES controls, the time step, the ``ddt`` scheme, the flux or the
+Each variant changes the MULES controls, the time step, the ``ddt`` scheme, the flux or the
 walls. The ``isoAdvector`` dict makes the flux time-dependent; the period of 0.3 and the
 spiralling time of 0.15 turn the flow around within the run.
 
@@ -16,9 +16,9 @@ spiralling time of 0.15 turn the flow around within the run.
   kernels, so they agree to round-off, accumulated over 40 steps and with reordered atomic sums
   on the CPU and GPU executors (``atol = 1e-10``). ``MULESCorr`` solves its predictor with Ginkgo
   on one side and smoothSolver on the other, so they agree to the solver tolerance
-  (:data:`MULES_CORR_ATOL`). The adaptive regimes also compare the ``maxAlphaCo`` time steps.
+  (:data:`MULES_CORR_ATOL`). The adaptive variants also compare the ``maxAlphaCo`` time steps.
 * CrankNicolson: the flux changes before the step, so ``phiCN`` equals ``phi`` to round-off. The
-  regimes check the scheme's switch-on and the refresh of ``phi.oldTime()``, not the off-centring.
+  variants check the scheme's switch-on and the refresh of ``phi.oldTime()``, not the off-centring.
 * two alpha solves per step compare the off-centring: a rescale blends two fluxes in ``phiCN``, and
   ``-0.5`` on the open box shows that ``inletOutlet`` reads ``phi``, as ``alphaEqn.H`` does.
 * time-dependent flux vs the same flow as a prescribed velocity: both must evaluate the cosine
@@ -35,8 +35,7 @@ spiralling time of 0.15 turn the flow around within the run.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +45,7 @@ from _parity import require_executor
 from numpy.testing import assert_allclose
 
 from neofoam.algorithms.vof import AdvectionResult
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import Pipeline, Step, patch
 
 from ._disc_case import disc_case
 from .conftest import EXECUTORS
@@ -60,63 +59,53 @@ _REFERENCE_WORKER = Path(__file__).parent / "_incompressible_vof_alpha_worker.py
 MULES_CORR_ATOL = 80 * 1e-12 * 100
 
 
-@dataclass(frozen=True)
-class _Regime:
-    """The changes to the disc case."""
-
-    alpha: Mapping[str, object] = field(default_factory=dict)
-    control: Mapping[str, object] = field(default_factory=dict)
-    flux: Mapping[str, float] = field(default_factory=dict)
-    ddt: str = "Euler"
-    open_box: bool = False
-
-    @property
-    def mules_corr(self) -> bool:
-        return "MULESCorr" in self.alpha
-
-    @property
-    def neon_atol(self) -> float:
-        return MULES_CORR_ATOL if self.mules_corr else 1e-10
-
-    def build_at(self, path: Path) -> Path:
-        case = disc_case(self.alpha, self.control, self.ddt, self.open_box)
-        if self.flux:
-            case = case | patch("system/fvSolution", isoAdvector=dict(self.flux))
-        return case.build_at(path).path
-
-
-def _mules_corr(**alpha: object) -> Mapping[str, object]:
-    return {"MULESCorr": True, **alpha}
-
-
 _CRANK_NICOLSON = "CrankNicolson 0.9"
-_ADAPTIVE = {"adjustTimeStep": True}
+# maxDeltaT: where the flow turns, setDeltaT sees the previous step's near-zero flux and
+# would take one large step.
+_ADAPTIVE_THROUGH_TURN = {"adjustTimeStep": True, "maxDeltaT": 0.01}
+_PERIOD = 0.3
 
-REGIMES = {
-    "explicit_nAlphaCorr2": _Regime(),
-    "explicit_nAlphaCorr1": _Regime({"nAlphaCorr": 1}),
-    "explicit_subCycles2": _Regime({"nAlphaCorr": 1, "nAlphaSubCycles": 2}),
-    "MULESCorr": _Regime(_mules_corr()),
-    "MULESCorr_nAlphaCorr1": _Regime(_mules_corr(nAlphaCorr=1)),
-    "MULESCorr_prevCorr": _Regime(_mules_corr(alphaApplyPrevCorr=True)),
-    "MULESCorr_prevCorr_nAlphaCorr1": _Regime(_mules_corr(alphaApplyPrevCorr=True, nAlphaCorr=1)),
-    "MULESCorr_prevCorr_subCycles2": _Regime(
-        _mules_corr(alphaApplyPrevCorr=True, nAlphaSubCycles=2)
+
+def _flux(**modulation: float) -> Step:
+    """advectorVoF's time-dependent flux."""
+    return patch("system/fvSolution", isoAdvector=modulation)
+
+
+EXPLICIT = {
+    "explicit_nAlphaCorr2": disc_case(),
+    "explicit_nAlphaCorr1": disc_case({"nAlphaCorr": 1}),
+    "explicit_subCycles2": disc_case({"nAlphaCorr": 1, "nAlphaSubCycles": 2}),
+    "explicit_adaptive": disc_case({"nAlphaCorr": 1}, {"adjustTimeStep": True}),
+    "explicit_period_adaptive": disc_case({"nAlphaCorr": 1}, _ADAPTIVE_THROUGH_TURN)
+    | _flux(period=_PERIOD),
+    "explicit_spiralling_reversed": disc_case() | _flux(spirallingFlow=0.15, reverseTime=0.1),
+    "explicit_CrankNicolson_period": disc_case(ddt=_CRANK_NICOLSON) | _flux(period=_PERIOD),
+    "inletOutlet_explicit": disc_case(open_box=True),
+    "inletOutlet_explicit_CrankNicolson": disc_case(ddt=_CRANK_NICOLSON, open_box=True),
+}
+MULES_CORR = {
+    "MULESCorr": disc_case({"MULESCorr": True}),
+    "MULESCorr_nAlphaCorr1": disc_case({"MULESCorr": True, "nAlphaCorr": 1}),
+    "MULESCorr_prevCorr": disc_case({"MULESCorr": True, "alphaApplyPrevCorr": True}),
+    "MULESCorr_prevCorr_nAlphaCorr1": disc_case(
+        {"MULESCorr": True, "alphaApplyPrevCorr": True, "nAlphaCorr": 1}
     ),
-    "explicit_adaptive": _Regime({"nAlphaCorr": 1}, _ADAPTIVE),
-    # maxDeltaT: where the flow turns, setDeltaT sees the previous step's near-zero flux and
-    # would take one large step.
-    "explicit_period_adaptive": _Regime(
-        {"nAlphaCorr": 1}, {**_ADAPTIVE, "maxDeltaT": 0.01}, {"period": 0.3}
+    "MULESCorr_prevCorr_subCycles2": disc_case(
+        {"MULESCorr": True, "alphaApplyPrevCorr": True, "nAlphaSubCycles": 2}
     ),
-    "explicit_spiralling_reversed": _Regime(flux={"spirallingFlow": 0.15, "reverseTime": 0.1}),
-    "explicit_CrankNicolson_period": _Regime(flux={"period": 0.3}, ddt=_CRANK_NICOLSON),
-    "MULESCorr_CrankNicolson_period": _Regime(
-        _mules_corr(), flux={"period": 0.3}, ddt=_CRANK_NICOLSON
-    ),
-    "inletOutlet_explicit": _Regime(open_box=True),
-    "inletOutlet_MULESCorr": _Regime(_mules_corr(), open_box=True),
-    "inletOutlet_explicit_CrankNicolson": _Regime(ddt=_CRANK_NICOLSON, open_box=True),
+    "MULESCorr_CrankNicolson_period": disc_case({"MULESCorr": True}, ddt=_CRANK_NICOLSON)
+    | _flux(period=_PERIOD),
+    "inletOutlet_MULESCorr": disc_case({"MULESCorr": True}, open_box=True),
+}
+VARIANTS = EXPLICIT | MULES_CORR
+OPEN_BOX = {"inletOutlet_explicit", "inletOutlet_explicit_CrankNicolson", "inletOutlet_MULESCorr"}
+# An adaptive time step or a time-dependent flux; incompressibleVoF's reference run has neither.
+TIME_DEPENDENT = {
+    "explicit_adaptive",
+    "explicit_period_adaptive",
+    "explicit_spiralling_reversed",
+    "explicit_CrankNicolson_period",
+    "MULESCorr_CrankNicolson_period",
 }
 # Together they run every kernel that has a device version: both MULES solves, the predictor, the
 # alpha Courant reduction, the CrankNicolson flux and the inletOutlet patch.
@@ -128,11 +117,11 @@ _ON_EVERY_EXECUTOR = {
     "inletOutlet_MULESCorr",
 }
 NEON_RUNS = [
-    (regime, executor)
-    for regime in REGIMES
-    for executor in (EXECUTORS if regime in _ON_EVERY_EXECUTOR else ["Serial"])
+    (variant, executor)
+    for variant in VARIANTS
+    for executor in (EXECUTORS if variant in _ON_EVERY_EXECUTOR else ["Serial"])
 ]
-# The regimes run with two alpha solves per step, and the second solve's flux factor.
+# The variants run with two alpha solves per step, and the second solve's flux factor.
 TWO_PASS_RESCALE = {
     "explicit_nAlphaCorr1": 1.0,
     "explicit_subCycles2": 1.0,
@@ -140,8 +129,6 @@ TWO_PASS_RESCALE = {
     "explicit_CrankNicolson_period": 0.5,
     "inletOutlet_explicit_CrankNicolson": -0.5,
 }
-# incompressibleVoF holds the flux fixed and steps with a fixed deltaT.
-FIXED_DT_REGIMES = [name for name, regime in REGIMES.items() if not (regime.control or regime.flux)]
 
 _Cases = Callable[[str], Path]
 _Reference = Callable[[str], AdvectionResult]
@@ -154,83 +141,89 @@ def _advect(case: Path, backend: str, *args: str, executor: str = "Serial") -> A
 
 @pytest.fixture(scope="module")
 def cases(tmp_path_factory: pytest.TempPathFactory) -> _Cases:
-    """The regime's case, built once per module; the runs write nothing the next one reads."""
+    """The variant's case, built once per module; the runs write nothing the next one reads."""
     return functools.cache(
-        lambda regime: REGIMES[regime].build_at(tmp_path_factory.mktemp(regime) / "case")
+        lambda variant: VARIANTS[variant].build_at(tmp_path_factory.mktemp(variant) / "case").path
     )
 
 
 @pytest.fixture(scope="module")
 def openfoam_run(cases: _Cases) -> _Reference:
-    """The openfoam backend's run of the regime, once per module."""
-    return functools.cache(lambda regime: _advect(cases(regime), "openfoam"))
+    """The openfoam backend's run of the variant, once per module."""
+    return functools.cache(lambda variant: _advect(cases(variant), "openfoam"))
 
 
-@pytest.mark.parametrize("regime", FIXED_DT_REGIMES)
+@pytest.mark.parametrize("variant", [name for name in VARIANTS if name not in TIME_DEPENDENT])
 def test_openfoam_backend_reproduces_incompressible_vof_alpha(
-    cases: _Cases, openfoam_run: _Reference, regime: str
+    cases: _Cases, openfoam_run: _Reference, variant: str
 ) -> None:
-    reference = run_worker(_REFERENCE_WORKER, cases(regime), timeout=900)
+    reference = run_worker(_REFERENCE_WORKER, cases(variant), timeout=900)
 
-    result = openfoam_run(regime)
+    result = openfoam_run(variant)
 
-    assert_allclose(result.times, [0.0, 0.1, 0.2], rtol=0, atol=1e-12, err_msg=regime)
-    assert_allclose(result.times, reference["times"], rtol=0, atol=1e-12, err_msg=regime)
-    assert_allclose(result.alpha, reference["alpha"], rtol=0, atol=1e-12, err_msg=regime)
+    assert_allclose(result.times, [0.0, 0.1, 0.2], rtol=0, atol=1e-12, err_msg=variant)
+    assert_allclose(result.times, reference["times"], rtol=0, atol=1e-12, err_msg=variant)
+    assert_allclose(result.alpha, reference["alpha"], rtol=0, atol=1e-12, err_msg=variant)
 
 
-@pytest.mark.parametrize("regime, executor", NEON_RUNS)
+@pytest.mark.parametrize("variant, executor", NEON_RUNS)
 def test_neon_backend_matches_openfoam_backend(
-    cases: _Cases, openfoam_run: _Reference, regime: str, executor: str
+    cases: _Cases, openfoam_run: _Reference, variant: str, executor: str
 ) -> None:
     require_executor(executor)
-    reference = openfoam_run(regime)
+    reference = openfoam_run(variant)
 
-    result = _advect(cases(regime), "neon", executor=executor)
+    result = _advect(cases(variant), "neon", executor=executor)
 
-    _assert_same_run(result, reference, REGIMES[regime].neon_atol, f"{regime} on {executor}")
+    _assert_same_run(result, reference, _neon_atol(variant), f"{variant} on {executor}")
 
 
-@pytest.mark.parametrize("regime", list(TWO_PASS_RESCALE))
+@pytest.mark.parametrize("variant", list(TWO_PASS_RESCALE))
 def test_neon_backend_matches_openfoam_backend_with_two_passes_per_step(
-    cases: _Cases, regime: str
+    cases: _Cases, variant: str
 ) -> None:
     """Every alpha solve of a step starts from the old time, and phiCN blends the step's fluxes."""
-    two_passes = ("two_passes", str(TWO_PASS_RESCALE[regime]))
-    reference = _advect(cases(regime), "openfoam", *two_passes)
+    two_passes = ("two_passes", str(TWO_PASS_RESCALE[variant]))
+    reference = _advect(cases(variant), "openfoam", *two_passes)
 
-    result = _advect(cases(regime), "neon", *two_passes)
+    result = _advect(cases(variant), "neon", *two_passes)
 
-    _assert_same_run(result, reference, REGIMES[regime].neon_atol, f"{regime}, two passes per step")
+    _assert_same_run(result, reference, _neon_atol(variant), f"{variant}, two passes per step")
 
 
+@pytest.mark.parametrize(
+    "variant, constant_flux",
+    [
+        ("explicit_period_adaptive", disc_case({"nAlphaCorr": 1}, _ADAPTIVE_THROUGH_TURN)),
+        ("explicit_CrankNicolson_period", disc_case(ddt=_CRANK_NICOLSON)),
+    ],
+)
 def test_openfoam_backend_time_dependent_flux_matches_prescribed_velocity(
-    tmp_path: Path, openfoam_run: _Reference
+    tmp_path: Path, openfoam_run: _Reference, variant: str, constant_flux: Pipeline
 ) -> None:
     """``isoAdvector { period }`` scales the flux as a velocity ``U0 cos(2 pi t/period)`` does."""
-    name = "explicit_period_adaptive"
-    constant_flux = replace(REGIMES[name], flux={}).build_at(tmp_path / "case")
-    reference = _advect(constant_flux, "openfoam", "velocity", str(REGIMES[name].flux["period"]))
+    case = constant_flux.build_at(tmp_path / "case").path
+    reference = _advect(case, "openfoam", "velocity", str(_PERIOD))
 
-    _assert_same_run(openfoam_run(name), reference, 1e-12, name)
+    _assert_same_run(openfoam_run(variant), reference, 1e-12, variant)
 
 
-@pytest.mark.parametrize("regime", [name for name, r in REGIMES.items() if not r.open_box])
-def test_openfoam_backend_conserves_alpha_volume(openfoam_run: _Reference, regime: str) -> None:
-    result = openfoam_run(regime)
+@pytest.mark.parametrize("variant", [name for name in VARIANTS if name not in OPEN_BOX])
+def test_openfoam_backend_conserves_alpha_volume(openfoam_run: _Reference, variant: str) -> None:
+    result = openfoam_run(variant)
 
     volumes = result.alpha @ result.cell_volumes
-    assert_allclose(volumes, volumes[0], rtol=1e-12, atol=0, err_msg=regime)
+    assert_allclose(volumes, volumes[0], rtol=1e-12, atol=0, err_msg=variant)
 
 
-@pytest.mark.parametrize("regime", list(REGIMES))
-def test_openfoam_backend_keeps_alpha_bounded(openfoam_run: _Reference, regime: str) -> None:
+@pytest.mark.parametrize("variant", list(VARIANTS))
+def test_openfoam_backend_keeps_alpha_bounded(openfoam_run: _Reference, variant: str) -> None:
     """alpha stays in [0, 1] up to the MULES limiter's remainder."""
-    alpha = openfoam_run(regime).alpha
+    alpha = openfoam_run(variant).alpha
 
-    slack = 1e-4 if REGIMES[regime].mules_corr else 1e-8
-    assert alpha.min() >= -slack, f"{regime}: min alpha {alpha.min():.3e}"
-    assert alpha.max() <= 1 + slack, f"{regime}: max alpha {alpha.max():.3e}"
+    slack = 1e-4 if variant in MULES_CORR else 1e-8
+    assert alpha.min() >= -slack, f"{variant}: min alpha {alpha.min():.3e}"
+    assert alpha.max() <= 1 + slack, f"{variant}: max alpha {alpha.max():.3e}"
 
 
 def test_neon_backend_rejects_what_its_kernels_do_not_implement(tmp_path: Path) -> None:
@@ -241,6 +234,10 @@ def test_neon_backend_rejects_what_its_kernels_do_not_implement(tmp_path: Path) 
 
     assert completed.returncode != 0
     assert "NotImplementedError: ddtSchemes/ddt(alpha) is localEuler" in completed.stderr
+
+
+def _neon_atol(variant: str) -> float:
+    return MULES_CORR_ATOL if variant in MULES_CORR else 1e-10
 
 
 def _assert_same_run(

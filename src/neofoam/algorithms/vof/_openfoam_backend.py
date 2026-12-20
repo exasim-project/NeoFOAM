@@ -108,6 +108,8 @@ class _OpenFOAMBackend:
             mid_step = self._runtime.value() - 0.5 * self._runtime.deltaTValue()
             self._set_velocity(self._velocity, mid_step)
             self.phi.assign(fvc.flux(self._U))
+            # Already the mid-step flux: phiCN must not blend it with the previous step's.
+            self.phi.oldTime().assign(self.phi)
         oc_coeff = read_alpha_ddt_off_centring(self._mesh, self._controls.nAlphaSubCycles)
         flux = VolumetricFlux(self.phi, self._ops.crank_nicolson_flux(self.phi, oc_coeff))
         sub_cycled_alpha_eqn(self._ops, self._fields, flux, self._controls)
