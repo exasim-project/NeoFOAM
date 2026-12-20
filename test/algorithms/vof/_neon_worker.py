@@ -19,7 +19,7 @@ import neon._neon as nn
 import numpy as np
 import pybFoam as pyf
 from _outputs import pack
-from _worker import serve
+from _worker import arg_list, serve
 
 from neofoam import neofoam_bindings as nfb
 
@@ -317,8 +317,8 @@ def foreign_mesh(rt: Any, binding: str) -> None:
 
 def _serve_case(executor: str) -> None:
     # every NeoN object must die with this frame, before _main finalizes Kokkos
-    arg_list = pyf.argList(["neonVofWorker"])
-    run_time = pyf.Time(arg_list)
+    args = arg_list("neonVofWorker")
+    run_time = pyf.Time(args)
     rt = nfb.create_adapter_run_time(run_time, executor)
     serve(lambda request: globals()[request["func"]](rt, **request["params"]))
 

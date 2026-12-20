@@ -87,6 +87,10 @@ class PybBuoyancy:
         """``mesh.Cf()``: internal faces, then the boundary faces."""
         return POOL.of_worker(case).evaluate("mesh.Cf", ())
 
+    def cell_and_wall_centres(self, case: str) -> np.ndarray:
+        """``mesh.C()``: the cells, then the boundary faces."""
+        return POOL.of_worker(case).evaluate("mesh.C.walls", ())
+
     def mag_sf(self, case: str) -> np.ndarray:
         """``mesh.magSf()``: internal faces, then the boundary faces."""
         return POOL.of_worker(case).evaluate("mesh.magSf", ())
@@ -134,6 +138,18 @@ class PybBackend:
         self.fvm = PybFvm()
         self.buoyancy = PybBuoyancy()
 
+    def bound(self, field: "Field", lower: float) -> np.ndarray:
+        """``Foam::bound(field, lower)``: the cells, then the linear face values."""
+        return _of_worker(field).evaluate("bound", (field.name,), str(lower))
+
+    def phi(self, phi: "Field") -> np.ndarray:
+        """``phi`` with the boundary faces."""
+        return _of_worker(phi).evaluate("phi", ())
+
+    def written_flux(self, phi: "Field") -> np.ndarray:
+        """The flux :meth:`NeonBackend.write_flux` wrote, with the boundary faces."""
+        return _of_worker(phi).evaluate("flux.written", ())
+
 
 class NeonExp:
     """``neon.exp`` — explicit DSL operators (``nfb.evaluate_explicit``)."""
@@ -165,9 +181,11 @@ class NeonExp:
     def laplacian(self, gamma: "Field", field: "Field", scheme: str | None = None) -> np.ndarray:
         return _neon_worker(field).evaluate("exp.laplacian", (gamma.name, field.name), scheme)
 
-    def viscous_stress(self, field: "Field") -> np.ndarray:
-        """``nfb.viscous_stress``: div(nu*dev2(T(grad(field)))) with nu = 1, nut = 0."""
-        return _neon_worker(field).evaluate("exp.viscousStress", (field.name,))
+    def viscous_stress(self, field: "Field", gradient: str = "GradScheme") -> np.ndarray:
+        """``nfb.viscous_stress``: div(nu*dev2(T(grad(field)))) with nu = 1, nut = 0.
+
+        ``gradient`` is the binding that evaluates grad(field)."""
+        return _neon_worker(field).evaluate("exp.viscousStress", (field.name,), gradient)
 
 
 class NeonImp:
@@ -248,6 +266,31 @@ class NeonBackend:
         lives; ``field`` picks the worker, ``call`` is ``exp.grad(U)``, ``exp.grad(T)``,
         ``exp.ddt_corr(U)`` or ``flux(eqn)`` (the assembled laplacian(Gamma,T) equation)."""
         return _neon_worker(field).evaluate("refcounts", (), call)
+
+    def ghosts_exchanged(self, statement: str, case: str) -> np.ndarray:
+        """Per rank, whether the field ``x`` that ``statement`` makes of ``T`` and ``stale``,
+        whose ghost cells were never exchanged, has exchanged ghost cells."""
+        return POOL.neon_worker(case, "Serial").evaluate("ghosts_exchanged", (), statement)
+
+    def interpolation_raises(self, statement: str, case: str) -> np.ndarray:
+        """Per rank, whether interpolating ``x`` after ``statement`` raises."""
+        return POOL.neon_worker(case, "Serial").evaluate("interpolate.raises", (), statement)
+
+    def interpolate_after(self, statement: str, field: "Field") -> np.ndarray:
+        """The linear face values of ``x`` after ``statement``, as in :meth:`ghosts_exchanged`."""
+        return _neon_worker(field).evaluate("interpolate.after", (), statement)
+
+    def bound(self, field: "Field", lower: float) -> np.ndarray:
+        """``nfb.bound(field, lower)``: the cells, then the linear face values."""
+        return _neon_worker(field).evaluate("bound", (field.name,), str(lower))
+
+    def phi(self, phi: "Field") -> np.ndarray:
+        """``phi`` as ``nfb.create_phi`` reads it, with the boundary faces."""
+        return _neon_worker(phi).evaluate("phi", ())
+
+    def write_flux(self, phi: "Field") -> None:
+        """``nfb.write_flux`` of ``phi``, for :meth:`PybBackend.written_flux`."""
+        _neon_worker(phi).command("flux.write", ())
 
 
 class NeonBuoyancy:

@@ -5,6 +5,8 @@
 #include "NeoFOAM/auxiliary/comparison.hpp"
 #include "NeoFOAM/auxiliary/typeConversion.hpp"
 #include "NeoFOAM/auxiliary/convert.hpp"
+#include "NeoFOAM/auxiliary/readers.hpp"
+#include "NeoN/core/vector/vectorFreeFunctions.hpp"
 
 namespace NeoFOAM
 {
@@ -38,32 +40,11 @@ bool operator==(
     const Foam::GeometricField<OT, Foam::fvPatchField, Foam::volMesh>& of
 )
 {
-    if (nf.internalVector() != of.internalField())
-    {
-        return false;
-    }
-
-    /* compare boundaryVector */
-    /* NeoFOAM boundaries are stored in contiguous memory
-     * whereas OpenFOAM boundaries are
-     * stored in a vector of patches */
-    auto nfBoundaryHost = nf.boundaryData().value().copyToHost();
-    auto nfBoundaryView = nfBoundaryHost.view();
-    NeoN::label pFacei = 0;
-    for (const auto& patch : of.boundaryField())
-    {
-        int patchSize = patch.size();
-        for (const auto& patchValue : patch)
-        {
-            if (nfBoundaryView[pFacei] != convert(patchValue))
-            {
-                return false;
-            }
-            pFacei++;
-        }
-    }
-
-    return true;
+    const auto& cells = nf.internalVector();
+    return NeoN::take(cells, {0, nf.nOwned()}) == of.internalField()
+        && NeoN::take(cells, {nf.nOwned(), cells.size()})
+               == processorPatchValues(of.boundaryField())
+        && nf.boundaryData().value() == physicalPatchValues(of.boundaryField());
 }
 
 #define VOLGEOFIELD_EQUALITY_OPERATOR(NF_TYPE, OF_TYPE)                                            \

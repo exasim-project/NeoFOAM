@@ -8,6 +8,10 @@ each gets a subprocess per staged case and executor. The wire protocol is JSON l
 stdin/stdout: a request names the op and may carry the path of a ``data`` .npy; the result
 lands as an ``<out>.npy`` file, and the ``#RESULT`` reply prefix separates the answer from
 OpenFOAM/NeoN log noise. ``_worker.serve`` is the worker's side.
+
+A mesh named ``<mesh>_np2`` is *mesh* decomposed in two: its workers run on two ranks, and a
+result is that of rank 0, then that of rank 1. Both backends see the same decomposition, so
+a test compares them on it as on any other mesh.
 """
 
 from __future__ import annotations
@@ -22,7 +26,8 @@ from typing import Any
 
 import numpy as np
 import pytest
-from _helpers import FPE_TRAP_OFF, _environment, run_python
+from _helpers import FPE_TRAP_OFF, _environment, run_python, run_utility
+from _templates.meshes import TWO_RANKS
 
 _RESULT_PREFIX = "#RESULT "
 
@@ -45,16 +50,26 @@ def require_executor(executor: str) -> None:
         pytest.skip("no GPU executor available on this host")
 
 
+def _ranks(mesh: str) -> int:
+    return 2 if mesh.endswith(TWO_RANKS) else 1
+
+
 class Worker:
     """One persistent evaluation subprocess bound to a staged case."""
 
-    def __init__(self, script: Path, case_dir: Path, label: str, argv: list[str]) -> None:
+    def __init__(
+        self, script: Path, case_dir: Path, label: str, argv: list[str], ranks: int = 1
+    ) -> None:
+        self._ranks = ranks
         self._out_dir = case_dir / "_results" / label
         self._out_dir.mkdir(parents=True, exist_ok=True)
         self._log_path = self._out_dir / "worker.log"
         self._log = self._log_path.open("w")
+        mpirun = []
+        if ranks > 1:
+            mpirun, argv = ["mpirun", "-np", str(ranks)], [*argv, "-parallel"]
         self._proc = subprocess.Popen(
-            [sys.executable, str(script), *argv],
+            [*mpirun, sys.executable, str(script), *argv],
             cwd=case_dir,
             env=_environment(FPE_TRAP_OFF),
             stdin=subprocess.PIPE,
@@ -112,7 +127,12 @@ class Worker:
         self, func: str, args: tuple[str, ...] = (), scheme: str | None = None, **params: Any
     ) -> np.ndarray:
         """Run an op that produces an array result."""
-        return np.load(self._request(func, args, scheme, params=params))
+        out = self._request(func, args, scheme, params=params)
+        if self._ranks == 1:
+            return np.load(out)
+        return np.concatenate(
+            [np.atleast_1d(np.load(f"{out}.{rank}.npy")) for rank in range(self._ranks)]
+        )
 
     def command(self, func: str, args: tuple[str, ...], data: np.ndarray | None = None) -> None:
         """Run an op for its side effect, optionally shipping ``data`` along."""
@@ -158,7 +178,9 @@ class WorkerPool:
         key = ("of", mesh)
         if key not in self._workers:
             case = self._stage(mesh, self._tmp.mktemp(mesh) / "case")
-            worker = Worker(self._of_script, case, "of", argv=[])
+            if mesh.endswith(TWO_RANKS):
+                run_utility("decomposePar", case)
+            worker = Worker(self._of_script, case, "of", argv=[], ranks=_ranks(mesh))
             worker.wait_ready()
             self._cases[mesh] = case
             self._workers[key] = worker
@@ -168,7 +190,11 @@ class WorkerPool:
         key = ("neon", mesh, executor)
         if key not in self._workers:
             self._workers[key] = Worker(
-                self._neon_script, self.case_dir(mesh), f"neon_{executor}", argv=[executor]
+                self._neon_script,
+                self.case_dir(mesh),
+                f"neon_{executor}",
+                argv=[executor],
+                ranks=_ranks(mesh),
             )
         return self._workers[key]
 

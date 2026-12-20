@@ -52,7 +52,10 @@ VolumeField<Tensor> computeDevStress(
     // dev2(M)_ij = M_ij - (2/3)*tr(M)*delta_ij
     // (gradU^T)_ij = gradU_ji  =>  tr(gradU^T) = tr(gradU)
 
-    // Internal cells
+    // The owned and the ghost cells; the processor faces read the neighbour stress from the ghosts
+    requireGhostCells(gradU);
+    requireGhostCells(nu);
+    requireGhostCells(nut);
     {
         const auto [gradUV, nuV, nutV, tauV] = views(
             gradU.internalVector(),
@@ -120,6 +123,8 @@ VolumeField<Tensor> computeDevStress(
         );
     }
 
+    // the ghost cells' stress comes from their exchanged gradient and viscosities
+    tau.boundaryData().markGhostsExchanged(true);
     return tau;
 }
 
@@ -141,37 +146,35 @@ void divDevReff(
     // never materialised; only the scalar interpolation weights are needed.
     const auto weightsF = surfInterp.weight(tau);
 
+    requireGhostCells(tau);
     const auto [owner, neighbour, faceCells] =
         views(mesh.faceOwners(), mesh.faceNeighbors(), mesh.boundaryMesh().faceOwners());
 
     const auto [Sf, tauV, vol, rhsV] =
         views(mesh.faceNormals(), tau.internalVector(), mesh.cellVolumes(), rhs);
     const auto tauB = tau.boundaryData().value().view();
-    // The boundary faces' own normals: mesh.faceNormals() is OpenFOAM's full face list, which
-    // still holds the faces of empty patches, so nIF + bfi misses every patch after one.
     const auto bSf = mesh.boundaryMesh().faceNormals().view();
     const auto wV = weightsF.internalVector().view();
     const auto wB = weightsF.boundaryData().value().view();
 
-    const localIdx nIF = mesh.nInternalFaces();
-    const localIdx nBnd = mesh.nBoundaryFaces();
+    const localIdx nCells = mesh.nCells();
 
     parallelFor(
         exec,
-        {0, nIF},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const localIdx f) {
             const scalar w = wV[f];
             const Tensor tauFace = w * tauV[owner[f]] + (scalar(1) - w) * tauV[neighbour[f]];
             const Vec3 flux = scalar(-1.0) * (tauFace & Sf[f]);
             atomicAddVec3(&rhsV[owner[f]], flux);
-            atomicSubVec3(&rhsV[neighbour[f]], flux);
+            if (neighbour[f] < nCells) atomicSubVec3(&rhsV[neighbour[f]], flux);
         },
         "divDevReff::internal"
     );
 
     parallelFor(
         exec,
-        {0, nBnd},
+        {0, mesh.nBoundaryFaces()},
         NEON_LAMBDA(const localIdx bfi) {
             // Boundary face: linear interpolation reduces to wB * tau_boundary (see
             // computeLinearInterpolation boundary kernel).
@@ -181,29 +184,6 @@ void divDevReff(
         },
         "divDevReff::boundary"
     );
-
-    // Processor faces: the viscous-stress flux across a rank boundary, added to the owner cell
-    // (the neighbour cell is updated on its own rank). Proc faces are the compressed tail of the
-    // boundary arrays at [nBnd, nBnd + nProcFaces); use the boundary mesh's own face normals — the
-    // OF-full mesh.faceNormals() does not index proc faces. The proc-face stress carries the
-    // neighbour cell gradient via gradU's processor BC stored in tau's boundary tail, interpolated
-    // here exactly as computeLinearInterpolation's proc kernel: w*tau[own] + (1-w)*tau_boundary.
-    const localIdx nProcFaces = mesh.nProcBoundaryFaces();
-    if (nProcFaces > 0)
-    {
-        parallelFor(
-            exec,
-            {0, nProcFaces},
-            NEON_LAMBDA(const localIdx proci) {
-                const localIdx bfi = nBnd + proci;
-                const scalar w = wB[bfi];
-                const Tensor tauFace = w * tauV[faceCells[bfi]] + (scalar(1) - w) * tauB[bfi];
-                const Vec3 flux = scalar(-1.0) * (tauFace & bSf[bfi]);
-                atomicAddVec3(&rhsV[faceCells[bfi]], flux);
-            },
-            "divDevReff::proc"
-        );
-    }
 
     parallelFor(
         exec,

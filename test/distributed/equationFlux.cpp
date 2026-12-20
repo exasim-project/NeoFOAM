@@ -5,6 +5,7 @@
                             // a custom main
 
 #include "common.hpp"
+#include "../../src/NeoN/test/distributed/partitioning.hpp"
 
 namespace dsl = NeoN::dsl;
 namespace nf = NeoFOAM;
@@ -73,9 +74,9 @@ TEST_CASE("Distributed flux(eqn) of a convection term matches serial")
 
     const localIdx nCellsLocal = nCells / mpiEnviron.sizeRank();
     auto meshPart = NeoN::create1DUniformMeshPart(exec, nCellsLocal);
-    auto tPart = NeoN::oneDPartitionField(t, meshPart, mpiEnviron);
-    auto phiPart = NeoN::oneDPartitionField(phi, meshPart, mpiEnviron);
-    auto gammaPart = NeoN::oneDPartitionField(gamma, meshPart, mpiEnviron);
+    auto tPart = NeoN::detail::oneDPartitionField(t, meshPart, mpiEnviron);
+    auto phiPart = NeoN::detail::oneDPartitionField(phi, meshPart, mpiEnviron, true);
+    auto gammaPart = NeoN::detail::oneDPartitionField(gamma, meshPart, mpiEnviron);
 
     nf::PDE<scalar> eqnPart(
         dsl::imp::div(phiPart, tPart) - dsl::imp::laplacian(gammaPart, tPart),
@@ -98,16 +99,16 @@ TEST_CASE("Distributed flux(eqn) of a convection term matches serial")
         actual.push_back(partInternalH.view()[facei]);
     }
 
-    const auto nBoundaryFaces = meshPart.nBoundaryFaces();
-    const auto isOwnerH = meshPart.boundaryMesh().weights().copyToHost();
-    const auto partBoundaryH = fluxPart.boundaryData().value().copyToHost();
-    for (localIdx procFacei = 0; procFacei < meshPart.nProcBoundaryFaces(); procFacei++)
+    // the processor faces follow the internal faces and point out of the rank
+    const auto nInternalFaces = static_cast<localIdx>(meshPart.nInternalFaces());
+    const auto& procPatches = meshPart.procPatches();
+    for (localIdx procFacei = 0; procFacei < procPatches.nPatches(); procFacei++)
     {
-        const auto bfacei = nBoundaryFaces + procFacei;
-        const bool isOwnerSide = isOwnerH.view()[bfacei] > 0.0;
+        const bool isOwnerSide = procPatches.neighbourRank[static_cast<std::size_t>(procFacei)]
+                               > static_cast<localIdx>(mpiEnviron.rank());
         const localIdx globalFacei = isOwnerSide ? firstCell + nCellsLocal - 1 : firstCell - 1;
         expected.push_back(isOwnerSide ? serialFlux[globalFacei] : -serialFlux[globalFacei]);
-        actual.push_back(partBoundaryH.view()[bfacei]);
+        actual.push_back(partInternalH.view()[nInternalFaces + procFacei]);
     }
 
     INFO(execName << " rank " << mpiEnviron.rank() << " diffusivity " << diffusivity);

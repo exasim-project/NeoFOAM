@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 NeoFOAM authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <array>
 #include <cmath>
 #include <memory>
 
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/distributed/reduce.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
@@ -35,9 +37,14 @@ fvcc::SurfaceField<ValueType> linearFaceValues(const fvcc::VolumeField<ValueType
         .interpolate(field);
 }
 
-// interfaceProperties' deltaN = 1e-8/cbrt(average(V)).
+// interfaceProperties' deltaN = 1e-8/cbrt(average(V)), the same on all ranks.
 scalar interfaceDeltaN(const NeoN::UnstructuredMesh& mesh)
 {
+    auto& cache = mesh.stencilDB();
+    if (cache.contains("interfaceDeltaN"))
+    {
+        return cache.get<scalar>("interfaceDeltaN");
+    }
     const auto V = mesh.cellVolumes().view();
     scalar volume = 0.0;
     NeoN::parallelReduce(
@@ -46,7 +53,11 @@ scalar interfaceDeltaN(const NeoN::UnstructuredMesh& mesh)
         NEON_LAMBDA(const localIdx c, scalar& sum) { sum += V[c]; },
         volume
     );
-    return 1e-8 / std::cbrt(volume / static_cast<scalar>(mesh.nCells()));
+    std::array<scalar, 2> sums {volume, static_cast<scalar>(mesh.nCells())};
+    NeoN::mpi::reduce(mesh, sums, NeoN::mpi::ReduceOp::Sum);
+    const scalar deltaN = 1e-8 / std::cbrt(sums[0] / sums[1]);
+    cache.insert("interfaceDeltaN", deltaN);
+    return deltaN;
 }
 
 void unitNormalFlux(
@@ -88,9 +99,9 @@ void addCompressionFlux(
 void computeNHatf(const fvcc::VolumeField<scalar>& alpha1, fvcc::SurfaceField<scalar>& nHatf)
 {
     const auto& mesh = alpha1.mesh();
-    requireNoProcessorFaces(mesh, "computeNHatf");
-    const auto gradAlphaf =
-        linearFaceValues(fvcc::GaussGreenGrad(alpha1.exec(), mesh).grad(alpha1));
+    auto gradAlpha = fvcc::GaussGreenGrad(alpha1.exec(), mesh).grad(alpha1);
+    gradAlpha.exchangeGhostCells();
+    const auto gradAlphaf = linearFaceValues(gradAlpha);
     const scalar deltaN = interfaceDeltaN(mesh);
     unitNormalFlux(gradAlphaf.internalVector(), mesh.faceNormals(), deltaN, nHatf.internalVector());
     unitNormalFlux(
@@ -105,10 +116,10 @@ void interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf, fvcc::VolumeFie
 {
     const auto& mesh = nHatf.mesh();
     requireSameMesh(mesh, K.mesh(), "interface_curvature", "out");
-    requireNoProcessorFaces(mesh, "interfaceCurvature");
     NeoN::fill(K.internalVector(), 0.0);
     fvcc::SurfaceIntegrate<scalar>(nHatf).explicitOperation(K.internalVector());
     K.internalVector() *= -1.0;
+    K.exchangeGhostCells();
     const auto [own, cells] = NeoN::views(mesh.boundaryMesh().faceOwners(), K.internalVector());
     auto faces = K.boundaryData().value().view();
     NeoN::parallelFor(
@@ -126,12 +137,11 @@ void interfaceCompressionVelocity(
 )
 {
     const auto& mesh = phi.mesh();
-    requireNoProcessorFaces(mesh, "interfaceCompressionVelocity");
     const auto [phiI, magSf] = NeoN::views(phi.internalVector(), mesh.faceAreas());
     auto phicI = phic.internalVector().view();
     NeoN::parallelFor(
         phi.exec(),
-        {0, mesh.nInternalFaces()},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const localIdx f) { phicI[f] = cAlpha * Kokkos::fabs(phiI[f] / magSf[f]); },
         "vof::compressionVelocity"
     );
@@ -145,7 +155,6 @@ void addInterfaceCompressionFlux(
     fvcc::SurfaceField<scalar>& alphaPhi
 )
 {
-    requireNoProcessorFaces(alpha1.mesh(), "addInterfaceCompressionFlux");
     const auto alphaFaces = linearFaceValues(alpha1);
     addCompressionFlux(
         alphaFaces.internalVector(),

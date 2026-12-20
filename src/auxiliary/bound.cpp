@@ -3,7 +3,10 @@
 
 #include "NeoFOAM/auxiliary/bound.hpp"
 
+#include <array>
 #include <limits>
+
+#include "NeoN/distributed/reduce.hpp"
 
 namespace NeoFOAM
 {
@@ -20,7 +23,7 @@ bool bound(
 
     const auto exec = vsf.exec();
     const auto& mesh = vsf.mesh();
-    const auto nCells = vsf.internalVector().size();
+    const auto nCells = mesh.nCells();
 
     auto vsfV = vsf.internalVector().view();
 
@@ -49,20 +52,10 @@ bool bound(
         NEON_LAMBDA(const localIdx i, scalar& s) { s += vsfV[i]; },
         sumVsf
     );
-    scalar cellCount = static_cast<scalar>(nCells);
-
-#ifdef NF_WITH_MPI_SUPPORT
-    if (mesh.boundaryMesh().isDistributed())
-    {
-        NeoN::mpi::Environment env;
-        MPI_Allreduce(MPI_IN_PLACE, &minVsf, 1, NeoN::mpi::getType<scalar>(), MPI_MIN, env.comm());
-        MPI_Allreduce(MPI_IN_PLACE, &maxVsf, 1, NeoN::mpi::getType<scalar>(), MPI_MAX, env.comm());
-        scalar sums[2] = {sumVsf, cellCount};
-        MPI_Allreduce(MPI_IN_PLACE, sums, 2, NeoN::mpi::getType<scalar>(), MPI_SUM, env.comm());
-        sumVsf = sums[0];
-        cellCount = sums[1];
-    }
-#endif
+    NeoN::mpi::reduce(mesh, minVsf, NeoN::mpi::ReduceOp::Min);
+    NeoN::mpi::reduce(mesh, maxVsf, NeoN::mpi::ReduceOp::Max);
+    std::array<scalar, 2> sums {sumVsf, static_cast<scalar>(nCells)};
+    NeoN::mpi::reduce(mesh, sums, NeoN::mpi::ReduceOp::Sum);
 
     if (minVsf >= lowerBound)
     {
@@ -74,12 +67,12 @@ bool bound(
         vsf.name,
         minVsf,
         maxVsf,
-        sumVsf / cellCount
+        sums[0] / sums[1]
     );
 
     // fvc::average(max(vsf, lowerBound)): face-area-weighted cell average of the linearly
     // interpolated bounded field. Accumulated per face over owner and neighbour, matching
-    // surfaceSum(magSf*ssf)/surfaceSum(magSf) over internal, boundary AND processor faces.
+    // surfaceSum(magSf*ssf)/surfaceSum(magSf) over internal, processor and boundary faces.
     NeoN::Vector<scalar> num(exec, nCells, scalar(0));
     auto numV = num.view();
 
@@ -99,10 +92,11 @@ bool bound(
         mesh.faceNeighbors()
     );
 
+    fvcc::requireGhostCells(vsf);
     const bool buildSum = buildSumFaceArea;
     NeoN::parallelFor(
         exec,
-        {0, mesh.nInternalFaces()},
+        {0, mesh.nInternalAndProcFaces()},
         NEON_LAMBDA(const localIdx facei) {
             const auto own = ownerS[facei];
             const auto nei = neighS[facei];
@@ -111,12 +105,10 @@ bool bound(
             const scalar faceValue = wS[facei] * bOwn + (scalar(1) - wS[facei]) * bNei;
             const scalar aSf = areaS[facei];
             Kokkos::atomic_add(&numV[own], aSf * faceValue);
+            if (buildSum) Kokkos::atomic_add(&denV[own], aSf);
+            if (nei >= nCells) return; // a ghost cell, averaged on its own rank
             Kokkos::atomic_add(&numV[nei], aSf * faceValue);
-            if (buildSum)
-            {
-                Kokkos::atomic_add(&denV[own], aSf);
-                Kokkos::atomic_add(&denV[nei], aSf);
-            }
+            if (buildSum) Kokkos::atomic_add(&denV[nei], aSf);
         },
         "bound::averageInternal"
     );
@@ -124,7 +116,6 @@ bool bound(
     const auto& bMesh = mesh.boundaryMesh();
     const auto [bOwners, bAreas] = NeoN::views(bMesh.faceOwners(), bMesh.faceAreas());
     const auto bVsfV = vsf.boundaryData().value().view();
-    const auto nAllBoundaryFaces = vsf.boundaryData().value().size();
     const auto nBoundaryFaces = mesh.nBoundaryFaces();
 
     NeoN::parallelFor(
@@ -141,35 +132,6 @@ bool bound(
         },
         "bound::averageBoundary"
     );
-
-    // Processor faces sit at the tail of boundaryData().value() starting at nBoundaryFaces and
-    // hold the GHOST-CELL value, not a face value. Interpolate owner and ghost with the boundary
-    // weight, so the average is the one fvc::average computes and does not depend on the
-    // decomposition.
-    const auto nProcFaces = mesh.nProcBoundaryFaces();
-    if (nProcFaces > 0)
-    {
-        const auto bWeights = bMesh.weights().view();
-        NeoN::parallelFor(
-            exec,
-            {0, nProcFaces},
-            NEON_LAMBDA(const localIdx proci) {
-                const auto bfi = nBoundaryFaces + proci;
-                const auto own = bOwners[bfi];
-                const scalar w = bWeights[bfi];
-                const scalar bOwn = Kokkos::max(vsfV[own], lowerBound);
-                const scalar bGhost = Kokkos::max(bVsfV[bfi], lowerBound);
-                const scalar faceValue = w * bOwn + (scalar(1) - w) * bGhost;
-                const scalar aSf = bAreas[bfi];
-                Kokkos::atomic_add(&numV[own], aSf * faceValue);
-                if (buildSum)
-                {
-                    Kokkos::atomic_add(&denV[own], aSf);
-                }
-            },
-            "bound::averageProcBoundary"
-        );
-    }
 
     // max(max(vsf, average * pos0(-vsf)), lowerBound): the average only replaces cells that are
     // zero or negative; everything else keeps its value and is merely floored.
@@ -195,10 +157,13 @@ bool bound(
     auto bValueV = vsf.boundaryData().value().view();
     NeoN::parallelFor(
         exec,
-        {0, nAllBoundaryFaces},
+        {0, nBoundaryFaces},
         NEON_LAMBDA(const localIdx bfi) { bValueV[bfi] = Kokkos::max(bValueV[bfi], lowerBound); },
         "bound::applyBoundary"
     );
+    // a ghost cell takes its owner's repaired value, which a floor of the old ghost value misses
+    // in a replaced cell; the physical patches keep their floored values
+    vsf.exchangeGhostCells();
 
     return true;
 }

@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from _parity import Worker, WorkerPool, require_executor
+from _templates.meshes import PARITY_MESHES
 
 from ._case import parity_case
 
@@ -28,7 +29,7 @@ Workers = Callable[[str, str], tuple[Worker, Worker]]
 def variants_on_meshes(
     variants: Sequence[tuple[Any, ...]],
     representatives: Sequence[tuple[Any, ...]],
-    meshes: Sequence[str] = ("cartesian_nx5", "cartesian_nx20", "sheared"),
+    meshes: Sequence[str] = tuple(PARITY_MESHES),
 ) -> list[Any]:
     """``(mesh, *variant)`` rows: all *variants* on the first mesh, *representatives* elsewhere."""
     rows = [(meshes[0], *variant) for variant in variants]

@@ -55,6 +55,11 @@ FPE_TRAP_ON: Mapping[str, str] = {"FOAM_SIGFPE": "true"}
 FPE_TRAP_OFF: Mapping[str, str] = {"FOAM_SIGFPE": "false"}
 
 
+def by_centre(centres: np.ndarray) -> np.ndarray:
+    """The order of the cells by rounded centre, the same however the mesh is decomposed."""
+    return np.lexsort(np.round(centres, 12).T)
+
+
 @contextmanager
 def prepare_case(pipeline: Pipeline, path: Path, *, keep: bool = False) -> Iterator[CaseDir]:
     """Build *pipeline* at *path* for the ``with`` block, then delete it.

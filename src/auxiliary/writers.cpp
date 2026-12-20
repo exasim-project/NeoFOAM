@@ -3,8 +3,114 @@
 //
 #include "NeoFOAM/auxiliary/writers.hpp"
 
+#include "processorFvPatch.H"
+
 namespace NeoFOAM
 {
+
+namespace
+{
+
+/* @brief copies a NeoN field into an OpenFOAM field, boundary values included
+ *
+ * The internal vector holds the cells or internal faces, then the values on the processor patches
+ * (the ghost cells or the processor faces), the boundary data the physical patches, each in patch
+ * order.
+ */
+template<typename NeoNField, typename FoamField>
+void copyField(const NeoNField& field, FoamField& foamField)
+{
+    const auto internalHost = field.internalVector().copyToHost();
+    const auto boundaryHost = field.boundaryData().value().copyToHost();
+    const auto copyNext = [](auto& target, const auto source, NeoN::localIdx& next)
+    {
+        for (auto& value : target)
+        {
+            value = convert(source[next++]);
+        }
+    };
+    NeoN::localIdx nextInternal = 0;
+    NeoN::localIdx nextBoundary = 0;
+    copyNext(foamField.primitiveFieldRef(), internalHost.view(), nextInternal);
+    for (auto& patchField : foamField.boundaryFieldRef())
+    {
+        if (Foam::isA<Foam::processorFvPatch>(patchField.patch()))
+        {
+            copyNext(patchField, internalHost.view(), nextInternal);
+        }
+        else
+        {
+            copyNext(patchField, boundaryHost.view(), nextBoundary);
+        }
+    }
+    NF_ASSERT_EQUAL(nextInternal, internalHost.size());
+    NF_ASSERT_EQUAL(nextBoundary, boundaryHost.size());
+}
+
+template<typename FoamField, typename NeoNField>
+void writeVolumeField(
+    const NeoNField& volField,
+    const Foam::fvMesh& mesh,
+    const Foam::dimensionSet& dimensions
+)
+{
+    // Prefer an already-registered OF field (preserves original BC types such as fixedValue/
+    // zeroGradient). If the caller registered ofP/ofU in the mesh object registry (without
+    // NO_REGISTER), the getObjectPtr path is taken and the BC structure is correct.
+    // Fall back: read from the start-time directory (READ_IF_PRESENT) to recover the original
+    // BC types written by decomposePar / case setup. Without this the IOobject defaults all
+    // boundary patches to 'calculated', erasing the pressure-reference fixedValue BC and making
+    // the pressure equation singular on restart.
+    if (FoamField* regField = mesh.getObjectPtr<FoamField>(volField.name))
+    {
+        copyField(volField, *regField);
+        regField->write();
+        return;
+    }
+
+    // Not registered — read from start-time directory to obtain the original BC types.
+    // READ_IF_PRESENT: if the file exists in startTime (e.g. "0/p"), the BC types are
+    // preserved; if not (e.g. non-zero startTime and no file), defaults are used.
+    FoamField foamField(
+        Foam::IOobject(
+            volField.name,
+            mesh.time().timeName(mesh.time().startTime().value()),
+            mesh,
+            Foam::IOobject::READ_IF_PRESENT,
+            Foam::IOobject::NO_WRITE
+        ),
+        mesh,
+        Foam::dimensioned<typename FoamField::value_type>(dimensions, Foam::Zero)
+    );
+    foamField.writeOpt(Foam::IOobject::AUTO_WRITE);
+    foamField.rename(volField.name);
+    copyField(volField, foamField);
+    foamField.write();
+}
+
+template<typename FoamField, typename NeoNField>
+void writeSurfaceField(
+    const NeoNField& surfField,
+    const Foam::fvMesh& mesh,
+    const Foam::dimensionSet& dimensions
+)
+{
+    FoamField foamField(
+        Foam::IOobject(
+            surfField.name,
+            mesh.time().timeName(),
+            mesh,
+            Foam::IOobject::NO_READ,
+            Foam::IOobject::AUTO_WRITE
+        ),
+        mesh,
+        Foam::dimensioned<typename FoamField::value_type>(dimensions, Foam::Zero)
+    );
+    copyField(surfField, foamField);
+    foamField.write();
+}
+
+}
 
 void write(const NeoN::scalarVector& sf, const Foam::fvMesh& mesh, const std::string fieldName)
 {
@@ -70,119 +176,12 @@ void write(
     const Foam::dimensionSet& dimensions
 )
 {
-    // Prefer an already-registered OF field (preserves original BC types such as fixedValue/
-    // zeroGradient). If the caller registered ofP/ofU in the mesh object registry (without
-    // NO_REGISTER), the getObjectPtr path is taken and the BC structure is correct.
-    // Fall back: read from the start-time directory (READ_IF_PRESENT) to recover the original
-    // BC types written by decomposePar / case setup. Without this the IOobject defaults all
-    // boundary patches to 'calculated', erasing the pressure-reference fixedValue BC and making
-    // the pressure equation singular on restart.
-    Foam::volScalarField* regField = mesh.getObjectPtr<Foam::volScalarField>(volField.name);
-    if (regField)
-    {
-        detail::copyImpl(volField.internalVector(), regField->ref());
-        auto hostBCValue = volField.boundaryData().value().copyToHost();
-        forAll(regField->boundaryField(), patchi)
-        {
-            auto& foamFieldPatch = regField->boundaryFieldRef()[patchi];
-            [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-            forAll(foamFieldPatch, bfacei)
-            {
-                foamFieldPatch[bfacei] = hostBCValue.view()[start + bfacei];
-            }
-        }
-        regField->write();
-        return;
-    }
-
-    // Not registered — read from start-time directory to obtain the original BC types.
-    // READ_IF_PRESENT: if the file exists in startTime (e.g. "0/p"), the BC types are
-    // preserved; if not (e.g. non-zero startTime and no file), defaults are used.
-    Foam::volScalarField foamField(
-        Foam::IOobject(
-            volField.name,
-            mesh.time().timeName(mesh.time().startTime().value()),
-            mesh,
-            Foam::IOobject::READ_IF_PRESENT,
-            Foam::IOobject::NO_WRITE
-        ),
-        mesh,
-        Foam::dimensionedScalar(dimensions, Foam::Zero)
-    );
-    foamField.writeOpt(Foam::IOobject::AUTO_WRITE);
-    foamField.rename(volField.name);
-
-    detail::copyImpl(volField.internalVector(), foamField.ref());
-
-    auto hostBCValue = volField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei] = hostBCValue.view()[start + bfacei];
-        }
-    }
-    foamField.write();
+    writeVolumeField<Foam::volScalarField>(volField, mesh, dimensions);
 }
 
 void write(const fvcc::VolumeField<NeoN::Vec3>& volField, const Foam::fvMesh& mesh)
 {
-    // Same BC-preservation strategy as write(VolumeField<scalar>, mesh) above.
-    Foam::volVectorField* regField = mesh.getObjectPtr<Foam::volVectorField>(volField.name);
-    if (regField)
-    {
-        detail::copyImpl(volField.internalVector(), regField->ref());
-        auto hostBCValue = volField.boundaryData().value().copyToHost();
-        forAll(regField->boundaryField(), patchi)
-        {
-            auto& foamFieldPatch = regField->boundaryFieldRef()[patchi];
-            [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-            forAll(foamFieldPatch, bfacei)
-            {
-                foamFieldPatch[bfacei][0] = hostBCValue.view()[start + bfacei][0];
-                foamFieldPatch[bfacei][1] = hostBCValue.view()[start + bfacei][1];
-                foamFieldPatch[bfacei][2] = hostBCValue.view()[start + bfacei][2];
-            }
-        }
-        regField->write();
-        return;
-    }
-
-    Foam::volVectorField foamField(
-        Foam::IOobject(
-            volField.name,
-            mesh.time().timeName(mesh.time().startTime().value()),
-            mesh,
-            Foam::IOobject::READ_IF_PRESENT,
-            Foam::IOobject::NO_WRITE
-        ),
-        mesh,
-        Foam::dimensionedVector(Foam::dimless, Foam::Zero)
-    );
-    foamField.writeOpt(Foam::IOobject::AUTO_WRITE);
-    foamField.rename(volField.name);
-
-    detail::copyImpl(volField.internalVector(), foamField.ref());
-
-    auto hostBCValue = volField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = volField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei][0] = hostBCValue.view()[start + bfacei][0];
-            foamFieldPatch[bfacei][1] = hostBCValue.view()[start + bfacei][1];
-            foamFieldPatch[bfacei][2] = hostBCValue.view()[start + bfacei][2];
-        }
-    }
-    foamField.write();
+    writeVolumeField<Foam::volVectorField>(volField, mesh, Foam::dimless);
 }
 
 void write(
@@ -191,66 +190,12 @@ void write(
     const Foam::dimensionSet& dimensions
 )
 {
-    Foam::surfaceScalarField foamField(
-        Foam::IOobject(
-            surfField.name,
-            mesh.time().timeName(),
-            mesh,
-            Foam::IOobject::NO_READ,
-            Foam::IOobject::AUTO_WRITE
-        ),
-        mesh,
-        Foam::dimensionedScalar(dimensions, Foam::Zero)
-    );
-    // split storage: internalVector() is nInternalFaces; primitiveFieldRef() is the same size
-    detail::copyImpl(surfField.internalVector(), foamField.primitiveFieldRef());
-
-    auto hostBCValue = surfField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = surfField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei] = hostBCValue.view()[start + bfacei];
-        }
-    }
-    foamField.write();
+    writeSurfaceField<Foam::surfaceScalarField>(surfField, mesh, dimensions);
 }
 
 void write(const fvcc::SurfaceField<NeoN::Vec3>& surfField, const Foam::fvMesh& mesh)
 {
-    Foam::surfaceVectorField foamField(
-        Foam::IOobject(
-            surfField.name,
-            mesh.time().timeName(),
-            mesh,
-            Foam::IOobject::NO_READ,
-            Foam::IOobject::AUTO_WRITE
-        ),
-        mesh,
-        Foam::dimensionedVector(Foam::dimless, Foam::Zero)
-    );
-    // split storage: internalVector() is nInternalFaces; primitiveFieldRef() is the same size
-    detail::copyImpl(surfField.internalVector(), foamField.primitiveFieldRef());
-
-    auto hostBCValue = surfField.boundaryData().value().copyToHost();
-
-    forAll(foamField.boundaryField(), patchi)
-    {
-        auto& foamFieldPatch = foamField.boundaryFieldRef()[patchi];
-        [[maybe_unused]] auto [start, end] = surfField.boundaryData().range(patchi);
-
-        forAll(foamFieldPatch, bfacei)
-        {
-            foamFieldPatch[bfacei][0] = hostBCValue.view()[start + bfacei][0];
-            foamFieldPatch[bfacei][1] = hostBCValue.view()[start + bfacei][1];
-            foamFieldPatch[bfacei][2] = hostBCValue.view()[start + bfacei][2];
-        }
-    }
-    foamField.write();
+    writeSurfaceField<Foam::surfaceVectorField>(surfField, mesh, Foam::dimless);
 }
 
 }

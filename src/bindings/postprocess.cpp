@@ -5,6 +5,7 @@
 #include <cstring>
 #include <optional>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <nanobind/nanobind.h>
@@ -20,6 +21,7 @@
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/dsl/explicit.hpp"
 #include "NeoN/dsl/implicit.hpp"
+#include "NeoN/fields/ownedVector.hpp"
 
 #include "bindings.hpp"
 
@@ -129,9 +131,15 @@ struct MaskCombine
 // Kernels — one implementation per function, running on the executor of the inbound vector.
 // -------------------------------------------------------------------------------------------
 
-template<typename ValueType>
+// The value type of a NeoN::Vector or NeoN::OwnedVector, of which the kernels read exec(), data()
+// and size().
+template<typename Values>
+using ValueOf =
+    std::remove_cv_t<std::remove_pointer_t<decltype(std::declval<const Values&>().data())>>;
+
+template<typename Values, typename ValueType = ValueOf<Values>>
 NeoN::Vector<ValueType> groupSum(
-    const NeoN::Vector<ValueType>& values,
+    const Values& values,
     localIdx nGroups,
     const std::optional<NeoN::Vector<localIdx>>& mask,
     const std::optional<NeoN::Vector<localIdx>>& group,
@@ -171,9 +179,9 @@ NeoN::Vector<ValueType> groupSum(
     return result;
 }
 
-template<typename ValueType, bool IsMax>
+template<typename ValueType, bool IsMax, typename Values>
 NeoN::Vector<ValueType> groupExtremum(
-    const NeoN::Vector<ValueType>& values,
+    const Values& values,
     localIdx nGroups,
     const std::optional<NeoN::Vector<localIdx>>& mask,
     const std::optional<NeoN::Vector<localIdx>>& group
@@ -217,7 +225,8 @@ NeoN::Vector<ValueType> groupExtremum(
     return result;
 }
 
-NeoN::Vector<scalar> magnitude(const NeoN::Vector<Vec3>& values)
+template<typename Values>
+NeoN::Vector<scalar> magnitude(const Values& values)
 {
     NeoN::Vector<scalar> result(values.exec(), values.size());
 
@@ -239,7 +248,8 @@ NeoN::Vector<scalar> magnitude(const NeoN::Vector<Vec3>& values)
     return result;
 }
 
-NeoN::Vector<scalar> componentOf(const NeoN::Vector<Vec3>& values, localIdx index)
+template<typename Values>
+NeoN::Vector<scalar> componentOf(const Values& values, localIdx index)
 {
     NeoN::Vector<scalar> result(values.exec(), values.size());
 
@@ -257,8 +267,8 @@ NeoN::Vector<scalar> componentOf(const NeoN::Vector<Vec3>& values, localIdx inde
     return result;
 }
 
-template<typename ValueType>
-NeoN::Vector<ValueType> scaled(const NeoN::Vector<ValueType>& values, scalar factor)
+template<typename Values, typename ValueType = ValueOf<Values>>
+NeoN::Vector<ValueType> scaled(const Values& values, scalar factor)
 {
     NeoN::Vector<ValueType> result(values.exec(), values.size());
 
@@ -520,7 +530,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "sum",
-        [](const NeoN::Vector<scalar>& values,
+        [](const NeoN::OwnedVector<scalar>& values,
            localIdx nGroups,
            const std::optional<NeoN::Vector<localIdx>>& mask,
            const std::optional<NeoN::Vector<localIdx>>& group,
@@ -537,7 +547,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "sum",
-        [](const NeoN::Vector<Vec3>& values,
+        [](const NeoN::OwnedVector<Vec3>& values,
            localIdx nGroups,
            const std::optional<NeoN::Vector<localIdx>>& mask,
            const std::optional<NeoN::Vector<localIdx>>& group,
@@ -607,7 +617,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "max",
-        [](const NeoN::Vector<scalar>& values,
+        [](const NeoN::OwnedVector<scalar>& values,
            localIdx nGroups,
            const std::optional<NeoN::Vector<localIdx>>& mask,
            const std::optional<NeoN::Vector<localIdx>>& group)
@@ -621,7 +631,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "max",
-        [](const NeoN::Vector<Vec3>& values,
+        [](const NeoN::OwnedVector<Vec3>& values,
            localIdx nGroups,
            const std::optional<NeoN::Vector<localIdx>>& mask,
            const std::optional<NeoN::Vector<localIdx>>& group)
@@ -680,7 +690,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "min",
-        [](const NeoN::Vector<scalar>& values,
+        [](const NeoN::OwnedVector<scalar>& values,
            localIdx nGroups,
            const std::optional<NeoN::Vector<localIdx>>& mask,
            const std::optional<NeoN::Vector<localIdx>>& group)
@@ -694,7 +704,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "min",
-        [](const NeoN::Vector<Vec3>& values,
+        [](const NeoN::OwnedVector<Vec3>& values,
            localIdx nGroups,
            const std::optional<NeoN::Vector<localIdx>>& mask,
            const std::optional<NeoN::Vector<localIdx>>& group)
@@ -755,7 +765,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "mag",
-        [](const NeoN::Vector<Vec3>& values) { return magnitude(values); },
+        [](const NeoN::OwnedVector<Vec3>& values) { return magnitude(values); },
         "values"_a,
         magDoc
     );
@@ -771,7 +781,8 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "component",
-        [](const NeoN::Vector<Vec3>& values, localIdx index) { return componentOf(values, index); },
+        [](const NeoN::OwnedVector<Vec3>& values, localIdx index)
+        { return componentOf(values, index); },
         "values"_a,
         "i"_a,
         componentDoc
@@ -790,7 +801,8 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "scale",
-        [](const NeoN::Vector<scalar>& values, scalar factor) { return scaled(values, factor); },
+        [](const NeoN::OwnedVector<scalar>& values, scalar factor)
+        { return scaled(values, factor); },
         "values"_a,
         "factor"_a,
         scaleDoc
@@ -798,7 +810,7 @@ void registerPostProcess(nb::module_& m)
 
     post.def(
         "scale",
-        [](const NeoN::Vector<Vec3>& values, scalar factor) { return scaled(values, factor); },
+        [](const NeoN::OwnedVector<Vec3>& values, scalar factor) { return scaled(values, factor); },
         "values"_a,
         "factor"_a,
         scaleDoc

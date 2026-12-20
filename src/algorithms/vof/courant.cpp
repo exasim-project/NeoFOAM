@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 NeoFOAM authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <array>
 #include <utility>
 
 #include "NeoN/core/parallelAlgorithms.hpp"
-#ifdef NF_WITH_MPI_SUPPORT
-#include "NeoN/core/mpi/environment.hpp"
-#include "NeoN/core/mpi/operators.hpp"
-#endif
+#include "NeoN/distributed/reduce.hpp"
 #include "NeoN/finiteVolume/cellCentred/stencil/cellToFaceStencil.hpp"
 
 #include "NeoFOAM/algorithms/vof/courant.hpp"
@@ -36,7 +34,7 @@ std::pair<scalar, scalar> courantNumbers(
         phi.internalVector(),
         phi.boundaryData().value()
     );
-    const localIdx nInternal = mesh.nInternalFaces();
+    const localIdx nInternal = mesh.nInternalAndProcFaces();
 
     // One pass for both maxima: MinMax carries max(sumPhi/V) and -max(interface sumPhi/V),
     // negation being exact. All terms are >= 0, so {0, 0} is the identity on Serial (which
@@ -60,15 +58,8 @@ std::pair<scalar, scalar> courantNumbers(
         },
         reducer
     );
-    scalar maxima[2] = {extrema.max_val, 0.0 - extrema.min_val};
-
-#ifdef NF_WITH_MPI_SUPPORT
-    if (mesh.boundaryMesh().isDistributed())
-    {
-        NeoN::mpi::Environment env;
-        MPI_Allreduce(MPI_IN_PLACE, maxima, 2, NeoN::mpi::getType<scalar>(), MPI_MAX, env.comm());
-    }
-#endif
+    std::array<scalar, 2> maxima {extrema.max_val, 0.0 - extrema.min_val};
+    NeoN::mpi::reduce(mesh, maxima, NeoN::mpi::ReduceOp::Max);
 
     // CourantNo.H's operation order: 0.5*gMax(...)*deltaT.
     return {0.5 * maxima[0] * deltaT, 0.5 * maxima[1] * deltaT};

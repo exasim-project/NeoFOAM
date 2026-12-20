@@ -103,7 +103,8 @@ def test_add_interface_compression_flux_matches_openfoam(
     expected = openfoam.evaluate("compression_flux", **inputs)
     result = neon.evaluate("compression_flux", **inputs)
 
-    walls = expected[-int(openfoam.evaluate("n_wall_faces")) :]
+    # on two ranks those of rank 1
+    walls = expected[-np.atleast_1d(openfoam.evaluate("n_wall_faces"))[-1] :]
     assert np.any(walls != 0) == compresses_on_walls, f"{mesh}/{field}: walls {walls}"
     assert_relative_l2(result, expected, _PER_FACE_L2_TOL, f"{mesh}/{executor} {inputs}")
 

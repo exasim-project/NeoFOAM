@@ -41,7 +41,7 @@ def decompose(case: Path) -> None:
     run_utility("decomposePar", case)
 
 
-def run_mpi(command: list[str], case: Path, nprocs: int = NPROCS) -> str:
+def run_mpi(command: list[str], case: Path, nprocs: int = NPROCS, timeout: int = 300) -> str:
     """Run ``command`` under ``mpirun -np <nprocs>`` in ``case``; return stdout.
 
     ``cwd=case`` rather than ``-case <case>``: the solver re-reads
@@ -57,7 +57,7 @@ def run_mpi(command: list[str], case: Path, nprocs: int = NPROCS) -> str:
         # Bounded low on purpose: the runs are seconds, and a rank-local
         # reduction shows up as a *deadlock* (one rank inside a collective the
         # other never enters), which otherwise hangs the suite.
-        timeout=300,
+        timeout=timeout,
         env={**os.environ, "PYTHONPATH": f"{_REPO_ROOT / 'src'}{os.pathsep}{_REPO_ROOT / 'test'}"},
     )
     assert result.returncode == 0, (

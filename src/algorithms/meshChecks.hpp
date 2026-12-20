@@ -26,13 +26,4 @@ inline void requireSameMesh(
     }
 }
 
-// For kernels whose boundary values are those of non-coupled patches.
-inline void requireNoProcessorFaces(const NeoN::UnstructuredMesh& mesh, const std::string& what)
-{
-    if (mesh.nProcBoundaryFaces() > 0)
-    {
-        throw std::runtime_error(what + ": coupled (processor) patches are not supported");
-    }
-}
-
 } // namespace NeoFOAM

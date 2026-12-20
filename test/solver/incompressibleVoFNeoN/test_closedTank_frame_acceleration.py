@@ -24,51 +24,17 @@ import numpy as np
 import pytest
 from _helpers import Run, run_solver
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, empty, patch
+from neofoam.tooling.casebuild import Pipeline, empty, patch
 
 from ..incompressibleFluid.comparison_helpers import relative_l2_error
-from .vof_neon_cases import CLOSED_TANK, TANK_AT_REST
+from .vof_neon_cases import TANK_CEILINGS, TANKS, TILTED_G
 
 _P_REF_VALUE = 1e5
 # The cell pRefPoint lies in, in both tanks: column 20, row 22 of the 40 x 24 block.
 _REF_CELL = 22 * 40 + 20
 # One unit in the 12th significant digit p = 1e5 is written with.
 _P_REF_ATOL = 1e-7
-
-_SKEWED = (
-    empty()
-    | patch(
-        "system/blockMeshDict",
-        vertices="((0 0 0) (1 0 0) (1 0.025 0) (0 0.025 0)"
-        " (0.2 0 0.6) (1.2 0 0.6) (1.2 0.025 0.6) (0.2 0.025 0.6))",
-    )
-    | patch(
-        "system/fvSolution",
-        {"PIMPLE.nNonOrthogonalCorrectors": 1, "PIMPLE.pRefPoint": "(0.7 0.0125 0.5625)"},
-    )
-)
-
-# Each tank: its steps on top of CLOSED_TANK and the relL2 ceilings at the end time.
-# Measured: alpha.water 2.7e-6, p_rgh 2.9e-8, p 1.8e-8, U 1.2e-3 (box) and
-# 1.4e-5, 1.2e-7, 9.8e-8, 7.5e-4 (skewed).
-TANKS: dict[str, tuple[Pipeline, dict[str, float]]] = {
-    "box": (empty(), {"alpha.water": 8.1e-6, "p_rgh": 8.7e-8, "p": 5.4e-8, "U": 3.5e-3}),
-    "skewed": (_SKEWED, {"alpha.water": 4.1e-5, "p_rgh": 3.5e-7, "p": 3.0e-7, "U": 2.2e-3}),
-}
-
-
-def _without_frame_acceleration(case: CaseDir) -> None:
-    (case.path / "constant" / "frameAcceleration").unlink()
-
-
-_GRAVITY: dict[str, Pipeline] = {
-    "frame": empty(),
-    "tiltedG": empty() | patch("constant/g", value="(3 0 -9.81)") | _without_frame_acceleration,
-}
-
-
-def _case(tank: str, gravity: str) -> Pipeline:
-    return CLOSED_TANK | TANKS[tank][0] | _GRAVITY[gravity] | block_mesh() | TANK_AT_REST
+_GRAVITY: dict[str, Pipeline] = {"frame": empty(), "tiltedG": TILTED_G}
 
 
 @pytest.fixture(scope="module", params=list(TANKS))
@@ -76,7 +42,7 @@ def native(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 ) -> tuple[str, Run]:
     """The tank's name and interFoam's run of it."""
-    case = _case(request.param, "tiltedG").build_at(tmp_path_factory.mktemp("tank") / "native")
+    case = (TANKS[request.param] | TILTED_G).build_at(tmp_path_factory.mktemp("tank") / "native")
     return request.param, run_solver("interFoam", case, timeout=1200)
 
 
@@ -88,14 +54,14 @@ def test_closed_braking_tank_matches_interFoam(
     gravity: str, executor: str, native: tuple[str, Run], tmp_path: Path
 ) -> None:
     tank, interfoam = native
-    case = (_case(tank, gravity) | patch("system/controlDict", executor=executor)).build_at(
-        tmp_path / "tank"
-    )
+    case = (
+        TANKS[tank] | _GRAVITY[gravity] | patch("system/controlDict", executor=executor)
+    ).build_at(tmp_path / "tank")
 
     neon = run_solver("incompressibleVoFNeoN", case, timeout=1200)
 
     assert neon.time == interfoam.time == 0.2
-    label, ceilings = f"{tank}/{gravity}/{executor}", TANKS[tank][1]
+    label, ceilings = f"{tank}/{gravity}/{executor}", TANK_CEILINGS[tank]
     np.testing.assert_allclose(
         neon.p[_REF_CELL], _P_REF_VALUE, rtol=0, atol=_P_REF_ATOL, err_msg=f"{label}: p level"
     )

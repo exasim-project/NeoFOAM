@@ -303,7 +303,8 @@ private:
  *
  * Use as: REQUIRE_THAT(field.boundaryData(), EqualsBoundary(ofField, predicate)).
  * Passing @c field.boundaryData() ensures failure messages show boundary values.
- * Non-processor patches are compared first, then processor patches (MPI ordering).
+ * On a decomposed mesh pass @c field itself: its internal vector holds the values on the processor
+ * patches, the ghost cells or processor faces. boundaryData() lacks them and never matches there.
  * The @c NeoN::Vector overload is a no-op — raw vectors carry no boundary data.
  */
 template<typename OFField, typename Predicate>
@@ -323,7 +324,24 @@ struct EqualsBoundaryMatcher : Catch::Matchers::MatcherGenericBase
     template<typename T>
     bool match(const NeoN::BoundaryData<T>& actual) const
     {
-        return matchBoundary(actual.value());
+        return processorPatchValues(expected_.boundaryField()).empty()
+            && matchFrom(actual.value(), 0, physicalPatchValues(expected_.boundaryField()));
+    }
+
+    template<typename NFField>
+        requires requires(const NFField& f) { f.internalVector(); }
+    bool match(const NFField& actual) const
+    {
+        return matchFrom(
+                   actual.internalVector(),
+                   expected_.size(),
+                   processorPatchValues(expected_.boundaryField())
+               )
+            && matchFrom(
+                   actual.boundaryData().value(),
+                   0,
+                   physicalPatchValues(expected_.boundaryField())
+            );
     }
 
     std::string describe() const override
@@ -339,34 +357,17 @@ struct EqualsBoundaryMatcher : Catch::Matchers::MatcherGenericBase
 
 private:
 
-    template<typename ValueType>
-    bool matchBoundary(const NeoN::Vector<ValueType>& boundaryVec) const
+    template<typename ValueType, typename OFValueType>
+    bool matchFrom(
+        const NeoN::Vector<ValueType>& actual,
+        NeoN::localIdx start,
+        const Foam::Field<OFValueType>& expected
+    ) const
     {
-        std::vector<ValueType> ofBoundaryData;
-
-        for (const auto& patch : expected_.boundaryField())
-        {
-            if (patch.type() == "processor") continue;
-            auto bBoundarySpan = std::span(patch.cdata(), patch.size());
-            for (auto val : bBoundarySpan)
-                ofBoundaryData.push_back(convert(val));
-        }
-        for (const auto& patch : expected_.boundaryField())
-        {
-            if (patch.type() != "processor") continue;
-            auto bBoundarySpan = std::span(patch.cdata(), patch.size());
-            for (auto val : bBoundarySpan)
-                ofBoundaryData.push_back(convert(val));
-        }
-        auto nfBoundaryHost = boundaryVec.copyToHost();
-        auto bndSub = nfBoundaryHost.view({0, ofBoundaryData.size()});
-        return std::equal(
-            begin(bndSub),
-            end(bndSub),
-            ofBoundaryData.begin(),
-            ofBoundaryData.end(),
-            pred_
-        );
+        const auto host = actual.copyToHost();
+        if (host.size() < start + expected.size()) return false;
+        const auto values = host.view({start, start + expected.size()});
+        return std::equal(begin(values), end(values), expected.begin(), expected.end(), pred_);
     }
 
     OFField expected_;

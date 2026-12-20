@@ -6,6 +6,7 @@
 from typing import Optional
 
 import neon._neon as nn
+from pybFoam import Info
 
 import neofoam.neofoam_bindings as nfb
 from neofoam.algorithms.pressure_reference import PressureReference
@@ -73,7 +74,7 @@ def report_continuity_errors(
     """
     sum_local, global_err = nfb.compute_continuity_error(phi, runtime)
     cumulative += global_err
-    print(
+    Info(
         f"time step continuity errors : sum local = {sum_local}, "
         f"global = {global_err}, cumulative = {cumulative}"
     )

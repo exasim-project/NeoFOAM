@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Annotated, Any, Callable, Optional, cast
 
 import neon._neon as nn  # NeoN Python bindings
+from pybFoam import Info
 from pydantic import create_model
 
 import neofoam.neofoam_bindings as nfb  # NeoFOAM Python bindings
@@ -312,7 +313,7 @@ def rotate_and_report(
     turbulence.rotate_old_times()
 
     max_co, mean_co = nn.compute_co_num(phi, neon_runtime.dt)
-    print(f"Courant Number mean: {mean_co:.6f} max: {max_co:.6f}")
+    Info(f"Courant Number mean: {mean_co:.6f} max: {max_co:.6f}")
 
     pimple_state.residuals = {}
 
@@ -470,12 +471,7 @@ def continuity(
             field_relaxation.field_factor(p.name, final_iter),
         )
 
-        sum_local, global_err = nfb.compute_continuity_error(phi, rt)
-        state.cumulative_cont_err += global_err
-        print(
-            f"time step continuity errors : sum local = {sum_local}, "
-            f"global = {global_err}, cumulative = {state.cumulative_cont_err}"
-        )
+        state.cumulative_cont_err = report_continuity_errors(phi, rt, state.cumulative_cont_err)
 
         U[:] = hByA - rAU * nfb.exp.grad(p, schemes)
         U.correct_boundary_conditions()

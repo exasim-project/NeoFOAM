@@ -29,18 +29,19 @@
 // NeoN headers
 #include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/input.hpp"
+#include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/tokenList.hpp"
 #include "NeoN/core/vector/vector.hpp"
+#include "NeoN/core/vector/vectorFreeFunctions.hpp"
 #include "NeoN/dsl/coeff.hpp"
 #include "NeoN/dsl/explicit.hpp"
 #include "NeoN/dsl/expression.hpp"
 #include "NeoN/dsl/implicit.hpp"
 #include "NeoN/dsl/spatialOperator.hpp"
+#include "NeoN/fields/ownedVector.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/surface/processor.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/volume/processor.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/volumeBoundaryFactory.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
@@ -66,6 +67,7 @@
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/uncorrected.hpp"
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/corrected.hpp"
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/limitedCorrected.hpp"
+#include "NeoN/mesh/unstructured/ghostFaceAddressing.hpp"
 
 // NeoFOAM headers
 #include "NeoFOAM/compatibility/fvSchemes.hpp"
@@ -92,10 +94,6 @@ template class BoundedDiv<Vec3, scalar>;
 template class GaussGreenLaplacian<scalar>;
 template class GaussGreenLaplacian<Vec3>;
 template class GaussGreenLaplacian<Vec3, scalar>;
-// Carries the halo exchange of the tensor gradient field GradScheme allocates in
-// this TU; NeoN's boundary.hpp instantiates the calculated boundary for Tensor
-// but not the processor one.
-template class volumeBoundary::Processor<Tensor>;
 } // namespace NeoN::finiteVolume::cellCentred
 
 namespace nb = nanobind;
@@ -143,11 +141,12 @@ public:
     /* @brief The tensor gradient grad(u) of a vector field, e.g. grad(U). */
     fvcc::VolumeField<NeoN::Tensor> gradTensor(const fvcc::VolumeField<NeoN::Vec3>& u) const
     {
-        // Proc-aware calculated BCs as in GaussGreenGrad::gradTensor: processor
-        // patches need the halo-exchange BC to hold the neighbour value.
-        auto bcs = fvcc::createCalculatedProcBCs<fvcc::VolumeBoundary<NeoN::Tensor>>(u.mesh());
+        auto bcs = fvcc::createCalculatedBCs<fvcc::VolumeBoundary<NeoN::Tensor>>(u.mesh());
         fvcc::VolumeField<NeoN::Tensor> gradU(u.exec(), "gradU", u.mesh(), bcs);
         grad_->gradTensor(u, gradU, NeoN::dsl::Coeff {});
+        // The ghost cells then hold the neighbour cell's gradient, which the face
+        // interpolation of dev2(T(grad(U))) reads, as OpenFOAM's processor patch does.
+        gradU.exchangeGhostCells();
         return gradU;
     }
 
@@ -176,17 +175,20 @@ private:
     std::unique_ptr<fvcc::GradOperatorFactory<NeoN::Vec3>> grad_;
 };
 
+// Writes the owned cells; the ghost cells behind them no longer count as exchanged.
 template<typename ValueType, typename SchemeType>
 void evaluateExplicit(
     NeoN::dsl::SpatialOperator<ValueType>& op,
     const SchemeType& schemes,
-    NeoN::Vector<ValueType>& result
+    NeoN::OwnedVector<ValueType>& result
 )
 {
     // explicitOperation accumulates into the source vector, so start from zero.
-    NeoN::fill(result, NeoN::zero<ValueType>());
+    NeoN::Vector<ValueType> source(result.exec(), result.nOwned, NeoN::zero<ValueType>());
     op.read(NeoN::Input {schemes});
-    op.explicitOperation(result);
+    op.explicitOperation(source);
+    NeoN::setContainer(*result.vector, source.view(), {0, result.nOwned});
+    result.markGhostsStale();
 }
 
 /* @brief The sum of the explicit spatial operators of @p expr as a new vector, per cell volume. */
@@ -212,9 +214,9 @@ NeoN::Vector<ValueType> evaluateExpression(
     return expr.explicitOperation(mesh.nCells());
 }
 
-/* @brief A·x − b of an assembled system as a new vector (volume-integrated). */
+/* @brief A·x − b of the local block of an assembled system as a new vector (volume-integrated). */
 template<typename ValueType>
-NeoN::Vector<ValueType> residual(
+NeoN::Vector<ValueType> localResidual(
     const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
     const NeoN::Vector<ValueType>& x
 )
@@ -227,6 +229,52 @@ NeoN::Vector<ValueType> residual(
     }
     NeoN::Vector<ValueType> result(x.exec(), x.size());
     NeoN::la::computeResidual(system.matrix(), system.rhs(), x, result);
+    return result;
+}
+
+/* @brief A·x − b of an assembled system without processor faces (volume-integrated). */
+template<typename ValueType>
+NeoN::Vector<ValueType> residual(
+    const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
+    const NeoN::OwnedVector<ValueType>& x
+)
+{
+    // The owned cells hold no neighbour-rank values: the processor-face block would be dropped.
+    if (system.offDiagonalMatrix().nNonZeros() > 0)
+    {
+        throw std::invalid_argument(
+            "residual(): the system couples to other ranks; pass the field, whose ghost cells "
+            "hold the neighbour values"
+        );
+    }
+    return localResidual(system, x.copy());
+}
+
+/* @brief A·psi − b of an assembled system, processor faces included (volume-integrated). */
+template<typename ValueType>
+NeoN::Vector<ValueType> fieldResidual(
+    const NeoN::la::LinearSystem<NeoN::scalar, ValueType>& system,
+    const fvcc::VolumeField<ValueType>& psi
+)
+{
+    fvcc::requireGhostCells(psi);
+    auto result = localResidual(system, NeoN::take(psi.internalVector(), {0, psi.nOwned()}));
+    const auto faces = NeoN::ghostFaceAddressing(psi.mesh());
+    const auto coeffs = NeoN::la::procFaceCoeffs(system, psi.mesh());
+    const auto values = psi.internalVector().view();
+    auto res = result.view();
+    NeoN::parallelFor(
+        result.exec(),
+        {0, faces.nProcFaces},
+        NEON_LAMBDA(const NeoN::localIdx procFacei) {
+            const auto facei = faces.nInternalFaces + procFacei;
+            Kokkos::atomic_add(
+                &res[faces.owner(facei)],
+                coeffs(procFacei) * values[faces.neighbour(facei)]
+            );
+        },
+        "residualProcFaces"
+    );
     return result;
 }
 
@@ -246,7 +294,7 @@ void evaluateImplicit(
     op.read(NeoN::Input {schemes});
     op.implicitOperation(ls);
     // A·x − b: the volume-integrated equivalent of the explicit operation.
-    NeoN::la::computeResidual(ls.matrix(), ls.rhs(), psi.internalVector(), result);
+    result = fieldResidual(ls, psi);
 }
 
 /* @brief The ddt scheme the momentum equation of @p u resolves: ddtSchemes ddt(<name>), else
@@ -431,6 +479,20 @@ void registerExplicitOperators(nb::module_& m)
         "system"_a,
         "x"_a,
         "A·x − b of an assembled vector system (volume-integrated)"
+    );
+    m.def(
+        "residual",
+        &fieldResidual<NeoN::scalar>,
+        "system"_a,
+        "psi"_a,
+        "A·psi − b of an assembled scalar system, processor faces included (volume-integrated)"
+    );
+    m.def(
+        "residual",
+        &fieldResidual<NeoN::Vec3>,
+        "system"_a,
+        "psi"_a,
+        "A·psi − b of an assembled vector system, processor faces included (volume-integrated)"
     );
 
     // -------------------------------------------------------------------

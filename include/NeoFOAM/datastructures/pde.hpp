@@ -191,24 +191,12 @@ public:
 
     void setReference(NeoN::localIdx pRefCell, NeoN::scalar pRefValue)
     {
-        // Accept the call in serial (MPI not initialised — mpiRank is the
-        // sentinel -1, which would compare unequal to 0 if cast to NeoN::sizeType)
-        // and on rank 0 in parallel. SetReference::operator() further guards
-        // the matrix mutation against non-rank-0 in initialised MPI.
-        // When runTime_ is null (1-arg constructor path), default to accepting
-        // on all ranks — SetReference::operator() guards non-rank-0 internally.
-        bool accept = true;
-        if (runTime_ != nullptr)
-        {
-            const auto& mpiEnv = runTime_->mpiEnvironment;
-            accept = !mpiEnv.isInitialized() || mpiEnv.rank() == 0;
-        }
-        if (accept)
-        {
-            needReference_ = true;
-            pRefCell_ = pRefCell;
-            pRefValue_ = pRefValue;
-        }
+        // As fvMatrix::setReference: setRefCell gives -1 on every rank but the owner of the
+        // reference cell (pRefPoint may lie on any rank), which leaves its matrix as it is.
+        if (pRefCell < 0) return;
+        needReference_ = true;
+        pRefCell_ = pRefCell;
+        pRefValue_ = pRefValue;
     }
 
     /** @brief When true, selects the <field>Final relaxation factor and solver subdict. */
@@ -357,7 +345,7 @@ public:
         );
         // Do some sanity checks before trying to solve
         // NF_ASSERT(ls.exec() == solution.exec(), "Executors are not the same");
-        auto stats = solver->solve(*ls_, psi_->internalVector());
+        auto stats = solveAndExchange(*solver, *ls_, *psi_);
 
         ls_->rhs() = savedRhs;
 
@@ -403,11 +391,11 @@ public:
                 "solver:" + finalKey,
                 [&] { return std::make_shared<NeoN::la::Solver>(psi.exec(), fieldSolverDict); }
             );
-            stats = finalSolver->solve(*ls_, psi.internalVector());
+            stats = solveAndExchange(*finalSolver, *ls_, psi);
         }
         else
         {
-            stats = solver.solve(*ls_, psi.internalVector());
+            stats = solveAndExchange(solver, *ls_, psi);
         }
 
         reportSolverStats(stats, fieldSolverDict);
@@ -454,11 +442,11 @@ public:
                 "solver:" + finalKey,
                 [&] { return std::make_shared<NeoN::la::Solver>(psi.exec(), fieldSolverDict); }
             );
-            stats = finalSolver->solve(*ls_, psi.internalVector());
+            stats = solveAndExchange(*finalSolver, *ls_, psi);
         }
         else
         {
-            stats = solver.solve(*ls_, psi.internalVector());
+            stats = solveAndExchange(solver, *ls_, psi);
         }
 
         ls_->rhs() = savedRhs;
@@ -541,7 +529,7 @@ public:
             solverKey,
             [&] { return std::make_shared<NeoN::la::Solver>(psi_->exec(), fieldSolverDict); }
         );
-        auto stats = solver->solve(ls, psi_->internalVector());
+        auto stats = solveAndExchange(*solver, ls, *psi_);
 
         reportSolverStats(stats, fieldSolverDict);
 
@@ -583,6 +571,17 @@ public:
     }
 
 private:
+
+    // The solver writes the owned cells only. fvMatrix::solve ends with
+    // correctBoundaryConditions(); the patch values are left to the caller, who may have a
+    // BoundaryContext for them.
+    static NeoN::la::SolverStats
+    solveAndExchange(NeoN::la::Solver& solver, LinearSystem& ls, VolumeField& psi)
+    {
+        auto stats = solver.solve(ls, psi.internalVector());
+        psi.exchangeGhostCells();
+        return stats;
+    }
 
     /** @brief initialize field and runTime on first use (1-arg constructor path) */
     void initIfNeeded(VolumeField& psi, RunTime& rt)

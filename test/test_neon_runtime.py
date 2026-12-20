@@ -208,3 +208,20 @@ def test_finalize_does_not_abort_with_neon_object_pinned_by_traceback() -> None:
     )
     assert "deallocated after Kokkos::finalize" not in result.stderr
     assert "solve failed and recorded" in result.stdout
+
+
+def test_initialize_takes_the_kokkos_thread_count_from_argv() -> None:
+    """Without ``--kokkos-num-threads`` every rank of an mpirun would take all cores."""
+    script = """
+import neon._neon as nn
+
+nn.initialize(["threads", "--kokkos-num-threads=3", "--kokkos-print-configuration"])
+nn.finalize()
+"""
+
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=300
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "threads[3]" in result.stdout, result.stdout

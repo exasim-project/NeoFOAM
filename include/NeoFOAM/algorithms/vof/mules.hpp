@@ -13,8 +13,7 @@ namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 
 // The MULES limiter of interFoam's alphaEqn.H for a phase fraction in [0, 1], with rho == 1,
 // Sp == Su == 0, a static mesh, an Euler time step and extremaCoeff == boundaryExtremaCoeff ==
-// smoothLimiter == 0. The fluxes come from fluxes.hpp. Both functions throw on a mesh with
-// processor patches.
+// smoothLimiter == 0. The fluxes come from fluxes.hpp.
 //
 // The per-cell sums use atomics: on CPU (threads) and GPU their order, and with it the round-off,
 // changes from run to run, and the nonlinear limiter amplifies it.
@@ -52,8 +51,9 @@ void mulesExplicitSolve(
  * alphaPhiUn. @p relaxOld blends in that fraction of the alpha before the correction (interFoam's
  * 0.5 for aCorr > 0).
  *
- * Unlike in OpenFOAM, the caller corrects the boundary values of @p alpha afterwards: an
- * inletOutlet patch needs the volumetric flux, which @p phi is not.
+ * The ghost cells of @p alpha must be filled. Unlike in OpenFOAM, the caller corrects the
+ * boundary values of @p alpha afterwards, ghost cells included: an inletOutlet patch needs the
+ * volumetric flux, which @p phi is not.
  *
  * @code
  * // alphaPhiCorr = alphaPhiUn - upwindFlux(alpha) on entry, limited on exit

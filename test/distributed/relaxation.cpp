@@ -9,6 +9,7 @@
                             // a custom main
 
 #include "common.hpp"
+#include "../../src/NeoN/test/distributed/partitioning.hpp"
 
 #include "NeoFOAM/relaxation.hpp"
 
@@ -212,7 +213,7 @@ TEMPLATE_TEST_CASE(
     auto meshPart = create1DUniformMeshPart(exec, nCellsLocal);
     auto uPart = detail::oneDPartitionField(u, meshPart, mpiEnviron);
     auto spPart = detail::oneDPartitionField(sp, meshPart, mpiEnviron);
-    auto phiPart = detail::oneDPartitionField(phi, meshPart, mpiEnviron);
+    auto phiPart = detail::oneDPartitionField(phi, meshPart, mpiEnviron, true);
     auto gammaPart = detail::oneDPartitionField(gamma, meshPart, mpiEnviron);
 
     auto exprPart = dsl::imp::div(phiPart, uPart) - dsl::imp::laplacian(gammaPart, uPart)
@@ -266,13 +267,13 @@ TEMPLATE_TEST_CASE(
     fill(psi.boundaryData().value(), 5.0 * one<ValueType>());
 
     auto meshPart = create1DUniformMeshPart(exec, nCells / mpiEnviron.sizeRank());
-    REQUIRE(meshPart.nProcBoundaryFaces() > 0);
-    auto prevPart = oneDPartitionField(prev, meshPart, mpiEnviron);
-    auto psiPart = oneDPartitionField(psi, meshPart, mpiEnviron);
+    REQUIRE(meshPart.nProcFaces() > 0);
+    auto prevPart = detail::oneDPartitionField(prev, meshPart, mpiEnviron);
+    auto psiPart = detail::oneDPartitionField(psi, meshPart, mpiEnviron);
 
     NeoFOAM::relax(psiPart, NeoFOAM::fieldRelaxationSnapshot(prevPart), alpha);
     NeoFOAM::relax(psi, NeoFOAM::fieldRelaxationSnapshot(prev), alpha);
-    auto expected = oneDPartitionField(psi, meshPart, mpiEnviron);
+    auto expected = detail::oneDPartitionField(psi, meshPart, mpiEnviron);
 
     INFO("rank " << mpiEnviron.rank() << " alpha " << alpha);
     REQUIRE_THAT(psiPart.internalVector(), equals(expected.internalVector(), Approx {1e-12}));
