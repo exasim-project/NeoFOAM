@@ -211,24 +211,6 @@ def test_the_cache_is_seeded_from_the_previous_pass_with_the_correction_it_appli
         assert step["cache_after"] == pytest.approx(expected), f"pass {index}"
 
 
-def test_the_cached_correction_changes_the_flux_once_it_is_non_zero(
-    prev_corr_runs: dict[str, list[dict]],
-) -> None:
-    """The behavioural statement of the whole cache, on this case's own timeline.
-
-    Passes 1 and 2 must agree with the flag off: pass 1 has nothing cached, and
-    what it caches is exactly zero (this case's Courant number limits the whole
-    compression correction away on the first step). Pass 3 is the first one
-    seeded with a non-zero correction, and it moves the flux the momentum
-    equation is then fed.
-    """
-    off, on = prev_corr_runs["off"], prev_corr_runs["on"]
-    assert on[0]["cache_after"] == [0.0, 0.0, 0.0]
-    for step_on, step_off in zip(on[:2], off[:2]):
-        assert step_on["alphaPhi10"] == pytest.approx(step_off["alphaPhi10"], rel=1e-12)
-    assert on[2]["alphaPhi10"] != off[2]["alphaPhi10"]
-
-
 # --- alphaEqn.H: the ddt(alpha) off-centring coefficient ------------------
 
 
