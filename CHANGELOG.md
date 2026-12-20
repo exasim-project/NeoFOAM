@@ -1,6 +1,5 @@
 # Version 0.4.0 (unreleased)
 - Share interFoam's MULES alpha loop (`alphaEqn.H` with sub-cycling) in `neofoam.algorithms.mules` over a backend protocol, with an OpenFOAM and a NeoN implementation (`MULESCorr` through Ginkgo; no LTS, `extremaCoeff`, `boundaryExtremaCoeff` or `smoothLimiter`)
-- Add the advection-only library `neofoam.algorithms.vof.advect` (advectorVoF with MULES) on OpenFOAM and NeoN, tested for parity on Serial, CPU and GPU
 - `incompressibleVoF` requires `nAlphaCorr` and `nAlphaSubCycles` in the alpha solver dict, as OpenFOAM does, and refuses a nonzero `icAlpha` or `scAlpha` instead of ignoring it. A second sub-cycled alpha pass in one time step starts from the real old-time alpha, as OpenFOAM's `subCycleField` does
 - Move `neofoam.solver.neon_runtime` to `neofoam.neon_runtime`; the old path still imports
 - Add the interface curvature `interface_curvature` (`K = -div(nHatf)`) and `sn_grad_into`, the face-normal gradient with the scheme OpenFOAM selects, pattern keys included (corrected and uncorrected, no processor patches), with Python bindings; tested for parity with OpenFOAM on Serial, CPU and GPU together with the two-phase face forces and `create_gh`/`create_ghf`/`constrain_pressure`/`update_velocity_buoyant`

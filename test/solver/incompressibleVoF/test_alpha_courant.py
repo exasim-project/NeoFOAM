@@ -79,7 +79,6 @@ ROW4_SCENARIOS: dict[str, dict[str, Any]] = {
     "uniform_wet": {"alpha": [1.0, 1.0, 1.0, 1.0], "U": _UNIT_X},
     "sharp_step": {"alpha": [0.0, 1.0, 1.0, 1.0], "U": _UNIT_X},
     "band_edges": {"alpha": [0.01, 0.99, 0.009, 0.991], "U": _UNIT_X},
-    "band_edges_strict": {"alpha": [0.01, 0.99, 0.5, 0.991], "U": _UNIT_X, "strict": True},
     "graded_interface": {"alpha": [0.0, 0.5, 0.5, 1.0], "U": _UNIT_X},
     "lone_interface_cell": {"alpha": [0.0, 0.5, 1.0, 1.0], "U": _UNIT_X},
 }
@@ -237,8 +236,6 @@ def interfoam(
         # exactly on the edges count and the two just outside do not.
         # max: 0.5*(2/0.25)*0.25 = 1.0; mean: 0.5*((2+2)/1.0)*0.25 = 0.5.
         pytest.param("band_edges", [1.0, 0.5], id="band_edges"),
-        # advectorVoF's strict band: only the 0.5 cell counts; with the edges the mean is 0.75.
-        pytest.param("band_edges_strict", [1.0, 0.25], id="band_edges_strict"),
         # alpha = [0, 0.5, 0.5, 1]: cells 1 and 2 are near-interface, each
         # summing |phi| = 1 over two x-faces. max: 0.5*(2/0.25)*0.25 = 1.0;
         # mean: 0.5*((0+2+2+0)/1.0)*0.25 = 0.5.

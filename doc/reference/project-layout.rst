@@ -42,14 +42,8 @@ the linked reference pages for the full API.
     ``alphaEqn.H`` corrector loop and the sub-cycling over a ``MulesOps`` backend,
     ``controls.py`` the alpha solver dict and the ``ddt(alpha)`` off-centring,
     ``openfoam.py`` the operations on pybFoam fields and ``neon.py`` those on NeoN
-    fields, with the check of what the NeoN kernels do not implement. Shared by
-    ``incompressibleVoF`` and ``algorithms/vof``.
-
-``algorithms/vof/``
-    Advection-only VoF (TwoPhaseFlow's ``advectorVoF`` with MULES): ``advect`` moves
-    a case's ``alpha.<phase>`` through the flux of its ``U`` on the ``openfoam`` or
-    the ``neon`` backend. ``create_transport`` and ``run_time_loop`` are its two
-    halves, for a caller that wraps one time step.
+    fields, with the check of what the NeoN kernels do not implement. Used by
+    ``incompressibleVoF``.
 
 ``solver/incompressibleFluid/``
     The reference solver: its ``SolverSpec``, field wiring, and the

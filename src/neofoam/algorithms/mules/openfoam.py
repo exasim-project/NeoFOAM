@@ -25,8 +25,8 @@ _ALPHAR_SCHEME = "div(phirb,alpha)"
 class InterfaceProtocol(Protocol):
     """The slice of the mixture the MULES alpha equation reads.
 
-    ``immiscibleIncompressibleTwoPhaseMixture`` satisfies it; advection-only VoF
-    (:mod:`neofoam.algorithms.vof`) passes a stand-in with no mixture behind it.
+    ``immiscibleIncompressibleTwoPhaseMixture`` satisfies it; a run without a mixture
+    passes a stand-in.
 
     Example::
 

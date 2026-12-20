@@ -13,8 +13,9 @@ from pathlib import Path
 import pytest
 from numpy.testing import assert_allclose
 
-from neofoam.algorithms.vof import FluxModulation
 from neofoam.tooling.casebuild import empty, write
+
+from ._advection import FluxModulation
 
 
 def test_flux_modulation_spiralling_reversed_factors(

@@ -16,21 +16,20 @@ from __future__ import annotations
 
 import math
 import sys
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pybFoam as pyf
 from _worker import emit
 
-from algorithms.vof._disc_case import U0
-from neofoam.algorithms.vof import (
+from algorithms.vof._advection import (
     AdvectionResult,
     AlphaTransport,
     advect,
     create_transport,
     run_time_loop,
 )
+from algorithms.vof._disc_case import U0
 
 
 class _TwoPasses:
@@ -70,7 +69,7 @@ def _velocity(backend: Any, executor: str, period: str) -> AdvectionResult:
         factor = math.cos(2.0 * math.pi * time / float(period))
         return np.tile(np.array(U0) * factor, (len(cell_centres), 1))
 
-    return advect(Path.cwd(), backend, executor, velocity=velocity)
+    return advect(backend, executor, velocity)
 
 
 def _main(backend: Any, executor: str, mode: str = "advect", value: str = "") -> None:
@@ -79,7 +78,7 @@ def _main(backend: Any, executor: str, mode: str = "advect", value: str = "") ->
     elif mode == "velocity":
         result = _velocity(backend, executor, value)
     else:
-        result = advect(Path.cwd(), backend, executor)
+        result = advect(backend, executor)
     emit({name: values.tolist() for name, values in vars(result).items()})
 
 

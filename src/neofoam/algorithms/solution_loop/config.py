@@ -16,8 +16,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
-from pydantic import Field, model_validator
-from typing_extensions import Self
+from pydantic import Field
 
 from neofoam.algorithms.field_writer.write_control import WriteControlConfig
 from neofoam.io import OF, BaseConfig, IOStrategy, Switch
@@ -56,33 +55,6 @@ class TimeControlConfig(WriteControlConfig):
 
     endTime: float = Field(gt=0)
     deltaT: float = Field(gt=0)
-
-
-@IOStrategy(OF("system/controlDict"))
-class VoFTimeControlConfig(TimeControlConfig):
-    """Time control with interFoam's flow and interface Courant limits.
-
-    Use it for a VoF run; :class:`TimeControlConfig` has no Courant keys. ``maxAlphaCo`` has
-    no default: ``alphaCourantNo.H`` reads it without one, so ``adjustTimeStep yes``
-    requires it.
-
-    Example::
-
-        controls = VoFTimeControlConfig.load()
-        limited = controls.adjustTimeStep and alpha_co_num > controls.maxAlphaCo
-    """
-
-    adjustTimeStep: bool = False
-    maxCo: float = 1.0
-    maxAlphaCo: Optional[float] = None
-    maxDeltaT: float = 1.0
-
-    @model_validator(mode="after")
-    def _require_max_alpha_co(self) -> Self:
-        """``adjustTimeStep yes`` needs ``maxAlphaCo``, as ``alphaCourantNo.H`` reads it."""
-        if self.adjustTimeStep and self.maxAlphaCo is None:
-            raise ValueError("adjustTimeStep yes requires 'maxAlphaCo' in system/controlDict")
-        return self
 
 
 @IOStrategy(OF("system/controlDict"))

@@ -51,9 +51,6 @@ class _NeoNBackend:
         )
         return co_num, alpha_co_num
 
-    def write(self) -> None:
-        nfb.write_scalar_field(self._alpha, self._neon_runtime)
-
     def scale_flux(self, factor: float) -> None:
         self._phi.assign(self._phi0 * factor)
 

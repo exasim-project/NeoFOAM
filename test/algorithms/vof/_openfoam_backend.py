@@ -21,9 +21,8 @@ from neofoam.algorithms.mules import (
     sub_cycled_alpha_eqn,
 )
 
-from .courant import compute_alpha_courant_number
-
-_VelocityFunction = Callable[[np.ndarray, float], np.ndarray]
+VelocityFunction = Callable[[np.ndarray, float], np.ndarray]
+"""A prescribed velocity ``U(x, t)``: cell centres ``(n, 3)`` and time to ``(n, 3)``."""
 
 _DIM_INVERSE_LENGTH = pyf.dimensionSet(0, -1, 0, 0, 0, 0, 0)
 
@@ -64,7 +63,7 @@ class _OpenFOAMBackend:
     """alpha, the fixed flux and the MULES fluxes as pybFoam fields."""
 
     def __init__(
-        self, runtime: pyf.Time, alpha_name: str, velocity: Optional[_VelocityFunction]
+        self, runtime: pyf.Time, alpha_name: str, velocity: Optional[VelocityFunction]
     ) -> None:
         self._runtime = runtime
         self._mesh = pyf.fvMesh(runtime)
@@ -94,11 +93,13 @@ class _OpenFOAMBackend:
         return np.asarray(self._mesh.V()).copy()
 
     def courant_numbers(self) -> tuple[float, float]:
-        alpha_co_num, _ = compute_alpha_courant_number(self.phi, self._alpha1, strict=True)
-        return pyf.computeCFLNumber(self.phi)[0], alpha_co_num
-
-    def write(self) -> None:
-        pyf.write(self._alpha1)
+        """advectorVoF's: its interface band excludes the bounds, interFoam's includes them."""
+        alpha = self.alpha()
+        sum_phi = volScalarField(Word("sumPhi"), fvc.surfaceSum(pyf.mag(self.phi)))
+        courant = np.asarray(sum_phi.internalField()) / self.cell_volumes()
+        interface = (alpha > 0.01) & (alpha < 0.99)
+        alpha_co_num = 0.5 * np.max(interface * courant) * self._runtime.deltaTValue()
+        return pyf.computeCFLNumber(self.phi)[0], float(alpha_co_num)
 
     def scale_flux(self, factor: float) -> None:
         self.phi.assign(self._phi0 * factor)
@@ -114,7 +115,7 @@ class _OpenFOAMBackend:
         flux = VolumetricFlux(self.phi, self._ops.crank_nicolson_flux(self.phi, oc_coeff))
         sub_cycled_alpha_eqn(self._ops, self._fields, flux, self._controls)
 
-    def _set_velocity(self, velocity: _VelocityFunction, time: float) -> None:
+    def _set_velocity(self, velocity: VelocityFunction, time: float) -> None:
         cell_centres = np.asarray(self._mesh.C().internalField()).copy()
         np.asarray(self._U.internalField())[:] = velocity(cell_centres, time)
         self._U.correctBoundaryConditions()

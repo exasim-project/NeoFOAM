@@ -19,9 +19,15 @@ import sys
 from typing import Annotated, Any, Optional, Protocol, cast
 
 import pybFoam as pyf
-from pybFoam import Info, surfaceScalarField, volScalarField
+from pybFoam import (
+    Info,
+    dimensionedScalar,
+    dimless,
+    fvc,
+    surfaceScalarField,
+    volScalarField,
+)
 
-from neofoam.algorithms.vof.courant import compute_alpha_courant_number
 from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import Depends, StagedInitRunner
 from neofoam.framework.operations import (
@@ -48,6 +54,44 @@ from .models.alpha_advection import advectionModel  # noqa: F401 (registers memb
 from .models.incompressibleVoFModel import incompressibleVoFModel
 from .models.pressure_velocity.base import PressureVelocityAlgorithm
 from .solver_spec import incompressibleVoF as incompressibleVoF
+
+# Interface band for the alpha Courant number: only cells whose phase fraction
+# straddles the interface (0.01 <= alpha1 <= 0.99) contribute. Mirrors
+# interfaceProperties::nearInterface(), used by alphaCourantNo.H.
+_ALPHA_CO_LO = dimensionedScalar(pyf.Word("alphaCoLo"), dimless, 0.01)
+_ALPHA_CO_HI = dimensionedScalar(pyf.Word("alphaCoHi"), dimless, 0.99)
+
+
+def compute_alpha_courant_number(
+    phi: surfaceScalarField, alpha1: volScalarField
+) -> tuple[float, float]:
+    """Interface (alpha) Courant number, composed from generic pybFoam primitives.
+
+    A pure-Python transcription of OpenFOAM's ``alphaCourantNo.H``: like the flow
+    CFL number but the per-cell face-flux sum is masked to near-interface *cells*
+    (``interfaceProperties::nearInterface()``) before the reduction. The ``pos0``
+    mask is exactly 0/1, so the result matches the native routine to round-off.
+
+    Returns ``(alphaCoNum, meanAlphaCo)``.
+    """
+    mesh = phi.mesh()
+    if mesh.nInternalFaces() == 0:
+        return 0.0, 0.0
+
+    dt = mesh.time().deltaTValue()
+    # nearInterface(): pos0(alpha1 - 0.01) * pos0(0.99 - alpha1), 0/1 valued.
+    near_interface = volScalarField(
+        pyf.Word("nearInterface"),
+        pyf.pos0(alpha1 - _ALPHA_CO_LO) * pyf.pos0(-(alpha1 - _ALPHA_CO_HI)),
+    )
+    sum_phi_alpha = volScalarField(
+        pyf.Word("sumPhiAlpha"), near_interface * fvc.surfaceSum(pyf.mag(phi))
+    ).internalField()
+
+    volumes = mesh.V()
+    alpha_co = 0.5 * pyf.gMax(sum_phi_alpha / volumes) * dt
+    mean_alpha_co = 0.5 * (pyf.sum(sum_phi_alpha) / pyf.sum(volumes)) * dt
+    return alpha_co, mean_alpha_co
 
 
 class CorrectableModel(Protocol):

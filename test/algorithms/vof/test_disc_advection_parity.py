@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Advection-only VoF (``neofoam.algorithms.vof``) on the disc in uniform flow (``_disc_case``).
+"""Advection-only VoF (``_advection.advect``) on the disc in uniform flow (``_disc_case``).
 
 Each variant changes the MULES controls, the time step, the ``ddt`` scheme, the flux or the
 walls. The ``isoAdvector`` dict makes the flux time-dependent; the period of 0.3 and the
@@ -44,9 +44,9 @@ from _helpers import run_python, run_worker
 from _parity import require_executor
 from numpy.testing import assert_allclose
 
-from neofoam.algorithms.vof import AdvectionResult
 from neofoam.tooling.casebuild import Pipeline, Step, patch
 
+from ._advection import AdvectionResult
 from ._disc_case import disc_case
 from .conftest import EXECUTORS
 
