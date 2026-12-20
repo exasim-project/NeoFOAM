@@ -22,6 +22,7 @@ A worker (``python <worker> [args]``, run in the case) writes its result with
 
 from __future__ import annotations
 
+import csv
 import importlib
 import importlib.util
 import json
@@ -266,13 +267,22 @@ def _time_directories(case: Path) -> dict[float, str]:
     return times
 
 
+def _numbers(column: np.ndarray) -> np.ndarray:
+    """*column* as floats, or unchanged if an entry is not a number."""
+    try:
+        return column.astype(float)
+    except ValueError:
+        return column
+
+
 @dataclass(frozen=True)
 class Run:
     """A finished solver run: its case, output and exit code, and its fields as attributes.
 
     ``run.U`` is the internal field of ``U`` at :attr:`time` as a numpy array,
     read once, in the pytest process, on a ``Time`` and mesh of its own.
-    ``run.at(0.5).U`` reads an earlier time.
+    ``run.at(0.5).U`` reads an earlier time, ``run["alpha.water"]`` a field whose name is no
+    attribute name, and :meth:`table` a table the solver wrote.
     :attr:`time` is the last time the solver wrote; if it wrote none, it is the case's
     latest initial time, so a test asserts ``run.time`` before it compares fields.
     """
@@ -290,6 +300,22 @@ class Run:
         if not written:
             raise ValueError(f"{self.case.path} has no time directory {time}")
         return Run(self.case, self.stdout, self.stderr, self.returncode, written[0])
+
+    def table(self, name: str) -> dict[str, np.ndarray]:
+        """The columns of ``postProcessing/<name>.csv`` by their header, in file order.
+
+        A column of numbers is an array of floats, any other an array of strings::
+
+            volume = run.table("water_volume")["water_volume"]
+        """
+        with (self.case.path / "postProcessing" / f"{name}.csv").open(newline="") as handle:
+            header, *rows = csv.reader(handle)
+        columns = np.array(rows, dtype=str).reshape(-1, len(header)).T
+        return {title: _numbers(column) for title, column in zip(header, columns)}
+
+    def __getitem__(self, name: str) -> np.ndarray:
+        values: np.ndarray = getattr(self, name)
+        return values
 
     def __getattr__(self, name: str) -> np.ndarray:
         if name.startswith("_"):

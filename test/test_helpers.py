@@ -94,6 +94,27 @@ def test_run_solver_runs_on_a_copy_of_the_case(case: CaseDir) -> None:
     assert not (case.path / "0.0001").exists()
 
 
+def test_run_table_returns_the_columns_by_header(tmp_path: Path) -> None:
+    (tmp_path / "postProcessing").mkdir()
+    (tmp_path / "postProcessing" / "residuals.csv").write_text(
+        "time,field,value\n0.1,p,1e-3\n0.2,U,2e-3\n"
+    )
+    run = _helpers.Run(CaseDir(tmp_path), stdout="", stderr="", returncode=0, time=0.0)
+
+    table = run.table("residuals")
+
+    assert list(table) == ["time", "field", "value"]
+    assert table["time"].tolist() == [0.1, 0.2]
+    assert table["field"].tolist() == ["p", "U"]
+    assert table["value"].tolist() == [1e-3, 2e-3]
+
+
+def test_run_solver_reads_a_field_by_key(case: CaseDir) -> None:
+    run = run_solver("pimpleFoam", case)
+
+    assert np.array_equal(run["U"], run.U)
+
+
 def test_run_solver_missing_field_raises_attribute_error(case: CaseDir) -> None:
     run = run_solver("pimpleFoam", case)
 
