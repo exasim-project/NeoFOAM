@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Optional, Union
 
 import pybFoam as pyf
-from pydantic import ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from typing_extensions import Self
 
 from neofoam.io import OF, BaseConfig, IOStrategy, Label, Switch
@@ -33,10 +40,11 @@ class MulesAlphaControls(BaseConfig):
     ``nAlphaCorr`` and ``nAlphaSubCycles`` are required (``alphaControls.H``), and so is
     ``cAlpha`` (``interfaceProperties``). ``nLimiterIter`` defaults to MULES' 3,
     ``boundaryExtremaCoeff`` to ``extremaCoeff`` (``MULESTemplates.C``), every other key to 0
-    or ``no``. The compression, limiter and curvature keys are typed here and judged by the
-    code that reads them: :func:`read_mules_alpha_controls` refuses a nonzero ``icAlpha`` or
-    ``scAlpha``. The linear-solver keys of the ``MULESCorr`` predictor are the
-    ``model_extra``, as read. Plain data: load it with :func:`read_mules_alpha_controls`.
+    or ``no``. A nonzero ``icAlpha`` or ``scAlpha`` is invalid: the shared alpha equation
+    implements only the ``cAlpha`` compression. The limiter and curvature keys are typed here
+    and judged by the code that reads them. The linear-solver keys of the ``MULESCorr``
+    predictor are the ``model_extra``, as read. Plain data: load it with
+    :func:`read_mules_alpha_controls`.
 
     Example::
 
@@ -59,6 +67,17 @@ class MulesAlphaControls(BaseConfig):
     boundaryExtremaCoeff: Optional[float] = None
     smoothLimiter: float = 0.0
     nAlphaSmoothCurvature: Label = 0
+
+    @field_validator("icAlpha", "scAlpha")
+    @classmethod
+    def _refuse_extra_compression(cls, value: float, info: ValidationInfo) -> float:
+        """alphaEqn.H's isotropic and shear compression need U, which the alpha loop lacks."""
+        if value != 0.0:
+            raise ValueError(
+                f"{info.field_name} is nonzero, but the MULES alpha equation implements only "
+                "the standard cAlpha compression"
+            )
+        return value
 
     @model_validator(mode="after")
     def _default_boundary_extrema_coeff(self) -> Self:
@@ -109,17 +128,15 @@ def read_mules_alpha_controls(
 
     Call it every alpha solve, as ``alphaEqn.H`` does, to pick up a changed ``fvSolution``,
     or once per run. The ``solvers`` entry is selected as OpenFOAM selects it, a regex key
-    included. A missing entry raises ``KeyError``, an invalid one (a required key absent)
-    ``ValueError``, both naming the entry, and a nonzero ``icAlpha`` or ``scAlpha``
-    ``NotImplementedError``: the shared alpha equation implements only the ``cAlpha``
-    compression.
+    included. A missing entry raises ``KeyError``, an invalid one (a required key absent,
+    a value :class:`MulesAlphaControls` refuses) ``ValueError``, both naming the entry.
 
     Example::
 
         controls = read_mules_alpha_controls("alpha.water")
     """
     try:
-        controls = MulesAlphaControls.load(
+        return MulesAlphaControls.load(
             case_dir=case_dir, file="system/fvSolution", subdict=("solvers", alpha_name)
         )
     except KeyError as err:
@@ -129,18 +146,6 @@ def read_mules_alpha_controls(
         ) from err
     except ValidationError as err:
         raise ValueError(f"system/fvSolution/solvers/{alpha_name}: {err}") from err
-    _refuse_extra_compression(alpha_name, controls)
-    return controls
-
-
-def _refuse_extra_compression(alpha_name: str, controls: MulesAlphaControls) -> None:
-    """alphaEqn.H's isotropic and shear compression need U, which the alpha loop lacks."""
-    for key in ("icAlpha", "scAlpha"):
-        if getattr(controls, key) != 0.0:
-            raise NotImplementedError(
-                f"solvers/{alpha_name}/{key} is nonzero, but the MULES alpha equation "
-                "implements only the standard cAlpha compression"
-            )
 
 
 def alpha_ddt_off_centring(

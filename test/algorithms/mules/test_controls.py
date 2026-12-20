@@ -20,6 +20,7 @@ mesh; ``test_mules.py`` of ``incompressibleVoF`` covers the live ``system/fvSche
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from solver.incompressibleVoF.dam_break import alpha_controls
 
 from neofoam.algorithms.mules import (
@@ -99,8 +100,8 @@ REFUSED: dict[str, tuple[Pipeline | Step, str, type[Exception], str]] = {
     # "alpha.water.*" does not answer for another phase.
     "other_phase": (empty(), "alpha.oil", KeyError, "alpha.oil"),
     # alphaEqn.H's isotropic and shear compression, which the alpha equation does not implement.
-    "icAlpha": (alpha_controls(icAlpha=0.5), "alpha.water", NotImplementedError, "icAlpha"),
-    "scAlpha": (alpha_controls(scAlpha=0.5), "alpha.water", NotImplementedError, "scAlpha"),
+    "icAlpha": (alpha_controls(icAlpha=0.5), "alpha.water", ValueError, "icAlpha"),
+    "scAlpha": (alpha_controls(scAlpha=0.5), "alpha.water", ValueError, "scAlpha"),
 }
 
 
@@ -131,6 +132,15 @@ def test_declared_controls_load_from_the_regex_key() -> None:
     controls = MulesAlphaControlsConfig.load(case_dir=_DAM_BREAK).alpha_water
 
     assert (controls.nAlphaCorr, controls.cAlpha, controls.nLimiterIter) == (2, 1.0, 5)
+
+
+@pytest.mark.parametrize("limit", [{"nAlphaSubCycles": 0}, {"icAlpha": 0.5}, {"scAlpha": 0.5}])
+def test_declared_controls_refuse_what_a_run_refuses(limit: dict[str, float]) -> None:
+    """The case wizard and the MCP validate with the config alone, without the run's reader."""
+    controls = {"nAlphaCorr": 1, "nAlphaSubCycles": 1, "cAlpha": 1.0} | limit
+
+    with pytest.raises(ValidationError, match=next(iter(limit))):
+        MulesAlphaControlsConfig.model_validate({"alpha.water": controls})
 
 
 def test_declared_controls_starter_is_a_valid_dict() -> None:
