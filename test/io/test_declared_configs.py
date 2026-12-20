@@ -106,6 +106,7 @@ _EXPECTED: dict[str, set[str]] = {
     },
     "incompressibleVoFNeoN": {
         "ControlDictConfig",
+        "TelemetryDictConfig",
         "NeoNControlConfig",
         "TransportPropertiesConfig",
         "GravityConfig",

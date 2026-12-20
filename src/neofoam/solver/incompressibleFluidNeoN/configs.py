@@ -12,6 +12,8 @@ turbulence model (pure-Python NeoN family, C++ fallback) — so no config class
 is declared for them here.
 """
 
+from typing import Literal, Optional
+
 from neofoam.algorithms.solution_loop.config import TimeControlConfig
 from neofoam.io import OF, IOStrategy
 
@@ -31,3 +33,6 @@ class ControlDictConfig(TimeControlConfig):
     """
 
     application: str = "neoPimpleFoam"
+    # Optional: the MRF check uses it to find the start-time p; an absent entry
+    # must stay absent so that check refuses rather than guessing ``0``.
+    startFrom: Optional[Literal["firstTime", "startTime", "latestTime"]] = None
