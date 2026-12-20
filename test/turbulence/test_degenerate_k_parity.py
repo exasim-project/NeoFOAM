@@ -4,10 +4,9 @@
 """The NeoN ``kEpsilon`` closure survives a step from a degenerate ``k`` / ``epsilon``.
 
 Both scenarios take **one ``correct`` step from the same walled box**, differing
-only in the seeded ``0/k`` (and ``0/epsilon``), and both assert the same three
-things about the same three fields: the step stays finite, the solved fields
-respect the closure's floor, and they still equal what OpenFOAM's own ``kEpsilon``
-produces from the identical files. Hence one parametrized body.
+only in the seeded ``0/k`` (and ``0/epsilon``). For both, ``k``, ``epsilon`` and ``nut``
+stay finite and respect the closure's floor, and they equal what OpenFOAM's own
+``kEpsilon`` produces from the identical files.
 
 The shared case is :func:`_parity_case.walled_case` — a 4 x 4 x 4 box whose two z
 patches are walls, with ``kqRWallFunction`` / ``epsilonWallFunction`` / ``nutk``
@@ -43,9 +42,7 @@ Discriminating power for the repair: swapping it for the old hard floor
 the seeded cells and ``nut`` by a factor of ~1e4 — four orders outside that
 scenario's tolerance.
 
-The roles run as subprocesses of :mod:`_parity_worker` (see :mod:`_parity_case`) and
-hand their fields over as ``.npy``. The three roles are driven **once per scenario** by
-the module-scoped :func:`stepped_cases` fixture, not once per compared field.
+Each backend takes its step in a process of its own (see :mod:`_correct`).
 """
 
 from __future__ import annotations
@@ -56,15 +53,16 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_python
+from _helpers import run
 
 from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, empty, field
-from turbulence._parity_case import PARITY_WORKER, walled_case
+from turbulence._correct import assert_same_fields, correct_neon, correct_openfoam
+from turbulence._parity_case import walled_case
 
 #: The closure's floors (``models.kEpsilon.kMin`` / ``epsilonMin``).
 FLOOR = 1e-15
 
-#: ``scenario -> (rtol, a repaired cell must sit strictly above the floor)``.
+#: The relative tolerance of each scenario.
 #:
 #: ``near_zero_k``: both solves stop at an absolute residual of 1e-14
 #: (the shared ``turbulence_box/system/fvSolution``), which for a ``k`` of order 1e-9 is a
@@ -75,13 +73,7 @@ FLOOR = 1e-15
 #: 1e-14 absolute tolerance against fields of order 1e-9 .. 1e-4. 1e-8 keeps that
 #: headroom and still leaves four orders of margin to the ~100% error the hard-floor
 #: repair produces.
-SCENARIOS = {
-    "near_zero_k": (1.0e-4, False),
-    "sub_floor_k": (1.0e-8, True),
-}
-
-#: The fields the closure solves plus the eddy viscosity they feed.
-FIELDS = ["k", "epsilon", "nut"]
+RTOL = {"near_zero_k": 1.0e-4, "sub_floor_k": 1.0e-8}
 
 #: The 4 x 4 x 4 cells of the walled case, and the degenerate background each field is
 #: seeded at (the stock ``epsilon``, against a ``k`` nine orders below it).
@@ -120,46 +112,35 @@ SEEDING: dict[str, Pipeline] = {
 }
 
 
-@pytest.fixture(scope="module")
-def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """Take the one ``correct`` step per scenario, once, on both backends."""
-    cases = {}
-    for scenario in SCENARIOS:
-        pipeline = walled_case() | block_mesh() | SEEDING[scenario]
-        case = pipeline.build_at(tmp_path_factory.mktemp(scenario) / "case").path
-        # OpenFOAM's kEpsilon, same files
-        run_python(PARITY_WORKER, case, "reference")
-        # the NeoN closure
-        run_python(PARITY_WORKER, case, "subject")
-        cases[scenario] = case
-    return cases
+def test_a_step_from_a_near_zero_k_stays_at_or_above_the_floor(tmp_path: Path) -> None:
+    near_zero = walled_case() | block_mesh() | SEEDING["near_zero_k"]
+    case = near_zero.build_at(tmp_path / "case")
+
+    neon = run(case, correct_neon)
+
+    for values in (neon.k, neon.epsilon, neon.nut):
+        assert np.isfinite(values).all()
+        assert values.min() >= FLOOR
 
 
-@pytest.mark.parametrize("scenario", list(SCENARIOS))
-@pytest.mark.parametrize("field", FIELDS)
-def test_degenerate_step_stays_bounded_and_matches_pybfoam(
-    scenario: str, field: str, stepped_cases: dict[str, Path]
-) -> None:
-    """One ``correct`` step from a degenerate state stays finite, bounded and on parity."""
-    rtol, strictly_above_floor = SCENARIOS[scenario]
-    case = stepped_cases[scenario]
+def test_a_sub_floor_cell_is_repaired_to_above_the_floor(tmp_path: Path) -> None:
+    sub_floor = walled_case() | block_mesh() | SEEDING["sub_floor_k"]
+    case = sub_floor.build_at(tmp_path / "case")
 
-    reference = np.load(case / f"reference_{field}.npy")
-    result = np.load(case / f"subject_{field}.npy")
+    neon = run(case, correct_neon)
 
-    assert np.isfinite(result).all(), f"{scenario}: {field} is not finite after one step"
-    if strictly_above_floor:
-        assert result.min() > FLOOR, (
-            f"{scenario}: {field} was clipped to the floor instead of repaired "
-            f"(min {result.min():g})"
-        )
-    else:
-        assert result.min() >= FLOOR, (
-            f"{scenario}: {field} fell below the closure's floor (min {result.min():g})"
-        )
-    np.testing.assert_allclose(
-        result,
-        reference,
-        rtol=rtol,
-        err_msg=f"{scenario}: {field} differs from pybFoam after one correct step",
-    )
+    # On the floor means the cell was clipped, not given its neighbours' average.
+    for values in (neon.k, neon.epsilon, neon.nut):
+        assert np.isfinite(values).all()
+        assert values.min() > FLOOR
+
+
+@pytest.mark.parametrize("scenario", SEEDING)
+def test_a_degenerate_step_matches_pybfoam(scenario: str, tmp_path: Path) -> None:
+    degenerate = walled_case() | block_mesh() | SEEDING[scenario]
+    case = degenerate.build_at(tmp_path / "case")
+
+    neon = run(case, correct_neon)
+    openfoam = run(case, correct_openfoam)
+
+    assert_same_fields(neon, openfoam, rel=RTOL[scenario], peak=0)
