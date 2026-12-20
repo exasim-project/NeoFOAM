@@ -678,6 +678,9 @@
 <span class="sd">a ``volVectorField``, and the on-disk class is checked against it *before* the</span>
 <span class="sd">read — OpenFOAM answers a wrong-class read with a fatal error that takes the</span>
 <span class="sd">process down, not an exception.</span>
+
+<span class="sd">``setAlphaField`` writes its fractions here too, and :func:`iso_volume_fractions` is</span>
+<span class="sd">the cut its case script calls.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -708,6 +711,9 @@
     <span class="s2">"volScalarField"</span><span class="p">:</span> <span class="n">pyf</span><span class="o">.</span><span class="n">volScalarField</span><span class="p">,</span>
     <span class="s2">"volVectorField"</span><span class="p">:</span> <span class="n">pyf</span><span class="o">.</span><span class="n">volVectorField</span><span class="p">,</span>
 <span class="p">}</span>
+
+<span class="c1">#: The digits OpenFOAM's ``setAlphaField`` writes the fractions with.</span>
+<span class="n">_FRACTION_DIGITS</span> <span class="o">=</span> <span class="mi">18</span>
 
 <span class="c1">#: A region as :func:`~neofoam.preprocess.config.resolve_regions` hands it over.</span>
 <span class="n">Region</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Selector</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">RegionValue</span><span class="p">]]</span>
@@ -807,7 +813,14 @@
 <span class="sd">    """</span>
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fractions</span> <span class="ow">in</span> <span class="n">fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">field</span> <span class="o">=</span> <span class="n">_read_field</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">components</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">nfb</span><span class="o">.</span><span class="n">write_volume_fractions</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">fractions</span><span class="o">.</span><span class="n">cells</span><span class="p">,</span> <span class="n">fractions</span><span class="o">.</span><span class="n">patches</span><span class="p">)</span>
+        <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">internalField</span><span class="p">())[:]</span> <span class="o">=</span> <span class="n">fractions</span><span class="o">.</span><span class="n">cells</span>
+        <span class="n">boundary</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">boundaryFieldRef</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">patch</span><span class="p">,</span> <span class="n">values</span> <span class="ow">in</span> <span class="n">fractions</span><span class="o">.</span><span class="n">patches</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="c1"># OpenFOAM's forced assignment, not a comparison: evaluating the boundary</span>
+            <span class="c1"># conditions instead would replace the wetted area fractions.</span>
+            <span class="n">boundary</span><span class="p">[</span><span class="n">patch</span><span class="p">]</span> <span class="o">==</span> <span class="n">values</span>
+        <span class="k">with</span> <span class="n">pyf</span><span class="o">.</span><span class="n">write_precision</span><span class="p">(</span><span class="n">_FRACTION_DIGITS</span><span class="p">):</span>
+            <span class="n">pyf</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
     <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span></div>
 
 
@@ -846,15 +859,14 @@
     <span class="n">expected</span> <span class="o">=</span> <span class="n">_FIELD_CLASS</span><span class="p">[</span><span class="n">components</span><span class="p">]</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">.</span><span class="n">timeName</span><span class="p">()))</span> <span class="o">/</span> <span class="n">name</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"setFields: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is not in </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2">/"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"preprocess: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is not in </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2">/"</span><span class="p">)</span>
     <span class="n">on_disk</span> <span class="o">=</span> <span class="n">_class_on_disk</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">on_disk</span> <span class="o">!=</span> <span class="n">expected</span><span class="p">:</span>
-        <span class="n">kind</span> <span class="o">=</span> <span class="s2">"scalar"</span> <span class="k">if</span> <span class="n">components</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"3-vector"</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"setFields: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">on_disk</span><span class="si">}</span><span class="s2"> on disk but is set to a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> "</span>
-            <span class="sa">f</span><span class="s2">"value, which needs a </span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"preprocess: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">on_disk</span><span class="si">}</span><span class="s2"> on disk, but the values to write "</span>
+            <span class="sa">f</span><span class="s2">"need a </span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
-    <span class="c1"># Unregistered: setFields owns the field for the length of this call, and</span>
+    <span class="c1"># Unregistered: the caller owns the field for the length of this call, and</span>
     <span class="c1"># registering it would collide with the solver's own read of the same name.</span>
     <span class="k">return</span> <span class="n">_READERS</span><span class="p">[</span><span class="n">expected</span><span class="p">]</span><span class="o">.</span><span class="n">read_field</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
 
@@ -870,7 +882,7 @@
     <span class="n">head</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"rb"</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">1024</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"}"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
     <span class="n">match</span> <span class="o">=</span> <span class="n">_CLASS_ENTRY</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">head</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"setFields: </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> has no FoamFile header — it is not a field file"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"preprocess: </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> has no FoamFile header — it is not a field file"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 </pre></div>
         </article>

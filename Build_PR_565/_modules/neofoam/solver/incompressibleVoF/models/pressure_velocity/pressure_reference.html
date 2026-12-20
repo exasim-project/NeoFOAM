@@ -674,6 +674,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">volScalarField</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.algorithms.pressure_reference</span><span class="w"> </span><span class="kn">import</span> <span class="n">PressureReference</span>
+
 
 <div class="viewcode-block" id="update_absolute_pressure">
 <a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference.html#neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference.update_absolute_pressure">[docs]</a>
@@ -682,20 +684,17 @@
     <span class="n">p_rgh</span><span class="p">:</span> <span class="n">volScalarField</span><span class="p">,</span>
     <span class="n">rho</span><span class="p">:</span> <span class="n">volScalarField</span><span class="p">,</span>
     <span class="n">gh</span><span class="p">:</span> <span class="n">volScalarField</span><span class="p">,</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">ref_cell</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-    <span class="n">ref_value</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-    <span class="n">needs_reference</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">reference</span><span class="p">:</span> <span class="n">PressureReference</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Rebuild ``p`` from ``p_rgh`` and, on a closed domain, fix its level.</span>
 
 <span class="sd">    The tail of interFoam's ``pEqn.H``: ``p == p_rgh + rho*gh``, then — only when</span>
-<span class="sd">    the domain is closed — shift ``p`` so ``p[ref_cell] == ref_value`` and</span>
+<span class="sd">    the domain is closed — shift ``p`` to the reference value at the reference cell and</span>
 <span class="sd">    re-level ``p_rgh`` from the shifted ``p``.</span>
 <span class="sd">    """</span>
     <span class="n">p</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p_rgh</span> <span class="o">+</span> <span class="n">rho</span> <span class="o">*</span> <span class="n">gh</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">needs_reference</span><span class="p">:</span>
-        <span class="n">p</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="p">(</span><span class="n">ref_value</span> <span class="o">-</span> <span class="n">pyf</span><span class="o">.</span><span class="n">getRefCellValue</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">ref_cell</span><span class="p">)))</span>
+    <span class="k">if</span> <span class="n">reference</span><span class="o">.</span><span class="n">needs_ref</span><span class="p">:</span>
+        <span class="n">p</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="p">(</span><span class="n">reference</span><span class="o">.</span><span class="n">value</span> <span class="o">-</span> <span class="n">pyf</span><span class="o">.</span><span class="n">getRefCellValue</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">reference</span><span class="o">.</span><span class="n">cell</span><span class="p">)))</span>
         <span class="n">p_rgh</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">rho</span> <span class="o">*</span> <span class="n">gh</span><span class="p">)</span></div>
 
 

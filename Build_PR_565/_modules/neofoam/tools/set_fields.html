@@ -680,7 +680,7 @@
 <span class="sd">**Never on a restart.** The tool reads and writes the time directory the run *starts</span>
 <span class="sd">from*, so on a restart it would overwrite the very fields the run is restarting from —</span>
 <span class="sd">and the ``incompressibleFluid`` solver resolves the same ``system/preprocess.yaml``</span>
-<span class="sd">again at start, not only ``neofoam preprocess``. :func:`is_restart` is the guard: a</span>
+<span class="sd">again at start, not only ``neofoam preprocess``. :func:`_is_restart` is the guard: a</span>
 <span class="sd">case that holds a time directory older than the one the run starts from is continuing,</span>
 <span class="sd">so the step logs one line and passes the mesh through untouched. Neither ``Time.timeIndex()`` nor</span>
 <span class="sd">``Time.startTimeIndex()`` can be used for this — both read 0 at a restart too, since</span>
@@ -715,20 +715,13 @@
 <span class="n">setFieldsTool</span> <span class="o">=</span> <span class="n">Tool</span><span class="p">(</span><span class="s2">"setFields"</span><span class="p">,</span> <span class="n">consumes_mesh</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
-<div class="viewcode-block" id="is_restart">
-<a class="viewcode-back" href="../../../reference/api/neofoam.tools.set_fields.html#neofoam.tools.set_fields.is_restart">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">is_restart</span><span class="p">(</span><span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">start</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_restart</span><span class="p">(</span><span class="n">case_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">start</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether the case holds a time directory older than the one the run starts from.</span>
 
-<span class="sd">    Use it in a tool that writes the start time's fields, to leave a continued run's</span>
-<span class="sd">    fields alone (``setFields``, ``setAlphaField``). ``start`` is the run's time *name*,</span>
-<span class="sd">    the string OpenFOAM itself resolved the start time to and reads and writes under —</span>
-<span class="sd">    comparing ``Time.value()`` against directory names calls a ``startTime 0.10000001``</span>
-<span class="sd">    beside a ``0.1/`` written at ``timePrecision 6`` a restart, when the two are the same</span>
-<span class="sd">    directory. Reads the directory listing only::</span>
-
-<span class="sd">        if is_restart(Path("."), str(mesh.time().timeName())):</span>
-<span class="sd">            return mesh</span>
+<span class="sd">    ``start`` is the run's time *name*, the string OpenFOAM itself resolved the</span>
+<span class="sd">    start time to and reads and writes under — comparing ``Time.value()`` against</span>
+<span class="sd">    directory names calls a ``startTime 0.10000001`` beside a ``0.1/`` written at</span>
+<span class="sd">    ``timePrecision 6`` a restart, when the two are the same directory.</span>
 <span class="sd">    """</span>
     <span class="n">start_time</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">start</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">case_dir</span><span class="o">.</span><span class="n">iterdir</span><span class="p">():</span>
@@ -740,7 +733,30 @@
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">written</span> <span class="o">&lt;</span> <span class="n">start_time</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">True</span>
-    <span class="k">return</span> <span class="kc">False</span></div>
+    <span class="k">return</span> <span class="kc">False</span>
+
+
+<div class="viewcode-block" id="skips_restart">
+<a class="viewcode-back" href="../../../reference/api/neofoam.tools.set_fields.html#neofoam.tools.set_fields.skips_restart">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">skips_restart</span><span class="p">(</span><span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">tool</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the run continues an earlier one, so ``tool`` must leave its fields alone.</span>
+
+<span class="sd">    Use it first in a tool that writes the start time's fields. Reads the directory</span>
+<span class="sd">    listing of the working directory and logs a warning when it answers true::</span>
+
+<span class="sd">        if skips_restart(mesh, "setFields"):</span>
+<span class="sd">            return mesh</span>
+<span class="sd">    """</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">.</span><span class="n">timeName</span><span class="p">())</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_restart</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">),</span> <span class="n">start</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+        <span class="s2">"preprocess.</span><span class="si">%s</span><span class="s2">: skipped — the run starts at </span><span class="si">%s</span><span class="s2">, which is not the case's earliest "</span>
+        <span class="s2">"time directory, so this is a restart and the fields are left as they are"</span><span class="p">,</span>
+        <span class="n">tool</span><span class="p">,</span>
+        <span class="n">start</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="kc">True</span></div>
 
 
 
@@ -748,17 +764,9 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_set_fields</span><span class="p">(</span><span class="n">cfg</span><span class="p">:</span> <span class="n">SetFieldsStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="n">mesh</span> <span class="o">=</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_prev_mesh"</span><span class="p">]</span>
-        <span class="n">case_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
-        <span class="n">time</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
-        <span class="k">if</span> <span class="n">is_restart</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">timeName</span><span class="p">())):</span>
-            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-                <span class="s2">"preprocess.setFields: skipped — the run starts at </span><span class="si">%s</span><span class="s2">, which is not the "</span>
-                <span class="s2">"case's earliest time directory, so this is a restart and the fields are "</span>
-                <span class="s2">"left as they are"</span><span class="p">,</span>
-                <span class="n">time</span><span class="o">.</span><span class="n">timeName</span><span class="p">(),</span>
-            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">skips_restart</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="s2">"setFields"</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">mesh</span>
-        <span class="n">setup</span> <span class="o">=</span> <span class="n">set_fields_for_case</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)</span>
+        <span class="n">setup</span> <span class="o">=</span> <span class="n">set_fields_for_case</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">))</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">apply_set_fields</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">setup</span><span class="o">.</span><span class="n">defaults</span><span class="p">,</span> <span class="n">setup</span><span class="o">.</span><span class="n">regions</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
