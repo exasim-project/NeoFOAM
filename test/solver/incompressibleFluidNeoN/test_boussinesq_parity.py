@@ -8,7 +8,7 @@ Each case runs three times on identical copies: OpenFOAM's ``buoyantBoussinesqPi
 OpenFOAM and the case files on disk), ``incompressibleFluidNeoN`` and the pybFoam
 ``incompressibleFluid`` with its Boussinesq model. Every solver runs in its own subprocess
 (one ``Foam::Time``/Kokkos runtime per process); the fields of the last time step are read
-back with foamlib.
+back in the pytest process.
 
 The cases are OpenFOAM's hotRoom, laminar with the momentum predictor and in these variants:
 k-epsilon with ``alphatJayatillekeWallFunction`` walls and no predictor (also with one
@@ -49,9 +49,8 @@ from typing import Callable
 
 import numpy as np
 import pytest
-from foamlib import FoamFieldFile
 
-from neofoam.tooling.casebuild import Pipeline, from_template
+from neofoam.tooling.casebuild import CaseDir, Pipeline, from_template
 
 from .hotroom_cases import VARIANTS, hotroom
 
@@ -150,7 +149,7 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Path]
 
 def _last(run_dir: Path, field: str) -> np.ndarray:
     """The cell values of ``field`` at the run's latest time."""
-    return np.asarray(FoamFieldFile(_last_time(run_dir) / field).internal_field, dtype=float)
+    return CaseDir(run_dir).read_field(field)
 
 
 def _peak(field: str, reference: np.ndarray) -> float:

@@ -47,8 +47,8 @@ from typing import Callable
 
 import pytest
 from _helpers import Run, run_solver
-from foamlib import FoamFile
 
+from neofoam.io import DictFile
 from neofoam.tooling.casebuild import CaseDir
 
 from .comparison_helpers import (
@@ -80,10 +80,11 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Run]:
     prepared = tmp_path_factory.mktemp("pitzDaily_steady") / "prepared"
     setup_case(_SOURCE_CASE, prepared, _END_TIME, _WRITE_INTERVAL, write_precision=_WRITE_PRECISION)
     converge_linear_solves(prepared)
-    fv_schemes = FoamFile(prepared / "system" / "fvSchemes")
+    fv_schemes = DictFile(prepared / "system" / "fvSchemes")
     for name in ("k", "epsilon"):
-        scheme = ("bounded", "Gauss", "linearUpwind", f"grad({name})")
-        fv_schemes["divSchemes", f"div(phi,{name})"] = scheme
+        scheme = f"bounded Gauss linearUpwind grad({name})"
+        fv_schemes.set(("divSchemes", f"div(phi,{name})"), scheme)
+    fv_schemes.write()
 
     @functools.cache
     def run(solver: str) -> Run:

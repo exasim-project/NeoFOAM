@@ -37,7 +37,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neofoam.tooling.casebuild import CaseDir, Step, block_mesh, field, from_template, open_fields
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Step,
+    block_mesh,
+    field,
+    from_template,
+    open_fields,
+    patch,
+)
 
 CASES = Path(__file__).parent / "cases"
 CAVITY = CASES / "cavity"
@@ -122,6 +130,12 @@ def test_open_fields_reads_a_later_time_folder(written: CaseDir) -> None:
 
 def test_read_field_reads_the_folder_a_float_time_names(written: CaseDir) -> None:
     np.testing.assert_array_equal(written.read_field("p", time=0.5), P_AT_HALF)
+
+
+def test_read_field_reads_a_case_that_starts_after_zero(written: CaseDir) -> None:
+    patch("system/controlDict", startFrom="startTime", startTime=0.5)(written)
+
+    np.testing.assert_array_equal(written.read_field("p"), P_AT_HALF)
 
 
 def test_open_fields_reads_two_cases_one_after_the_other(written: CaseDir, tmp_path: Path) -> None:

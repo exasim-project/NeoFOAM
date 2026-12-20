@@ -1,4 +1,6 @@
 # Version 0.3.0 (unreleased)
+- Remove the `foamlib` dependency: the solver tests edit dictionaries and read fields with `DictFile` and casebuild, and the benchmark script creates its cases and reads the Catch2 reports itself
+- Fix casebuild's `read_field` and `open_fields` for a case whose `startTime` is not 0: they ended the Python process with an OpenFOAM fatal error
 - Bundle pybFoam 0.8.1, whose modules are compiled with `-O3`; writing a dictionary no longer changes the number of digits OpenFOAM writes afterwards [#577](https://github.com/exasim-project/NeoFOAM/pull/577)
 - NeoN bindings: `nfb.evaluate(expr, mesh, schemes)` returns the sum of explicit operators and `nfb.residual(system, x)` the residual `A·x - b` of an assembled system, each as a new vector [#577](https://github.com/exasim-project/NeoFOAM/pull/577)
 - Write OpenFOAM dictionaries with 16 digits (`DictFile.write`, saved configs, casebuild's `patch`, `write` and `field`): numbers were rounded to 6 digits unless a `Foam::Time` with a higher `writePrecision` existed in the process; their optional `precision` argument sets another value (saved configs always use 16) [#573](https://github.com/exasim-project/NeoFOAM/pull/573)

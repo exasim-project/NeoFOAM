@@ -1,28 +1,35 @@
 # %%
 # create 2DSquare and 3DCube benchmark cases
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pandas as pd
-from foamlib.postprocessing.load_tables import datafile, load_tables
-from foamlib.postprocessing.table_reader import read_catch2_benchmark
-from foamlib.preprocessing.parameter_study import record_generator
 
 
-def build_records(name, resolution):
-    return [
-        {
-            "case_name": f"{name}_N{str(r)}",
-            "Res": r,
-            "MeshType": name,
-            "Resolution": f"N{r}",
-        }
-        for r in resolution
-    ]
+def create_study(template, cases, resolutions):
+    """Copy the template once per resolution and set ``Res`` in simulationParameters.
+
+    ``case.json`` labels each case with the columns its results are grouped by.
+    """
+    for resolution in resolutions:
+        case = cases / f"{template.name}_N{resolution}"
+        shutil.copytree(template, case)
+        parameters = case / "system" / "simulationParameters"
+        text, count = re.subn(
+            r"^Res\s+\S+;", f"Res {resolution};", parameters.read_text(), flags=re.MULTILINE
+        )
+        if count != 1:
+            raise ValueError(f"expected one Res entry in {parameters}, found {count}")
+        parameters.write_text(text)
+        labels = {"MeshType": template.name, "Resolution": f"N{resolution}"}
+        (case / "case.json").write_text(json.dumps(labels))
 
 
 def create_cases(src, root, case, force=False, detailed=False):
@@ -35,22 +42,10 @@ def create_cases(src, root, case, force=False, detailed=False):
     case_path.mkdir(parents=True, exist_ok=True)
 
     cube_range = [8, 16, 32, 64, 128] if detailed else [16, 64]
-    study_cube = record_generator(
-        records=build_records("3DCube", cube_range),
-        template_case=src / "templates/3DCube",
-        output_folder=case_path / "Cases",
-    )
+    create_study(src / "templates/3DCube", case_path / "Cases", cube_range)
 
     square_range = [8, 16, 32, 64, 128, 256, 512] if detailed else [64, 512]
-    study_square = record_generator(
-        records=build_records("2DSquare", square_range),
-        template_case=src / "templates/2DSquare",
-        output_folder=case_path / "Cases",
-    )
-
-    # Combine both studies
-    final_study = study_cube + study_square
-    final_study.create_study(study_base_folder=case_path)
+    create_study(src / "templates/2DSquare", case_path / "Cases", square_range)
 
 
 def prepare_case(target, name):
@@ -111,6 +106,45 @@ def execute_case(executable, target, name):
         proc.wait()
 
 
+def read_catch2_benchmark(path):
+    """Read the mean run time of every benchmark in a Catch2 XML report.
+
+    Nested sections become the columns section1, section2, ...
+    """
+    records = []
+
+    def read_sections(parent, test_case, outer_names):
+        for section in parent.findall("Section"):
+            names = [*outer_names, section.get("name", "")]
+            mean = section.find("BenchmarkResults/mean")
+            if section.find("Section") is not None:
+                read_sections(section, test_case, names)
+            elif mean is not None:
+                records.append(
+                    {
+                        "test_case": test_case,
+                        "benchmark_name": section.find("BenchmarkResults").get("name"),
+                        "avg_runtime": float(mean.get("value", 0)),
+                        **{f"section{i}": name for i, name in enumerate(names, start=1)},
+                    }
+                )
+
+    for test_case in ET.parse(path).getroot().findall("TestCase"):
+        read_sections(test_case, test_case.get("name"), [])
+    return pd.DataFrame(records)
+
+
+def load_results(cases):
+    """Combine the reports of all cases, labelled by each case's case.json."""
+    tables = [
+        read_catch2_benchmark(report).assign(
+            **json.loads((report.parent / "case.json").read_text())
+        )
+        for report in sorted(cases.glob("*/stats.xml"))
+    ]
+    return pd.concat(tables, ignore_index=True) if tables else None
+
+
 def gather_results(target, name):
     results = target / name / "results"
     results.mkdir(exist_ok=True)
@@ -119,8 +153,7 @@ def gather_results(target, name):
     if not cases.exists():
         print(f"could not find {cases}")
 
-    file = datafile(file_name="stats.xml", folder=".")
-    benchmark_results = load_tables(source=file, dir_name=cases, reader_fn=read_catch2_benchmark)
+    benchmark_results = load_results(cases)
     if benchmark_results is not None:
         print(benchmark_results.columns)
         for test_case in benchmark_results["test_case"].unique():

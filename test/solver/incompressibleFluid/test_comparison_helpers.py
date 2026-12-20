@@ -14,7 +14,6 @@ import numpy as np
 import pytest
 from _helpers import run_solver
 from _templates import LAMINAR_BOX
-from foamlib import FoamFieldFile
 
 from neofoam.fields.bc import FixedValueBC
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, field, patch
@@ -56,15 +55,15 @@ def test_each_metric_allows_an_error_of_1e_3(
     shutil.copytree(reference / "0", reference / "0.001")
     n_cells = len(read_internal_fields(reference, reference / "0", ["p"])["p"])
     p = np.linspace(100.0, 110.0, n_cells)
-    FoamFieldFile(reference / "0.001" / "p").internal_field = p
+    field("p", internal=p, time=0.001)(CaseDir(reference))
 
     case = tmp_path / "case"
     shutil.copytree(reference, case)
 
-    FoamFieldFile(case / "0.001" / "p").internal_field = p + 0.9e-3
+    field("p", internal=p + 0.9e-3, time=0.001)(CaseDir(case))
     assert_fields_match(case, reference, {"p": {metric: limit}})
 
-    FoamFieldFile(case / "0.001" / "p").internal_field = p + 1.1e-3
+    field("p", internal=p + 1.1e-3, time=0.001)(CaseDir(case))
     with pytest.raises(AssertionError, match=f"p: {metric} limit"):
         assert_fields_match(case, reference, {"p": {metric: limit}})
 
