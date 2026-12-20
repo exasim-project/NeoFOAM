@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Run a solver, an OpenFOAM utility, a Python snippet or a worker in a process of its own.
+"""Run a function, a solver, an OpenFOAM utility or a worker in a process of its own.
 
 Each run gets a process of its own so an OpenFOAM fatal error, which ends the process,
 fails one test instead of the whole run. Each runner fails the test with the tail of the
 log when the process exits non-zero or times out; every other check stays in the test
 body::
 
+    rotating = run(case, assemble, mrf=True)
     pimpleFoam = run_solver("pimpleFoam", case)
     assert pimpleFoam.U == pytest.approx(expected_U, rel=1e-8, abs=1e-15)
 
@@ -26,14 +27,16 @@ import importlib.util
 import json
 import math
 import os
+import pickle
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterator, Mapping
+import tempfile
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, TypeVar, Union
 
 import numpy as np
 import pytest
@@ -45,6 +48,8 @@ from neofoam.tooling.casebuild import CaseDir, Pipeline
 _TEST_DIR = Path(__file__).resolve().parent
 
 Case = Union[CaseDir, Path]
+
+T = TypeVar("T")
 
 
 #: The trap on: an FPE aborts the run. OpenFOAM's default, set explicitly so a run does not
@@ -125,6 +130,45 @@ def _check(result: subprocess.CompletedProcess[str], label: str, cwd: Path) -> N
             f"{_tail(result.stdout, 2000)}\n{_tail(result.stderr, 3000)}",
             pytrace=False,
         )
+
+
+def run(
+    case: CaseDir,
+    function: Callable[..., T],
+    *,
+    env: Mapping[str, str] = FPE_TRAP_ON,
+    timeout: float = 600,
+    **kwargs: Any,
+) -> T:
+    """Call ``function(**kwargs)`` in *case*, in a process of its own, and return its result.
+
+    *function* and the dataclass it returns are defined at the top level of the test
+    module, which the new process imports. A field's array is a view of memory that is
+    freed with the field: *function* returns ``np.asarray(field).copy()`` (``np.array``
+    does not copy a pybFoam field); a view fails the test. The output goes to
+    ``log.<function>``; *env* is set on top of the pytest environment. Fails the test with
+    the log tail when *function* raises or ends the process::
+
+        plain = run(case, assemble, mrf=False)
+        rotating = run(case, assemble, mrf=True)
+        assert rotating.source - plain.source == pytest.approx(shift, rel=0, abs=1e-9)
+    """
+    name = function.__name__
+    with tempfile.TemporaryDirectory() as tmp:
+        call, result = Path(tmp) / "call", Path(tmp) / "result"
+        call.write_bytes(pickle.dumps((function, kwargs)))
+        argv = [sys.executable, str(_TEST_DIR / "_call.py"), str(call), str(result)]
+        completed = _run(argv, case.path, name, env, timeout)
+        (case.path / f"log.{name}").write_text(completed.stdout + completed.stderr)
+        _check(completed, name, case.path)
+        if not result.is_file():
+            pytest.fail(
+                f"{name} ended the process in {case.path} without returning:\n"
+                f"{_tail(completed.stdout, 2000)}\n{_tail(completed.stderr, 3000)}",
+                pytrace=False,
+            )
+        returned: T = pickle.loads(result.read_bytes())
+    return returned
 
 
 def run_python(

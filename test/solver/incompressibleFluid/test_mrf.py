@@ -27,8 +27,8 @@ hook. Every expectation below is then hand-derivable from
   ``source -= V*field``, and the cells are unit volume, so the momentum source
   must shift by exactly ``(0, -2, 0)`` — and by nothing at all outside the zone.
 
-``momentumPredictor no`` keeps the operation to assembly, so every matrix in
-``_mrf_worker.py`` is built on the same ``U``; the wall velocities below are the
+``momentumPredictor no`` keeps the operation to assembly, so every matrix
+:func:`assemble` returns is built on the same ``U``; the wall velocities below are the
 ones the ``momentum`` call itself left behind, and the Coriolis shift is taken
 between two assemblies that share that corrected boundary state. Tolerances are
 ``atol`` only: the quantities are exact in binary, and the comparison is a
@@ -37,19 +37,28 @@ difference of two O(1)-magnitude sources, so a few ulp is the whole error budget
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_worker
+from _helpers import run
 
+from neofoam.framework.model import BoundExtension
+from neofoam.solver.incompressibleFluid.incompressibleFluid import incompressibleFluid
 from neofoam.solver.incompressibleFluid.models.mrf import mrf
+from neofoam.solver.incompressibleFluid.models.pressure_velocity.extension import (
+    momentum_extension,
+)
+from neofoam.solver.incompressibleFluid.models.pressure_velocity.pimpleAlgorithm import (
+    momentum as pimple_momentum,
+)
+from neofoam.solver.incompressibleFluid.models.pressure_velocity.simpleAlgorithm import (
+    momentum as simple_momentum,
+)
 from neofoam.tooling.casebuild import block_mesh
 
 from .four_cell_channel_cases import four_cell_channel
-
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_mrf_worker.py"
 
 #: ``constant/MRFProperties``: ``axis (0 0 1)``, ``omega 2``.
 _OMEGA = np.array([0.0, 0.0, 2.0])
@@ -61,28 +70,65 @@ _ROTOR_X_MAX = 2.0
 _ATOL = 1e-14
 
 
-@pytest.fixture(
-    scope="module",
-    params=[("mrf",), ("transient", "mrf")],
+#: The two algorithms that own a momentum hook: SIMPLE on the steady base and PIMPLE on
+#: ``transient``. The frame terms do not depend on the time derivative, so both give the
+#: same numbers.
+_ALGORITHMS = pytest.mark.parametrize(
+    "variants",
+    [("mrf",), ("transient", "mrf")],
     ids=["steady_simple", "transient_pimple"],
 )
-def rotor_four_cell_channel(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
-) -> dict:
-    """Mesh the case and assemble its momentum equation both ways.
 
-    Parametrized over the two algorithms that own a momentum hook: the ``mrf``
-    variant on the steady SIMPLE base, and the same variant on top of
-    ``transient`` (``Euler`` ddt, a ``PIMPLE`` dict). Both expectations below are
-    the same numbers — the frame terms do not depend on the time derivative — so
-    the extra coverage is a parametrize entry, not a test body.
+
+@dataclass(frozen=True)
+class Momentum:
+    """The momentum matrix's source and the wall velocity its assembly left behind."""
+
+    source: np.ndarray
+    walls_U: np.ndarray
+    cell_centres: np.ndarray
+    cell_volumes: np.ndarray
+    walls_face_centres: np.ndarray
+
+
+def assemble(*, mrf: bool, corrected_walls: bool = False) -> Momentum:
+    """Assemble the case's production ``momentum`` with its MRF zones or without them.
+
+    An assembly with the zones corrects the rotating wall faces. *corrected_walls* does
+    one first, so the sources with and without the zones differ by the frame
+    acceleration alone.
     """
-    case = (
-        (four_cell_channel(*request.param) | block_mesh())
-        .build_at(tmp_path_factory.mktemp("mrfFourCellChannel") / "case")
-        .path
+    ctx = incompressibleFluid.instantiate(argv=["incompressibleFluid"]).initialize()
+    U = ctx.fields["U"]
+
+    def source(extension: BoundExtension) -> np.ndarray:
+        common = dict(
+            U=U,
+            phi=ctx.fields["phi"],
+            p=ctx.fields["p"],
+            viscousStress=ctx.models["viscousStress"],
+            ctx=ctx,
+            ext=extension,
+        )
+        # The case's own choice: the SIMPLE or PIMPLE dict of its fvSolution.
+        if "simple_control" in ctx.models:
+            updates = simple_momentum(simple_control=ctx.models["simple_control"], **common)
+        else:
+            updates = pimple_momentum(pimple_control=ctx.models["pimple_control"], **common)
+        return np.asarray(updates["UEqn"].source()).copy()
+
+    with_zones = momentum_extension.resolve(ctx)
+    # Resolved against no Context: what a case without MRFProperties gets.
+    without_zones = momentum_extension.resolve(None)
+    if corrected_walls:
+        source(with_zones)
+    return Momentum(
+        source=source(with_zones if mrf else without_zones),
+        walls_U=np.asarray(U["walls"]).copy(),
+        cell_centres=np.asarray(ctx.mesh.C().internalField()).copy(),
+        cell_volumes=np.asarray(ctx.mesh.V()).copy(),
+        walls_face_centres=np.asarray(ctx.mesh.Cf()["walls"]).copy(),
     )
-    return run_worker(_WORKER, case)
 
 
 # --- detection -------------------------------------------------------------
@@ -107,59 +153,40 @@ def test_only_constant_mrf_properties_activates_the_model(
 # --- MRF.correctBoundaryVelocity(U) ---------------------------------------
 
 
-def test_only_the_rotating_wall_faces_get_the_frame_velocity(rotor_four_cell_channel: dict) -> None:
-    centres = np.asarray(rotor_four_cell_channel["walls_face_centres"])
-    in_zone = centres[:, 0] < _ROTOR_X_MAX
-    outside = centres[:, 0] > _ROTOR_X_MAX
-    after = np.asarray(rotor_four_cell_channel["walls_U_after"])
+@_ALGORITHMS
+def test_only_the_rotating_wall_faces_get_the_frame_velocity(
+    variants: tuple[str, ...], tmp_path: Path
+) -> None:
+    case = (four_cell_channel(*variants) | block_mesh()).build_at(tmp_path / "case")
 
-    np.testing.assert_allclose(
-        after[in_zone],
-        np.cross(_OMEGA, centres[in_zone]),
-        rtol=0,
-        atol=_ATOL,
-        err_msg="four_cell_channel+mrf: rotating wall faces do not carry Omega x Cf",
-    )
+    rotating = run(case, assemble, mrf=True)
+    plain = run(case, assemble, mrf=False)
+
+    centres = rotating.walls_face_centres
+    in_zone = centres[:, 0] < _ROTOR_X_MAX
+    frame_velocity = np.cross(_OMEGA, centres[in_zone])
+    assert rotating.walls_U[in_zone] == pytest.approx(frame_velocity, rel=0, abs=_ATOL)
     # Outside the zone the faces keep the no-slip value they came in with.
-    np.testing.assert_allclose(
-        after[outside],
-        np.asarray(rotor_four_cell_channel["walls_U_before"])[outside],
-        rtol=0,
-        atol=_ATOL,
-        err_msg="four_cell_channel+mrf: correctBoundaryVelocity reached outside the modelZone",
-    )
+    assert rotating.walls_U[~in_zone] == pytest.approx(plain.walls_U[~in_zone], rel=0, abs=_ATOL)
 
 
 # --- MRF.DDt(U) in the momentum equation ----------------------------------
 
 
+@_ALGORITHMS
 def test_the_momentum_source_gains_the_coriolis_term_in_the_zone_only(
-    rotor_four_cell_channel: dict,
+    variants: tuple[str, ...], tmp_path: Path
 ) -> None:
-    centres = np.asarray(rotor_four_cell_channel["cell_centres"])
-    in_zone = centres[:, 0] < _ROTOR_X_MAX
-    outside = centres[:, 0] > _ROTOR_X_MAX
-    volumes = np.asarray(rotor_four_cell_channel["cell_volumes"])[in_zone, None]
+    case = (four_cell_channel(*variants) | block_mesh()).build_at(tmp_path / "case")
 
-    # Against the assembly on the *same* corrected boundary state, so the shift
-    # is the frame acceleration and nothing else.
-    with_mrf = np.asarray(rotor_four_cell_channel["source_with_mrf"])
-    without_mrf = np.asarray(rotor_four_cell_channel["source_without_mrf_corrected_walls"])
+    rotating = run(case, assemble, mrf=True, corrected_walls=True)
+    plain = run(case, assemble, mrf=False, corrected_walls=True)
+
+    in_zone = rotating.cell_centres[:, 0] < _ROTOR_X_MAX
+    shift = rotating.source - plain.source
     # U is the uniform (1 0 0) of 0/U in every cell, so Omega x U is one vector.
-    np.testing.assert_allclose(
-        (with_mrf - without_mrf)[in_zone],
-        -volumes * np.cross(_OMEGA, [1.0, 0.0, 0.0]),
-        rtol=0,
-        atol=_ATOL,
-        err_msg="four_cell_channel+mrf: the momentum source does not carry -V*(Omega x U)",
-    )
-    # Outside the zone unchanged: there ``addCoriolis`` writes nothing, which is
-    # the same guarantee that keeps a case with no ``MRFProperties`` assembling
-    # the matrix it always did.
-    np.testing.assert_allclose(
-        with_mrf[outside],
-        without_mrf[outside],
-        rtol=0,
-        atol=_ATOL,
-        err_msg="four_cell_channel+mrf: the momentum source changed outside the modelZone",
-    )
+    coriolis = -rotating.cell_volumes[in_zone, None] * np.cross(_OMEGA, [1.0, 0.0, 0.0])
+    assert shift[in_zone] == pytest.approx(coriolis, rel=0, abs=_ATOL)
+    # Outside the zone ``addCoriolis`` writes nothing, which is the same guarantee that
+    # keeps a case with no ``MRFProperties`` assembling the matrix it always did.
+    assert shift[~in_zone] == pytest.approx(np.zeros((2, 3)), rel=0, abs=_ATOL)

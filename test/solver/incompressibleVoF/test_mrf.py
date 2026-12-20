@@ -29,18 +29,20 @@ a factor of ~1000.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_worker
+from _helpers import run
 
+from neofoam.framework.model import BoundExtension
+from neofoam.solver.incompressibleVoF.create_fields import create_init
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.extension import momentum_extension
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm import momentum
 from neofoam.tooling.casebuild import block_mesh, empty, patch, write
 
 from .conftest import VOF_FOUR_CELL_CHANNEL
-
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_mrf_worker.py"
 
 #: ``constant/MRFProperties``: ``axis (0 0 1)``, ``omega 2``.
 _OMEGA = np.array([0.0, 0.0, 2.0])
@@ -81,33 +83,54 @@ _ROTOR = (
 _ATOL = 1e-9
 
 
-@pytest.fixture(scope="module")
-def vof_four_cell_channel_rotor(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    """Mesh the ``rotor`` case and assemble its momentum equation both ways."""
-    case = (
-        (VOF_FOUR_CELL_CHANNEL | _ROTOR | block_mesh())
-        .build_at(tmp_path_factory.mktemp("vofFourCellChannelRotor") / "case")
-        .path
-    )
-    return run_worker(_WORKER, case)
+@dataclass(frozen=True)
+class Momentum:
+    """The momentum matrix's source, the cell volumes and the number of MRF zones."""
+
+    source: np.ndarray
+    volumes: np.ndarray
+    zones: int
 
 
-def test_the_momentum_source_gains_the_mass_weighted_frame_acceleration(
-    vof_four_cell_channel_rotor: dict,
-) -> None:
-    assert vof_four_cell_channel_rotor["zones"] == 1
-    volumes = np.asarray(vof_four_cell_channel_rotor["cell_volumes"])[:, None]
-    rho = (_ALPHA * _RHO_WATER + (1.0 - _ALPHA) * _RHO_AIR)[:, None]
+def assemble(*, mrf: bool) -> Momentum:
+    """Assemble the production ``momentum`` with the case's MRF zones or without them.
 
-    # Against the assembly on the *same* corrected boundary state, so the shift
-    # is the frame acceleration and nothing else.
-    shift = np.asarray(vof_four_cell_channel_rotor["source_with_mrf"]) - np.asarray(
-        vof_four_cell_channel_rotor["source_without_mrf_corrected_walls"]
-    )
-    np.testing.assert_allclose(
-        shift,
-        -volumes * rho * np.cross(_OMEGA, _U),
-        rtol=0,
-        atol=_ATOL,
-        err_msg="rotor: the momentum source does not carry -V*rho*(Omega x U)",
-    )
+    Both assemble on wall velocities the zones have corrected, so their sources differ by
+    the frame acceleration alone. ``momentumPredictor no``: no call solves.
+    """
+    runner = create_init(case_dir=Path.cwd())
+    runner.argv = ["incompressibleVoF"]
+    ctx = runner.run()
+
+    def source(extension: BoundExtension) -> np.ndarray:
+        updates = momentum(
+            U=ctx.fields["U"],
+            rho=ctx.fields["rho"],
+            rhoPhi=ctx.fields["rhoPhi"],
+            p_rgh=ctx.fields["p_rgh"],
+            gh=ctx.fields["gh"],
+            ghf=ctx.fields["ghf"],
+            pimple_control=ctx.models["pimple_control"],
+            mixture=ctx.models["mixture"],
+            turbulence=ctx.models["turbulence"],
+            ext=extension,
+        )
+        return np.asarray(updates["UEqn"].source()).copy()
+
+    result = source(momentum_extension.resolve(ctx))  # corrects the wall velocities
+    if not mrf:
+        # Resolved against no Context: what a case without MRFProperties gets.
+        result = source(momentum_extension.resolve(None))
+    return Momentum(result, np.asarray(ctx.mesh.V()).copy(), len(ctx.models["mrf_zones"]))
+
+
+def test_the_momentum_source_gains_the_mass_weighted_frame_acceleration(tmp_path: Path) -> None:
+    case = (VOF_FOUR_CELL_CHANNEL | _ROTOR | block_mesh()).build_at(tmp_path / "case")
+
+    rotating = run(case, assemble, mrf=True)
+    plain = run(case, assemble, mrf=False)
+
+    assert rotating.zones == 1
+    rho = _ALPHA * _RHO_WATER + (1.0 - _ALPHA) * _RHO_AIR
+    frame_acceleration = -(rotating.volumes * rho)[:, None] * np.cross(_OMEGA, _U)
+    assert rotating.source - plain.source == pytest.approx(frame_acceleration, rel=0, abs=_ATOL)

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_utility``,
-``run_worker``, and ``prepare_case``.
+"""Unit tests for ``_helpers``: the runners ``run``, ``run_solver``, ``run_python``,
+``run_utility``, ``run_worker``, and ``prepare_case``.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
 every one of its two time steps, so a run takes about a second. (``incompressibleFluid``
@@ -13,12 +13,17 @@ package (``incompressibleFluid``), whose ``run`` the helper calls. The runners s
 the opposite value.
 """
 
+import os
 import shutil
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import _helpers
+import numpy as np
+import pybFoam as pyf
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_utility, run_worker
+from _helpers import FPE_TRAP_OFF, run, run_python, run_solver, run_utility, run_worker
 from _templates import LAMINAR_BOX
 from _worker import RESULT
 
@@ -133,6 +138,74 @@ def test_run_solver_without_check_returns_the_failed_run(tmp_path: Path) -> None
 
     assert run.returncode != 0
     assert "FOAM FATAL" in run.stderr
+
+
+@dataclass(frozen=True)
+class Echo:
+    """What :func:`echo` was called with and where."""
+
+    values: np.ndarray
+    cwd: Path
+    pid: int
+    trap: str
+
+
+def echo(*, scale: float) -> Echo:
+    print("echoed")
+    return Echo(scale * np.array([0.1, np.pi]), Path.cwd(), os.getpid(), os.environ["FOAM_SIGFPE"])
+
+
+@dataclass(frozen=True)
+class Values:
+    values: np.ndarray
+
+
+def return_a_view() -> Values:
+    return Values(np.array(pyf.scalarField([1.0, 2.0]))[:1])
+
+
+def raise_error() -> None:
+    raise ValueError("last words")
+
+
+def end_the_process() -> None:
+    print("last words", flush=True)
+    os._exit(0)
+
+
+def test_run_calls_the_function_in_the_case_in_a_process_of_its_own(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    result = run(case, echo, scale=2.0)
+
+    assert result.values.tolist() == [0.2, 2 * np.pi]  # every digit survives
+    assert result.cwd == case.path
+    assert result.pid != os.getpid()
+    assert result.trap == "true"
+    assert (case.path / "log.echo").read_text() == "echoed\n"
+
+
+def test_run_env_sets_variables_over_the_trap(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    assert run(case, echo, env=FPE_TRAP_OFF, scale=1.0).trap == "false"
+
+
+@pytest.mark.parametrize("function", [raise_error, end_the_process])
+def test_run_fails_with_the_log_tail_when_the_function_does_not_return(
+    function: Callable[[], None], tmp_path: Path
+) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    with pytest.raises(pytest.fail.Exception, match=rf"(?s){function.__name__} .*last words"):
+        run(case, function)
+
+
+def test_run_fails_when_the_function_returns_a_view_of_openfoam_memory(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    with pytest.raises(pytest.fail.Exception, match="values is a view, return a copy"):
+        run(case, return_a_view)
 
 
 def test_run_python_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
