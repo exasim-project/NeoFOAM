@@ -83,6 +83,12 @@ REFUSED: dict[str, tuple[Pipeline | Step, str, type[Exception], str]] = {
         ValueError,
         "nAlphaSubCycles",
     ),
+    "nAlphaSubCycles_zero": (
+        alpha_controls(nAlphaSubCycles=0),
+        "alpha.water",
+        ValueError,
+        "nAlphaSubCycles",
+    ),
     "cAlpha_missing": (_without("cAlpha"), "alpha.water", ValueError, "cAlpha"),
     "alpha_dict_missing": (
         patch("system/fvSolution", remove=[_ALPHA]),

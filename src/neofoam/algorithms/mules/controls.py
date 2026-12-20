@@ -47,7 +47,7 @@ class MulesAlphaControls(BaseConfig):
     model_config = ConfigDict(extra="allow")
 
     nAlphaCorr: Label
-    nAlphaSubCycles: Label
+    nAlphaSubCycles: Label = Field(ge=1)
     cAlpha: float
     MULESCorr: Switch = False
     alphaApplyPrevCorr: Switch = False
