@@ -1,4 +1,5 @@
 # Version 0.3.0 (unreleased)
+- Refactor solver tests around common case setup and execution helpers, with typed Python results, explicit MPI steps, and `CaseDir.log()` for saved run output [#587](https://github.com/exasim-project/NeoFOAM/pull/587)
 - Remove the `foamlib` dependency: the solver tests edit dictionaries and read fields with `DictFile` and casebuild, and the benchmark script creates its cases and reads the Catch2 reports itself
 - Fix casebuild's `read_field` and `open_fields` for a case whose `startTime` is not 0: they ended the Python process with an OpenFOAM fatal error
 - Bundle pybFoam 0.8.1, whose modules are compiled with `-O3`; writing a dictionary no longer changes the number of digits OpenFOAM writes afterwards [#577](https://github.com/exasim-project/NeoFOAM/pull/577)
