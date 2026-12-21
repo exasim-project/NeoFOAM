@@ -67,9 +67,11 @@ from typing import Any, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run, solver, tool
+from _solver_cases import solve_vof_case
 from numpy.testing import assert_allclose
 
+from neofoam.solver.incompressibleVoF import run as vof
 from neofoam.tooling.casebuild import Pipeline, patch
 
 from ..incompressibleFluid.comparison_helpers import (
@@ -80,12 +82,8 @@ from ..incompressibleFluid.comparison_helpers import (
 from .dam_break import DAM_BREAK, LIMITS, alpha_controls
 from .parallel_helpers import (
     NPROCS,
-    decompose,
     install_decompose_par_dict,
     rank_case,
-    reconstruct,
-    run_mpi,
-    run_parallel_solver,
 )
 
 AlphaControls = Mapping[str, Union[bool, float]]
@@ -164,6 +162,10 @@ def _dam_break(regime: Regime) -> Pipeline:
     return DAM_BREAK | alpha_controls(**controls) | patch("system/controlDict", time_controls)
 
 
+def solve_vof_parallel() -> None:
+    vof(["incompressibleVoF", "-parallel"])
+
+
 @pytest.fixture(scope="module", params=REGIMES)
 def dam_break_runs(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
@@ -172,22 +174,23 @@ def dam_break_runs(
     regime: Regime = request.param
     root = tmp_path_factory.mktemp("damBreakParallel")
     pipeline = _dam_break(regime)
-    cases = {
-        name: pipeline.build_at(root / name).path for name in ("parallel_python", "parallel_native")
-    }
+    python_case = pipeline.build_at(root / "parallel_python")
+    native_case = pipeline.build_at(root / "parallel_native")
+    install_decompose_par_dict(python_case.path)
+    install_decompose_par_dict(native_case.path)
 
-    for case in cases.values():
-        install_decompose_par_dict(case)
-        decompose(case)
+    run(python_case, tool("decomposePar"))
+    run(native_case, tool("decomposePar"))
+    run(python_case, solve_vof_parallel, np=NPROCS, timeout=300)
+    parallel_log = python_case.log(solve_vof_parallel)
+    parallel_native_log = run(native_case, solver("interFoam"), np=NPROCS).log()
+    run(python_case, tool("reconstructPar"))
+    run(native_case, tool("reconstructPar"))
 
-    parallel_log = run_parallel_solver(cases["parallel_python"])
-    parallel_native_log = run_mpi(["interFoam", "-parallel"], cases["parallel_native"])
-    reconstruct(cases["parallel_python"])
-    reconstruct(cases["parallel_native"])
-
-    serial = pipeline.build_at(root / "serial")
-    serial_python = run_solver("incompressibleVoF", serial, timeout=900)
-    serial_native = run_solver("interFoam", serial, timeout=900)
+    serial = pipeline.build_at(root / "serial_python")
+    serial_reference = pipeline.build_at(root / "serial_native")
+    serial_python = run(serial, solve_vof_case, timeout=900)
+    serial_native = run(serial_reference, solver("interFoam"), timeout=900)
 
     return DamBreakRuns(
         regime=regime,
@@ -195,9 +198,10 @@ def dam_break_runs(
         serial_native=serial_native.case.path,
         parallel_log=parallel_log,
         parallel_native_log=parallel_native_log,
-        serial_log=serial_python.stdout,
-        serial_native_log=serial_native.stdout,
-        **cases,
+        serial_log=serial_python.log(),
+        serial_native_log=serial_native.log(),
+        parallel_python=python_case.path,
+        parallel_native=native_case.path,
     )
 
 

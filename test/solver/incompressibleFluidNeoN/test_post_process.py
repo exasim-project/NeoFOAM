@@ -34,7 +34,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import run as run_case
+from _solver_cases import solve_neon_case
 
 from neofoam.framework.context import Context
 from neofoam.framework.model import ModelRuntime
@@ -69,7 +70,7 @@ _CAVITY = (
 def test_a_declared_table_gets_one_row_per_time_step(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    neon = run_case(case, solve_neon_case)
 
     table = neon.table("volume_p")
     assert list(table) == ["time", "volume_p"]
@@ -79,7 +80,7 @@ def test_a_declared_table_gets_one_row_per_time_step(tmp_path: Path) -> None:
 def test_the_scalar_row_is_the_volume_integral_of_p_as_written(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    neon = run_case(case, solve_neon_case)
 
     assert neon.time == _END_TIME
     volume_integral = neon.p.sum() * _CELL_VOLUME
@@ -89,7 +90,7 @@ def test_the_scalar_row_is_the_volume_integral_of_p_as_written(tmp_path: Path) -
 def test_the_vector_row_is_the_volume_integral_of_mag_U_as_written(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    neon = run_case(case, solve_neon_case)
 
     assert neon.time == _END_TIME
     volume_integral = np.linalg.norm(neon.U, axis=1).sum() * _CELL_VOLUME

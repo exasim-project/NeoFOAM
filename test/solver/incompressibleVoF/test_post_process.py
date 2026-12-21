@@ -49,7 +49,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run
+from _solver_cases import solve_vof_case
 
 from neofoam.framework.context import Context
 from neofoam.framework.operations import Operation, Operations, SequentialOp
@@ -87,7 +88,7 @@ _WATER_VOLUME = copy(_CASES / "postprocess_yaml", ".")
 def test_a_declared_table_gets_one_row_per_time_step(tmp_path: Path) -> None:
     case = (_COLLAPSE | _WATER_VOLUME).build_at(tmp_path / "damBreakBox")
 
-    solved = run_solver("incompressibleVoF", case)
+    solved = run(case, solve_vof_case)
 
     table = solved.table("water_volume")
     assert list(table) == ["time", "water_volume"]
@@ -97,7 +98,7 @@ def test_a_declared_table_gets_one_row_per_time_step(tmp_path: Path) -> None:
 def test_the_water_volume_is_conserved_over_the_run(tmp_path: Path) -> None:
     case = (_COLLAPSE | _WATER_VOLUME).build_at(tmp_path / "damBreakBox")
 
-    solved = run_solver("incompressibleVoF", case)
+    solved = run(case, solve_vof_case)
 
     volume = solved.table("water_volume")["water_volume"]
     conserved = np.full(5, _INITIAL_WATER_VOLUME)
@@ -107,7 +108,7 @@ def test_the_water_volume_is_conserved_over_the_run(tmp_path: Path) -> None:
 def test_the_last_row_is_the_volume_integral_of_the_field_as_written(tmp_path: Path) -> None:
     case = (_COLLAPSE | _WATER_VOLUME).build_at(tmp_path / "damBreakBox")
 
-    solved = run_solver("incompressibleVoF", case)
+    solved = run(case, solve_vof_case)
 
     assert solved.time == _END_TIME
     volume_integral = solved["alpha.water"].sum() * _CELL_VOLUME
@@ -118,7 +119,7 @@ def test_the_last_row_is_the_volume_integral_of_the_field_as_written(tmp_path: P
 def test_a_case_declaring_no_table_writes_no_output_directory(tmp_path: Path) -> None:
     case = _COLLAPSE.build_at(tmp_path / "damBreakBox")
 
-    solved = run_solver("incompressibleVoF", case)
+    solved = run(case, solve_vof_case)
 
     assert not (solved.case.path / "postProcessing").exists()
 

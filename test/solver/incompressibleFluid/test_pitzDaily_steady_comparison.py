@@ -41,15 +41,17 @@ from it about as from simpleFoam, by 2e-11 or less.
 """
 
 import functools
-import shutil
 from pathlib import Path
 from typing import Callable
 
 import pytest
-from _helpers import Run, run_solver
+from _helpers import Run
+from _helpers import run as run_case
+from _helpers import solver as external_solver
+from _solver_cases import FLUID_SOLVERS
 
 from neofoam.io import DictFile
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import CaseDir, empty
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
@@ -88,11 +90,11 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Run]:
 
     @functools.cache
     def run(solver: str) -> Run:
-        if solver != "incompressibleFluidNeoN":
-            return run_solver(solver, CaseDir(prepared))
-        neon = CaseDir(Path(shutil.copytree(prepared, prepared.with_name("neon"))))
-        use_linear_solver(solver, neon.path, NEON_PRESSURE_AMG)
-        return run_solver(solver, neon)
+        case = (CaseDir(prepared) | empty()).build_at(prepared.with_name(solver))
+        if solver == "incompressibleFluidNeoN":
+            use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
+        action = FLUID_SOLVERS.get(solver)
+        return run_case(case, action if action is not None else external_solver(solver))
 
     return run
 

@@ -29,7 +29,7 @@ and per-cell ``0/porosity`` of ``(1 0.75 0.5 0.25)`` — read back exactly, so n
 tolerance is needed.
 
 Part two — **the alpha pass** (``alphaEqn.H`` + ``alphaEqnSubCycle.H``), through
-``_iso_advector_worker.py``, which swaps the advector for a recorder and dumps
+``sample_iso_advector``, which swaps the advector for a recorder and dumps
 the ``Foam::Time`` state and the velocity field each ``advect()`` is entered
 with. Two cases, one per behaviour, run as data through the same worker:
 
@@ -51,26 +51,29 @@ agree to round-off, while a missing subtraction shows at the size of that peak.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pybFoam as pyf
 import pytest
-from _helpers import run_worker
+from _helpers import run as run_case
+from pybFoam import fvc, volVectorField
 
 from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.solver.incompressibleVoF.models.alpha_advection.advectionModel import advectionModel
+from neofoam.solver.incompressibleVoF.models.alpha_advection.models import (
+    iso_advector as implementation,
+)
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.iso_advector import (
     PorosityPropertiesConfig,
     read_n_alpha_sub_cycles,
 )
-from neofoam.tooling.casebuild import block_mesh
+from neofoam.tooling.casebuild import block_mesh, empty, write
 
 from ....conftest import POROUS, VOF_FOUR_CELL_CHANNEL, BuiltCase, iso_advector, moving
 
 _ISO_ADVECTOR = Path(__file__).parents[6] / "tutorials" / "damBreak_isoAdvector"
-_ISO_ADVECTOR_WORKER = Path(__file__).parent / "_iso_advector_worker.py"
 
 #: The case variants this module runs, as casebuild steps on ``VOF_FOUR_CELL_CHANNEL``.
 _POROUS = VOF_FOUR_CELL_CHANNEL | POROUS | iso_advector()
@@ -174,13 +177,94 @@ def test_n_alpha_sub_cycles_is_read_from_the_cases_alpha_solver_dict(
 # --- alphaEqn.H + alphaEqnSubCycle.H: one live alpha_advection call --------
 
 
+class _RecordingAdvector:
+    """Logs the Time state and U each ``advect()`` sees, then calls the real one."""
+
+    def __init__(self, advector: Any, runtime: Any, U: Any) -> None:
+        self._advector = advector
+        self._runtime = runtime
+        self._U = U
+        self.seen: list[dict[str, Any]] = []
+
+    def advect(self) -> None:
+        self.seen.append(
+            {
+                "time": self._runtime.value(),
+                "deltaT": self._runtime.deltaTValue(),
+                "timeIndex": self._runtime.timeIndex(),
+                "U": np.asarray(self._U.internalField()).tolist(),
+            }
+        )
+        self._advector.advect()
+
+    def get_rho_phi(self, rho1: Any, rho2: Any) -> Any:
+        return self._advector.get_rho_phi(rho1, rho2)
+
+
+def sample_iso_advector() -> dict[str, Any]:
+    runner = create_init(case_dir=Path.cwd())
+    runner.argv = ["incompressibleVoF"]
+    ctx = runner.run()
+
+    runtime = ctx.models["runtime"]
+    runtime.increment()  # one real time step, as the solver's time loop does
+
+    mesh = ctx.mesh
+    if mesh.dynamic():
+        # pimpleAlgorithm's mesh_update step: the alpha equation always runs on
+        # an already-moved mesh, and mesh.phi() only exists after the move.
+        mesh.updateMesh()
+
+    U = ctx.fields["U"]
+    recorder = _RecordingAdvector(ctx.models["advector"], runtime, U)
+
+    before = {
+        "time": runtime.value(),
+        "deltaT": runtime.deltaTValue(),
+        "timeIndex": runtime.timeIndex(),
+    }
+    mesh_velocity = (
+        np.asarray(
+            volVectorField(pyf.Word("meshUCheck"), fvc.reconstruct(mesh.phi())).internalField()
+        ).tolist()
+        if mesh.moving()
+        else None
+    )
+    U_before = np.asarray(U.internalField()).tolist()
+
+    implementation.alpha_advection(
+        ctx.fields["alpha1"],
+        ctx.fields["alpha2"],
+        ctx.fields["phi"],
+        ctx.fields["rhoPhi"],
+        ctx.fields["rho"],
+        U,
+        ctx.models["mixture"],
+        recorder,
+    )
+
+    return {
+        "moving": mesh.moving(),
+        "before": before,
+        "sub_steps": recorder.seen,
+        "after": {
+            "time": runtime.value(),
+            "deltaT": runtime.deltaTValue(),
+            "timeIndex": runtime.timeIndex(),
+        },
+        "mesh_velocity": mesh_velocity,
+        "U_before": U_before,
+        "U_after": np.asarray(U.internalField()).tolist(),
+    }
+
+
 @pytest.fixture(scope="module")
 def iso_advector_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, Any]]:
     """One ``alpha_advection`` call per case; what the advector and Time saw."""
     runs: dict[str, dict[str, Any]] = {}
     for name, pipeline in (("isoAdvectorMoving", _MOVING), ("porous", _POROUS)):
-        case = (pipeline | block_mesh()).build_at(tmp_path_factory.mktemp(name) / "case").path
-        runs[name] = run_worker(_ISO_ADVECTOR_WORKER, case)
+        case = (pipeline | block_mesh()).build_at(tmp_path_factory.mktemp(name) / "case")
+        runs[name] = run_case(case, sample_iso_advector)
     return runs
 
 
@@ -269,12 +353,12 @@ def test_n_alpha_sub_cycles_ignores_mules_only_entries(
 ) -> None:
     # isoAdvector reads nAlphaSubCycles only; a MULES-only entry it never uses
     # (here not even a valid Switch) must not stop the run.
-    shutil.copytree(_ISO_ADVECTOR, tmp_path, dirs_exist_ok=True)
-    fv_solution_path = tmp_path / "system" / "fvSolution"
-    text = fv_solution_path.read_text()
-    fv_solution_path.write_text(
-        text.replace("nAlphaSubCycles 1;", "nAlphaSubCycles 2;\n        MULESCorr auto;")
-    )
-
-    monkeypatch.chdir(tmp_path)
+    case = (
+        empty()
+        | write(
+            "system/fvSolution",
+            {"solvers": {'"alpha.water.*"': {"nAlphaSubCycles": 2, "MULESCorr": "auto"}}},
+        )
+    ).build_at(tmp_path / "case")
+    monkeypatch.chdir(case.path)
     assert read_n_alpha_sub_cycles("alpha.water") == 2

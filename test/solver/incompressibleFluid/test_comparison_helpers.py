@@ -12,7 +12,8 @@ from typing import Literal
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run as run_case
+from _helpers import solver
 from _templates import LAMINAR_BOX
 
 from neofoam.fields.bc import FixedValueBC
@@ -77,8 +78,8 @@ def pipeline() -> Pipeline:
 def test_assert_fields_match_passes_for_two_runs_of_one_case(
     pipeline: Pipeline, tmp_path: Path
 ) -> None:
-    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
-    reference = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "b"))
+    run = run_case(pipeline.build_at(tmp_path / "a"), solver("pimpleFoam"))
+    reference = run_case(pipeline.build_at(tmp_path / "b"), solver("pimpleFoam"))
 
     limits: FieldLimits = {"U": {"range": 1e-12}, "p": {"range": 1e-12}}
     assert_fields_match(run.case.path, reference.case.path, limits, "box")
@@ -87,9 +88,9 @@ def test_assert_fields_match_passes_for_two_runs_of_one_case(
 def test_assert_fields_match_fails_naming_the_field_that_differs(
     pipeline: Pipeline, tmp_path: Path
 ) -> None:
-    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
+    run = run_case(pipeline.build_at(tmp_path / "a"), solver("pimpleFoam"))
     faster_inflow = field("U", bc={"inlet": FixedValueBC(value=(2.0, 0.0, 0.0))})
-    reference = run_solver("pimpleFoam", (pipeline | faster_inflow).build_at(tmp_path / "b"))
+    reference = run_case((pipeline | faster_inflow).build_at(tmp_path / "b"), solver("pimpleFoam"))
 
     limits: FieldLimits = {"U": {"range": 1e-10}, "p": {"range": 1e-10}}
     with pytest.raises(AssertionError, match="box U: range limit"):
@@ -99,7 +100,7 @@ def test_assert_fields_match_fails_naming_the_field_that_differs(
 def test_assert_fields_match_fails_on_different_written_times(
     case: CaseDir, tmp_path: Path
 ) -> None:
-    run = run_solver("pimpleFoam", case).case.path
+    run = run_case(case, solver("pimpleFoam")).case.path
     earlier = tmp_path / "earlier"
     shutil.copytree(run, earlier)
     shutil.rmtree(earlier / "0.0002")

@@ -17,10 +17,10 @@ from typing import Dict, List, Literal, Mapping, Optional
 
 import numpy as np
 import pybFoam as pyf
-from _helpers import run_utility
+from _helpers import run, tool
 
 from neofoam.io import DictFile
-from neofoam.tooling.casebuild import CaseDir, block_mesh, write
+from neofoam.tooling.casebuild import CaseDir, block_mesh, open_fields, write
 
 #: Two subdomains so the parallel tests run on a CI runner with only two cores.
 #: ``simple (2 1 1)`` splits along x and is geometry-agnostic, so the one step serves
@@ -105,10 +105,12 @@ def read_internal_fields(
 ) -> Dict[str, np.ndarray]:
     """Read vol*Field internal fields from ``time_dir``, a time directory of *case_dir*.
 
-    One ``Foam::Time`` per field, in this process.
+    Read all requested fields on one mesh and return their copied values.
     """
-    case = CaseDir(case_dir)
-    return {name: case.read_field(name, time=time_dir.name) for name in field_names}
+    if not field_names:
+        return {}
+    with open_fields(CaseDir(case_dir), time=time_dir.name) as fields:
+        return {name: fields[name] for name in field_names}
 
 
 def relative_l2_error(result: np.ndarray, reference: np.ndarray) -> float:
@@ -149,7 +151,7 @@ def setup_case(
 
     block_mesh()(CaseDir(test_case))
     if run_setfields:
-        run_utility("setFields", test_case)
+        run(CaseDir(test_case), tool("setFields"))
 
     control_dict = test_case / "system" / "controlDict"
     lines = control_dict.read_text().split("\n")

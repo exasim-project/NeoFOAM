@@ -9,7 +9,7 @@ is active when the case has ``constant/radiationProperties`` (the checked-in ove
 and whose operation is placed after ``momentum``, the one step all three loops share.
 
 **Subprocess per run.** The binding and the registration are global: running them in a
-worker keeps both out of this process.
+child process keeps both out of pytest.
 
 **Expected calls.** The operation sits in the outer corrector loop, so it runs once
 per time step and outer corrector of the case.
@@ -17,17 +17,17 @@ per time step and outer corrector of the case.
 
 from __future__ import annotations
 
-import shutil
+import importlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_worker
+from _helpers import run
 
-from neofoam.tooling.casebuild import block_mesh, patch
+from neofoam.framework.solver.configurations import model_catalog
+from neofoam.tooling.casebuild import CaseDir, block_mesh, copy, patch
 
 from .incompressibleFluid.solved_case import built_cavity
 from .incompressibleVoF.conftest import DAM_BREAK_BOX
@@ -83,44 +83,67 @@ _SCENARIOS = {
 }
 
 
+@dataclass(frozen=True)
+class PluginRun:
+    loaded: list[str]
+    catalog: list[str]
+    calls: int
+
+
+def run_plugin_case(*, solver_name: str) -> PluginRun:
+    from ._optional_family_plugin import radiationModel  # noqa: PLC0415
+
+    solver_package = importlib.import_module(f"neofoam.solver.{solver_name}")
+    create_fields = importlib.import_module(f"neofoam.solver.{solver_name}.create_fields")
+    solver_spec = getattr(solver_package, solver_name)
+    solver_spec.models(radiationModel)
+
+    load_result = create_fields.create_init(Path.cwd()).run_load()
+    loaded = [model.name for model in load_result.optional_models]
+    catalog = [entry.name for entry in model_catalog(solver_spec)]
+    solver_package.run([solver_name])
+
+    log = Path("radiation_steps.log")
+    calls = len(log.read_text().splitlines()) if log.exists() else 0
+    return PluginRun(loaded, catalog, calls)
+
+
 @pytest.fixture(scope="module", params=_SCENARIOS, ids=list(_SCENARIOS))
 def solved(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
-) -> tuple[_Scenario, dict[str, Any]]:
-    """The scenario's case, run by the worker with the plugin family bound."""
+) -> tuple[_Scenario, PluginRun]:
+    """The scenario's case, run in a child process with the plugin family bound."""
     scenario = _SCENARIOS[request.param]
     case = scenario.build(tmp_path_factory.mktemp(request.param) / "case")
     if scenario.enabled:
-        shutil.copytree(_ENABLE_OVERLAY, case, dirs_exist_ok=True)
+        copy(_ENABLE_OVERLAY, ".")(CaseDir(case))
 
-    return scenario, run_worker(
-        _HERE / "_optional_family_worker.py", case, scenario.solver, env=FPE_TRAP_OFF
-    )
+    return scenario, run(CaseDir(case), run_plugin_case, solver_name=scenario.solver)
 
 
 def test_plugin_family_model_loads_in_family_order(
-    solved: tuple[_Scenario, dict[str, Any]],
+    solved: tuple[_Scenario, PluginRun],
 ) -> None:
     scenario, result = solved
-    assert tuple(result["loaded"]) == scenario.loaded
+    assert tuple(result.loaded) == scenario.loaded
 
 
 def test_plugin_family_operation_runs_in_the_solver_loop(
-    solved: tuple[_Scenario, dict[str, Any]],
+    solved: tuple[_Scenario, PluginRun],
 ) -> None:
     scenario, result = solved
-    assert result["calls"] == scenario.calls
+    assert result.calls == scenario.calls
 
 
 def test_plugin_family_member_joins_the_solver_catalog(
-    solved: tuple[_Scenario, dict[str, Any]],
+    solved: tuple[_Scenario, PluginRun],
 ) -> None:
     _, result = solved
-    assert "radiationP1" in result["catalog"]
+    assert "radiationP1" in result.catalog
 
 
 def test_existing_family_member_reaches_solvers_binding_that_family(
-    solved: tuple[_Scenario, dict[str, Any]],
+    solved: tuple[_Scenario, PluginRun],
 ) -> None:
     scenario, result = solved
-    assert ("Carreau" in result["catalog"]) == scenario.binds_viscosity
+    assert ("Carreau" in result.catalog) == scenario.binds_viscosity

@@ -50,7 +50,7 @@ from _templates.control import CONTROL
 from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import SlipBC
-from neofoam.solver.incompressibleFluid.incompressibleFluid import run as run_solver
+from neofoam.solver.incompressibleFluid.incompressibleFluid import run as solve_fluid
 from neofoam.tooling.casebuild import (
     Patch,
     block_mesh,
@@ -149,7 +149,7 @@ class Duct:
 
 def solve() -> Duct:
     """Run the solver to the end time."""
-    ctx = run_solver(["incompressibleFluid"])
+    ctx = solve_fluid(["incompressibleFluid"])
     mesh, Uf = ctx.mesh, ctx.models["Uf"]
     return Duct(
         mesh_type=type(mesh).__name__,

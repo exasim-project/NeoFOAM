@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 import pybFoam as pyf
 import pytest
-from _helpers import FPE_TRAP_OFF, run
+from _helpers import run
 from pybFoam import fvc, surfaceScalarField, volVectorField
 
 from neofoam import neofoam_bindings as nfb
@@ -155,8 +155,8 @@ def neon_mrf() -> MRF:
 def test_neon_mrf_matches_openfoam(quantity: str, tmp_path: Path) -> None:
     case = (MRF_ROTOR_BOX | block_mesh()).build_at(tmp_path / "case")
 
-    neon = run(case, neon_mrf, env=FPE_TRAP_OFF)
-    openfoam = run(case, openfoam_mrf, env=FPE_TRAP_OFF)
+    neon = run(case, neon_mrf)
+    openfoam = run(case, openfoam_mrf)
 
     np.testing.assert_allclose(
         getattr(neon, quantity), getattr(openfoam, quantity), rtol=RTOL, atol=ATOL
@@ -173,7 +173,7 @@ def test_frame_acceleration_is_the_rotor_zone_coriolis_term(tmp_path: Path) -> N
     """
     case = (MRF_ROTOR_BOX | block_mesh()).build_at(tmp_path / "case")
 
-    acceleration = run(case, neon_mrf, env=FPE_TRAP_OFF).acceleration
+    acceleration = run(case, neon_mrf).acceleration
 
     rotating = np.any(acceleration != 0.0, axis=1)
     assert np.count_nonzero(rotating) == len(acceleration) // 2

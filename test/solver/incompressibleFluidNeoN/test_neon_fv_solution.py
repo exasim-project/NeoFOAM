@@ -178,6 +178,19 @@ def test_fill_requires_the_solver_of_a_field_the_run_solves(buoyant_case_dir: Pa
         fill_fv_solution(nn.Dictionary(), _BUOYANT_SLICES, buoyant_case_dir)
 
 
+def test_field_without_solver_entry_reports_field_and_available_keys(tmp_path: Path) -> None:
+    case = (
+        regex_solver_keys_case() | patch("system/fvSolution", remove=['solvers."(U|k|epsilon)"'])
+    ).build_at(tmp_path / "missingSolverKey")
+
+    with pytest.raises(nfb.FvSolutionKeyNotFound) as error:
+        fill_fv_solution(nn.Dictionary(), _SLICES, case.path)
+
+    assert str(error.value) == (
+        "No entry for field 'U' in system/fvSolution/solvers; available keys: \".*Final\", p"
+    )
+
+
 def test_fill_ignores_a_relaxationfactors_that_is_no_dictionary(tmp_path: Path) -> None:
     """``relaxationFactors 0.7;`` relaxes nothing, as in OpenFOAM, and does not stop the run."""
     case = (

@@ -40,17 +40,17 @@ laminar case to 3e-8 of the peak against OpenFOAM, hence ``1e-7`` for that compa
 from __future__ import annotations
 
 import functools
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 import pytest
+from _helpers import run as run_case
+from _helpers import solver as external_solver
+from _helpers import tool
+from _solver_cases import solve_fluid_case, solve_neon_case
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, from_template
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, empty, from_template
 
 from .hotroom_cases import VARIANTS, hotroom
 
@@ -62,9 +62,6 @@ RTOL_OF_PEAK = 1e-8
 #: Cases whose bound differs from RTOL_OF_PEAK (see the module docstring).
 CASE_RTOL_OF_PEAK = {"hotRoomOpenCeiling": 1e-7}
 PYBFOAM_RTOL_OF_PEAK = 1e-7
-
-NEON = "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])"
-PYBFOAM = "from neofoam.solver.incompressibleFluid import run; run(['incompressibleFluid'])"
 
 #: (case, field) pairs compared with buoyantBoussinesqPimpleFoam.
 NATIVE = [
@@ -94,18 +91,6 @@ PYBFOAM_FIELDS = [
 ]
 
 
-def _run(command: list[str], case: Path, label: str) -> None:
-    """Run ``command`` in ``case``; fail naming ``label`` with its output's tail."""
-    env = {**os.environ, "FOAM_SIGFPE": "false"}
-    result = subprocess.run(
-        command, cwd=case, env=env, capture_output=True, text=True, timeout=1200
-    )
-    assert result.returncode == 0, (
-        f"{label} failed in {case} (rc={result.returncode}):\n"
-        f"{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
-
-
 def _case(name: str) -> Pipeline:
     """The input of case ``name``: a hotRoom variant or a committed case."""
     return hotroom(name) if name in VARIANTS else from_template(_CASES / name)
@@ -113,9 +98,9 @@ def _case(name: str) -> Pipeline:
 
 def _mesh(case: Path) -> None:
     """Mesh ``case`` and set its fields where it has a setFieldsDict."""
-    _run(["blockMesh"], case, "blockMesh")
+    block_mesh()(CaseDir(case))
     if (case / "system" / "setFieldsDict").is_file():
-        _run(["setFields"], case, "setFields")
+        run_case(CaseDir(case), tool("setFields"))
 
 
 def _last_time(case: Path) -> Path:
@@ -127,10 +112,10 @@ def _last_time(case: Path) -> Path:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Path]:
     """``runs(case, solver)``: the run directory, each run once per module on demand."""
-    commands = {
-        "openfoam": ["buoyantBoussinesqPimpleFoam"],
-        "neon": [sys.executable, "-c", NEON],
-        "pybfoam": [sys.executable, "-c", PYBFOAM],
+    actions = {
+        "openfoam": external_solver("buoyantBoussinesqPimpleFoam"),
+        "neon": solve_neon_case,
+        "pybfoam": solve_fluid_case,
     }
 
     @functools.cache
@@ -140,8 +125,8 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Path]
             _case(case).build_at(meshed)
             _mesh(meshed)
         run_dir = meshed.parent / solver
-        shutil.copytree(meshed, run_dir)
-        _run(commands[solver], run_dir, f"{solver} on {case}")
+        fork = (CaseDir(meshed) | empty()).build_at(run_dir)
+        run_case(fork, actions[solver], timeout=1200)
         return run_dir
 
     return run

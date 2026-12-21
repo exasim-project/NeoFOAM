@@ -20,9 +20,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from _helpers import run_solver
+from _helpers import run
+from _solver_cases import solve_fluid_case
 from _templates.meshes import CAVITY_3X3
 
+from neofoam.solver.incompressibleFluid import run as solve_fluid
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, configs, copy, empty, patch
 
 from .case_presets import lid_driven_cavity
@@ -54,4 +56,8 @@ def built_cavity(
 
 def solve_serially(case: CaseDir) -> CaseDir:
     """Run ``incompressibleFluid`` to the end on a copy of *case*; return the solved copy."""
-    return run_solver("incompressibleFluid", case).case
+    return run(case, solve_fluid_case).case
+
+
+def solve_fluid_parallel() -> None:
+    solve_fluid(["incompressibleFluid", "-parallel"])

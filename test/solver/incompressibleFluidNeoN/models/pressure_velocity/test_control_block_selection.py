@@ -37,13 +37,14 @@ alone (no time-stepping) reaches both init steps under test.
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run
 
+from neofoam.solver.incompressibleFluidNeoN import incompressibleFluidNeoN
+from neofoam.solver.neon_runtime import ensure_neon_initialized
 from neofoam.tooling.casebuild import block_mesh, patch
 
 #: The laminar lid-driven cavity every case here starts from — it ships ``PIMPLE``.
@@ -57,22 +58,11 @@ _PISO_BLOCK = {
     "pRefValue": 0,
 }
 
-# Drive initialization only (not a full solve): the StagedInitRunner executes
-# all lazy init steps eagerly, so this reaches create_pimple_state /
-# create_pressure_reference and then stops.
-_INIT_DRIVER = (
-    "from neofoam.solver.incompressibleFluidNeoN import incompressibleFluidNeoN;"
-    " from neofoam.solver.neon_runtime import ensure_neon_initialized;"
-    " ensure_neon_initialized(['incompressibleFluidNeoN']);"
-    " solver = incompressibleFluidNeoN.instantiate(argv=['incompressibleFluidNeoN']);"
-    " solver.initialize();"
-    " print('NEON_INIT_OK')"
-)
 
-
-def _run_init(case_path: Path) -> subprocess.CompletedProcess[str]:
-    """Run the init driver in *case_path* in a subprocess."""
-    return run_python(_INIT_DRIVER, case_path, check=False, env=FPE_TRAP_OFF)
+def initialize_neon() -> None:
+    argv = ["incompressibleFluidNeoN"]
+    ensure_neon_initialized(argv)
+    incompressibleFluidNeoN.instantiate(argv=argv).initialize()
 
 
 @pytest.mark.slow
@@ -90,14 +80,7 @@ def test_piso_case_initializes(tmp_path: Path) -> None:
         | block_mesh()
     ).build_at(tmp_path / "pisoCavity")
 
-    result = _run_init(case.path)
-
-    combined = result.stdout + result.stderr
-    assert result.returncode == 0, (
-        "incompressibleFluidNeoN init failed on a PISO case "
-        f"(rc={result.returncode}):\n{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
-    )
-    assert "NEON_INIT_OK" in result.stdout, "init did not run to completion"
-    # The exact failure signatures the fix removes — must not appear.
-    assert "Key 'PIMPLE' not found" not in combined
-    assert "Entry 'PIMPLE' not found" not in combined
+    run(case, initialize_neon)
+    output = case.log(initialize_neon)
+    assert "Key 'PIMPLE' not found" not in output
+    assert "Entry 'PIMPLE' not found" not in output

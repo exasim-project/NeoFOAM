@@ -25,24 +25,21 @@ start-up/post-move flux projection (``CorrectPhi``) is a separate, unported part
 of interFoam, and 9 of the 17 moving tutorials switch it off too.
 
 The staged-init assertions read the session-scoped pipeline dumps from
-``conftest.py``; the run assertion needs a whole time loop and goes through
-``_dynamic_mesh_worker.py``.
+``conftest.py``; the run assertion samples the mesh after a whole time loop.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+from dataclasses import dataclass
 
 import numpy as np
 import pytest
-from _helpers import run_worker
+from _helpers import run
 
+from neofoam.solver.incompressibleVoF import run as vof
 from neofoam.tooling.casebuild import block_mesh
 
 from .conftest import VOF_FOUR_CELL_CHANNEL, BuiltCase, moving
-
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_dynamic_mesh_worker.py"
 
 #: ``cases/vof_four_cell_channel/common/constant/g``.
 _GRAVITY_Y = -9.81
@@ -99,24 +96,38 @@ def test_correct_phi_defaults_to_mesh_dynamic_and_the_case_dict_overrides_it(
 # --- mesh.update() in the time loop ---------------------------------------
 
 
-@pytest.fixture(scope="module")
-def moved_mesh(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    """Run the whole time loop on the moving case; return the final mesh state."""
-    case = (
-        (VOF_FOUR_CELL_CHANNEL | moving() | block_mesh())
-        .build_at(tmp_path_factory.mktemp("vofFourCellChannelMoved") / "case")
-        .path
+@dataclass(frozen=True)
+class MovedMesh:
+    moving: bool
+    cell_centres: np.ndarray
+    gh: np.ndarray
+
+
+def sample_moved_mesh() -> MovedMesh:
+    ctx = vof(["incompressibleVoF"])
+    return MovedMesh(
+        moving=ctx.mesh.moving(),
+        cell_centres=np.asarray(ctx.mesh.C().internalField()).copy(),
+        gh=np.asarray(ctx.fields["gh"].internalField()).copy(),
     )
-    return run_worker(_WORKER, case)
+
+
+@pytest.fixture(scope="module")
+def moved_mesh(tmp_path_factory: pytest.TempPathFactory) -> MovedMesh:
+    """Run the whole time loop on the moving case; return the final mesh state."""
+    case = (VOF_FOUR_CELL_CHANNEL | moving() | block_mesh()).build_at(
+        tmp_path_factory.mktemp("vofFourCellChannelMoved") / "case"
+    )
+    return run(case, sample_moved_mesh)
 
 
 def test_the_time_loop_moves_the_mesh_and_rebuilds_the_buoyancy_head(
-    moved_mesh: dict,
+    moved_mesh: MovedMesh,
 ) -> None:
     # Without mesh.update() the points never change and polyMesh::moving() stays
     # False; with it the whole row sits one amplitude above where it started.
-    assert moved_mesh["moving"] is True
-    centres = np.asarray(moved_mesh["cell_centres"])
+    assert moved_mesh.moving is True
+    centres = moved_mesh.cell_centres
     np.testing.assert_allclose(
         centres[:, 1],
         _CENTRE_Y0 + _END_OFFSET_Y,
@@ -129,7 +140,7 @@ def test_the_time_loop_moves_the_mesh_and_rebuilds_the_buoyancy_head(
     # mesh change, so at the end of the run it must be the *moved* centres' head
     # — a gh left at its t=0 value would read -9.81*0.5.
     np.testing.assert_allclose(
-        np.asarray(moved_mesh["gh"]),
+        moved_mesh.gh,
         _GRAVITY_Y * centres[:, 1],
         rtol=1e-12,
         atol=0,

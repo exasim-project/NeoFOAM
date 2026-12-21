@@ -19,6 +19,7 @@ pairing, so the residual report shows which entry each solve used; the OpenFOAM-
 ``pFinal`` shows that both spellings run side by side.
 """
 
+import os
 from functools import reduce
 from pathlib import Path
 from typing import Annotated, Any, Literal, Optional
@@ -26,7 +27,9 @@ from typing import Annotated, Any, Literal, Optional
 import neon._neon as nn  # NeoN Python bindings
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import Run
+from _helpers import run as run_case
+from _solver_cases import solve_neon_case
 
 from neofoam.linear_solvers import (
     OPEN,
@@ -274,6 +277,12 @@ _RUN_CONTROLS = {"tolerance": 1e-08, "relTol": 0.01}
 
 
 @pytest.mark.slow
+def solve_named_pairing() -> Run:
+    # Preserve the Ic pairing under test. Reference Ginkgo traps in ParIc setup.
+    os.environ["FOAM_SIGFPE"] = "false"
+    return solve_neon_case()
+
+
 @pytest.mark.parametrize(
     ("solvers", "reports"),
     [
@@ -348,7 +357,7 @@ def test_named_solvers_run_with_their_ginkgo_pairing(
         | block_mesh()
     ).build_at(tmp_path / "case")
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    neon = run_case(case, solve_named_pairing)
 
     for report in reports:
-        assert report in neon.stdout
+        assert report in neon.log()

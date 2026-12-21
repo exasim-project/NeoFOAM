@@ -21,7 +21,7 @@ residuals.
 
 Process hygiene follows the established comparison tests: each solver runs in
 its own subprocess (NeoN/Kokkos per-process global state), and each
-field is read back in its own subprocess too (``run_solver``).
+field is read back from the corresponding run directory.
 
 Tolerance: ``pytest.approx`` takes ``max(RTOL * |reference|, atol)`` per cell, which
 is never looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
@@ -29,11 +29,14 @@ is never looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import run as run_case
+from _solver_cases import solve_fluid_case, solve_neon_case
 
+from neofoam.tooling.casebuild import CaseDir
 from solver.incompressibleFluidNeoN._peak_scaled import assert_fields_match_to_peak
 
 from .turbulent_box_case import turbulent_box
@@ -60,8 +63,14 @@ def test_neon_turbulence_solver_matches_incompressibleFluid(
     """incompressibleFluidNeoN (pure-Python NeoN turbulence) tracks incompressibleFluid."""
     case = turbulent_box(model).build_at(tmp_path / "case")
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
-    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    neon = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluidNeoN")))),
+        solve_neon_case,
+    )
+    incompressibleFluid = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluid")))),
+        solve_fluid_case,
+    )
 
     assert_fields_match_to_peak(
         neon, incompressibleFluid, fields, rel=RTOL, abs_scale=ATOL_SCALE, label=model

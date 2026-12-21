@@ -22,7 +22,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import run as run_case
+from _solver_cases import FLUID_SOLVERS
 from _templates.meshes import CAVITY_3X3
 
 from neofoam.tooling.casebuild import block_mesh, configs, empty, patch
@@ -52,11 +53,9 @@ def test_laminar_boussinesq_advances_one_step(tmp_path: Path, solver: str) -> No
 
     # The contract: native laminar + boussinesq advances one step. Before the fix
     # this raised AttributeError in solve_energy during the time loop.
-    # Boussinesq builds intermediate fields whose first-iteration deltas legitimately
-    # underflow, so the run has the floating-point trap off (as ``test_hotRoom_comparison``).
     use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
-    run = run_solver(solver, case, env=FPE_TRAP_OFF)
-    output = run.stdout
+    run = run_case(case, FLUID_SOLVERS[solver])
+    output = run.log()
 
     # The energy equation actually solved (the code path that used to crash).
     assert "Solving for T" in output, f"energy equation did not run.\nLog:\n{output}"

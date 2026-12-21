@@ -26,12 +26,18 @@ time-step sequence deterministically and the fields must match to round-off
 from pathlib import Path
 
 import pytest
-from _helpers import run_solver
+from _helpers import run, solver
 
+from neofoam.solver.incompressibleVoF import run as vof
 from neofoam.tooling.casebuild import Pipeline, empty
 
 from ..incompressibleFluid.comparison_helpers import assert_fields_match
 from .dam_break import DAM_BREAK, ISO_ADVECTOR, LIMITS, assert_water_volume_conserved
+
+
+def solve_vof() -> Path:
+    vof(["incompressibleVoF"])
+    return Path.cwd()
 
 
 @pytest.mark.parametrize(
@@ -46,8 +52,9 @@ def test_damBreak_matches_the_native_solver(
 ) -> None:
     case = (DAM_BREAK | scheme).build_at(tmp_path / "damBreak")
 
-    incompressibleVoF = run_solver("incompressibleVoF", case).case.path
-    native = run_solver(native_solver, case).case.path
+    native_case = (DAM_BREAK | scheme).build_at(tmp_path / native_solver)
+    incompressibleVoF = run(case, solve_vof)
+    native = run(native_case, solver(native_solver)).case.path
 
     assert_fields_match(incompressibleVoF, native, LIMITS)
     assert_water_volume_conserved(incompressibleVoF)

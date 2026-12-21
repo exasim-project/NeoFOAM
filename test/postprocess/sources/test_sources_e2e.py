@@ -30,7 +30,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run
+from _solver_cases import solve_fluid_case
 from solver.incompressibleFluid.solved_case import cavity
 
 from neofoam.tooling.casebuild import copy
@@ -63,7 +64,7 @@ _BC_ATOL = 1e-9
 def test_summing_the_cell_measure_is_the_mesh_volume(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     table = solved.table("mesh_volume")
     assert list(table) == ["time", "mesh_volume"]
@@ -73,7 +74,7 @@ def test_summing_the_cell_measure_is_the_mesh_volume(tmp_path: Path) -> None:
 def test_a_patch_table_writes_one_row_per_write_step(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     table = solved.table("wall_p")
     assert list(table) == ["time", "wall_p"]
@@ -83,7 +84,7 @@ def test_a_patch_table_writes_one_row_per_write_step(tmp_path: Path) -> None:
 def test_the_patch_row_is_p_on_the_lid_faces_times_their_area(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     assert solved.time == _LAST_TIME
     lid_integral = solved.p[_LID_CELLS].sum() * _LID_FACE_AREA
@@ -93,7 +94,7 @@ def test_the_patch_row_is_p_on_the_lid_faces_times_their_area(tmp_path: Path) ->
 def test_the_patch_row_is_the_boundary_value_and_not_the_owner_cell_value(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     # the lid's own value is (1 0 0) everywhere while the cells under it are
     # not, so only a boundary-value read integrates to the lid area exactly
@@ -106,7 +107,7 @@ def test_the_patch_row_is_the_boundary_value_and_not_the_owner_cell_value(tmp_pa
 def test_a_probe_writes_one_row_per_sample_point_per_write_step(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     profile = solved.table("u_profile")
     assert list(profile) == ["time", "x", "y", "z", "magU"]
@@ -116,7 +117,7 @@ def test_a_probe_writes_one_row_per_sample_point_per_write_step(tmp_path: Path) 
 def test_the_probe_end_points_carry_the_wall_boundary_conditions(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     profile = solved.table("u_profile")
     last = profile["time"] == _LAST_TIME
@@ -128,7 +129,7 @@ def test_the_probe_end_points_carry_the_wall_boundary_conditions(tmp_path: Path)
 def test_a_probe_that_leaves_the_mesh_writes_only_the_points_inside_it(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     profile = solved.table("u_profile_outside")
     y = profile["y"][profile["time"] == _LAST_TIME]

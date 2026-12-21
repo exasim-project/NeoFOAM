@@ -21,7 +21,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from _helpers import run_solver
+from _helpers import run as run_case
+from _solver_cases import FLUID_SOLVERS
 from _templates.meshes import CAVITY_3X3
 
 from neofoam.tooling.casebuild import block_mesh, configs, empty, patch
@@ -57,7 +58,7 @@ def test_cavity_preset_runs_one_iteration(tmp_path: Path, solver: str) -> None:
     # The contract: the solver advances one step without a missing/mis-wired
     # config raising during init or the PIMPLE loop.
     use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
-    run = run_solver(solver, case)
+    run = run_case(case, FLUID_SOLVERS[solver])
 
     # run.time falls back to the initial 0 when the solver wrote no time directory.
     assert run.time == pytest.approx(0.001), "solver wrote no time directory — it did not advance"

@@ -41,7 +41,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run as run_case
+from _solver_cases import solve_fluid_case
 
 from neofoam.framework.context import Context
 from neofoam.framework.operations import Operation, SequentialOp
@@ -73,7 +74,7 @@ _DECLARATIONS = pytest.mark.parametrize(
 def test_a_declared_table_gets_one_row_per_time_step(declaration: str, tmp_path: Path) -> None:
     case = (cavity() | copy(_CASES / declaration, ".")).build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run_case(case, solve_fluid_case)
 
     table = solved.table("volume_p")
     assert list(table) == ["time", "volume_p"]
@@ -86,7 +87,7 @@ def test_the_row_is_the_volume_integral_of_the_field_as_written(
 ) -> None:
     case = (cavity() | copy(_CASES / declaration, ".")).build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run_case(case, solve_fluid_case)
 
     assert solved.time == 0.003
     volume_integral = solved.p.sum() * _CELL_VOLUME
@@ -97,7 +98,7 @@ def test_a_run_time_cadence_writes_only_on_its_own_interval(tmp_path: Path) -> N
     six_steps = cavity(end_time=0.006) | copy(_CASES / "postprocess_runtime", ".")
     case = six_steps.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run_case(case, solve_fluid_case)
 
     times = solved.table("volume_p_run_time")["time"]
     assert times == pytest.approx(np.array([0.002, 0.004, 0.006]))
@@ -106,7 +107,7 @@ def test_a_run_time_cadence_writes_only_on_its_own_interval(tmp_path: Path) -> N
 def test_a_case_declaring_no_table_writes_no_output_directory(tmp_path: Path) -> None:
     case = cavity().build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run_case(case, solve_fluid_case)
 
     assert not (solved.case.path / "postProcessing").exists()
 

@@ -4,9 +4,9 @@
 """Spec for ``set_time_step`` — interFoam's ``setInitialDeltaT.H`` +``setDeltaT.H``
 dual Courant/alpha-Courant adaptive time step, transcribed in ``incompressibleVoF.py``.
 
-Every scenario runs in ``_set_time_step_worker.py``: all scenarios share the one
+All scenarios share the one
 ``row4`` mesh already used by ``test_alpha_courant.py`` (four cells, each volume
-exactly 0.25, x-face area exactly 1) and are evaluated in a single worker pass.
+exactly 0.25, x-face area exactly 1) and are evaluated in a single pass.
 
 Each scenario seeds a **uniform** ``U = (u_x, 0, 0)`` and a **uniform**
 ``alpha.water = 0.5`` (squarely inside the ``0.01 <= alpha <= 0.99`` interface
@@ -32,21 +32,23 @@ a pre-written literal derived by hand from ``setDeltaT.H``:
 
 from __future__ import annotations
 
-import json
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pybFoam as pyf
 import pytest
-from _helpers import run_worker
+from _helpers import run
 from numpy.testing import assert_allclose
+from pybFoam import fvc, volScalarField, volVectorField
 
-from neofoam.tooling.casebuild import block_mesh
+from neofoam.framework.context import Context
+from neofoam.solver.incompressibleVoF.incompressibleVoF import set_time_step
+from neofoam.tooling.casebuild import CaseDir, block_mesh
 
 from .conftest import ALPHA_COURANT_COMMON, ROW4
-
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_set_time_step_worker.py"
 
 # Every scenario shares the row4 mesh, a uniform U=(u_x,0,0) and a uniform
 # alpha=0.5 (all four cells inside the interface band) -> CoNum = alphaCoNum
@@ -193,6 +195,79 @@ SCENARIOS: dict[str, dict[str, Any]] = {
 }
 
 
+@dataclass(frozen=True)
+class TimeStepResult:
+    final_dt: float
+    set_delta_t_calls: list[float]
+
+
+class _SpyRuntime:
+    """Stands in for the ``runtime`` argument: counts ``setDeltaT`` calls while
+    forwarding everything to the real ``Foam::Time``."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+        self.set_delta_t_calls: list[float] = []
+
+    def deltaTValue(self) -> float:
+        return float(self._real.deltaTValue())
+
+    def timeIndex(self) -> int:
+        return int(self._real.timeIndex())
+
+    def setDeltaT(self, value: float) -> None:
+        self.set_delta_t_calls.append(float(value))
+        self._real.setDeltaT(value)
+
+
+def evaluate_time_steps(*, scenarios: dict[str, dict[str, Any]]) -> dict[str, TimeStepResult]:
+    """Evaluate every scenario on the row4 mesh; keep the frame alive."""
+    case_dir = Path.cwd()
+    arg_list = pyf.argList(["setTimeStep"])
+    runtime = pyf.Time(arg_list)
+    mesh = pyf.fvMesh(runtime)
+
+    u = volVectorField.read_field(mesh, "U")
+    phi = pyf.createPhi(u)
+    alpha1 = volScalarField.read_field(mesh, "alpha.water")
+
+    template = pyf.dictionary.read(str(case_dir / "controlDict.template"))
+    control_dict_path = case_dir / "system" / "controlDict"
+    ctx = Context(fields={}, models={})
+
+    results: dict[str, TimeStepResult] = {}
+    for name, spec in scenarios.items():
+        u_view = np.asarray(u.internalField())
+        u_view[:] = [spec["u_x"], 0.0, 0.0]
+        u.correctBoundaryConditions()
+        phi.assign(fvc.flux(u))
+
+        alpha_view = np.asarray(alpha1.internalField())
+        alpha_view[:] = spec["alpha"]
+        alpha1.correctBoundaryConditions()
+
+        # Fresh copy of the pristine template every scenario: only the keys
+        # named in spec["control_dict"] are set, so an omitted key reproduces
+        # the "absent from controlDict" case exactly.
+        control_dict = pyf.dictionary(template)
+        for key, value in spec["control_dict"].items():
+            control_dict.set(key, value)
+        control_dict.write(str(control_dict_path))
+
+        # "advance": one increment first, so timeIndex() != 0 and the scenario
+        # exercises a mid-run step (setInitialDeltaT.H gated off) rather than the
+        # first one. Such scenarios must come last in the request.
+        if spec.get("advance"):
+            runtime.increment()
+
+        runtime.setDeltaT(spec["dt0"])
+        spy = _SpyRuntime(runtime)
+        set_time_step(ctx, phi, alpha1, spy)
+
+        results[name] = TimeStepResult(float(runtime.deltaTValue()), spy.set_delta_t_calls)
+    return results
+
+
 def _stage(dest: Path) -> Path:
     """Compose the row4 case and mesh it."""
     (ALPHA_COURANT_COMMON | block_mesh(ROW4)).build_at(dest)
@@ -204,12 +279,10 @@ def _stage(dest: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
-    """Run every scenario in SCENARIOS on the row4 mesh, in one worker process."""
+def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, TimeStepResult]:
+    """Run every scenario in SCENARIOS on the row4 mesh, in one process."""
     case = _stage(tmp_path_factory.mktemp("row4") / "case")
-    request = case / "request.json"
-    request.write_text(json.dumps({"scenarios": SCENARIOS}))
-    return run_worker(_WORKER, case, str(request))
+    return run(CaseDir(case), evaluate_time_steps, scenarios=SCENARIOS)
 
 
 # --- 1. adjustTimeStep no / absent: early return -----------------------------
@@ -227,11 +300,11 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     ],
 )
 def test_adjust_time_step_off_leaves_delta_t_unchanged(
-    results: dict[str, Any], scenario_name: str, err_msg: str
+    results: dict[str, TimeStepResult], scenario_name: str, err_msg: str
 ) -> None:
     scenario = results[scenario_name]
-    assert_allclose(scenario["final_dt"], 0.25, rtol=1e-12, err_msg=err_msg)
-    assert scenario["set_delta_t_calls"] == [], "setDeltaT must never be called"
+    assert_allclose(scenario.final_dt, 0.25, rtol=1e-12, err_msg=err_msg)
+    assert scenario.set_delta_t_calls == [], "setDeltaT must never be called"
 
 
 # --- 2-5. the limiter: each branch binds in turn -----------------------------
@@ -294,31 +367,31 @@ def test_adjust_time_step_off_leaves_delta_t_unchanged(
     ],
 )
 def test_the_adaptive_step_reaches_the_hand_derived_delta_t(
-    results: dict[str, Any],
+    results: dict[str, TimeStepResult],
     scenario_name: str,
     expected_dt: float,
     rtol: float,
     err_msg: str,
 ) -> None:
-    assert_allclose(results[scenario_name]["final_dt"], expected_dt, rtol=rtol, err_msg=err_msg)
+    assert_allclose(results[scenario_name].final_dt, expected_dt, rtol=rtol, err_msg=err_msg)
 
 
 # --- 5d. the controlDict is re-read per call (runTimeModifiable) --------------
 
 
-def test_the_control_dict_is_re_read_on_every_step(results: dict[str, Any]) -> None:
+def test_the_control_dict_is_re_read_on_every_step(results: dict[str, TimeStepResult]) -> None:
     # Both scenarios run in ONE process, on the same fields and the same dt0;
     # only system/fvSolution's sibling file changed on disk in between. Reading
     # the four adaptive keys once (at init, into the runtime config) would answer
     # 0.025 twice — the second value is what proves the per-call read.
     assert_allclose(
-        results["flow_limits"]["final_dt"],
+        results["flow_limits"].final_dt,
         0.025,
         rtol=1e-9,
         err_msg="maxCo 0.1 must bind on the first evaluation",
     )
     assert_allclose(
-        results["flow_limits_reread"]["final_dt"],
+        results["flow_limits_reread"].final_dt,
         0.05,
         rtol=1e-9,
         err_msg="the rewritten maxCo 0.2 must bind on the next evaluation",
@@ -329,14 +402,14 @@ def test_the_control_dict_is_re_read_on_every_step(results: dict[str, Any]) -> N
 
 
 def test_first_step_runs_the_initial_pass_before_the_damped_one(
-    results: dict[str, Any],
+    results: dict[str, TimeStepResult],
 ) -> None:
     # interFoam runs setInitialDeltaT.H (with its own CourantNo.H) before the loop,
     # so the first pass calls setDeltaT twice. The two values coincide on this case
     # because setDeltaT.H's reduction is immediate too; what the extra call buys is
     # the Time::adjustDeltaT it triggers, which an adjustableRunTime case then grows
     # from (this mesh's controlDict is writeControl runTime, so nothing snaps here).
-    calls = results["flow_limits"]["set_delta_t_calls"]
+    calls = results["flow_limits"].set_delta_t_calls
     assert len(calls) == 2, "setInitialDeltaT.H must precede setDeltaT.H on step 1"
     assert_allclose(
         calls[0],
@@ -346,13 +419,13 @@ def test_first_step_runs_the_initial_pass_before_the_damped_one(
     )
 
 
-def test_mid_run_step_skips_the_initial_pass(results: dict[str, Any]) -> None:
+def test_mid_run_step_skips_the_initial_pass(results: dict[str, TimeStepResult]) -> None:
     scenario = results["flow_limits_mid_run"]
-    assert scenario["set_delta_t_calls"] == pytest.approx([0.025]), (
+    assert scenario.set_delta_t_calls == pytest.approx([0.025]), (
         "setInitialDeltaT.H is gated on timeIndex() == 0 and must not run again"
     )
     assert_allclose(
-        scenario["final_dt"],
+        scenario.final_dt,
         0.025,
         rtol=1e-9,
         err_msg="the mid-run step must reach the same deltaT as the first one",

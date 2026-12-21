@@ -28,7 +28,12 @@ def require_copies(result: Any) -> None:
 
 
 if __name__ == "__main__":
-    call, result = map(Path, sys.argv[1:])
+    call, result = map(Path, sys.argv[1:3])
+    if sys.argv[3:] == ["--mpi"]:
+        rank = os.environ.get("OMPI_COMM_WORLD_RANK", os.environ.get("PMI_RANK"))
+        if rank is None:
+            raise RuntimeError("The MPI launcher did not provide a rank")
+        result = result.with_suffix(f".{int(rank)}")
     function, kwargs = pickle.loads(call.read_bytes())
     returned = function(**kwargs)
     require_copies(returned)

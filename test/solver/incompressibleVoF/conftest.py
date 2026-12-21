@@ -48,18 +48,15 @@ carrying nothing but a ``PIMPLE`` dict, which the control-factory and
 turbulence-schedule tests read by chdir'ing into a variant of it
 (:func:`pimple_case`).
 
-**The pipeline.** ``create_init(...).run()`` runs once, in ``_create_fields_worker.py``,
+**The pipeline.** ``create_init(...).run()`` runs once in a child process,
 and dumps everything the tests assert on to JSON. Both ``test_create_fields.py`` and
 ``models/alpha_advection/test_shared.py`` read that single dump.
 """
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import Any, Union
@@ -67,6 +64,7 @@ from typing import Any, Union
 import numpy as np
 import pybFoam as pyf
 import pytest
+from _helpers import run
 from _templates.control import CONTROL
 from _templates.meshes import ONE_WALL, UNIT_SQUARE_4X4
 from _templates.turbulence import LAMINAR
@@ -81,6 +79,7 @@ from neofoam.fields.bc import (
     ZeroGradientBC,
 )
 from neofoam.postprocess import Box
+from neofoam.solver.incompressibleVoF.create_fields import create_init
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
     Dim,
@@ -100,7 +99,6 @@ from neofoam.tooling.casebuild import (
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases"
-_WORKER = _HERE / "_create_fields_worker.py"
 
 #: The 4-cell row's mesh: a unit cube cut into 4 cells along x, ``inlet`` at x = 0.
 VOF_ROW = box(
@@ -399,23 +397,76 @@ class BuiltCase:
         return self._written(field).subDict("boundaryField").subDict(patch_name)
 
 
+def _internal(field: Any) -> Any:
+    """Internal field values as plain Python lists (scalars or vectors).
+
+    ``hRef`` is a ``uniformDimensionedScalarField`` — a single dimensioned
+    constant, not a ``GeometricField`` — so it has no ``internalField()``;
+    return its scalar value directly instead.
+    """
+    if isinstance(field, pyf.uniformDimensionedScalarField):
+        return field.value()
+    return np.asarray(field.internalField()).tolist()
+
+
+def sample_created_fields() -> dict[str, Any]:
+    runner = create_init(case_dir=Path.cwd())
+    runner.argv = ["incompressibleVoF"]
+    ctx = runner.run()
+
+    mixture = ctx.models["mixture"]
+    result: dict[str, Any] = {
+        "field_keys": sorted(ctx.fields),
+        "model_keys": sorted(ctx.models),
+        "write_fields": sorted(ctx.write_fields),
+        "n_cells": ctx.mesh.nCells(),
+        "n_internal_faces": ctx.mesh.nInternalFaces(),
+        "mesh_dynamic": ctx.mesh.dynamic(),
+        "mesh_type": type(ctx.mesh).__name__,
+        # None on a static mesh (createUfIfPresent.H builds Uf only when the
+        # mesh can move); its name otherwise.
+        "Uf": None if ctx.models["Uf"] is None else str(ctx.models["Uf"].name()),
+        "dynamic_mesh_controls": ctx.models["dynamic_mesh_controls"].model_dump(),
+        # ``uniformDimensionedScalarField.name()`` (hRef) returns a ``Word``,
+        # not a plain ``str`` like ``GeometricField.name()`` does — ``str()``
+        # normalises both in the result.
+        "registered_names": {key: str(ctx.fields[key].name()) for key in sorted(ctx.fields)},
+        "internal": {key: _internal(ctx.fields[key]) for key in sorted(ctx.fields)},
+        "mixture": {
+            "rho1": mixture.rho1().value(),
+            "rho2": mixture.rho2().value(),
+            "alpha1_name": mixture.alpha1().name(),
+            "alpha2_name": mixture.alpha2().name(),
+        },
+        "pressure_reference": asdict(ctx.models["pressure_reference"]),
+        "pimple_control": {
+            "nOuterCorrectors": ctx.models["pimple_control"].nOuterCorrectors,
+            "nCorrectors": ctx.models["pimple_control"].nCorrectors,
+            "momentumPredictor": ctx.models["pimple_control"].momentumPredictor_enabled,
+        },
+        "turbulence_type": type(ctx.models["turbulence"]).__name__,
+        "cumulativeContErr": ctx.models["cumulativeContErr"],
+    }
+
+    # Solver write path (``write_output``): hand the AUTO_WRITE fields to
+    # OpenFOAM's own writer. The clock is advanced one step first so the fields
+    # land in a *new* time directory — a file in ``0/`` could not be told apart
+    # from the case input the pipeline read.
+    runtime = ctx.models["runtime"]
+    runtime.increment()
+    runtime.write(True)
+    result["written_time"] = str(runtime.timeName())
+    return result
+
+
 def _run_pipeline(
     tmp_path_factory: pytest.TempPathFactory, name: str, variant: Pipeline = empty()
 ) -> BuiltCase:
     """Compose :data:`VOF_FOUR_CELL_CHANNEL` with *variant*, mesh it and run the staged init."""
-    case = (
-        (VOF_FOUR_CELL_CHANNEL | variant | block_mesh())
-        .build_at(tmp_path_factory.mktemp(name) / "case")
-        .path
+    case = (VOF_FOUR_CELL_CHANNEL | variant | block_mesh()).build_at(
+        tmp_path_factory.mktemp(name) / "case"
     )
-    subprocess.run(
-        [sys.executable, str(_WORKER), str(case)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    return BuiltCase(json.loads((case / "create_fields.json").read_text()), case)
+    return BuiltCase(run(case, sample_created_fields, timeout=300), case.path)
 
 
 @pytest.fixture(scope="session")

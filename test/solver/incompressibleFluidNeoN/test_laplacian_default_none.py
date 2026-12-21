@@ -19,7 +19,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import run as run_case
+from _solver_cases import solve_neon_case
 
 from neofoam.tooling.casebuild import patch
 
@@ -55,7 +56,7 @@ _DECLARED_KEYS_ONLY = patch(
 def test_runs_with_only_declared_laplacian_keys(model: str, tmp_path: Path) -> None:
     case = (turbulent_box(model) | _DECLARED_KEYS_ONLY).build_at(tmp_path / model)
 
-    run = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    run = run_case(case, solve_neon_case)
 
     assert run.time == pytest.approx(FINAL_TIME, rel=1e-12)
     assert np.isfinite(run.U).all()

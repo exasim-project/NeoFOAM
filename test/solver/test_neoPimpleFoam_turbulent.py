@@ -27,28 +27,25 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run
 from _templates import PITZ_DAILY
 
-from neofoam.tooling.casebuild import block_mesh
+from neofoam.solver.neoPimpleFoam import NeoPimpleFoam
+from neofoam.tooling.casebuild import block_mesh, open_fields
+
+
+def solve_legacy() -> None:
+    NeoPimpleFoam(["neoPimpleFoam"]).run()
 
 
 def test_neoPimpleFoam_SA_DDES_runs_and_develops_turbulence(tmp_path: Path) -> None:
     """The SA-DDES turbulence path runs end-to-end and nut grows from its seed."""
     case = (PITZ_DAILY | block_mesh()).build_at(tmp_path / "sa_ddes")
 
-    # Run in an isolated subprocess: NeoN/Kokkos hold per-process global
-    # state that does not survive a second in-process solver run. FOAM_SIGFPE is
-    # disabled so the signal handler does not abort the wild early SA transient.
-    run_python(
-        "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
-        " NeoPimpleFoam(['neoPimpleFoam']).run()",
-        case,
-        env=FPE_TRAP_OFF,
-    )
+    run(case, solve_legacy)
 
-    nut = case.read_field("nut")
-    nutilda = case.read_field("nuTilda")
+    with open_fields(case) as fields:
+        nut, nutilda = fields["nut"], fields["nuTilda"]
 
     # Turbulence developed: nut grew from its uniform-0 start to a finite field.
     assert np.all(np.isfinite(nut)), "nut contains non-finite values"

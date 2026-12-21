@@ -21,7 +21,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run
+from _solver_cases import solve_fluid_case
 from solver.incompressibleFluid.solved_case import cavity
 
 from neofoam.tooling.casebuild import copy
@@ -33,7 +34,7 @@ _CAVITY = cavity() | copy(Path(__file__).parents[1] / "cases" / "residuals", "."
 def test_the_table_is_written_in_long_format(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     header = list(solved.table("residuals"))
     assert header == ["time", "field", "solver", "metric", "iteration", "value"]
@@ -42,7 +43,7 @@ def test_the_table_is_written_in_long_format(tmp_path: Path) -> None:
 def test_every_write_step_contributes_rows(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     times = np.unique(solved.table("residuals")["time"])
     assert times == pytest.approx(np.array([0.001, 0.002, 0.003]))
@@ -51,7 +52,7 @@ def test_every_write_step_contributes_rows(tmp_path: Path) -> None:
 def test_every_residual_is_non_negative(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     assert np.all(solved.table("residuals")["value"] >= 0.0)
 
@@ -59,7 +60,7 @@ def test_every_residual_is_non_negative(tmp_path: Path) -> None:
 def test_the_pressure_and_every_velocity_component_are_reported(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     assert set(solved.table("residuals")["field"]) == {"p", "Ux", "Uy", "Uz"}
 
@@ -67,7 +68,7 @@ def test_the_pressure_and_every_velocity_component_are_reported(tmp_path: Path) 
 def test_both_metrics_are_recorded_for_every_inner_iteration(tmp_path: Path) -> None:
     case = _CAVITY.build_at(tmp_path / "cavity")
 
-    solved = run_solver("incompressibleFluid", case)
+    solved = run(case, solve_fluid_case)
 
     residuals = solved.table("residuals")
     pressure = (residuals["field"] == "p") & (residuals["time"] == 0.003)

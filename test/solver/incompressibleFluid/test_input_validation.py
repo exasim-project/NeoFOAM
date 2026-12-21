@@ -15,29 +15,23 @@ test exposing gaps in the validator — porting it preserves that intent.
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
-from typing import Generator
 
 import pytest
 
 from neofoam.solver.incompressibleFluid.create_fields import create_init
+from neofoam.tooling.casebuild import block_mesh, copy, from_template
 
 CASE_DIR = Path(__file__).parent / "val_pitzDaily"
 
 
 @pytest.fixture
-def case(tmp_path: Path) -> Generator[Path, None, None]:
-    """Copy val_pitzDaily to tmp, restore 0/, run blockMesh, chdir."""
-    dst = tmp_path / "val_pitzDaily"
-    shutil.copytree(CASE_DIR, dst)
-    shutil.copytree(dst / "0.orig", dst / "0")
-    original = os.getcwd()
-    os.chdir(dst)
-    subprocess.run(["blockMesh"], capture_output=True, timeout=30)
-    yield dst
-    os.chdir(original)
+def case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    pipeline = from_template(CASE_DIR) | copy(CASE_DIR / "0.orig", "0") | block_mesh()
+    built = pipeline.build_at(tmp_path / "val_pitzDaily")
+    monkeypatch.chdir(built.path)
+    return built.path
 
 
 def test_solver_crashes_validator_should_predict(case: Path) -> None:
@@ -52,8 +46,6 @@ def test_solver_crashes_validator_should_predict(case: Path) -> None:
     entries). Until then ``validate()`` cannot predict a crash that stems
     only from that slice.
     """
-    os.environ["FOAM_SIGFPE"] = ""
-
     load_result = create_init(case_dir=case).run_load()
     errors = load_result.validate()
 
