@@ -71,17 +71,13 @@ void constrainPressure(
     requireSameMesh(mesh, U.mesh(), "constrain_pressure", "U");
     requireSameMesh(mesh, phiHbyA.mesh(), "constrain_pressure", "phiHbyA");
     requireSameMesh(mesh, rAUf.mesh(), "constrain_pressure", "rAUf");
-    pRgh.correctBoundaryConditions();
-    auto [refGrad, pBc] = views(pRgh.boundaryData().refGrad(), pRgh.boundaryData().value());
-    const auto [pIn, phiHbyABc, uBc, rAUfBc, sfBc, magSfBc, bOwn, deltaCoeffs] = views(
-        pRgh.internalVector(),
+    auto refGrad = pRgh.boundaryData().refGrad().view();
+    const auto [phiHbyABc, uBc, rAUfBc, sfBc, magSfBc] = views(
         phiHbyA.boundaryData().value(),
         U.boundaryData().value(),
         rAUf.boundaryData().value(),
         mesh.boundaryMesh().faceNormals(),
-        mesh.boundaryMesh().faceAreas(),
-        mesh.boundaryMesh().faceOwners(),
-        mesh.boundaryMesh().deltaCoeffs()
+        mesh.boundaryMesh().faceAreas()
     );
 
     const auto& pBCs = pRgh.boundaryConditions();
@@ -98,12 +94,12 @@ void constrainPressure(
                 // geometricOneField / NullMRF branch: rho == 1, MRF.relative == identity.
                 refGrad[bfacei] = (phiHbyABc[bfacei] - (sfBc[bfacei] & uBc[bfacei]))
                                 / (magSfBc[bfacei] * rAUfBc[bfacei]);
-                // NeoN's fixedFluxPressure multiplies by 1/deltaCoeffs, which rounds differently
-                pBc[bfacei] = pIn[bOwn[bfacei]] + refGrad[bfacei] / deltaCoeffs[bfacei];
             },
             "constrainPressure"
         );
     }
+
+    pRgh.correctBoundaryConditions();
 }
 
 void updateVelocityBuoyant(
