@@ -17,15 +17,8 @@ with ``x`` fastest, so cells 6..8 are the row under the lid, and ``p`` is
 makes every expectation a closed-form number off the written internal field,
 computed without going through the code under test.
 
-**The solved case.** Building the cavity, overlaying ``cases/sources`` and
-solving it in a fresh interpreter is
-:func:`solver.incompressibleFluid.solved_case.solved_cavity`, shared with the
-solver-side ``test_post_process.py``; pytest puts ``test/`` on ``sys.path`` for
-both packages, so it is imported by its package path rather than copied. The
-reference read of ``p`` goes through ``CaseDir.read_field``.
-
 **Tolerances.** ``_RTOL`` is the ASCII round-trip of the written ``0.003/p`` at
-the helper's ``writePrecision 16``, with several decades of headroom. The probe's
+the cavity's ``writePrecision 16``, with several decades of headroom. The probe's
 end points lie *on* a wall, where ``cellPoint`` interpolation returns the
 boundary condition itself and not a weighted sum, so those are compared with an
 absolute tolerance that only covers the CSV round-trip.
@@ -34,14 +27,17 @@ absolute tolerance that only covers the CSV round-trip.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
+import numpy as np
 import pytest
-from solver.incompressibleFluid.solved_case import read_table, solved_cavity
+from _helpers import run
+from _solver_cases import solve_fluid_case
+from solver.incompressibleFluid.solved_case import cavity
 
-from neofoam.tooling.casebuild import CaseDir
+from neofoam.tooling.casebuild import copy
 
-_DECLARATION = Path(__file__).parents[1] / "cases" / "sources"
+#: The cavity solved for three steps, with one table per source shape declared on it.
+_CAVITY = cavity() | copy(Path(__file__).parents[1] / "cases" / "sources", ".")
 
 #: The blockMeshDict's box: 0.1 x 0.1 x 0.01 m.
 _MESH_VOLUME = 1e-4
@@ -56,7 +52,7 @@ _LID_INTEGRAL_U = (1e-3, 0.0, 0.0)
 _LID_CELLS = slice(6, 9)
 
 #: The last written time of the run below.
-_LAST_TIME = "0.003"
+_LAST_TIME = 0.003
 
 #: See the module docstring: ASCII round-trip of ``writePrecision 16``.
 _RTOL = 1e-10
@@ -65,85 +61,78 @@ _RTOL = 1e-10
 _BC_ATOL = 1e-9
 
 
-@pytest.fixture(scope="module")
-def cavity_with_sources(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
-    """The cavity solved for three steps with ``cases/sources`` declared on it."""
-    dest = tmp_path_factory.mktemp("sources") / "cavity"
-    return solved_cavity(dest, declarations_dir=_DECLARATION)
+def test_summing_the_cell_measure_is_the_mesh_volume(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
+
+    solved = run(case, solve_fluid_case)
+
+    table = solved.table("mesh_volume")
+    assert list(table) == ["time", "mesh_volume"]
+    assert table["mesh_volume"][-1] == pytest.approx(_MESH_VOLUME, rel=_RTOL)
 
 
-def _rows_at(case: CaseDir, name: str, time: str) -> list[list[str]]:
-    """The table's data rows written at one time."""
-    _, rows = read_table(case, name)
-    return [row for row in rows if float(row[0]) == float(time)]
+def test_a_patch_table_writes_one_row_per_write_step(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
+
+    solved = run(case, solve_fluid_case)
+
+    table = solved.table("wall_p")
+    assert list(table) == ["time", "wall_p"]
+    assert table["time"] == pytest.approx(np.array([0.001, 0.002, 0.003]))
 
 
-def test_summing_the_cell_measure_is_the_mesh_volume(cavity_with_sources: CaseDir) -> None:
-    header, rows = read_table(cavity_with_sources, "mesh_volume")
+def test_the_patch_row_is_p_on_the_lid_faces_times_their_area(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
 
-    assert header == ["time", "mesh_volume"]
-    assert float(rows[-1][1]) == pytest.approx(_MESH_VOLUME, rel=_RTOL)
+    solved = run(case, solve_fluid_case)
 
-
-def test_a_patch_table_writes_one_row_per_write_step(cavity_with_sources: CaseDir) -> None:
-    header, rows = read_table(cavity_with_sources, "wall_p")
-
-    assert header == ["time", "wall_p"]
-    assert [float(row[0]) for row in rows] == pytest.approx([0.001, 0.002, 0.003])
+    assert solved.time == _LAST_TIME
+    lid_integral = solved.p[_LID_CELLS].sum() * _LID_FACE_AREA
+    assert solved.table("wall_p")["wall_p"][-1] == pytest.approx(lid_integral, rel=_RTOL)
 
 
-def test_the_patch_row_is_p_on_the_lid_faces_times_their_area(
-    cavity_with_sources: CaseDir,
-) -> None:
-    written_p: Any = cavity_with_sources.read_field("p", time=_LAST_TIME)
+def test_the_patch_row_is_the_boundary_value_and_not_the_owner_cell_value(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
 
-    _, rows = read_table(cavity_with_sources, "wall_p")
+    solved = run(case, solve_fluid_case)
 
-    assert float(rows[-1][1]) == pytest.approx(
-        float(written_p[_LID_CELLS].sum()) * _LID_FACE_AREA, rel=_RTOL
-    )
-
-
-def test_the_patch_row_is_the_boundary_value_and_not_the_owner_cell_value(
-    cavity_with_sources: CaseDir,
-) -> None:
     # the lid's own value is (1 0 0) everywhere while the cells under it are
     # not, so only a boundary-value read integrates to the lid area exactly
-    header, rows = read_table(cavity_with_sources, "wall_U")
-
-    assert header == ["time", "wall_U_0", "wall_U_1", "wall_U_2"]
-    assert [float(value) for value in rows[-1][1:]] == pytest.approx(
-        _LID_INTEGRAL_U, rel=_RTOL, abs=_BC_ATOL
-    )
+    table = solved.table("wall_U")
+    assert list(table) == ["time", "wall_U_0", "wall_U_1", "wall_U_2"]
+    integral = [table[f"wall_U_{i}"][-1] for i in range(3)]
+    assert integral == pytest.approx(_LID_INTEGRAL_U, rel=_RTOL, abs=_BC_ATOL)
 
 
-def test_a_probe_writes_one_row_per_sample_point_per_write_step(
-    cavity_with_sources: CaseDir,
-) -> None:
-    header, _ = read_table(cavity_with_sources, "u_profile")
+def test_a_probe_writes_one_row_per_sample_point_per_write_step(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
 
-    assert header == ["time", "x", "y", "z", "magU"]
-    assert len(_rows_at(cavity_with_sources, "u_profile", _LAST_TIME)) == 5
+    solved = run(case, solve_fluid_case)
 
-
-def test_the_probe_end_points_carry_the_wall_boundary_conditions(
-    cavity_with_sources: CaseDir,
-) -> None:
-    rows = _rows_at(cavity_with_sources, "u_profile", _LAST_TIME)
-
-    bottom, top = rows[0], rows[-1]
-
-    assert float(bottom[2]) == pytest.approx(0.0, abs=_BC_ATOL), "the no-slip wall"
-    assert float(bottom[4]) == pytest.approx(0.0, abs=_BC_ATOL)
-    assert float(top[2]) == pytest.approx(0.1, abs=_BC_ATOL), "the lid"
-    assert float(top[4]) == pytest.approx(1.0, abs=_BC_ATOL)
+    profile = solved.table("u_profile")
+    assert list(profile) == ["time", "x", "y", "z", "magU"]
+    assert np.sum(profile["time"] == _LAST_TIME) == 5
 
 
-def test_a_probe_that_leaves_the_mesh_writes_only_the_points_inside_it(
-    cavity_with_sources: CaseDir,
-) -> None:
-    rows = _rows_at(cavity_with_sources, "u_profile_outside", _LAST_TIME)
+def test_the_probe_end_points_carry_the_wall_boundary_conditions(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
 
+    solved = run(case, solve_fluid_case)
+
+    profile = solved.table("u_profile")
+    last = profile["time"] == _LAST_TIME
+    y, speed = profile["y"][last], profile["magU"][last]
+    assert (y[0], speed[0]) == pytest.approx((0.0, 0.0), abs=_BC_ATOL)  # the no-slip wall
+    assert (y[-1], speed[-1]) == pytest.approx((0.1, 1.0), abs=_BC_ATOL)  # the lid
+
+
+def test_a_probe_that_leaves_the_mesh_writes_only_the_points_inside_it(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
+
+    solved = run(case, solve_fluid_case)
+
+    profile = solved.table("u_profile_outside")
+    y = profile["y"][profile["time"] == _LAST_TIME]
     # the spec asks for five points spanning y = -0.05 .. 0.15
-    assert 0 < len(rows) < 5
-    assert all(0.0 <= float(row[2]) <= 0.1 for row in rows)
+    assert 0 < len(y) < 5
+    assert np.all((y >= 0.0) & (y <= 0.1))

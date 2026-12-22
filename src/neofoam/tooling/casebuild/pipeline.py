@@ -64,8 +64,8 @@ class Recorded:
 class CaseDir:
     """A materialized case directory.
 
-    A case-*construction* handle: compose more steps with ``|``, and read a field
-    back with :meth:`read_field`.
+    Compose more steps with ``|``, read fields with :meth:`read_field`, or read
+    saved output with :meth:`log`.
     """
 
     path: Path
@@ -73,6 +73,11 @@ class CaseDir:
     def __or__(self, step: Union["Step", "Pipeline"]) -> "Pipeline":
         """Fork: a new pipeline that copies this case, then applies *step*."""
         return Pipeline(_copy_from(self.path)) | step
+
+    def log(self, action: str | Callable[..., object]) -> str:
+        """Read the default saved log for a program name or a Python callable."""
+        name = action if isinstance(action, str) else action.__name__
+        return (self.path / f"log.{Path(name).name}").read_text(errors="replace")
 
     def read_field(
         self, name: str, *, time: Union[float, str] = "latest"

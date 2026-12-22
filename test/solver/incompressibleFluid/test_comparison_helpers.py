@@ -12,9 +12,9 @@ from typing import Literal
 
 import numpy as np
 import pytest
-from _helpers import run_solver
+from _helpers import run as run_case
+from _helpers import solver
 from _templates import LAMINAR_BOX
-from foamlib import FoamFieldFile
 
 from neofoam.fields.bc import FixedValueBC
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, field, patch
@@ -56,15 +56,15 @@ def test_each_metric_allows_an_error_of_1e_3(
     shutil.copytree(reference / "0", reference / "0.001")
     n_cells = len(read_internal_fields(reference, reference / "0", ["p"])["p"])
     p = np.linspace(100.0, 110.0, n_cells)
-    FoamFieldFile(reference / "0.001" / "p").internal_field = p
+    field("p", internal=p, time=0.001)(CaseDir(reference))
 
     case = tmp_path / "case"
     shutil.copytree(reference, case)
 
-    FoamFieldFile(case / "0.001" / "p").internal_field = p + 0.9e-3
+    field("p", internal=p + 0.9e-3, time=0.001)(CaseDir(case))
     assert_fields_match(case, reference, {"p": {metric: limit}})
 
-    FoamFieldFile(case / "0.001" / "p").internal_field = p + 1.1e-3
+    field("p", internal=p + 1.1e-3, time=0.001)(CaseDir(case))
     with pytest.raises(AssertionError, match=f"p: {metric} limit"):
         assert_fields_match(case, reference, {"p": {metric: limit}})
 
@@ -78,8 +78,8 @@ def pipeline() -> Pipeline:
 def test_assert_fields_match_passes_for_two_runs_of_one_case(
     pipeline: Pipeline, tmp_path: Path
 ) -> None:
-    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
-    reference = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "b"))
+    run = run_case(pipeline.build_at(tmp_path / "a"), solver("pimpleFoam"))
+    reference = run_case(pipeline.build_at(tmp_path / "b"), solver("pimpleFoam"))
 
     limits: FieldLimits = {"U": {"range": 1e-12}, "p": {"range": 1e-12}}
     assert_fields_match(run.case.path, reference.case.path, limits, "box")
@@ -88,9 +88,9 @@ def test_assert_fields_match_passes_for_two_runs_of_one_case(
 def test_assert_fields_match_fails_naming_the_field_that_differs(
     pipeline: Pipeline, tmp_path: Path
 ) -> None:
-    run = run_solver("pimpleFoam", pipeline.build_at(tmp_path / "a"))
+    run = run_case(pipeline.build_at(tmp_path / "a"), solver("pimpleFoam"))
     faster_inflow = field("U", bc={"inlet": FixedValueBC(value=(2.0, 0.0, 0.0))})
-    reference = run_solver("pimpleFoam", (pipeline | faster_inflow).build_at(tmp_path / "b"))
+    reference = run_case((pipeline | faster_inflow).build_at(tmp_path / "b"), solver("pimpleFoam"))
 
     limits: FieldLimits = {"U": {"range": 1e-10}, "p": {"range": 1e-10}}
     with pytest.raises(AssertionError, match="box U: range limit"):
@@ -100,7 +100,7 @@ def test_assert_fields_match_fails_naming_the_field_that_differs(
 def test_assert_fields_match_fails_on_different_written_times(
     case: CaseDir, tmp_path: Path
 ) -> None:
-    run = run_solver("pimpleFoam", case).case.path
+    run = run_case(case, solver("pimpleFoam")).case.path
     earlier = tmp_path / "earlier"
     shutil.copytree(run, earlier)
     shutil.rmtree(earlier / "0.0002")

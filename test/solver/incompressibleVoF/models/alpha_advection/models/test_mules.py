@@ -18,22 +18,22 @@ OpenFOAM's own regex dict-key matching (``found``/``subDict`` default to
   mirroring ``test_selection.py``'s technique.
 
 The ``alphaPhiUn`` tests exercise ``cases/vof_four_cell_channel/common``'s executed pipeline
-plus one live ``alpha_advection`` call, through ``_mules_worker.py alpha_phi_un``.
+plus one live ``alpha_advection`` call, through ``alpha_phi_un``.
 
 The sub-cycle tests do the same with ``nAlphaSubCycles 3`` written into the case
-(the package conftest's ``alpha_controls`` step) through ``_mules_worker.py sub_cycle``,
+(the package conftest's ``alpha_controls`` step) through ``sub_cycle``,
 and assert on the ``Foam::Time`` state each sub-step is solved at — the thing
 ``alphaEqnSubCycle.H`` actually manipulates, and what every time-dependent
 boundary condition reads.
 
 The ``mixture.correct()`` test runs both cases through
-``_mules_worker.py mixture_correct``, which logs ``Foam::Time``'s ``deltaT`` on each
+``mixture_correct``, which logs ``Foam::Time``'s ``deltaT`` on each
 call: inside the sub-cycle that is ``deltaT/nAlphaSubCycles``, after it the real
 time step, so the log shows both how many corrections happen and on which side
 of ``alphaEqnSubCycle.H`` each one falls.
 
 The ``alphaApplyPrevCorr`` tests run the base case over three time steps through
-``_mules_worker.py prev_corr``, with and without that one entry written into
+``prev_corr``, with and without that one entry written into
 ``system/fvSolution``, and assert on the ``talphaPhi1Corr0`` slot itself —
 whether it carries anything, and whether what it carries is
 ``alphaPhi10 - talphaPhi1UD`` as ``alphaEqn.H:230`` defines it. What the seeded
@@ -43,25 +43,31 @@ correction then *does* to the solution is the ``alphaApplyPrevCorr_on`` entry of
 The off-centring is covered twice: ``alpha_ddt_off_centring``'s decision table
 directly (it takes only the values a case would supply, so it needs no mesh),
 and then ``read_alpha_ddt_off_centring`` on a real ``CrankNicolson 0.5``
-``system/fvSchemes`` through ``_mules_worker.py crank_nicolson``, which is what pins
+``system/fvSchemes`` through ``crank_nicolson``, which is what pins
 the ``system/fvSchemes`` read and the rejection to the code the solver actually
 calls. What the off-centring then *does* to the solution is a different
 question, answered against native interFoam in
 ``test/solver/incompressibleVoF/test_cranknicolson_alpha_ddt.py``.
 """
 
+import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, Optional
 
+import numpy as np
 import pytest
-from _helpers import run_worker
+from _helpers import run as run_case
 from pybFoam import dictionary
 
+from neofoam.solver.incompressibleVoF.create_fields import create_init
+from neofoam.solver.incompressibleVoF.models.alpha_advection.models import mules
 from neofoam.solver.incompressibleVoF.models.alpha_advection.models.mules import (
     alpha_ddt_off_centring,
     read_alpha_controls,
 )
-from neofoam.tooling.casebuild import Pipeline, block_mesh, empty, patch
+from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, empty, patch, write
 
 from ....conftest import VOF_FOUR_CELL_CHANNEL, alpha_controls
 
@@ -71,7 +77,6 @@ _CRANK_NICOLSON = empty() | patch("system/fvSchemes", {"ddtSchemes.default": "Cr
 _CRANK_NICOLSON_SUB_CYCLE = _CRANK_NICOLSON | alpha_controls(nAlphaSubCycles=2)
 _PREV_CORR = empty() | alpha_controls(alphaApplyPrevCorr=True)
 
-_MULES_WORKER = Path(__file__).parent / "_mules_worker.py"
 
 _CASES = Path(__file__).parent.parent / "cases"
 
@@ -140,13 +145,200 @@ def test_read_alpha_controls_accepts_every_switch_spelling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, word: str
 ) -> None:
     """``MULESCorr`` is a ``Foam::Switch``: every spelling OpenFOAM accepts reads as on."""
-    shutil.copytree(_CASES / "damBreak_mules", tmp_path, dirs_exist_ok=True)
-    fv_solution_path = tmp_path / "system" / "fvSolution"
-    text = fv_solution_path.read_text()
-    fv_solution_path.write_text(text.replace("MULESCorr       yes;", f"MULESCorr       {word};"))
+    case = (
+        empty()
+        | write(
+            "system/fvSolution",
+            {"solvers": {'"alpha.water.*"': {"nAlphaCorr": 2, "MULESCorr": word}}},
+        )
+    ).build_at(tmp_path / "case")
+    text = (case.path / "system" / "fvSolution").read_text()
+    assert re.search(rf"\bMULESCorr\s+{word}\s*;", text)
 
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.chdir(case.path)
     assert read_alpha_controls("alpha.water") == (2, 1, True, False)
+
+
+def internal(field: Any | None) -> list[Any] | None:
+    if field is None:
+        return None
+    values: list[Any] = np.asarray(field.internalField()).tolist()
+    return values
+
+
+def _advect(ctx: Any, *, mixture: Any = None) -> None:
+    """One ``alpha_advection`` call on the context's fields, with *mixture* if given."""
+    fields = ctx.fields
+    mules.alpha_advection(
+        fields["alpha1"],
+        fields["alpha2"],
+        fields["phi"],
+        fields["rhoPhi"],
+        fields["rho"],
+        fields["alphaPhiUn"],
+        fields["alphaPhi10"],
+        mixture or ctx.models["mixture"],
+        ctx.models["alphaPhi1Corr0"],
+    )
+
+
+def _time_state(runtime: Any) -> dict[str, Any]:
+    return {
+        "time": runtime.value(),
+        "deltaT": runtime.deltaTValue(),
+        "timeIndex": runtime.timeIndex(),
+    }
+
+
+def alpha_phi_un(ctx: Any) -> dict[str, Any]:
+    """``alphaPhiUn`` before and after one alpha solve.
+
+    BUILD only zero-initialises and registers ``alphaPhiUn`` (``shared_field_build_steps``):
+    it never solves, so ``conftest.py``'s fixture alone cannot show the "updated after an
+    alpha solve" half of the spec.
+    """
+    result: dict[str, Any] = {
+        "registered_name": ctx.fields["alphaPhiUn"].name(),
+        "before": internal(ctx.fields["alphaPhiUn"]),
+    }
+    _advect(ctx)
+    result["after"] = internal(ctx.fields["alphaPhiUn"])
+    # Still the very same registered object: ``.assign`` in place, not a fresh
+    # same-named field that would have deregistered the original.
+    result["still_registered_name"] = ctx.fields["alphaPhiUn"].name()
+    return result
+
+
+def sub_cycle(ctx: Any) -> dict[str, Any]:
+    """The ``Foam::Time`` state every alpha sub-cycle pass sees.
+
+    ``mules.alpha_eqn`` is wrapped with a recorder: it is the one place per sub-step where
+    the time-dependent boundary conditions are evaluated, so what it sees is exactly what a
+    ``waveAlpha``/``waveVelocity`` patch would.
+    """
+    runtime = ctx.models["runtime"]
+    runtime.increment()  # one real time step, as the solver's time loop does
+
+    seen: list[dict[str, Any]] = []
+    real_alpha_eqn = mules.alpha_eqn
+
+    def recording_alpha_eqn(*args: Any, **kwargs: Any) -> Any:
+        seen.append(_time_state(runtime))
+        return real_alpha_eqn(*args, **kwargs)
+
+    before = _time_state(runtime)
+    mules.alpha_eqn = recording_alpha_eqn
+    try:
+        _advect(ctx)
+    finally:
+        mules.alpha_eqn = real_alpha_eqn
+    return {"before": before, "sub_steps": seen, "after": _time_state(runtime)}
+
+
+class _CorrectRecorder:
+    """The real mixture, with every ``correct()`` call timestamped by deltaT."""
+
+    def __init__(self, mixture: Any, runtime: Any) -> None:
+        self._mixture = mixture
+        self._runtime = runtime
+        self.delta_t_at_each_correct: list[float] = []
+
+    def correct(self) -> None:
+        self.delta_t_at_each_correct.append(self._runtime.deltaTValue())
+        self._mixture.correct()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._mixture, name)
+
+
+def mixture_correct(ctx: Any) -> dict[str, Any]:
+    """Every ``mixture.correct()`` one alpha advection makes, and when.
+
+    The context's own mixture is handed to ``alpha_advection`` behind a delegating proxy
+    that logs ``Foam::Time``'s current ``deltaT`` on every ``correct()``. That one number
+    says which side of the sub-cycle the call is on: inside, ``Time`` is sub-cycled and
+    reads ``deltaT/nAlphaSubCycles``; after ``endSubCycle()`` it is back to the real time
+    step.
+    """
+    runtime = ctx.models["runtime"]
+    runtime.increment()  # one real time step, as the solver's time loop does
+    mixture = _CorrectRecorder(ctx.models["mixture"], runtime)
+    _advect(ctx, mixture=mixture)
+    return {"delta_t_at_each_correct": mixture.delta_t_at_each_correct}
+
+
+def _cache(slot: list[Optional[Any]]) -> Optional[list[float]]:
+    return None if slot[0] is None else internal(slot[0])
+
+
+def prev_corr(ctx: Any) -> dict[str, Any]:
+    """The ``talphaPhi1Corr0`` compression-flux cache over three time steps.
+
+    The whole point of the cache is that it survives *between* alpha passes. Three steps,
+    not two: this case's first pass is Courant-limited to a zero correction, so a cached
+    correction only becomes non-zero, and only starts changing anything, from the third.
+
+    ``mules_implicit_predictor`` is wrapped so each pass's pure upwind flux is captured as
+    well: it is the base ``alphaEqn.H:230`` measures the cached correction against, and the
+    only way to check that identity from outside.
+    """
+    runtime = ctx.models["runtime"]
+    slot = ctx.models["alphaPhi1Corr0"]
+
+    upwind: list[list[float]] = []
+    real_predictor = mules.mules_implicit_predictor
+
+    def recording_predictor(*args: Any, **kwargs: Any) -> Any:
+        flux = real_predictor(*args, **kwargs)
+        upwind.append(internal(flux))
+        return flux
+
+    mules.mules_implicit_predictor = recording_predictor
+    passes: list[dict[str, Any]] = []
+    try:
+        for _ in range(3):
+            runtime.increment()
+            cache_before = _cache(slot)
+            _advect(ctx)
+            passes.append(
+                {
+                    "cache_before": cache_before,
+                    "cache_after": _cache(slot),
+                    "alphaPhi10": internal(ctx.fields["alphaPhi10"]),
+                    "upwind": upwind[-1],
+                }
+            )
+    finally:
+        mules.mules_implicit_predictor = real_predictor
+    return {"passes": passes}
+
+
+def crank_nicolson(ctx: Any) -> dict[str, Any]:
+    """The alpha off-centring a Crank-Nicolson case produces over two time steps.
+
+    The off-centring depends on how far the run has advanced. ``alpha_advection`` is
+    called on each step so the run is the one the solver would do; a rejected scheme
+    combination surfaces as ``error`` instead of a second ``oc_coeff`` entry.
+    """
+    runtime = ctx.models["runtime"]
+    alpha1 = ctx.fields["alpha1"]
+    _, n_alpha_sub_cycles, _, _ = mules.read_alpha_controls(alpha1.name())
+
+    oc_coeffs: list[float] = []
+    for _ in range(2):
+        runtime.increment()
+        try:
+            oc_coeffs.append(mules.read_alpha_ddt_off_centring(alpha1.mesh(), n_alpha_sub_cycles))
+            _advect(ctx)
+        except ValueError as err:
+            return {"oc_coeffs": oc_coeffs, "error": str(err)}
+    return {"oc_coeffs": oc_coeffs, "error": None}
+
+
+def sample_mules(*, sample: Callable[[Any], dict[str, Any]]) -> dict[str, Any]:
+    runner = create_init(case_dir=Path.cwd())
+    runner.argv = ["incompressibleVoF"]
+    return sample(runner.run())
 
 
 @pytest.fixture(scope="module")
@@ -157,7 +349,7 @@ def alpha_phi_un_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannel_alphaPhiUn") / "case")
         .path
     )
-    return run_worker(_MULES_WORKER, case, "alpha_phi_un")
+    return run_case(CaseDir(case), sample_mules, sample=alpha_phi_un)
 
 
 def test_alpha_phi_un_is_filled_in_place_by_the_alpha_solve(
@@ -194,7 +386,7 @@ def sub_cycle_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannelSubCycle") / "case")
         .path
     )
-    return run_worker(_MULES_WORKER, case, "sub_cycle")
+    return run_case(CaseDir(case), sample_mules, sample=sub_cycle)
 
 
 def test_the_sub_cycle_advances_a_real_foam_time_once_per_sub_step(
@@ -245,7 +437,7 @@ def test_the_mixture_is_corrected_once_more_after_the_alpha_block(
     ``deltaT/3``, then a single one back on the real time step.
     """
     case = (VOF_FOUR_CELL_CHANNEL | variant | block_mesh()).build_at(tmp_path / "case").path
-    run = run_worker(_MULES_WORKER, case, "mixture_correct")
+    run = run_case(CaseDir(case), sample_mules, sample=mixture_correct)
 
     assert run["delta_t_at_each_correct"] == pytest.approx(expected_delta_t_at_each_correct)
 
@@ -267,7 +459,7 @@ def prev_corr_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[d
             .build_at(tmp_path_factory.mktemp(f"vofFourCellChannelPrevCorr_{label}") / "case")
             .path
         )
-        runs[label] = run_worker(_MULES_WORKER, case, "prev_corr")["passes"]
+        runs[label] = run_case(CaseDir(case), sample_mules, sample=prev_corr)["passes"]
     return runs
 
 
@@ -383,7 +575,7 @@ def crank_nicolson_run(tmp_path_factory: pytest.TempPathFactory) -> dict:
         .build_at(tmp_path_factory.mktemp("vofFourCellChannelCrankNicolson") / "case")
         .path
     )
-    return run_worker(_MULES_WORKER, case, "crank_nicolson")
+    return run_case(CaseDir(case), sample_mules, sample=crank_nicolson)
 
 
 def test_the_first_time_step_of_a_crank_nicolson_run_is_off_centred_as_euler(
@@ -407,7 +599,7 @@ def test_alpha_advection_rejects_sub_cycling_a_crank_nicolson_case(
     """
     pipeline = VOF_FOUR_CELL_CHANNEL | _CRANK_NICOLSON_SUB_CYCLE | block_mesh()
     case = pipeline.build_at(tmp_path / "case").path
-    run = run_worker(_MULES_WORKER, case, "crank_nicolson")
+    run = run_case(CaseDir(case), sample_mules, sample=crank_nicolson)
 
     assert run["oc_coeffs"] == []
     assert "Sub-cycling is not supported" in run["error"]

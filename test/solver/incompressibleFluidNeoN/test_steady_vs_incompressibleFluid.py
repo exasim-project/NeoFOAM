@@ -48,7 +48,7 @@ HbyA corrections, the rAtU velocity corrector) instead of plain SIMPLE.
 
 Process hygiene follows the established comparison tests: each solver runs in
 its own subprocess (NeoN/Kokkos per-process global state), and each
-field is read back in its own subprocess too (``run_solver``).
+field is read back from the corresponding run directory.
 
 ``pytest.approx`` takes ``max(rtol * |reference|, atol)`` per cell, which is never
 looser than the ``rtol + atol`` sum of the ``allclose`` it replaced.
@@ -60,7 +60,9 @@ import shutil
 from pathlib import Path
 
 import pytest
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import run as run_case
+from _helpers import solver
+from _solver_cases import solve_fluid_case, solve_neon_case
 from _templates import PITZ_DAILY
 
 from neofoam.fields.bc import FixedValueBC, WallFunctionBC
@@ -241,8 +243,14 @@ def test_neon_steady_two_iterations_roundoff(model: str, tmp_path: Path) -> None
     fields, (rtol, atol_scale), _ = MODELS[model]
     case = _case(model, tmp_path / "case", end_time=2)
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
-    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    neon = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluidNeoN")))),
+        solve_neon_case,
+    )
+    incompressibleFluid = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluid")))),
+        solve_fluid_case,
+    )
 
     assert_fields_match_to_peak(
         neon, incompressibleFluid, fields, rel=rtol, abs_scale=atol_scale, label=model
@@ -255,8 +263,14 @@ def test_neon_steady_converged_matches_incompressibleFluid(model: str, tmp_path:
     fields, _, (rtol, atol_scale) = MODELS[model]
     case = _case(model, tmp_path / "case", end_time=500)
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
-    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    neon = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluidNeoN")))),
+        solve_neon_case,
+    )
+    incompressibleFluid = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluid")))),
+        solve_fluid_case,
+    )
 
     assert_fields_match_to_peak(
         neon, incompressibleFluid, fields, rel=rtol, abs_scale=atol_scale, label=model
@@ -270,8 +284,14 @@ def test_reference_steady_matches_native_simpleFoam(model: str, tmp_path: Path) 
     fields = MODELS[model][0]
     case = _case(model, tmp_path / "case", end_time=50)
 
-    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
-    simpleFoam = run_solver("simpleFoam", case)
+    incompressibleFluid = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluid")))),
+        solve_fluid_case,
+    )
+    simpleFoam = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("simpleFoam")))),
+        solver("simpleFoam"),
+    )
 
     assert incompressibleFluid.time == simpleFoam.time > 0
     for name in fields:
@@ -303,8 +323,14 @@ def test_neon_regex_equation_relaxation_leaves_the_pressure_equation_alone(
         "kEpsilon", tmp_path / "case", end_time=10, fv_solution=REGEX_EQUATIONS_FV_SOLUTION
     )
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
-    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    neon = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluidNeoN")))),
+        solve_neon_case,
+    )
+    incompressibleFluid = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluid")))),
+        solve_fluid_case,
+    )
 
     assert_fields_match_to_peak(
         neon,
@@ -336,8 +362,14 @@ def test_neon_simplec_two_iterations_roundoff(tmp_path: Path) -> None:
     """
     case = _case("kEpsilon", tmp_path / "case", end_time=2, fv_solution=SIMPLEC_FV_SOLUTION)
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
-    incompressibleFluid = run_solver("incompressibleFluid", case, env=FPE_TRAP_OFF)
+    neon = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluidNeoN")))),
+        solve_neon_case,
+    )
+    incompressibleFluid = run_case(
+        CaseDir(Path(shutil.copytree(case.path, case.path.with_name("incompressibleFluid")))),
+        solve_fluid_case,
+    )
 
     assert_fields_match_to_peak(
         neon,

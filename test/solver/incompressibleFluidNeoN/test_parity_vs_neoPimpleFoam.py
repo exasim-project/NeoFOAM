@@ -19,20 +19,17 @@ global state); each case is read back with ``CaseDir.read_field``.
 
 from __future__ import annotations
 
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run
 
-from neofoam.tooling.casebuild import CaseDir, block_mesh
-
-# Disable OpenFOAM's floating-point-exception trap before pybFoam is imported
-# (by the field reader).
-os.environ.setdefault("FOAM_SIGFPE", "false")
+from neofoam.solver.incompressibleFluidNeoN import run as fluid_neon
+from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template, patch
+from solver.incompressibleFluid.comparison_helpers import read_internal_fields
+from solver.test_neoPimpleFoam_turbulent import solve_legacy
 
 # Short transient: fixed steps (deltaT 0.005) over 100 steps exercises the full
 # outer-PIMPLE / inner-PISO machinery while staying fast.
@@ -40,28 +37,17 @@ END_TIME = 0.5
 N_STEPS = 100  # END_TIME / deltaT
 
 
-def _set_timings(case: Path) -> None:
-    control_dict = case / "system" / "controlDict"
-    new_lines = []
-    for line in control_dict.read_text().splitlines():
-        stripped = line.strip()
-        if stripped.startswith("endTime "):
-            new_lines.append(f"endTime {END_TIME};")
-        elif stripped.startswith("writeControl"):
-            new_lines.append("writeControl timeStep;")
-        elif stripped.startswith("writeInterval"):
-            new_lines.append(f"writeInterval {N_STEPS};")
-        else:
-            new_lines.append(line)
-    control_dict.write_text("\n".join(new_lines) + "\n")
-
-
-def _prepare_case(source: Path, dest: Path) -> None:
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(source, dest)
-    _set_timings(dest)
-    block_mesh()(CaseDir(dest))
+def _prepare_case(source: Path, dest: Path) -> CaseDir:
+    return (
+        from_template(source)
+        | patch(
+            "system/controlDict",
+            endTime=END_TIME,
+            writeControl="timeStep",
+            writeInterval=N_STEPS,
+        )
+        | block_mesh()
+    ).build_at(dest)
 
 
 def _final_time_dir(case: Path) -> Path:
@@ -77,11 +63,8 @@ def _final_time_dir(case: Path) -> Path:
     return times[-1]
 
 
-def _load_internal_fields(
-    case: Path, time_dir: Path, field_names: tuple[str, ...]
-) -> dict[str, np.ndarray]:
-    """Read vol*Field internal fields via pybFoam, each on a ``Foam::Time`` of its own."""
-    return {name: CaseDir(case).read_field(name, time=time_dir.name) for name in field_names}
+def solve_framework() -> None:
+    fluid_neon(["incompressibleFluidNeoN"])
 
 
 @pytest.mark.skip(
@@ -96,32 +79,20 @@ def test_framework_solver_matches_legacy_neoPimpleFoam(tmp_path: Path) -> None:
     """The framework port reproduces the legacy Python neoPimpleFoam to ~machine eps."""
     source_case = CASES["setup_pimple"].build_at(tmp_path / "setup_pimple").path
 
-    legacy_case = tmp_path / "legacy"
-    framework_case = tmp_path / "framework"
-    _prepare_case(source_case, legacy_case)
-    _prepare_case(source_case, framework_case)
+    legacy_case = _prepare_case(source_case, tmp_path / "legacy")
+    framework_case = _prepare_case(source_case, tmp_path / "framework")
+    run(legacy_case, solve_legacy)
+    run(framework_case, solve_framework)
 
-    run_python(
-        "from neofoam.solver.neoPimpleFoam import NeoPimpleFoam;"
-        " NeoPimpleFoam(['neoPimpleFoam']).run()",
-        legacy_case,
-        env=FPE_TRAP_OFF,
-    )
-    run_python(
-        "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
-        framework_case,
-        env=FPE_TRAP_OFF,
-    )
-
-    legacy_final = _final_time_dir(legacy_case)
-    framework_final = _final_time_dir(framework_case)
+    legacy_final = _final_time_dir(legacy_case.path)
+    framework_final = _final_time_dir(framework_case.path)
     assert legacy_final.name == framework_final.name, (
         f"solvers wrote different final times: {legacy_final.name} vs {framework_final.name}"
     )
 
     fields = ("p", "U")
-    legacy_vals = _load_internal_fields(legacy_case, legacy_final, fields)
-    framework_vals = _load_internal_fields(framework_case, framework_final, fields)
+    legacy_vals = read_internal_fields(legacy_case.path, legacy_final, list(fields))
+    framework_vals = read_internal_fields(framework_case.path, framework_final, list(fields))
 
     # Same C++ kernels, same orchestration; only the loop plumbing differs ->
     # agreement to ~machine eps on this fixed-step case.

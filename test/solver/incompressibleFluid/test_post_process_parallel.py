@@ -34,35 +34,27 @@ preset untouched, so its numbers are not these.
 
 **Skip.** ``mpirun``/``decomposePar`` are skipped when absent, the convention the
 other parallel test in this package (``test_hotRoom_telemetry.py``) already uses.
-``FOAM_SIGFPE`` is disabled inside ``_parallel_driver.py``, as in every solver
-run here.
 """
 
 from __future__ import annotations
 
 import csv
-import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
-from _helpers import run_utility
+from _helpers import run, tool
 from numpy.testing import assert_allclose
 
 from neofoam.tooling.casebuild import CaseDir, patch
 
 from .comparison_helpers import DECOMPOSE_IN_TWO
-from .solved_case import built_cavity, solve_serially
+from .solved_case import built_cavity, solve_fluid_parallel, solve_serially
 
 _HERE = Path(__file__).parent
 _CASES = _HERE / "cases"
-
-#: Shared with the other parallel tests: ``simple (2 1 1)``, two subdomains.
-_PARALLEL_DRIVER = _HERE / "_parallel_driver.py"
 
 #: See the module docstring: without this the linear solver, not the reduction,
 #: sets the difference between the two runs.
@@ -99,27 +91,8 @@ def _cavity_with_the_parallel_tables(dest: Path) -> CaseDir:
 def _run_decomposed(case: CaseDir) -> None:
     """``decomposePar`` then ``mpirun -np 2`` from the case root, as ``Allrun`` does."""
     DECOMPOSE_IN_TWO(case)
-    run_utility("decomposePar", case)
-
-    solved = subprocess.run(
-        ["mpirun", "-np", "2", sys.executable, str(_PARALLEL_DRIVER)],
-        cwd=case.path,
-        capture_output=True,
-        text=True,
-        # Bounded: a rank-local reduction shows up as a deadlock (one rank
-        # inside a collective the other never enters), which would otherwise
-        # hang the suite.
-        timeout=300,
-        # The environment is inherited as-is, deliberately: forcing
-        # ``PYTHONPATH=src`` would shadow the installed package with the source
-        # tree, where ``neofoam_bindings`` is not built — and the tables this test
-        # asserts on are computed by those kernels.
-        env={**os.environ},
-    )
-    assert solved.returncode == 0, (
-        f"the decomposed run failed:\nstdout:\n{solved.stdout[-4000:]}\n"
-        f"stderr:\n{solved.stderr[-4000:]}"
-    )
+    run(case, tool("decomposePar"))
+    run(case, solve_fluid_parallel, np=2, timeout=300)
 
 
 def _table(case: CaseDir, name: str) -> tuple[list[str], "np.ndarray[Any, Any]"]:

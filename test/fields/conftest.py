@@ -12,10 +12,11 @@ checked-in files) while giving each test a writable case.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
+
+from neofoam.tooling.casebuild import copy, empty
 
 HOT_ROOM_FIXTURE = Path(__file__).parent / "cases" / "hotRoom" / "0.orig"
 
@@ -23,8 +24,4 @@ HOT_ROOM_FIXTURE = Path(__file__).parent / "cases" / "hotRoom" / "0.orig"
 @pytest.fixture
 def staged_hot_room(tmp_path: Path) -> Path:
     """Copy ``hotRoom/0.orig/*`` into ``tmp_path/case/0/`` and return the case dir."""
-    case = tmp_path / "case"
-    (case / "0").mkdir(parents=True)
-    for f in HOT_ROOM_FIXTURE.iterdir():
-        shutil.copy(f, case / "0" / f.name)
-    return case
+    return (empty() | copy(HOT_ROOM_FIXTURE, "0")).build_at(tmp_path / "case").path

@@ -11,10 +11,10 @@ the mesh motion. This module pins those consequences on a case where every
 number is derivable by hand.
 
 **Case.** ``cases/moving_four_cell_channel`` — a duct of four unit cells along x with a uniform
-``(1 0 0)`` inflow and ``slip`` side walls, whose ``constant/dynamicMeshDict``
-slides the whole mesh along x at a constant ``0.25 m/s`` (``linearMotion``, i.e.
-displacement ``velocity*t`` exactly). The static twin is the same case with only
-that dictionary deleted, which is the sole thing that may switch mesh motion on.
+``(1 0 0)`` inflow and ``slip`` side walls (:data:`_DUCT`). The ``constant/dynamicMeshDict``
+of :data:`_SLIDING` slides the whole mesh along x at a constant ``0.25 m/s``
+(``linearMotion``, i.e. displacement ``velocity*t`` exactly). The static twin is the same
+case without that dictionary, which is the sole thing that may switch mesh motion on.
 
 The solution stays the uniform ``(1 0 0)`` it starts from — a uniform field with
 consistent boundary conditions leaves every term of the momentum equation zero —
@@ -35,27 +35,28 @@ Each test below states the moving expectation *and* the static control, because
 the static twin is what makes the moving number attributable to mesh motion:
 the two cases differ in the ``dynamicMeshDict`` alone, so a claim like "the flux
 is relative" is only meaningful next to "and absolute without it".
-
-The run needs a whole time loop and goes through ``_dynamic_mesh_worker.py``.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Optional
 
 import numpy as np
 import pytest
-from _helpers import run_worker
+from _helpers import run
 from _templates.control import CONTROL
 from _templates.turbulence import LAMINAR
 
 from neofoam.fields.bc import SlipBC
+from neofoam.solver.incompressibleFluid.incompressibleFluid import run as solve_fluid
 from neofoam.tooling.casebuild import (
-    CaseDir,
     Patch,
     block_mesh,
     box,
     configs,
+    empty,
     field,
     from_template,
     write,
@@ -78,8 +79,8 @@ _MOVING_ROW = box(
     },
 )
 
-#: The moving duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
-_CASE = (
+#: The static duct: its own dictionaries, and the four-cell channel's ``0/`` with slip walls.
+_DUCT = (
     from_template(_HERE / "cases" / "moving_four_cell_channel")
     | write(
         "system/controlDict",
@@ -98,11 +99,24 @@ _CASE = (
     | FOUR_CELL_CHANNEL_FIELDS
     | field("U", bc={"walls": SlipBC()})
     | field("p", bc={"walls": SlipBC()})
+    | block_mesh(_MOVING_ROW)
 )
-_WORKER = _HERE / "_dynamic_mesh_worker.py"
 
 #: ``constant/dynamicMeshDict``: ``linearMotion`` at 0.25 m/s along x.
 _MESH_VELOCITY_X = 0.25
+
+#: The whole mesh slides along x. ``linearMotion`` displaces by ``velocity*t`` exactly, so
+#: the volume every face sweeps per time step is exactly ``area*velocity``, which makes the
+#: mesh flux a number the tests can state.
+_SLIDING = empty() | write(
+    "constant/dynamicMeshDict",
+    {
+        "dynamicFvMesh": "dynamicMotionSolverFvMesh",
+        "motionSolver": "solidBody",
+        "solidBodyMotionFunction": "linearMotion",
+        "linearMotionCoeffs": {"velocity": f"({_MESH_VELOCITY_X} 0 0)"},
+    },
+)
 
 #: ``system/controlDict``: the run ends at t = 1 s.
 _END_TIME = 1.0
@@ -113,130 +127,120 @@ _FLOW_VELOCITY_X = 1.0
 #: Undisplaced cell-centre x of the four unit cells (:data:`_MOVING_ROW`).
 _CENTRES_X0 = np.array([0.5, 1.5, 2.5, 3.5])
 
+#: The faces between the four cells.
+_INTERNAL_FACES = 3
+
 #: A few ulp on O(1) fluxes; see the module docstring.
 _ATOL = 1e-12
 
 
-def _run(case: Path) -> dict:
-    block_mesh(_MOVING_ROW)(CaseDir(case))
-    return run_worker(_WORKER, case)
+@dataclass(frozen=True)
+class Duct:
+    """The duct at the end of the run: its mesh, the flux and the face velocity ``Uf``."""
+
+    mesh_type: str
+    dynamic: bool
+    moving: bool
+    controls: dict[str, Any]
+    cell_centres: np.ndarray
+    phi: np.ndarray
+    Uf: Optional[np.ndarray]
 
 
-@pytest.fixture(scope="module")
-def moving_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    """The moving duct, run to its end time."""
-    case = _CASE.build_at(tmp_path_factory.mktemp("moving_four_cell_channel") / "case").path
-    return _run(case)
-
-
-@pytest.fixture(scope="module")
-def static_four_cell_channel(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    """The same duct with only ``constant/dynamicMeshDict`` removed."""
-    case = _CASE.build_at(tmp_path_factory.mktemp("staticFourCellChannel") / "case").path
-    (case / "constant" / "dynamicMeshDict").unlink()
-    return _run(case)
+def solve() -> Duct:
+    """Run the solver to the end time."""
+    ctx = solve_fluid(["incompressibleFluid"])
+    mesh, Uf = ctx.mesh, ctx.models["Uf"]
+    return Duct(
+        mesh_type=type(mesh).__name__,
+        dynamic=mesh.dynamic(),
+        moving=mesh.moving(),
+        controls=ctx.models["dynamic_mesh_controls"].model_dump(),
+        cell_centres=np.asarray(mesh.C().internalField()).copy(),
+        phi=np.asarray(ctx.fields["phi"].internalField()).copy(),
+        Uf=None if Uf is None else np.asarray(Uf.internalField()).copy(),
+    )
 
 
 # --- mesh selection --------------------------------------------------------
 
 
-def test_only_a_case_with_a_dynamicMeshDict_gets_a_motion_solver(
-    moving_four_cell_channel: dict, static_four_cell_channel: dict
-) -> None:
-    assert (moving_four_cell_channel["mesh_type"], moving_four_cell_channel["dynamic"]) == (
-        "dynamicFvMesh",
-        True,
-    )
-    assert (static_four_cell_channel["mesh_type"], static_four_cell_channel["dynamic"]) == (
-        "fvMesh",
-        False,
-    )
+def test_only_a_case_with_a_dynamicMeshDict_gets_a_motion_solver(tmp_path: Path) -> None:
+    moving_case = (_DUCT | _SLIDING).build_at(tmp_path / "moving")
+    static_case = _DUCT.build_at(tmp_path / "static")
+
+    moving = run(moving_case, solve)
+    static = run(static_case, solve)
+
+    assert (moving.mesh_type, moving.dynamic) == ("dynamicFvMesh", True)
+    assert (static.mesh_type, static.dynamic) == ("fvMesh", False)
 
 
 # --- Uf (createUfIfPresent.H) ---------------------------------------------
 
 
-def test_the_face_velocity_is_built_only_on_a_dynamic_mesh(
-    moving_four_cell_channel: dict, static_four_cell_channel: dict
-) -> None:
-    faces = np.asarray(moving_four_cell_channel["Uf"])
-    np.testing.assert_allclose(
-        faces,
-        np.tile([_FLOW_VELOCITY_X, 0.0, 0.0], (len(faces), 1)),
-        rtol=0,
-        atol=_ATOL,
-        err_msg="moving_four_cell_channel: Uf is not the face velocity fvc::correctUf should leave",
-    )
-    assert static_four_cell_channel["Uf"] is None
+def test_the_face_velocity_is_built_only_on_a_dynamic_mesh(tmp_path: Path) -> None:
+    moving_case = (_DUCT | _SLIDING).build_at(tmp_path / "moving")
+    static_case = _DUCT.build_at(tmp_path / "static")
+
+    moving = run(moving_case, solve)
+    static = run(static_case, solve)
+
+    assert moving.Uf is not None
+    inflow = np.tile([_FLOW_VELOCITY_X, 0.0, 0.0], (_INTERNAL_FACES, 1))
+    assert moving.Uf == pytest.approx(inflow, rel=0, abs=_ATOL)
+    assert static.Uf is None
 
 
 # --- createDyMControls.H defaults -----------------------------------------
 
 
-def test_correct_phi_defaults_to_the_meshs_dynamic_flag(
-    moving_four_cell_channel: dict, static_four_cell_channel: dict
-) -> None:
+def test_correct_phi_defaults_to_the_meshs_dynamic_flag(tmp_path: Path) -> None:
+    moving_case = (_DUCT | _SLIDING).build_at(tmp_path / "moving")
+    static_case = _DUCT.build_at(tmp_path / "static")
+
+    moving = run(moving_case, solve)
+    static = run(static_case, solve)
+
     # `correctPhi` defaults to mesh.dynamic(), the other two to False.
-    assert moving_four_cell_channel["dynamic_mesh_controls"] == {
-        "correctPhi": True,
-        "checkMeshCourantNo": False,
-        "moveMeshOuterCorrectors": False,
-    }
-    assert static_four_cell_channel["dynamic_mesh_controls"] == {
-        "correctPhi": False,
-        "checkMeshCourantNo": False,
-        "moveMeshOuterCorrectors": False,
-    }
+    off = {"checkMeshCourantNo": False, "moveMeshOuterCorrectors": False}
+    assert moving.controls == {"correctPhi": True, **off}
+    assert static.controls == {"correctPhi": False, **off}
 
 
 # --- mesh.update() in the time loop ---------------------------------------
 
 
-def test_the_time_loop_moves_only_the_dynamic_mesh(
-    moving_four_cell_channel: dict, static_four_cell_channel: dict
-) -> None:
+def test_the_time_loop_moves_only_the_dynamic_mesh(tmp_path: Path) -> None:
+    moving_case = (_DUCT | _SLIDING).build_at(tmp_path / "moving")
+    static_case = _DUCT.build_at(tmp_path / "static")
+
+    moving = run(moving_case, solve)
+    static = run(static_case, solve)
+
     # Without the mesh-motion step the points never change and polyMesh::moving()
     # stays False; with it the duct has slid velocity*endTime downstream.
-    assert moving_four_cell_channel["moving"] is True
-    np.testing.assert_allclose(
-        np.asarray(moving_four_cell_channel["cell_centres"])[:, 0],
-        _CENTRES_X0 + _MESH_VELOCITY_X * _END_TIME,
-        rtol=0,
-        atol=_ATOL,
-        err_msg="moving_four_cell_channel: cell centres are not at the end-of-run mesh offset",
-    )
-
-    assert static_four_cell_channel["moving"] is False
-    np.testing.assert_allclose(
-        np.asarray(static_four_cell_channel["cell_centres"])[:, 0],
-        _CENTRES_X0,
-        rtol=0,
-        atol=_ATOL,
-        err_msg="staticFourCellChannel: the cell centres moved on a case with no dynamicMeshDict",
-    )
+    slid = _CENTRES_X0 + _MESH_VELOCITY_X * _END_TIME
+    assert moving.moving is True
+    assert moving.cell_centres[:, 0] == pytest.approx(slid, rel=0, abs=_ATOL)
+    assert static.moving is False
+    assert static.cell_centres[:, 0] == pytest.approx(_CENTRES_X0, rel=0, abs=_ATOL)
 
 
 # --- the flux the solver carries (fvc::makeRelative) -----------------------
 
 
-def test_the_flux_is_relative_to_the_mesh_motion(
-    moving_four_cell_channel: dict, static_four_cell_channel: dict
-) -> None:
-    # Unit faces: the absolute flux is the flow velocity and the mesh flux is the
-    # mesh velocity, so what pEqn.H hands on is their difference. A run that moved
-    # the mesh but skipped makeRelative would read 1.0 here — which is exactly the
-    # static twin's value.
-    np.testing.assert_allclose(
-        np.asarray(moving_four_cell_channel["phi"]),
-        _FLOW_VELOCITY_X - _MESH_VELOCITY_X,
-        rtol=0,
-        atol=_ATOL,
-        err_msg="moving_four_cell_channel: phi is not the flux relative to the mesh motion",
-    )
-    np.testing.assert_allclose(
-        np.asarray(static_four_cell_channel["phi"]),
-        _FLOW_VELOCITY_X,
-        rtol=0,
-        atol=_ATOL,
-        err_msg="staticFourCellChannel: the mesh-motion terms perturbed a static case",
-    )
+def test_the_flux_is_relative_to_the_mesh_motion(tmp_path: Path) -> None:
+    moving_case = (_DUCT | _SLIDING).build_at(tmp_path / "moving")
+    static_case = _DUCT.build_at(tmp_path / "static")
+
+    moving = run(moving_case, solve)
+    static = run(static_case, solve)
+
+    # Unit faces: the absolute flux is the flow velocity and the mesh flux is the mesh
+    # velocity, so what pEqn.H hands on is their difference. A run that moved the mesh but
+    # skipped makeRelative would read 1.0 here, which is the static twin's value.
+    relative = np.full(_INTERNAL_FACES, _FLOW_VELOCITY_X - _MESH_VELOCITY_X)
+    absolute = np.full(_INTERNAL_FACES, _FLOW_VELOCITY_X)
+    assert moving.phi == pytest.approx(relative, rel=0, abs=_ATOL)
+    assert static.phi == pytest.approx(absolute, rel=0, abs=_ATOL)

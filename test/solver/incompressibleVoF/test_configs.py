@@ -15,7 +15,6 @@ serialize logic is additionally exercised by direct model construction
 the two directions is observable by reading a single on-disk file.
 """
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -28,6 +27,7 @@ from neofoam.solver.incompressibleVoF.configs import (
     TurbulencePropertiesConfig,
     _fmt_component,
 )
+from neofoam.tooling.casebuild import CaseDir, copy
 
 _TUTORIAL = Path(__file__).parents[3] / "tutorials" / "damBreak"
 
@@ -35,7 +35,7 @@ _TUTORIAL = Path(__file__).parents[3] / "tutorials" / "damBreak"
 @pytest.fixture
 def damBreak(tmp_path: Path) -> Path:
     """A private copy of the real damBreak case files (never mutate checked-in)."""
-    shutil.copytree(_TUTORIAL, tmp_path, dirs_exist_ok=True)
+    copy(_TUTORIAL, ".")(CaseDir(tmp_path))
     return tmp_path
 
 

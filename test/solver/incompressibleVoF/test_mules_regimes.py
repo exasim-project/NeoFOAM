@@ -44,7 +44,7 @@ sub-cycle weighting act through the accumulated ``alphaPhi10``/``rhoPhi``, which
 only separate once the interface has moved — and ``alphaApplyPrevCorr`` has no
 cached correction to apply at all until the second pass.
 
-Both solvers run in processes of their own (``run_solver``).
+Both solvers run in separate processes and case directories.
 """
 
 from __future__ import annotations
@@ -54,7 +54,8 @@ from typing import Mapping, Union
 
 import numpy as np
 import pytest
-from _helpers import Run, run_solver
+from _helpers import Run, run, solver
+from _solver_cases import solve_vof_case
 
 from ..incompressibleFluid.comparison_helpers import assert_fields_match
 from .dam_break import DAM_BREAK, LIMITS, alpha_controls, assert_water_volume_conserved
@@ -88,10 +89,11 @@ def regime_run(
 ) -> RegimeRun:
     """Run one regime with both solvers, once, for all assertions below."""
     controls: AlphaControls = request.param
-    case = (DAM_BREAK | alpha_controls(**controls)).build_at(
-        tmp_path_factory.mktemp("mulesRegime") / "damBreak"
-    )
-    return RegimeRun(controls, run_solver("incompressibleVoF", case), run_solver("interFoam", case))
+    pipeline = DAM_BREAK | alpha_controls(**controls)
+    root = tmp_path_factory.mktemp("mulesRegime")
+    case = pipeline.build_at(root / "python")
+    native = pipeline.build_at(root / "openfoam")
+    return RegimeRun(controls, run(case, solve_vof_case), run(native, solver("interFoam")))
 
 
 def test_mules_regime_matches_native_interFoam(regime_run: RegimeRun) -> None:

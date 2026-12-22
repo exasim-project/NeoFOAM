@@ -14,8 +14,7 @@ that the number in the CSV is the volume integral of the field as it was written
 cavity ``test_cavity_run.py`` runs: 20x20x1 uniform cells in a 0.1 m box, so
 every cell carries the same volume. Three steps of 0.005 s with
 ``writeInterval 1`` so the last time directory and the last CSV row describe the
-same state. NeoN/Kokkos keep per-process global state, so the solver runs in a fresh
-interpreter.
+same state.
 
 **Tolerance.** The reference value is recomputed from the *written* time
 directory, so its error budget is the ASCII round-trip of those files — the case
@@ -29,15 +28,14 @@ the graph step reads faked down to their spec name and op names — case-free.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import numpy as np
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run as run_case
+from _solver_cases import solve_neon_case
 
 from neofoam.framework.context import Context
 from neofoam.framework.model import ModelRuntime
@@ -45,8 +43,7 @@ from neofoam.framework.operations import Operation, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleFluidNeoN import config_classes
 from neofoam.solver.incompressibleFluidNeoN.incompressibleFluidNeoN import execution_graph
-from neofoam.tooling.casebuild import CaseDir, block_mesh, patch
-from solver.incompressibleFluid.solved_case import read_table
+from neofoam.tooling.casebuild import block_mesh, copy, patch
 
 _CASES = Path(__file__).parent / "cases"
 
@@ -61,62 +58,44 @@ _END_TIME = 0.015
 _RTOL = 1e-10
 
 
-def _overlay(source: Path) -> Any:
-    """Copy a checked-in declaration directory over the built case."""
-
-    def step(case: CaseDir) -> None:
-        shutil.copytree(source, case.path, dirs_exist_ok=True)
-
-    return step
-
-
-@pytest.fixture(scope="module")
-def cavity_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
-    """The NeoN cavity solved for three steps with ``cases/postprocess_yaml`` on it."""
-    case = (
-        CASES["setup_pimple"]
-        | patch("system/controlDict", endTime=_END_TIME, writeInterval=1)
-        | _overlay(_CASES / "postprocess_yaml")
-        | block_mesh()
-    ).build_at(tmp_path_factory.mktemp("postprocess") / "cavity")
-
-    run_python(
-        "from neofoam.solver.incompressibleFluidNeoN import run; run(['incompressibleFluidNeoN'])",
-        case,
-        env=FPE_TRAP_OFF,
-    )
-    return case
+#: The cavity solved for three steps, declaring the tables ``volume_p`` and ``volume_mag_U``.
+_CAVITY = (
+    CASES["setup_pimple"]
+    | patch("system/controlDict", endTime=_END_TIME, writeInterval=1)
+    | copy(_CASES / "postprocess_yaml", ".")
+    | block_mesh()
+)
 
 
-def test_a_declared_table_gets_one_row_per_time_step(cavity_with_tables: CaseDir) -> None:
-    header, rows = read_table(cavity_with_tables, "volume_p")
+def test_a_declared_table_gets_one_row_per_time_step(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
 
-    assert header == ["time", "volume_p"]
-    assert [float(row[0]) for row in rows] == pytest.approx([0.005, 0.01, 0.015])
+    neon = run_case(case, solve_neon_case)
 
-
-def test_the_scalar_row_is_the_volume_integral_of_p_as_written(
-    cavity_with_tables: CaseDir,
-) -> None:
-    written_p = cavity_with_tables.read_field("p", time=str(_END_TIME))
-
-    _, rows = read_table(cavity_with_tables, "volume_p")
-
-    assert float(rows[-1][1]) == pytest.approx(float(written_p.sum()) * _CELL_VOLUME, rel=_RTOL), (
-        "volume_p at the last step is not the volume integral of the written p"
-    )
+    table = neon.table("volume_p")
+    assert list(table) == ["time", "volume_p"]
+    assert table["time"] == pytest.approx(np.array([0.005, 0.01, 0.015]))
 
 
-def test_the_vector_row_is_the_volume_integral_of_mag_U_as_written(
-    cavity_with_tables: CaseDir,
-) -> None:
-    written_u = cavity_with_tables.read_field("U", time=str(_END_TIME))
+def test_the_scalar_row_is_the_volume_integral_of_p_as_written(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
 
-    _, rows = read_table(cavity_with_tables, "volume_mag_U")
+    neon = run_case(case, solve_neon_case)
 
-    assert float(rows[-1][1]) == pytest.approx(
-        float(np.linalg.norm(written_u, axis=1).sum()) * _CELL_VOLUME, rel=_RTOL
-    ), "volume_mag_U at the last step is not the volume integral of the written |U|"
+    assert neon.time == _END_TIME
+    volume_integral = neon.p.sum() * _CELL_VOLUME
+    assert neon.table("volume_p")["volume_p"][-1] == pytest.approx(volume_integral, rel=_RTOL)
+
+
+def test_the_vector_row_is_the_volume_integral_of_mag_U_as_written(tmp_path: Path) -> None:
+    case = _CAVITY.build_at(tmp_path / "cavity")
+
+    neon = run_case(case, solve_neon_case)
+
+    assert neon.time == _END_TIME
+    volume_integral = np.linalg.norm(neon.U, axis=1).sum() * _CELL_VOLUME
+    last = neon.table("volume_mag_U")["volume_mag_U"][-1]
+    assert last == pytest.approx(volume_integral, rel=_RTOL)
 
 
 def test_post_process_config_is_part_of_the_solver_schema() -> None:

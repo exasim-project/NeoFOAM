@@ -31,8 +31,8 @@ Three properties of the case make it discriminating where a stock walled box is 
   conservative. Seeding a ``U`` whose interpolated flux is *not* conservative
   would measure that omission instead of the wall functions.
 
-The case is meshed and seeded while it is built; the roles run as subprocesses of
-:mod:`_parity_worker` and hand their fields over as ``.npy`` — see that module.
+The case is meshed and seeded while it is built; each backend takes its step in a process
+of its own (see :mod:`_correct`).
 """
 
 from __future__ import annotations
@@ -41,11 +41,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_python
+from _helpers import run
 
-from turbulence._parity_case import PARITY_WORKER, wall_function_case
+from turbulence._correct import assert_same_fields, correct_neon, correct_openfoam
+from turbulence._parity_case import wall_function_case
 
-#: ``(model, fields it owns, agreement bound as a fraction of the field's peak)``.
+#: ``(model, agreement bound as a fraction of the field's peak)``.
 #: Both models use ``kqRWallFunction`` for ``k`` and ``nutkWallFunction`` for
 #: ``nut``; they differ in the second transport unknown and hence in the wall
 #: function (``epsilonWallFunction`` vs ``omegaWallFunction``) and the matrix pin
@@ -62,8 +63,8 @@ from turbulence._parity_case import PARITY_WORKER, wall_function_case
 #: Each bound is ~25x its measured value, and both are orders below every
 #: wall-treatment bug this class of test has caught (all >= 1e-3).
 CASES = [
-    ("kEpsilon", ("nut", "k", "epsilon"), 1e-12),
-    ("kOmegaSST", ("nut", "k", "omega"), 1e-6),
+    ("kEpsilon", 1e-12),
+    ("kOmegaSST", 1e-6),
 ]
 
 
@@ -83,33 +84,14 @@ WALL_CELLS = np.array(
 )
 
 
-@pytest.mark.parametrize(("model", "fields", "bound"), CASES, ids=[c[0] for c in CASES])
+@pytest.mark.parametrize(("model", "bound"), CASES)
 def test_wall_cells_match_pybfoam_after_one_correct(
-    model: str, fields: tuple[str, ...], bound: float, tmp_path: Path
+    model: str, bound: float, tmp_path: Path
 ) -> None:
-    """One ``correct`` step leaves the NeoN wall cells equal to pybFoam's."""
-    case = wall_function_case(model).build_at(tmp_path / "case").path
+    case = wall_function_case(model).build_at(tmp_path / "case")
 
-    # pybFoam wall functions
-    run_python(PARITY_WORKER, case, "reference")
-    # the NeoN closure's wall functions
-    run_python(PARITY_WORKER, case, "subject")
+    neon = run(case, correct_neon)
+    openfoam = run(case, correct_openfoam)
 
-    for name in fields:
-        reference = np.load(case / f"reference_{name}.npy")
-        result = np.load(case / f"subject_{name}.npy")
-        peak = float(np.max(np.abs(reference))) or 1.0
-        np.testing.assert_allclose(
-            result[WALL_CELLS],
-            reference[WALL_CELLS],
-            rtol=0.0,
-            atol=bound * peak,
-            err_msg=f"{model}: {name} differs in the wall cells after one correct step",
-        )
-        np.testing.assert_allclose(
-            result,
-            reference,
-            rtol=0.0,
-            atol=bound * peak,
-            err_msg=f"{model}: {name} differs after one correct step",
-        )
+    assert_same_fields(neon, openfoam, rel=0, peak=bound, cells=WALL_CELLS)
+    assert_same_fields(neon, openfoam, rel=0, peak=bound)

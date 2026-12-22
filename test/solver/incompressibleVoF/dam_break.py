@@ -6,7 +6,7 @@
 from pathlib import Path
 
 import numpy as np
-from _helpers import run_utility
+from _helpers import run, tool
 from _templates.control import CONTROL, run_for
 
 from neofoam.fields.bc import (
@@ -20,6 +20,7 @@ from neofoam.fields.bc import (
 from neofoam.postprocess import Box
 from neofoam.tooling.casebuild import (
     ALL_PATCHES,
+    CaseDir,
     Dim,
     Step,
     block_mesh,
@@ -126,7 +127,7 @@ def alpha_controls(**controls: object) -> Step:
 
 def assert_water_volume_conserved(case: Path, context: str = "") -> None:
     """``sum(alpha.water * V)`` stays at its start value; 1e-6 relative (measured: 2e-7)."""
-    run_utility("postProcess", case, "-func", "writeCellVolumes")
+    run(CaseDir(case), tool("postProcess", "-func", "writeCellVolumes"))
 
     volumes = []
     for time in (get_time_directories(case)[0], get_time_directories(case)[-1]):

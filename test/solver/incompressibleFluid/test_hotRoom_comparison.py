@@ -17,7 +17,9 @@ import re
 from pathlib import Path
 
 import pytest
-from _helpers import FPE_TRAP_OFF, run_solver, run_utility
+from _helpers import run as run_case
+from _helpers import solver, tool
+from _solver_cases import FLUID_SOLVERS
 from _templates.control import run_for
 
 from neofoam.tooling.casebuild import CaseDir, block_mesh, from_template
@@ -43,7 +45,7 @@ def _extract_residual_fields(log: str) -> list[str]:
 
 def _hot_room(dest: Path) -> CaseDir:
     case = HOT_ROOM.build_at(dest)
-    run_utility("setFields", case)  # setFields has no casebuild step yet
+    run_case(case, tool("setFields"))
     return case
 
 
@@ -51,7 +53,7 @@ def _hot_room(dest: Path) -> CaseDir:
 def native_output(tmp_path_factory: pytest.TempPathFactory) -> str:
     """The log of buoyantBoussinesqPimpleFoam on the hotRoom, run once for every solver."""
     case = _hot_room(tmp_path_factory.mktemp("native") / "hotRoom")
-    return run_solver("buoyantBoussinesqPimpleFoam", case).stdout
+    return run_case(case, solver("buoyantBoussinesqPimpleFoam")).log()
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
@@ -60,9 +62,7 @@ def test_hotRoom_solver_comparison(tmp_path: Path, solver: str, native_output: s
     case = _hot_room(tmp_path / "hotRoom")
     use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
 
-    # The solver builds intermediate fields whose deltas legitimately underflow on the
-    # first iteration, so its run has the floating-point trap off.
-    custom_output = run_solver(solver, case, env=FPE_TRAP_OFF).stdout
+    custom_output = run_case(case, FLUID_SOLVERS[solver]).log()
 
     custom_fields = _extract_residual_fields(custom_output)
     native_fields = _extract_residual_fields(native_output)

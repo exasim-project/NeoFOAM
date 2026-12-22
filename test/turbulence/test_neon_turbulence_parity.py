@@ -17,9 +17,9 @@ matrix and solve it to a tight linear tolerance, the two ``nut`` fields agree to
 the linear-solver tolerance rather than merely qualitatively.
 
 The case is meshed and seeded while it is built (:func:`_parity_case.parity_case`);
-the pybFoam reference and the NeoN subject each run in a fresh process (see
-:mod:`_parity_worker`). This module only orchestrates those subprocesses and compares
-the ``.npy`` arrays they emit.
+each backend takes its step in a process of its own (see :mod:`_correct`). Every field the
+closure owns is compared, not just ``nut``: a closure must publish the same set on both
+backends.
 
 Adding a model is one entry in :data:`CASES`; the body is generic.
 """
@@ -28,11 +28,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pytest
-from _helpers import run_python
+from _helpers import run
 
-from turbulence._parity_case import PARITY_WORKER, parity_case
+from turbulence._correct import (
+    assert_same_fields,
+    correct_fallback,
+    correct_neon,
+    correct_openfoam,
+)
+from turbulence._parity_case import parity_case
 
 #: Relative tolerance per cell: both backends take the same one step from the same
 #: files, so they agree to round-off.
@@ -68,71 +73,22 @@ CASES = [
 FALLBACK_CASES = ["laminar", "kEpsilon", "realizableKE"]
 
 
-@pytest.mark.parametrize("name", CASES)
-def test_neon_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
-    """After one ``correct`` step, the NeoN model's ``nut`` equals pybFoam's, cell-by-cell."""
-    case = parity_case(name).build_at(tmp_path / "case").path
+@pytest.mark.parametrize("model", CASES)
+def test_one_neon_step_matches_pybfoam(model: str, tmp_path: Path) -> None:
+    case = parity_case(model).build_at(tmp_path / "case")
 
-    # pybFoam fields → reference_<field>.npy
-    run_python(PARITY_WORKER, case, "reference")
-    # NeoN fields → subject_<field>.npy
-    run_python(PARITY_WORKER, case, "subject")
+    neon = run(case, correct_neon)
+    openfoam = run(case, correct_openfoam)
 
-    # Every field the closure owns is checked, not just the derived viscosity:
-    # ``nut`` universally, plus the transport unknowns ``k`` / ``epsilon`` when the
-    # model solves them (a closure must publish the same set on both backends).
-    compared = []
-    for field in ("nut", "k", "epsilon", "nuTilda", "omega"):
-        ref_path = case / f"reference_{field}.npy"
-        sub_path = case / f"subject_{field}.npy"
-        assert ref_path.exists() == sub_path.exists(), (
-            f"{name}: only one backend produced {field!r} "
-            f"(reference={ref_path.exists()}, subject={sub_path.exists()})"
-        )
-        if not ref_path.exists():
-            continue
-        reference = np.load(ref_path)
-        result = np.load(sub_path)
-
-        peak = float(np.max(np.abs(reference))) or 1.0
-        max_abs = float(np.max(np.abs(result - reference)))
-        print(f"[{name}] {field}: max abs diff = {max_abs:.3e} (peak = {peak:.3e})")
-        np.testing.assert_allclose(
-            result,
-            reference,
-            rtol=RTOL,
-            atol=ATOL_SCALE * peak,
-            err_msg=f"{name}: {field} differs on NeoN vs pybFoam after one correct step",
-        )
-        compared.append(field)
-
-    assert "nut" in compared, f"{name}: nut was not compared"
+    assert_same_fields(neon, openfoam, rel=RTOL, peak=ATOL_SCALE)
 
 
-@pytest.mark.parametrize("name", FALLBACK_CASES)
-def test_fallback_nut_matches_pybfoam(name: str, tmp_path: Path) -> None:
-    """The ``fallback=True`` path advances ``nut`` via the model's fallback op.
+@pytest.mark.parametrize("model", FALLBACK_CASES)
+def test_one_fallback_step_matches_pybfoam(model: str, tmp_path: Path) -> None:
+    """The fallback *is* pybFoam: equal fields prove that its operation ran the model."""
+    case = parity_case(model).build_at(tmp_path / "case")
 
-    ``select_turbulence_model(fallback=True)`` returns a ``FallbackHandle`` whose
-    scheduled op wraps the pybFoam model — so its ``nut`` equals the pybFoam
-    reference. This proves the FallbackHandle + op-dispatch wiring (the path
-    ``incompressibleFluid`` uses), including for the fallback-only ``realizableKE``,
-    which has no native NeoN closure.
-    """
-    case = parity_case(name).build_at(tmp_path / "case").path
+    fallback = run(case, correct_fallback)
+    openfoam = run(case, correct_openfoam)
 
-    # pybFoam fields → reference_nut.npy
-    run_python(PARITY_WORKER, case, "reference")
-    # fallback handle + op → subject_fb_nut.npy
-    run_python(PARITY_WORKER, case, "subject_fb")
-
-    reference = np.load(case / "reference_nut.npy")
-    result = np.load(case / "subject_fb_nut.npy")
-    peak = float(np.max(np.abs(reference))) or 1.0
-    np.testing.assert_allclose(
-        result,
-        reference,
-        rtol=RTOL,
-        atol=ATOL_SCALE * peak,
-        err_msg=f"{name}: fallback nut differs from the pybFoam reference",
-    )
+    assert_same_fields(fallback, openfoam, rel=RTOL, peak=ATOL_SCALE)

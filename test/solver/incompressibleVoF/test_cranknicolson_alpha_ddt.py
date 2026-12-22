@@ -44,7 +44,8 @@ from dataclasses import dataclass
 from typing import Mapping, Union
 
 import pytest
-from _helpers import Run, run_solver
+from _helpers import Run, run, solver
+from _solver_cases import solve_vof_case
 
 from neofoam.tooling.casebuild import patch
 
@@ -86,7 +87,7 @@ def scheme_run(
 ) -> SchemeRun:
     """Run one ddt configuration with both solvers, once."""
     ddt_schemes, pimple_controls = request.param
-    case = (
+    pipeline = (
         DAM_BREAK
         | patch(
             "system/fvSchemes", {f"ddtSchemes.{key}": value for key, value in ddt_schemes.items()}
@@ -94,12 +95,15 @@ def scheme_run(
         | patch(
             "system/fvSolution", {f"PIMPLE.{key}": value for key, value in pimple_controls.items()}
         )
-    ).build_at(tmp_path_factory.mktemp("crankNicolsonDdt") / "damBreak")
+    )
+    root = tmp_path_factory.mktemp("crankNicolsonDdt")
+    case = pipeline.build_at(root / "python")
+    native = pipeline.build_at(root / "openfoam")
     return SchemeRun(
         ddt_schemes,
         pimple_controls,
-        run_solver("incompressibleVoF", case),
-        run_solver("interFoam", case),
+        run(case, solve_vof_case),
+        run(native, solver("interFoam")),
     )
 
 

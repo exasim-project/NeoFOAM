@@ -34,18 +34,19 @@ announce themselves: ``freestream`` is OpenFOAM's ``inletOutlet`` under another 
 name, but NeoN's ``inletOutlet`` degenerates to zeroGradient without a flux context,
 so the value is pinned instead of lost.
 
-The read runs in a subprocess (see :mod:`_local_patch_types_worker`): an
-unsupported type aborts the process rather than raising in-process.
+The read runs in a subprocess because an unsupported type aborts the process.
 """
 
 from __future__ import annotations
 
-import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
+import neon._neon as nn
 import numpy as np
+import pybFoam as pyf
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python
+from _helpers import run
 from turbulence._parity_case import (
     TURBULENCE_BOX,
     TURBULENCE_SCHEMES,
@@ -53,10 +54,8 @@ from turbulence._parity_case import (
     box_mesh,
 )
 
-from neofoam.tooling.casebuild import Pipeline, Step, block_mesh, patch, write
-
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_local_patch_types_worker.py"
+from neofoam import neofoam_bindings as nfb
+from neofoam.tooling.casebuild import CaseDir, Pipeline, Step, block_mesh, patch, write
 
 #: The patches of the base's unit cube; the three of :data:`WALLS` are ``wall`` patches.
 PATCHES = ("xMin", "xMax", "yMin", "yMax", "zMin", "zMax")
@@ -257,53 +256,81 @@ CASES = [
 TOLERANCE = 1e-12
 
 
-def _run_worker(role: str, case: Path) -> subprocess.CompletedProcess[str]:
-    """Run one worker role in a fresh process."""
-    return run_python(_WORKER, case, role, check=False, env=FPE_TRAP_OFF)
+def _per_patch(runtime: nfb.RunTime, values: np.ndarray) -> dict[str, np.ndarray]:
+    """Split flat boundary values into named patches, in OpenFOAM patch order."""
+    # The boundary mesh is indexed, not iterated: pybFoam's fvBoundaryMesh.__iter__
+    # aborts the process.
+    boundary = runtime.mesh.boundary()
+    per_patch = {}
+    start = 0
+    for patch_id in range(len(boundary)):
+        patch = boundary[patch_id]
+        end = start + patch.size()
+        per_patch[str(patch.name())] = values[start:end].copy()
+        start = end
+    return per_patch
 
 
-def _read_fields(case: Path) -> subprocess.CompletedProcess[str]:
-    """Read the meshed case's fields through NeoN in a fresh process."""
-    return _run_worker("fields", case)
+@dataclass(frozen=True)
+class BoundaryValues:
+    velocity: dict[str, np.ndarray]
+    pressure: dict[str, np.ndarray]
+
+
+def read_patch_values() -> BoundaryValues:
+    nn.initialize(["neon"])
+
+    # Time borrows argList, and the adapter borrows Time.
+    arg_list = pyf.argList(["local_patch_types"])
+    neon_time = pyf.Time(arg_list)
+    runtime = nfb.create_adapter_run_time(neon_time)
+    runtime.fv_schemes_dict = nfb.map_fv_schemes(runtime.fv_schemes_dict)
+
+    velocity_field = nfb.read_vector_volume_field(runtime, "U")
+    velocity = nfb.vector_boundary_values(velocity_field)
+    pressure_field = nfb.read_scalar_volume_field(runtime, "p")
+    pressure = pressure_field.boundary_data_value()
+    return BoundaryValues(
+        _per_patch(runtime, np.asarray(velocity.copy_to_host())),
+        _per_patch(runtime, np.asarray(pressure.copy_to_host())),
+    )
 
 
 @pytest.fixture
-def staged_case(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
+def staged_case(tmp_path: Path, request: pytest.FixtureRequest) -> CaseDir:
     """The requested case, built in *tmp_path* under its name."""
     name = request.param
-    return PIPELINES[name].build_at(tmp_path / name).path
+    return PIPELINES[name].build_at(tmp_path / name)
 
 
 @pytest.mark.parametrize(
     "staged_case, expected_u, expected_p, expected_notices", CASES, indirect=["staged_case"]
 )
 def test_local_patch_types_translate_to_neon_boundary_values(
-    staged_case: Path,
+    staged_case: CaseDir,
     expected_u: dict[str, tuple[float, float, float]],
     expected_p: dict[str, float],
     expected_notices: tuple[str, ...],
 ) -> None:
     """Every patch type in the case reads and lands on its documented boundary value."""
-    result = _read_fields(staged_case)
-
-    assert result.returncode == 0, f"field read failed:\n{result.stdout}\n{result.stderr}"
-    velocity = np.load(staged_case / "U_boundary.npz")
+    values = run(staged_case, read_patch_values)
+    velocity = values.velocity
     for name, expected in expected_u.items():
         np.testing.assert_allclose(
             velocity[name],
             np.broadcast_to(expected, velocity[name].shape),
             rtol=TOLERANCE,
             atol=TOLERANCE,
-            err_msg=f"{staged_case.name}: U on patch {name}",
+            err_msg=f"{staged_case.path.name}: U on patch {name}",
         )
-    pressure = np.load(staged_case / "p_boundary.npz")
+    pressure = values.pressure
     for name, expected in expected_p.items():
         np.testing.assert_allclose(
             pressure[name],
             expected,
             rtol=TOLERANCE,
             atol=TOLERANCE,
-            err_msg=f"{staged_case.name}: p on patch {name}",
+            err_msg=f"{staged_case.path.name}: p on patch {name}",
         )
 
 
@@ -311,18 +338,16 @@ def test_local_patch_types_translate_to_neon_boundary_values(
     "staged_case, expected_u, expected_p, expected_notices", CASES, indirect=["staged_case"]
 )
 def test_approximated_patch_types_announce_the_approximation(
-    staged_case: Path,
+    staged_case: CaseDir,
     expected_u: dict[str, tuple[float, float, float]],
     expected_p: dict[str, float],
     expected_notices: tuple[str, ...],
 ) -> None:
     """Every degraded translation prints a notice naming its patch and what it dropped."""
-    result = _read_fields(staged_case)
-
-    assert result.returncode == 0, f"field read failed:\n{result.stdout}\n{result.stderr}"
-    output = result.stdout + result.stderr
+    run(staged_case, read_patch_values)
+    output = staged_case.log(read_patch_values)
     for notice in expected_notices:
-        assert notice in output, f"{staged_case.name}: missing notice {notice!r}"
+        assert notice in output, f"{staged_case.path.name}: missing notice {notice!r}"
 
 
 def test_untranslated_patch_type_still_fails_naming_the_type_and_patch(tmp_path: Path) -> None:
@@ -335,9 +360,8 @@ def test_untranslated_patch_type_still_fails_naming_the_type_and_patch(tmp_path:
     velocity = {**LOCAL_VELOCITY, "boundaryField.yMax.type": "pressureInletVelocity"}
     case = _box(velocity, LOCAL_PRESSURE).build_at(tmp_path / "untranslatedPatchType")
 
-    result = _read_fields(case.path)
+    diagnostic = "Unsupported boundary condition type 'pressureInletVelocity' on patch 'yMax'"
+    with pytest.raises(pytest.fail.Exception, match=diagnostic):
+        run(case, read_patch_values)
 
-    assert result.returncode != 0, f"read unexpectedly succeeded:\n{result.stdout}"
-    output = result.stdout + result.stderr
-    assert "Unsupported boundary condition type 'pressureInletVelocity' on patch 'yMax'" in output
-    assert "Supported types:" in output
+    assert "Supported types:" in case.log(read_patch_values)

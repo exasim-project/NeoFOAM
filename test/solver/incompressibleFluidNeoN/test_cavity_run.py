@@ -12,15 +12,21 @@ completed with finite ``p`` / ``U`` output fields.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pytest
 from _cases.cpp import CASES
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import Run, run
+from _solver_cases import solve_fluid_case, solve_neon_case
 
 from neofoam.tooling.casebuild import block_mesh, patch
-from solver.incompressibleFluid.comparison_helpers import SOLVERS
+
+SOLVERS = (
+    pytest.param(solve_fluid_case, id="incompressibleFluid"),
+    pytest.param(solve_neon_case, id="incompressibleFluidNeoN"),
+)
 
 # Short transient: fixed steps (deltaT 0.005) over 100 steps exercises the full
 # outer-PIMPLE / inner-PISO machinery while staying fast.
@@ -29,7 +35,7 @@ N_STEPS = 100  # END_TIME / deltaT
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
-def test_cavity_runs_to_finite_fields(tmp_path: Path, solver: str) -> None:
+def test_cavity_runs_to_finite_fields(tmp_path: Path, solver: Callable[[], Run]) -> None:
     """The solver completes the cavity case with finite fields."""
     case = (
         CASES["setup_pimple"]
@@ -37,10 +43,10 @@ def test_cavity_runs_to_finite_fields(tmp_path: Path, solver: str) -> None:
         | block_mesh()
     ).build_at(tmp_path / "cavity")
 
-    run = run_solver(solver, case, env=FPE_TRAP_OFF)
+    result = run(case, solver)
 
-    assert "End" in run.stdout
-    assert run.time == END_TIME
-    assert np.all(np.isfinite(run.p)), "p contains non-finite values"
-    assert np.all(np.isfinite(run.U)), "U contains non-finite values"
-    assert float(np.max(np.abs(run.U))) > 0.0, "U stayed identically zero"
+    assert "End" in result.log()
+    assert result.time == END_TIME
+    assert np.all(np.isfinite(result.p)), "p contains non-finite values"
+    assert np.all(np.isfinite(result.U)), "U contains non-finite values"
+    assert float(np.max(np.abs(result.U))) > 0.0, "U stayed identically zero"

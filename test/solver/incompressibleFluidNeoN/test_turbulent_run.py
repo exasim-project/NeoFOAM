@@ -21,7 +21,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import FPE_TRAP_OFF, run_solver
+from _helpers import run as run_case
+from _solver_cases import solve_neon_case
 from _templates import PITZ_DAILY
 
 from neofoam.tooling.casebuild import block_mesh
@@ -38,7 +39,7 @@ def test_incompressibleFluidNeoN_SA_DDES_runs(tmp_path: Path) -> None:
     """The SA-DDES turbulence path runs end-to-end and nut/nuTilda land on disk."""
     case = (PITZ_DAILY | block_mesh()).build_at(tmp_path / "sa_ddes")
 
-    neon = run_solver("incompressibleFluidNeoN", case, env=FPE_TRAP_OFF)
+    neon = run_case(case, solve_neon_case)
     nut = neon.nut
     nutilda = neon.nuTilda
 

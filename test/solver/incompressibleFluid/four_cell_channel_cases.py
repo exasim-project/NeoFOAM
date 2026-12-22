@@ -12,20 +12,13 @@ every expectation the tests assert is derivable by hand.
 A *variant* is a named ``empty() | ...`` pipeline of :mod:`neofoam.tooling.casebuild`
 steps composed onto that base with ``|`` (:func:`four_cell_channel`):
 
-* ``transient``      — the same case driven by ``pimpleFoam``/``PIMPLE`` with an
+* ``transient`` — the same case driven by ``pimpleFoam``/``PIMPLE`` with an
   ``Euler`` ddt, for the algorithm that owns its own copy of a momentum hook.
-* ``fvOptions``      — ``system/fvOptions``: a ``vectorSemiImplicitSource`` on
-  the zone (see ``test_fv_options.py``).
-* ``fvOptionsLimit`` — ``constant/fvOptions`` (the *other* location
-  ``fv::options`` searches) with a ``limitVelocity`` correction, plus the
-  stronger ``0/U`` and the momentum solve that correction needs.
-* ``mrf``            — ``constant/MRFProperties``: the zone as a rotating frame
+* ``mrf``       — ``constant/MRFProperties``: the zone as a rotating frame
   (see ``test_mrf.py``).
 
 A variant that edits base dictionaries says so as ``patch`` steps; one that
-adds a dictionary (the ``fv::options`` / MRF ones) says so as a ``write`` step,
-whose path also pins *which* of the two locations ``fv::options`` searches the
-file sits in.
+adds a dictionary (the MRF one) says so as a ``write`` step.
 
 ``cases/moving_four_cell_channel`` is deliberately *not* part of this family: it is a
 different mesh (one block, no cell zone, ``slip`` side walls) with its own
@@ -51,8 +44,6 @@ from neofoam.tooling.casebuild import (
     write,
 )
 from neofoam.viscosity.config import TransportPropertiesConfig
-
-from .._fv_options import limit, source
 
 _FOUR_CELL_CHANNEL = Path(__file__).parent / "cases" / "four_cell_channel"
 
@@ -126,18 +117,6 @@ _VARIANTS: dict[str, Pipeline] = {
             },
             remove=["SIMPLE"],
         )
-    ),
-    # A constant explicit momentum source on the ``modelZone`` cellZone (the two
-    # cells at x < 2).
-    "fvOptions": source("modelZone"),
-    "fvOptionsLimit": (
-        limit("modelZone")
-        # Well above the dictionary's ``max 1``, so every zone cell leaves the
-        # momentum solve above the limit and the clamp has something to bite on.
-        | field("U", internal=(3.0, 0.0, 0.0), bc={"inlet": FixedValueBC(value=(3.0, 0.0, 0.0))})
-        # The clamp is applied by ``fvOptions.correct(U)``, which native calls right
-        # after the momentum solve — so this case has to run that solve.
-        | patch("system/fvSolution", {"SIMPLE.momentumPredictor": True})
     ),
     # Spins the ``modelZone`` cellZone (the two cells at x < 2) about (0 0 1) through
     # the origin at omega 2 -- the frame terms UEqn.H carries as

@@ -34,11 +34,9 @@ with ``deltaT = 0.25`` the expectations ``0.5*max(sumPhi/V)*deltaT`` and
 ``0.5*(sum(sumPhi)/sum(V))*deltaT`` are exact decimals; the 1e-12 tolerance only
 covers OpenFOAM's geometric cell-volume computation.
 
-Every scenario runs in a worker subprocess. ``_alpha_courant_worker.py`` takes
-one synthetic mesh and evaluates all its scenarios in one pass;
-``_native_alpha_courant_worker.py`` takes one time directory of the interFoam
-case (the start time is itself a ``controlDict`` entry, so it cannot be varied
-within a process).
+Each synthetic mesh evaluates all its scenarios in one callable. Each written
+interFoam time uses a separate invocation because its start time is set in
+``controlDict`` before constructing ``Foam::Time``.
 
 End-to-end, the consequence of this number — the adaptive-dt sequence it drives
 — is already covered by ``test_damBreak_comparison.py``, which requires field
@@ -48,26 +46,25 @@ differing step.
 
 from __future__ import annotations
 
-import json
 import re
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pybFoam as pyf
 import pytest
-from _helpers import run_utility, run_worker
+from _helpers import run, solver, tool
 from _templates.meshes import ONE_WALL
 from numpy.testing import assert_allclose
+from pybFoam import fvc, surfaceScalarField, volScalarField, volVectorField
 
-from neofoam.tooling.casebuild import block_mesh, box, empty, from_template, write
+from neofoam.solver.incompressibleVoF.incompressibleVoF import compute_alpha_courant_number
+from neofoam.tooling.casebuild import CaseDir, block_mesh, box, empty, from_template, write
 
 from .conftest import ALPHA_COURANT_COMMON, ROW4
 
 _HERE = Path(__file__).parent
 _TUTORIAL = _HERE.parents[2] / "tutorials" / "damBreak"
-_WORKER = _HERE / "_alpha_courant_worker.py"
-_NATIVE_WORKER = _HERE / "_native_alpha_courant_worker.py"
 
 # Uniform U = (1 0 0) on the row4 mesh: |phi| = 1 on every x-face, 0 elsewhere.
 _UNIT_X = [1.0, 0.0, 0.0]
@@ -151,19 +148,43 @@ def _stage(mesh: str, dest: Path) -> Path:
     return pipeline.build_at(dest).path
 
 
+def sample_alpha_courant(*, scenarios: dict[str, Any]) -> dict[str, list[float]]:
+    """Evaluate every scenario on this case's mesh; keep the frame alive."""
+    arg_list = pyf.argList(["alphaCourant"])
+    runtime = pyf.Time(arg_list)
+    mesh = pyf.fvMesh(runtime)
+
+    u = volVectorField.read_field(mesh, "U")
+    phi = pyf.createPhi(u)
+    alpha1 = volScalarField.read_field(mesh, "alpha.water")
+    n_cells = np.asarray(alpha1.internalField()).shape[0]
+
+    results: dict[str, list[float]] = {}
+    for name, spec in scenarios.items():
+        u_view = np.asarray(u.internalField())
+        u_view[:] = np.tile(np.asarray(spec["U"], dtype=float), (n_cells, 1))
+        u.correctBoundaryConditions()
+        phi.assign(fvc.flux(u))
+
+        alpha_view = np.asarray(alpha1.internalField())
+        alpha_view[:] = np.asarray(spec["alpha"], dtype=float)
+        alpha1.correctBoundaryConditions()
+
+        results[name] = list(compute_alpha_courant_number(phi, alpha1))
+    return results
+
+
 def _evaluate(mesh: str, scenarios: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
-    """Run every scenario of ``mesh`` in one worker process; return its results."""
+    """Run every scenario of ``mesh`` in one process; return its results."""
     case = _stage(mesh, tmp_path / "case")
-    request = case / "request.json"
-    request.write_text(json.dumps({"scenarios": scenarios}))
-    return run_worker(_WORKER, case, str(request))
+    return run(CaseDir(case), sample_alpha_courant, scenarios=scenarios)
 
 
 def _run_interfoam(case: Path) -> Path:
     """Stage the damBreak tutorial with our controlDict and run it natively."""
-    (from_template(_TUTORIAL) | _INTERFOAM_CONTROL | block_mesh()).build_at(case)
-    for tool in ("setFields", "interFoam"):
-        (case / f"log.{tool}").write_text(run_utility(tool, case))
+    built = (from_template(_TUTORIAL) | _INTERFOAM_CONTROL | block_mesh()).build_at(case)
+    run(built, tool("setFields"))
+    run(built, solver("interFoam"))
     return case
 
 
@@ -185,21 +206,36 @@ def _parse_interface_courant(log: str) -> dict[str, list[float]]:
     return printed
 
 
+def _open_at(case_dir: Path, time_name: str) -> tuple[pyf.argList, pyf.Time]:
+    """Point ``system/controlDict`` at ``time_name`` and construct the Time."""
+    control_dict_path = case_dir / "system" / "controlDict"
+    control_dict = pyf.dictionary.read(str(control_dict_path))
+    control_dict.set("startFrom", "startTime")
+    control_dict.set("startTime", float(time_name))
+    control_dict.write(str(control_dict_path))
+
+    arg_list = pyf.argList(["nativeAlphaCourant"])
+    runtime = pyf.Time(arg_list)
+    assert runtime.timeName() == time_name, f"opened {runtime.timeName()!r}, expected {time_name!r}"
+    return arg_list, runtime
+
+
+def sample_native_alpha_courant(*, time_name: str, delta_t: float) -> list[float]:
+    """Return ``[alphaCoNum, meanAlphaCo]`` for the state written at ``time_name``."""
+    _arg_list, runtime = _open_at(Path.cwd(), time_name)
+    mesh = pyf.fvMesh(runtime)
+
+    alpha1 = volScalarField.read_field(mesh, "alpha.water")
+    phi = surfaceScalarField.read_field(mesh, "phi")
+    runtime.setDeltaT(delta_t)
+
+    return list(compute_alpha_courant_number(phi, alpha1))
+
+
 def _evaluate_native(case: Path, time_name: str) -> list[float]:
-    """Run ``compute_alpha_courant_number`` on one written time of ``case``."""
-    subprocess.run(
-        [
-            sys.executable,
-            str(_NATIVE_WORKER),
-            str(case),
-            time_name,
-            str(NATIVE_DELTA_T),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
+    return run(
+        CaseDir(case), sample_native_alpha_courant, time_name=time_name, delta_t=NATIVE_DELTA_T
     )
-    return list(json.loads((case / f"alphaCo.{time_name}.json").read_text()))
 
 
 @pytest.fixture(scope="module")
@@ -218,7 +254,7 @@ def interfoam(
 ) -> dict[str, tuple[list[float], list[float]]]:
     """Per written time: what interFoam printed, and what Python computes."""
     case = _run_interfoam(tmp_path_factory.mktemp("interFoam") / "case")
-    printed = _parse_interface_courant((case / "log.interFoam").read_text())
+    printed = _parse_interface_courant(CaseDir(case).log("interFoam"))
     return {t: (printed[t], _evaluate_native(case, t)) for t in NATIVE_TIMES}
 
 

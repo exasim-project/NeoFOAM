@@ -36,10 +36,6 @@ that is genuinely changing.
 The cell volume is a pre-written literal: a unit box cut into 4x4x1 cells, so
 every cell holds exactly 1/16.
 
-**Subprocess per run.** The solver runs in a fresh interpreter (``_helpers.run_python``)
-with OpenFOAM's floating-point trap on.
-The reference read of ``alpha.water`` goes through ``CaseDir.read_field``.
-
 **Placement.** That ``post_process`` is stepped *after* ``write_output`` is what
 the CSV rows mean, and a solved case cannot show it (nothing mutates the fields
 between the two). It is asserted on the built graph instead, case-free, with the
@@ -50,19 +46,18 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Optional
 
+import numpy as np
 import pytest
-from _helpers import run_python
-from numpy.testing import assert_allclose
+from _helpers import run
+from _solver_cases import solve_vof_case
 
 from neofoam.framework.context import Context
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleVoF.incompressibleVoF import execution_graph
-from neofoam.tooling.casebuild import CaseDir, copy, patch
+from neofoam.tooling.casebuild import copy, patch
 
-from ..incompressibleFluid.solved_case import read_table
 from .conftest import DAM_BREAK_BOX
 
 _CASES = Path(__file__).parent / "cases"
@@ -83,72 +78,50 @@ _CONSERVATION_RTOL = 1e-7
 #: See the module docstring: ASCII round-trip of ``writePrecision 17``.
 _READBACK_RTOL = 1e-12
 
-_SOLVER_DRIVER = """
-from neofoam.solver.incompressibleVoF import run
-run(["incompressibleVoF"])
-"""
+#: The water column, which collapses for five steps.
+_COLLAPSE = DAM_BREAK_BOX | patch("system/controlDict", endTime=_END_TIME, deltaT=_DELTA_T)
+
+#: Declares the ``water_volume`` table.
+_WATER_VOLUME = copy(_CASES / "postprocess_yaml", ".")
 
 
-def solved_box(dest: Path, *, declarations_dir: Optional[Path] = None) -> CaseDir:
-    """Build :data:`DAM_BREAK_BOX` at *dest*, copy *declarations_dir* in, solve it.
+def test_a_declared_table_gets_one_row_per_time_step(tmp_path: Path) -> None:
+    case = (_COLLAPSE | _WATER_VOLUME).build_at(tmp_path / "damBreakBox")
 
-    Pass the directory holding the case's ``system/postProcess.yaml`` as
-    *declarations_dir*, or leave it out for a case that declares no table.
-    """
-    pipeline = DAM_BREAK_BOX
-    if declarations_dir is not None:
-        pipeline = pipeline | copy(declarations_dir, ".")
-    pipeline = pipeline | patch("system/controlDict", endTime=_END_TIME, deltaT=_DELTA_T)
-    case = pipeline.build_at(dest)
+    solved = run(case, solve_vof_case)
 
-    run_python(_SOLVER_DRIVER, case)
-    return case
+    table = solved.table("water_volume")
+    assert list(table) == ["time", "water_volume"]
+    assert table["time"] == pytest.approx(np.array([0.005, 0.010, 0.015, 0.020, 0.025]))
 
 
-@pytest.fixture(scope="module")
-def box_with_a_table(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
-    """The collapsing water column solved for five steps, with one table on it."""
-    dest = tmp_path_factory.mktemp("postprocess_yaml") / "damBreakBox"
-    return solved_box(dest, declarations_dir=_CASES / "postprocess_yaml")
+def test_the_water_volume_is_conserved_over_the_run(tmp_path: Path) -> None:
+    case = (_COLLAPSE | _WATER_VOLUME).build_at(tmp_path / "damBreakBox")
+
+    solved = run(case, solve_vof_case)
+
+    volume = solved.table("water_volume")["water_volume"]
+    conserved = np.full(5, _INITIAL_WATER_VOLUME)
+    assert volume == pytest.approx(conserved, rel=_CONSERVATION_RTOL, abs=0)
 
 
-def test_a_declared_table_gets_one_row_per_time_step(box_with_a_table: CaseDir) -> None:
-    header, rows = read_table(box_with_a_table, "water_volume")
+def test_the_last_row_is_the_volume_integral_of_the_field_as_written(tmp_path: Path) -> None:
+    case = (_COLLAPSE | _WATER_VOLUME).build_at(tmp_path / "damBreakBox")
 
-    assert header == ["time", "water_volume"]
-    assert [float(row[0]) for row in rows] == pytest.approx([0.005, 0.010, 0.015, 0.020, 0.025])
+    solved = run(case, solve_vof_case)
 
-
-def test_the_water_volume_is_conserved_over_the_run(box_with_a_table: CaseDir) -> None:
-    _, rows = read_table(box_with_a_table, "water_volume")
-
-    assert_allclose(
-        [float(row[1]) for row in rows],
-        _INITIAL_WATER_VOLUME,
-        rtol=_CONSERVATION_RTOL,
-        err_msg="damBreakBox: a closed box must not gain or lose water",
-    )
-
-
-def test_the_last_row_is_the_volume_integral_of_the_field_as_written(
-    box_with_a_table: CaseDir,
-) -> None:
-    written_alpha = box_with_a_table.read_field("alpha.water", time=str(_END_TIME))
-
-    _, rows = read_table(box_with_a_table, "water_volume")
-
-    assert_allclose(
-        float(rows[-1][1]),
-        float(written_alpha.sum()) * _CELL_VOLUME,
-        rtol=_READBACK_RTOL,
-        err_msg=f"damBreakBox at t={_END_TIME}",
-    )
+    assert solved.time == _END_TIME
+    volume_integral = solved["alpha.water"].sum() * _CELL_VOLUME
+    last = solved.table("water_volume")["water_volume"][-1]
+    assert last == pytest.approx(volume_integral, rel=_READBACK_RTOL, abs=0)
 
 
 def test_a_case_declaring_no_table_writes_no_output_directory(tmp_path: Path) -> None:
-    case = solved_box(tmp_path / "damBreakBox")
+    case = _COLLAPSE.build_at(tmp_path / "damBreakBox")
 
-    assert not (case.path / "postProcessing").exists()
+    solved = run(case, solve_vof_case)
+
+    assert not (solved.case.path / "postProcessing").exists()
 
 
 def _operation(name: str) -> Operation:

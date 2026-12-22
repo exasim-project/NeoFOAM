@@ -16,8 +16,8 @@ across the box, so both halves of the ``SuSp`` split bind within one run.
 
 Bounds are the wall-function module's: round-off for ``kEpsilon``, 1e-6 for
 ``kOmegaSST``, whose ``F1``/``F2`` blending associates differently on the two
-backends. The case is meshed while it is built; the roles run as subprocesses of
-:mod:`_parity_worker` — once per model, not once per compared field.
+backends. The case is meshed while it is built; each backend takes its step in a process
+of its own (see :mod:`_correct`).
 """
 
 from __future__ import annotations
@@ -28,19 +28,14 @@ from typing import Any
 import numpy as np
 import pybFoam as pyf
 import pytest
-from _helpers import run_python
+from _helpers import run
 
 from neofoam.tooling.casebuild import field
-from turbulence._parity_case import PARITY_WORKER, wall_function_case
+from turbulence._correct import assert_same_fields, correct_neon, correct_openfoam
+from turbulence._parity_case import wall_function_case
 
-#: ``model -> (the fields it owns, agreement bound as a fraction of the field's peak)``.
-MODELS: dict[str, tuple[tuple[str, ...], float]] = {
-    "kEpsilon": (("nut", "k", "epsilon"), 1e-12),
-    "kOmegaSST": (("nut", "k", "omega"), 1e-6),
-}
-
-#: One parameter per compared field, so a mismatch names the model *and* the field.
-COMPARISONS = [(model, field) for model, (fields, _) in MODELS.items() for field in fields]
+#: ``(model, agreement bound as a fraction of the field's peak)``.
+CASES = [("kEpsilon", 1e-12), ("kOmegaSST", 1e-6)]
 
 
 def dilatation_velocity(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
@@ -50,37 +45,14 @@ def dilatation_velocity(mesh: pyf.fvMesh) -> np.ndarray[Any, Any]:
     return np.stack([np.zeros_like(x), u_y, np.zeros_like(x)], axis=1)
 
 
-@pytest.fixture(scope="module")
-def stepped_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """Take the one ``correct`` step per model, once, on both backends."""
-    cases = {}
-    for model in MODELS:
-        pipeline = wall_function_case(model) | field("U", internal=dilatation_velocity)
-        case = pipeline.build_at(tmp_path_factory.mktemp(model) / "case").path
-        # pybFoam
-        run_python(PARITY_WORKER, case, "reference")
-        # the NeoN closure
-        run_python(PARITY_WORKER, case, "subject")
-        cases[model] = case
-    return cases
-
-
-@pytest.mark.parametrize(("model", "field"), COMPARISONS)
-def test_field_matches_pybfoam_on_nonconservative_flux(
-    model: str, field: str, stepped_cases: dict[str, Path]
+@pytest.mark.parametrize(("model", "bound"), CASES)
+def test_fields_match_pybfoam_on_a_nonconservative_flux(
+    model: str, bound: float, tmp_path: Path
 ) -> None:
-    """One ``correct`` step on a non-conservative flux matches pybFoam."""
-    bound = MODELS[model][1]
-    case = stepped_cases[model]
+    diverging = wall_function_case(model) | field("U", internal=dilatation_velocity)
+    case = diverging.build_at(tmp_path / "case")
 
-    reference = np.load(case / f"reference_{field}.npy")
-    result = np.load(case / f"subject_{field}.npy")
+    neon = run(case, correct_neon)
+    openfoam = run(case, correct_openfoam)
 
-    peak = float(np.max(np.abs(reference))) or 1.0
-    np.testing.assert_allclose(
-        result,
-        reference,
-        rtol=0.0,
-        atol=bound * peak,
-        err_msg=f"{model}: {field} differs after one correct step on a non-conservative flux",
-    )
+    assert_same_fields(neon, openfoam, rel=0, peak=bound)

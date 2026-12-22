@@ -12,9 +12,7 @@ only (NeoN runs once per process, out of process).
 """
 
 import json
-import os
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +20,12 @@ import pytest
 
 pytest.importorskip("opentelemetry")
 
-import sys
 
-from _helpers import FPE_TRAP_OFF, run_solver, run_utility  # noqa: E402
+from _helpers import FPE_TRAP_OFF, run, tool  # noqa: E402
+from _solver_cases import FLUID_SOLVERS  # noqa: E402
 
-from neofoam.solver.incompressibleFluid import run  # noqa: E402
-from neofoam.tooling.casebuild import CaseDir  # noqa: E402
+from neofoam.solver.incompressibleFluid import run as solve_fluid  # noqa: E402
+from neofoam.tooling.casebuild import CaseDir, patch  # noqa: E402
 
 from .comparison_helpers import (  # noqa: E402
     DECOMPOSE_IN_TWO,
@@ -36,33 +34,22 @@ from .comparison_helpers import (  # noqa: E402
     setup_case,
     use_linear_solver,
 )
+from .solved_case import solve_fluid_parallel  # noqa: E402
 
 _REPO_ROOT = Path(__file__).parent.parent.parent.parent
 _HOTROOM = _REPO_ROOT / "tutorials" / "hotRoom"
 
-_TELEMETRY_DICT = """
-telemetry
-{
-    enabled     yes;
-}
-"""
-
 
 def _prepare_case(target: Path, end_time: float = 4.0) -> Path:
     setup_case(_HOTROOM, target, end_time, write_interval=2.0, run_setfields=True)
-    control_dict = target / "system" / "controlDict"
-    control_dict.write_text(control_dict.read_text() + _TELEMETRY_DICT)
+    patch("system/controlDict", telemetry={"enabled": True})(CaseDir(target))
     return target
 
 
 def _run_case(solver: str, case: Path) -> Path:
-    """Run *solver* on a copy of *case* and return the solved copy.
-
-    The trap is off, as in the hotRoom comparison test: intermediate deltas
-    legitimately underflow on the first iteration.
-    """
+    """Run *solver* on the prepared case and return its path."""
     use_linear_solver(solver, case, NEON_PRESSURE_AMG)
-    return run_solver(solver, CaseDir(case), env=FPE_TRAP_OFF).case.path
+    return run(CaseDir(case), FLUID_SOLVERS[solver]).case.path
 
 
 def _span_records(case: Path, rank: int = 0) -> list[dict[str, Any]]:
@@ -164,11 +151,11 @@ def test_second_in_process_run_reconfigures_cleanly(
     second = _prepare_case(tmp_path / "hotRoom_second")
 
     # In the pytest process on purpose: the second run must reconfigure the telemetry
-    # the first one set up. The trap is off for both, as in _run_case.
+    # the first one set up.
     monkeypatch.setenv("FOAM_SIGFPE", FPE_TRAP_OFF["FOAM_SIGFPE"])
     for case in (first, second):
         monkeypatch.chdir(case)
-        run(["incompressibleFluid"], log_file=case / "solver.log")
+        solve_fluid(["incompressibleFluid"], log_file=case / "solver.log")
 
     for case in (first, second):
         names = {r["name"] for r in _span_records(case)}
@@ -178,10 +165,6 @@ def test_second_in_process_run_reconfigures_cleanly(
 
 # --- MPI ------------------------------------------------------------------------
 
-# The ``-parallel`` driver lives in a real file (shared with test_post_process_parallel)
-# rather than an inline string; the two-subdomain decomposeParDict is DECOMPOSE_IN_TWO.
-_PARALLEL_DRIVER = Path(__file__).parent / "_parallel_driver.py"
-
 
 def _mpi_available() -> bool:
     return shutil.which("mpirun") is not None and shutil.which("decomposePar") is not None
@@ -189,25 +172,13 @@ def _mpi_available() -> bool:
 
 @pytest.mark.skipif(not _mpi_available(), reason="mpirun/decomposePar not available")
 def test_hotRoom_telemetry_parallel_writes_one_file_per_rank(tmp_path: Path) -> None:
-    case = _prepare_case(tmp_path / "hotRoom_parallel")
-    DECOMPOSE_IN_TWO(CaseDir(case))
-
-    run_utility("decomposePar", case)
-
-    result = subprocess.run(
-        ["mpirun", "-np", "2", sys.executable, str(_PARALLEL_DRIVER)],
-        cwd=case,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        env={**os.environ, "PYTHONPATH": str(_REPO_ROOT / "src")},
-    )
-    assert result.returncode == 0, (
-        f"parallel run failed:\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-    )
+    case = CaseDir(_prepare_case(tmp_path / "hotRoom_parallel"))
+    DECOMPOSE_IN_TWO(case)
+    run(case, tool("decomposePar"))
+    run(case, solve_fluid_parallel, np=2, timeout=300)
 
     for rank in (0, 1):
-        records = _span_records(case, rank=rank)
+        records = _span_records(case.path, rank=rank)
         (root,) = (r for r in records if r["name"] == "solver.run")
         resource_attrs = root["resource"]["attributes"]
         assert resource_attrs["mpi.rank"] == rank

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""Unit tests for ``_helpers``: the runners ``run_solver``, ``run_python``, ``run_utility``,
-``run_worker``, and ``prepare_case``.
+"""Unit tests for the case runner, dependency injection, and case preparation.
 
 The solver runs use the incompressibleFluid ``preprocess_case`` cavity, written at
 every one of its two time steps, so a run takes about a second. (``incompressibleFluid``
@@ -13,15 +12,23 @@ package (``incompressibleFluid``), whose ``run`` the helper calls. The runners s
 the opposite value.
 """
 
+import os
 import shutil
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Annotated, Any
 
 import _helpers
+import numpy as np
+import pybFoam as pyf
 import pytest
-from _helpers import FPE_TRAP_OFF, run_python, run_solver, run_utility, run_worker
+from _helpers import call, run, solver, tool
+from _solver_cases import solve_fluid_case
 from _templates import LAMINAR_BOX
-from _worker import RESULT
 
+from neofoam.framework.context import Context
 from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, empty, patch, write
 
 #: The incompressibleFluid ``preprocess_case``: the template plus its snappyHexMeshDict and
@@ -29,9 +36,6 @@ from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, empty
 CAVITY = LAMINAR_BOX | copy(
     Path(__file__).parent / "solver" / "incompressibleFluid" / "preprocess_case", "."
 )
-ECHO_WORKER = Path(__file__).parent / "_echo_worker.py"
-MUTE_WORKER = Path(__file__).parent / "_worker.py"  # defines emit, never calls it
-
 END_TIME = 0.0002
 
 
@@ -45,28 +49,28 @@ def pipeline() -> Pipeline:
     return CAVITY | block_mesh() | patch("system/controlDict", writeInterval=1)
 
 
-@pytest.mark.parametrize("solver", ["pimpleFoam", "incompressibleFluid"])
-def test_run_solver_reads_fields_at_the_last_time_step(case: CaseDir, solver: str) -> None:
-    run = run_solver(solver, case)
+@pytest.mark.parametrize("action", [solver("pimpleFoam"), solve_fluid_case])
+def test_run_reads_fields_at_the_last_time_step(case: CaseDir, action: Any) -> None:
+    result = run(case, action)
 
-    assert run.time == END_TIME
-    assert run.U.shape == (len(run.p), 3)
-    assert run.U.any()  # the lid has driven the flow
-
-
-def test_run_solver_reads_an_earlier_time_with_at(case: CaseDir) -> None:
-    run = run_solver("pimpleFoam", case)
-
-    assert not run.at(0).U.any()  # the cavity starts at rest
+    assert result.time == END_TIME
+    assert result.U.shape == (len(result.p), 3)
+    assert result.U.any()  # the lid has driven the flow
 
 
-def test_run_solver_at_matches_a_time_to_rounding(case: CaseDir) -> None:
-    run = run_solver("pimpleFoam", case)
+def test_run_external_solver_reads_an_earlier_time_with_at(case: CaseDir) -> None:
+    result = run(case, solver("pimpleFoam"))
 
-    assert run.at(0.00003 + 0.00007).time == 0.0001  # the sum is 9.999999999999999e-05
+    assert not result.at(0).U.any()  # the cavity starts at rest
 
 
-def test_run_solver_time_ignores_a_later_time_the_case_held(tmp_path: Path) -> None:
+def test_run_external_solver_at_matches_a_time_to_rounding(case: CaseDir) -> None:
+    result = run(case, solver("pimpleFoam"))
+
+    assert result.at(0.00003 + 0.00007).time == 0.0001  # the sum is 9.999999999999999e-05
+
+
+def test_run_external_solver_time_ignores_a_later_time_the_case_held(tmp_path: Path) -> None:
     pipeline = (
         CAVITY
         | block_mesh()
@@ -75,80 +79,187 @@ def test_run_solver_time_ignores_a_later_time_the_case_held(tmp_path: Path) -> N
     )
     case = pipeline.build_at(tmp_path / "case")
 
-    run = run_solver("pimpleFoam", case)
+    result = run(case, solver("pimpleFoam"))
 
-    assert run.time == END_TIME
-
-
-def test_run_solver_runs_on_a_copy_of_the_case(case: CaseDir) -> None:
-    run = run_solver("pimpleFoam", case)
-
-    assert run.case.path == case.path.with_name("case-pimpleFoam")
-    assert not (case.path / "0.0001").exists()
+    assert result.time == END_TIME
 
 
-def test_run_solver_missing_field_raises_attribute_error(case: CaseDir) -> None:
-    run = run_solver("pimpleFoam", case)
+def test_run_writes_into_the_supplied_case(case: CaseDir) -> None:
+    result = run(case, solver("pimpleFoam"))
+
+    assert result.case.path == case.path
+    assert (case.path / "0.0001").is_dir()
+
+
+def test_run_table_returns_the_columns_by_header(tmp_path: Path) -> None:
+    (tmp_path / "postProcessing").mkdir()
+    (tmp_path / "postProcessing" / "residuals.csv").write_text(
+        "time,field,value\n0.1,p,1e-3\n0.2,U,2e-3\n"
+    )
+    run = _helpers.Run(CaseDir(tmp_path), stdout="", stderr="", returncode=0, time=0.0)
+
+    table = run.table("residuals")
+
+    assert list(table) == ["time", "field", "value"]
+    assert table["time"].tolist() == [0.1, 0.2]
+    assert table["field"].tolist() == ["p", "U"]
+    assert table["value"].tolist() == [1e-3, 2e-3]
+
+
+def test_run_external_solver_reads_a_field_by_key(case: CaseDir) -> None:
+    result = run(case, solver("pimpleFoam"))
+
+    assert np.array_equal(result["U"], result.U)
+
+
+def test_run_external_solver_missing_field_raises_attribute_error(case: CaseDir) -> None:
+    result = run(case, solver("pimpleFoam"))
 
     with pytest.raises(AttributeError, match="no field 'T'"):
-        run.T
+        result.T
 
 
-def test_run_solver_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
+def test_run_external_solver_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
     unmeshed = CAVITY.build_at(tmp_path / "case")
 
     with pytest.raises(pytest.fail.Exception, match=r"(?s)pimpleFoam failed .*FOAM FATAL"):
-        run_solver("pimpleFoam", unmeshed)
+        run(unmeshed, solver("pimpleFoam"))
 
 
-def test_run_solver_writes_the_log_when_the_solver_fails(tmp_path: Path) -> None:
+def test_run_external_solver_writes_the_log_when_the_solver_fails(tmp_path: Path) -> None:
     unmeshed = CAVITY.build_at(tmp_path / "case")
 
     with pytest.raises(pytest.fail.Exception):
-        run_solver("pimpleFoam", unmeshed)
+        run(unmeshed, solver("pimpleFoam"))
 
-    assert "FOAM FATAL" in (tmp_path / "case-pimpleFoam" / "log.pimpleFoam").read_text()
-
-
-def test_run_solver_refuses_a_second_run_of_a_solver_on_one_case(tmp_path: Path) -> None:
-    unmeshed = CAVITY.build_at(tmp_path / "case")
-    run_solver("pimpleFoam", unmeshed, check=False)
-
-    with pytest.raises(pytest.fail.Exception, match="pimpleFoam already ran"):
-        run_solver("pimpleFoam", unmeshed, check=False)
+    assert "FOAM FATAL" in unmeshed.log("pimpleFoam")
 
 
-def test_run_solver_runs_a_solver_module_without_run_as_an_executable(tmp_path: Path) -> None:
-    unmeshed = CAVITY.build_at(tmp_path / "case")
+@dataclass(frozen=True)
+class Echo:
+    """What :func:`echo` was called with and where."""
 
-    # neofoam.solver.pisoControl exists but has no run, and no such executable exists.
-    with pytest.raises(FileNotFoundError, match="pisoControl"):
-        run_solver("pisoControl", unmeshed)
-
-
-def test_run_solver_without_check_returns_the_failed_run(tmp_path: Path) -> None:
-    unmeshed = CAVITY.build_at(tmp_path / "case")
-
-    run = run_solver("pimpleFoam", unmeshed, check=False)
-
-    assert run.returncode != 0
-    assert "FOAM FATAL" in run.stderr
+    values: np.ndarray
+    cwd: Path
+    pid: int
+    trap: str
 
 
-def test_run_python_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -> None:
+def echo(*, scale: float) -> Echo:
+    print("echoed")
+    return Echo(scale * np.array([0.1, np.pi]), Path.cwd(), os.getpid(), os.environ["FOAM_SIGFPE"])
+
+
+@dataclass(frozen=True)
+class Values:
+    values: np.ndarray
+
+
+def return_a_view() -> Values:
+    return Values(np.array(pyf.scalarField([1.0, 2.0]))[:1])
+
+
+def raise_error() -> None:
+    raise ValueError("last words")
+
+
+def end_the_process() -> None:
+    print("last words", flush=True)
+    os._exit(0)
+
+
+def test_run_calls_the_function_in_the_case_in_a_process_of_its_own(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    result = run(case, echo, scale=2.0)
+
+    assert result.values.tolist() == [0.2, 2 * np.pi]  # every digit survives
+    assert result.cwd == case.path
+    assert result.pid != os.getpid()
+    assert result.trap == "true"
+    assert case.log(echo) == "echoed\n"
+
+
+def mpi_rank() -> int:
+    rank = os.environ.get("OMPI_COMM_WORLD_RANK", os.environ.get("PMI_RANK"))
+    assert rank is not None
+    return int(rank)
+
+
+def test_run_returns_callable_results_in_mpi_rank_order(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    assert run(case, mpi_rank, np=2) == [0, 1]
+
+
+def test_run_enables_the_trap_even_when_parent_disables_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+    monkeypatch.setenv("FOAM_SIGFPE", "false")
+
+    assert run(case, echo, scale=1.0).trap == "true"
+
+
+@pytest.mark.parametrize("function", [raise_error, end_the_process])
+def test_run_fails_with_the_log_tail_when_the_function_does_not_return(
+    function: Callable[[], None], tmp_path: Path
+) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    with pytest.raises(pytest.fail.Exception, match=rf"(?s){function.__name__} .*last words"):
+        run(case, function)
+
+
+def test_run_fails_when_the_function_returns_a_view_of_openfoam_memory(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    with pytest.raises(pytest.fail.Exception, match="values is a view, return a copy"):
+        run(case, return_a_view)
+
+
+def test_call_injects_from_the_context_and_lets_given_arguments_win() -> None:
+    def step(
+        U: Annotated[Any, "fields"], rho: Annotated[Any, "fields"], UEqn: Any
+    ) -> tuple[Any, Any, Any]:
+        return U, rho, UEqn
+
+    ctx = Context(fields={"U": "context U", "rho": "context rho"}, models={})
+
+    assert call(step, ctx, rho="given rho", UEqn="given UEqn") == (
+        "context U",
+        "given rho",
+        "given UEqn",
+    )
+
+
+def exit_with_error() -> None:
+    print("last words", flush=True)
+    raise SystemExit(3)
+
+
+def test_run_reports_a_nonzero_exit(tmp_path: Path) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
     with pytest.raises(pytest.fail.Exception, match=r"(?s)exit 3.*last words"):
-        run_python("import sys; print('last words'); sys.exit(3)", tmp_path)
+        run(case, exit_with_error)
 
 
-def test_run_python_fails_with_the_log_tail_on_a_timeout(tmp_path: Path) -> None:
+def test_run_reports_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    def time_out(argv: list[str], *, timeout: float, **kwargs: Any) -> None:
+        assert timeout == 1
+        raise subprocess.TimeoutExpired(argv, timeout, output=b"started\n")
+
+    monkeypatch.setattr(subprocess, "run", time_out)
     with pytest.raises(pytest.fail.Exception, match=r"(?s)timed out after 1 s.*started"):
-        run_python("import time; print('started', flush=True); time.sleep(60)", tmp_path, timeout=1)
+        run(case, exit_with_error, timeout=1)
 
 
 def test_run_utility_returns_the_utility_log(tmp_path: Path) -> None:
     case = CONTROL_ONLY.build_at(tmp_path / "case")
 
-    log = run_utility("foamDictionary", case, "system/controlDict", "-entry", "endTime", "-value")
+    log = run(case, tool("foamDictionary", "system/controlDict", "-entry", "endTime", "-value"))
 
     assert log.strip() == "1"
 
@@ -157,34 +268,7 @@ def test_run_utility_fails_with_the_log_tail_on_a_nonzero_exit(tmp_path: Path) -
     unmeshed = CONTROL_ONLY.build_at(tmp_path / "case")
 
     with pytest.raises(pytest.fail.Exception, match=r"(?s)checkMesh failed .*FOAM FATAL"):
-        run_utility("checkMesh", unmeshed)
-
-
-def test_run_worker_returns_what_the_worker_emitted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("FOAM_SIGFPE", "false")  # as a module that sets it at import would
-
-    result = run_worker(ECHO_WORKER, tmp_path, "mesh")
-
-    assert result == {"args": ["mesh"], "cwd": str(tmp_path), "FOAM_SIGFPE": "true"}
-
-
-def test_run_worker_env_sets_variables_over_the_trap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("FOAM_SIGFPE", "true")
-
-    result = run_worker(ECHO_WORKER, tmp_path, env=FPE_TRAP_OFF)
-
-    assert result["FOAM_SIGFPE"] == "false"
-
-
-def test_run_worker_fails_when_the_worker_emits_nothing(tmp_path: Path) -> None:
-    (tmp_path / RESULT).write_text('{"stale": true}')  # left by an earlier worker
-
-    with pytest.raises(pytest.fail.Exception, match="_worker.py exited 0 without emitting"):
-        run_worker(MUTE_WORKER, tmp_path)
+        run(unmeshed, tool("checkMesh"))
 
 
 #: The smallest case: a controlDict, nothing to mesh or run.

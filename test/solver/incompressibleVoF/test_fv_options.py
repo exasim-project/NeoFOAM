@@ -3,73 +3,60 @@
 
 """``fvOptions`` momentum sources in the VoF momentum and pressure equations.
 
-``interFoam``'s ``UEqn.H`` assembles ``… == fvOptions(rho, U)`` — the
-*mass-weighted* source overload, which is where the VoF hook differs from the
-single-phase one (``test/solver/incompressibleFluid/test_fv_options.py``, which
-also pins detection). The weighting is not a magnitude question here but a
-dimensional one: the momentum equation carries ``rho*U/dt*V``, so handing it the
-single-phase ``fvOptions(U)`` matrix (``U/dt*V``) aborts in ``fvMatrix``'s own
-dimension check rather than quietly producing a wrong number — which is what
-makes the source magnitude below sufficient evidence that the right overload is
-wired. ``pEqn.H`` then calls ``fvOptions.correct(U)`` a second time, after the
-velocity reconstruction, and that call is this module's other subject.
+``interFoam``'s ``UEqn.H`` assembles ``… == fvOptions(rho, U)`` — the *mass-weighted*
+overload, which is where the VoF hook differs from the single-phase one
+(``test/solver/incompressibleFluid/test_fv_options.py``, which also pins detection). The
+momentum equation carries ``rho*U/dt*V``, so the single-phase ``fvOptions(U)`` matrix
+(``U/dt*V``) aborts in ``fvMatrix``'s dimension check: the right magnitude below is
+sufficient evidence that the right overload is wired. ``pEqn.H`` calls
+``fvOptions.correct(U)`` a second time, after the velocity reconstruction.
 
-**Cases.** Both start from the package conftest's ``VOF_FOUR_CELL_CHANNEL_DUCT`` template —
-the 4-cell unit cube re-cut as an open duct, split into two blocks so the
-``source`` cellZone holds only the two cells at ``x < 0.5``, with an inlet at
-``x = 0`` and a fixed-pressure outlet at ``x = 1`` so the pressure corrector has
-an outflow to balance (and no pressure reference). ``0/alpha.water`` steps
-``0, 0.25, 0.75, 1`` across them.
+**Cases.** The conftest's ``VOF_FOUR_CELL_CHANNEL_DUCT``: four cells of volume 0.25 across
+an open duct, ``0/alpha.water`` stepping ``0, 0.25, 0.75, 1``, the two cells at ``x < 0.5``
+in the ``source`` cellZone. A test compares the case with an ``fvOptions`` dictionary to
+the same case without one.
 
-* the ``source`` variant writes a ``system/fvOptions`` with a
-  ``vectorSemiImplicitSource``. With ``volumeMode specific`` the declared value
-  is the source per unit volume and ``SemiImplicitSource`` hands it to the
-  equation as ``eqn += Su``, i.e. ``source -= V*Su``; the momentum equation then
-  *subtracts* that matrix (``==`` is ``-``), so the assembled source must shift
-  by exactly ``+V*Su`` on the zone and by nothing outside it.
-* the ``limited`` variant writes a ``constant/fvOptions`` (the other of the two
-  locations ``fv::options`` searches) with a ``limitVelocity`` correction, which
-  contributes nothing to the matrix and acts only through ``correct(U)``,
-  scaling ``U`` down to ``max`` in magnitude on the zone. It is built with
-  ``momentumPredictor yes``, so both correction points are exercised: the one
-  after the momentum solve and the one after the pressure corrector overwrites
-  ``U``.
+* ``source`` writes ``system/fvOptions``: ``(0 5 0)`` per unit volume
+  (``volumeMode specific``). ``SemiImplicitSource`` hands it over as ``source -= V*Su`` and
+  ``==`` subtracts that matrix, so the momentum source gains exactly ``+V*Su``.
+* ``limit`` writes ``constant/fvOptions``: ``limitVelocity`` scales ``U`` down to ``max 1``
+  in the zone. It adds nothing to the matrix and acts through ``correct(U)`` alone. Its case
+  has ``momentumPredictor yes``, so the clamp after the momentum solve is called too.
 
-Each case is run twice, in two subprocesses, so both variants start from the pristine
-``0/`` state and the difference between the two velocities is attributable to the
-fvOptions hooks alone.
-
-Tolerances are ``atol`` only: the quantities are O(1) and ``limitVelocity``
-rescales by ``sqrt(max²/|U|²)``, so a couple of ulp is the whole error budget,
-while the failure this guards against is the term missing entirely. The momentum
-source (O(1e3), ``rho*U``) and what an option must leave unchanged are compared to
-``_ROUND_OFF`` of the field's peak: at that size ``_ATOL`` is below one ulp.
+Tolerances are absolute: ``_ATOL`` is a few ulp on the O(1) terms and clamped velocities.
+The momentum source is O(1e3) (``rho*U``), where ``_ATOL`` is below one ulp, so it is
+compared to ``_ROUND_OFF`` of its peak, as is the velocity outside the zone.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pytest
-from _helpers import run_worker
+from _helpers import call, run
+from pybFoam import fvVectorMatrix
 
-from neofoam.tooling.casebuild import Pipeline, block_mesh, patch
+from neofoam.solver.incompressibleVoF.create_fields import create_init
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.extension import momentum_extension
+from neofoam.solver.incompressibleVoF.models.pressure_velocity.pimpleAlgorithm import (
+    continuity,
+    momentum,
+)
+from neofoam.tooling.casebuild import block_mesh, patch
 
 from .._fv_options import limit, source
 from .conftest import VOF_FOUR_CELL_CHANNEL_DUCT
 
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_fv_options_worker.py"
-
-#: ``system/fvOptions``: ``sources { U ((0 5 0) 0); }``, ``volumeMode specific``.
+#: The source ``source`` declares, per unit volume.
 _SU = np.array([0.0, 5.0, 0.0])
 
-#: ``constant/fvOptions`` of the ``limited`` variant: ``max 1``.
+#: The ``max`` of ``limit``.
 _U_MAX = 1.0
 
 #: ``system/blockMeshDict``: the ``source`` block spans ``0 <= x <= 0.5``.
-_SOURCE_X_MAX = 0.5
+_ZONE_X_MAX = 0.5
 
 #: A few ulp on an O(1) quantity; see the module docstring.
 _ATOL = 1e-14
@@ -77,142 +64,145 @@ _ATOL = 1e-14
 #: Round-off relative to the field's peak.
 _ROUND_OFF = 1e-12
 
-
-#: ``limitVelocity`` on the ``source`` cellZone.
-_LIMITED = (
-    limit("source")
-    # The clamp is applied by fvOptions.correct(U), which native calls right
-    # after the momentum solve -- so this case has to run that solve.
-    | patch("system/fvSolution", {"PIMPLE.momentumPredictor": True})
+#: The duct with its momentum equation solved: ``correct(U)`` is called after that solve.
+_SOLVED_DUCT = VOF_FOUR_CELL_CHANNEL_DUCT | patch(
+    "system/fvSolution", {"PIMPLE.momentumPredictor": True}
 )
 
-_VARIANTS: dict[str, Pipeline] = {
-    "source": source("source"),
-    "limited": _LIMITED,
-}
+
+@dataclass(frozen=True)
+class Terms:
+    """The source of the terms the models add to the momentum equation, per cell."""
+
+    source: np.ndarray
+    options: int
+    cell_centres: np.ndarray
+    cell_volumes: np.ndarray
 
 
-def _run_case(name: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
-    """Compose and mesh the duct case, then run one momentum+continuity pass per variant."""
-    pipeline = VOF_FOUR_CELL_CHANNEL_DUCT | _VARIANTS[name] | block_mesh()
-    case = pipeline.build_at(tmp_path_factory.mktemp(name) / "case").path
-    return {variant: run_worker(_WORKER, case, variant) for variant in ("with", "without")}
+def momentum_terms() -> Terms:
+    """The ``ext.terms(rho, U)`` the case's models hand to the momentum equation."""
+    runner = create_init(case_dir=Path.cwd())
+    runner.argv = ["incompressibleVoF"]
+    ctx = runner.run()
+    terms = fvVectorMatrix(
+        momentum_extension.resolve(ctx).terms(ctx.fields["rho"], ctx.fields["U"])
+    )
+    return Terms(
+        source=np.asarray(terms.source()).copy(),
+        options=len(ctx.models["fv_options"]),
+        cell_centres=np.asarray(ctx.mesh.C().internalField()).copy(),
+        cell_volumes=np.asarray(ctx.mesh.V()).copy(),
+    )
 
 
-@pytest.fixture(scope="module")
-def vof_four_cell_channel_source(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
-    """Run the semi-implicit-source case both ways."""
-    return _run_case("source", tmp_path_factory)
+@dataclass(frozen=True)
+class Iteration:
+    """The momentum matrix's source, and ``U`` after ``momentum`` and after ``continuity``."""
+
+    source: np.ndarray
+    U_after_momentum: np.ndarray
+    U_after_continuity: np.ndarray
+    cell_centres: np.ndarray
+    cell_volumes: np.ndarray
 
 
-@pytest.fixture(scope="module")
-def vof_four_cell_channel_limited(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
-    """Run the ``limitVelocity`` case, whose only effect is ``correct(U)``."""
-    return _run_case("limited", tmp_path_factory)
+def iterate() -> Iteration:
+    """Call the production ``momentum`` and ``continuity`` once."""
+    runner = create_init(case_dir=Path.cwd())
+    runner.argv = ["incompressibleVoF"]
+    ctx = runner.run()
+    U = ctx.fields["U"]
+
+    UEqn = call(momentum, ctx)["UEqn"]
+    matrix_source = np.asarray(UEqn.source()).copy()
+    U_after_momentum = np.asarray(U.internalField()).copy()
+    call(continuity, ctx, UEqn=UEqn)
+
+    return Iteration(
+        source=matrix_source,
+        U_after_momentum=U_after_momentum,
+        U_after_continuity=np.asarray(U.internalField()).copy(),
+        cell_centres=np.asarray(ctx.mesh.C().internalField()).copy(),
+        cell_volumes=np.asarray(ctx.mesh.V()).copy(),
+    )
 
 
-def _in_zone(run: dict) -> np.ndarray:
-    return np.asarray(run["cell_centres"])[:, 0] < _SOURCE_X_MAX
+# --- fvOptions(rho, U) -------------------------------------------------------
 
 
-# --- fvOptions(rho, U) in the momentum equation ----------------------------
+def test_the_option_returns_the_declared_source_in_its_zone_only(tmp_path: Path) -> None:
+    sourced = VOF_FOUR_CELL_CHANNEL_DUCT | source("source") | block_mesh()
+    case = sourced.build_at(tmp_path / "case")
+
+    terms = run(case, momentum_terms)
+
+    assert terms.options == 1
+    in_zone = terms.cell_centres[:, 0] < _ZONE_X_MAX
+    expected = np.where(in_zone[:, None], terms.cell_volumes[:, None] * _SU, 0.0)
+    assert terms.source == pytest.approx(expected, rel=0, abs=_ATOL)
 
 
 def test_the_momentum_source_carries_the_declared_source_inside_the_zone_only(
-    vof_four_cell_channel_source: dict[str, dict],
+    tmp_path: Path,
 ) -> None:
-    assert vof_four_cell_channel_source["with"]["options"] == 1
-    in_zone = _in_zone(vof_four_cell_channel_source["with"])
-    volumes = np.asarray(vof_four_cell_channel_source["with"]["cell_volumes"])[in_zone, None]
+    duct = VOF_FOUR_CELL_CHANNEL_DUCT
+    plain_case = (duct | block_mesh()).build_at(tmp_path / "plain")
+    sourced_case = (duct | source("source") | block_mesh()).build_at(tmp_path / "sourced")
 
-    with_source = np.asarray(vof_four_cell_channel_source["with"]["source"])
-    without_source = np.asarray(vof_four_cell_channel_source["without"]["source"])
-    np.testing.assert_allclose(
-        (with_source - without_source)[in_zone],
-        volumes * _SU,
-        rtol=0,
-        atol=_ROUND_OFF * np.abs(without_source).max(),
-        err_msg="source: the momentum source does not carry +V*Su",
-    )
+    plain = run(plain_case, iterate)
+    sourced = run(sourced_case, iterate)
 
-    # Unchanged outside its cell zone: there the source writes nothing, which is
-    # the same guarantee that keeps a case with no fvOptions dictionary assembling
-    # the matrix it always did.
-    np.testing.assert_allclose(
-        with_source[~in_zone],
-        without_source[~in_zone],
-        rtol=0,
-        atol=_ROUND_OFF * np.abs(without_source).max(),
-        err_msg="source: the momentum source changed outside the source zone",
-    )
+    in_zone = sourced.cell_centres[:, 0] < _ZONE_X_MAX
+    expected = np.where(in_zone[:, None], sourced.cell_volumes[:, None] * _SU, 0.0)
+    round_off = _ROUND_OFF * np.abs(plain.source).max()
+    assert sourced.source - plain.source == pytest.approx(expected, rel=0, abs=round_off)
 
 
 # --- fvOptions.correct(U), after the predictor and after the corrector ------
 
 
-def test_a_correction_leaves_the_momentum_matrix_alone(
-    vof_four_cell_channel_limited: dict[str, dict],
-) -> None:
-    # limitVelocity implements neither addSup nor constrain, so the two
-    # assemblies must be the same matrix — which is what makes the velocity
-    # differences below attributable to correct(U) and to nothing else.
-    without_source = np.asarray(vof_four_cell_channel_limited["without"]["source"])
-    np.testing.assert_allclose(
-        np.asarray(vof_four_cell_channel_limited["with"]["source"]),
-        without_source,
-        rtol=0,
-        atol=_ROUND_OFF * np.abs(without_source).max(),
-        err_msg="limited: a correction changed the momentum matrix",
+def test_a_correction_leaves_the_momentum_matrix_alone(tmp_path: Path) -> None:
+    plain_case = (_SOLVED_DUCT | block_mesh()).build_at(tmp_path / "plain")
+    limited_case = (_SOLVED_DUCT | limit("source") | block_mesh()).build_at(tmp_path / "limited")
+
+    plain = run(plain_case, iterate)
+    limited = run(limited_case, iterate)
+
+    # So the velocity differences below come from correct(U) and nothing else.
+    round_off = _ROUND_OFF * np.abs(plain.source).max()
+    assert limited.source == pytest.approx(plain.source, rel=0, abs=round_off)
+
+
+def test_the_momentum_solve_is_followed_by_the_clamp_inside_the_zone_only(tmp_path: Path) -> None:
+    plain_case = (_SOLVED_DUCT | block_mesh()).build_at(tmp_path / "plain")
+    limited_case = (_SOLVED_DUCT | limit("source") | block_mesh()).build_at(tmp_path / "limited")
+
+    plain = run(plain_case, iterate).U_after_momentum
+    limited = run(limited_case, iterate)
+
+    # Both solved the same matrix from the same guess: ``plain`` is what the clamp saw.
+    in_zone = limited.cell_centres[:, 0] < _ZONE_X_MAX
+    speed = np.linalg.norm(plain[in_zone], axis=1, keepdims=True)
+    assert np.all(speed > _U_MAX)
+    clamped = plain[in_zone] * _U_MAX / speed
+    assert limited.U_after_momentum[in_zone] == pytest.approx(clamped, rel=0, abs=_ATOL)
+    round_off = _ROUND_OFF * np.abs(plain).max()
+    assert limited.U_after_momentum[~in_zone] == pytest.approx(
+        plain[~in_zone], rel=0, abs=round_off
     )
 
 
-def test_the_momentum_solve_is_followed_by_the_clamp_inside_the_zone_only(
-    vof_four_cell_channel_limited: dict[str, dict],
-) -> None:
-    in_zone = _in_zone(vof_four_cell_channel_limited["with"])
-    unlimited = np.asarray(vof_four_cell_channel_limited["without"]["U_after_momentum"])
-    limited = np.asarray(vof_four_cell_channel_limited["with"]["U_after_momentum"])
+def test_the_pressure_corrector_is_followed_by_the_clamp_inside_the_zone(tmp_path: Path) -> None:
+    plain_case = (_SOLVED_DUCT | block_mesh()).build_at(tmp_path / "plain")
+    limited_case = (_SOLVED_DUCT | limit("source") | block_mesh()).build_at(tmp_path / "limited")
 
-    # Both runs solved the same matrix from the same initial guess, so
-    # ``unlimited`` is exactly the velocity the clamp saw.
-    assert np.all(np.linalg.norm(unlimited[in_zone], axis=1) > _U_MAX)
-    np.testing.assert_allclose(
-        limited[in_zone],
-        unlimited[in_zone] * _U_MAX / np.linalg.norm(unlimited[in_zone], axis=1)[:, None],
-        rtol=0,
-        atol=_ATOL,
-        err_msg="limited: the solved velocity was not clamped to max",
-    )
+    plain = run(plain_case, iterate)
+    limited = run(limited_case, iterate)
 
-    np.testing.assert_allclose(
-        limited[~in_zone],
-        unlimited[~in_zone],
-        rtol=0,
-        atol=_ROUND_OFF * np.abs(unlimited).max(),
-        err_msg="limited: correct(U) reached outside the source zone",
-    )
-
-
-def test_the_pressure_corrector_is_followed_by_the_clamp_inside_the_zone(
-    vof_four_cell_channel_limited: dict[str, dict],
-) -> None:
-    # pEqn.H's own fvOptions.correct(U): the corrector overwrites U with
-    # ``HbyA + rAU*reconstruct(...)``, which knows nothing about the limit, so
-    # without the second call the zone would come out of continuity unclamped —
-    # as the variant without fvOptions does.
-    in_zone = _in_zone(vof_four_cell_channel_limited["with"])
-    uncorrected = np.linalg.norm(
-        np.asarray(vof_four_cell_channel_limited["without"]["U_after_continuity"])[in_zone], axis=1
-    )
-    corrected = np.linalg.norm(
-        np.asarray(vof_four_cell_channel_limited["with"]["U_after_continuity"])[in_zone], axis=1
-    )
-
-    assert np.all(uncorrected > _U_MAX)
-    np.testing.assert_allclose(
-        corrected,
-        _U_MAX,
-        rtol=0,
-        atol=_ATOL,
-        err_msg="limited: the corrected velocity was not clamped to max",
-    )
+    # The corrector overwrites U with ``HbyA + rAU*reconstruct(...)``, which knows no limit:
+    # without a second correct(U) the zone leaves continuity above it, as the plain case does.
+    in_zone = limited.cell_centres[:, 0] < _ZONE_X_MAX
+    assert np.all(np.linalg.norm(plain.U_after_continuity[in_zone], axis=1) > _U_MAX)
+    speed = np.linalg.norm(limited.U_after_continuity[in_zone], axis=1)
+    assert speed == pytest.approx(_U_MAX, rel=0, abs=_ATOL)

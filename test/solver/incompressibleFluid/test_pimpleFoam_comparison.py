@@ -50,15 +50,25 @@ NeoN-vs-incompressibleFluid comparison reuses those two runs.
 """
 
 import functools
-import shutil
 from pathlib import Path
 from typing import Callable
 
 import pytest
-from _helpers import Run, run_solver
+from _helpers import Run
+from _helpers import run as run_case
+from _helpers import solver as external_solver
+from _solver_cases import FLUID_SOLVERS
 from _templates.control import run_for
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, copy, from_template, patch
+from neofoam.tooling.casebuild import (
+    CaseDir,
+    Pipeline,
+    block_mesh,
+    copy,
+    empty,
+    from_template,
+    patch,
+)
 
 from .comparison_helpers import (
     NEON_PRESSURE_AMG,
@@ -143,12 +153,12 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Run]:
 
     @functools.cache
     def run(name: str, solver: str) -> Run:
-        case = built(name)
-        if solver != "incompressibleFluidNeoN":
-            return run_solver(solver, case)
-        neon = CaseDir(Path(shutil.copytree(case.path, case.path.with_name("neon"))))
-        use_linear_solver(solver, neon.path, NEON_PRESSURE_AMG)
-        return run_solver(solver, neon)
+        template = built(name)
+        case = (template | empty()).build_at(template.path.with_name(solver))
+        if solver == "incompressibleFluidNeoN":
+            use_linear_solver(solver, case.path, NEON_PRESSURE_AMG)
+        action = FLUID_SOLVERS.get(solver)
+        return run_case(case, action if action is not None else external_solver(solver))
 
     return run
 

@@ -13,15 +13,13 @@ registered here is removed again in its test, as the registry is global.
 The switches are words, as the OpenFOAM conversion delivers them; a declared switch
 reaches NeoN as a bool, which NeoN's Ginkgo parser passes on (NeoN #753).
 
-The runs go through a subprocess (NeoN/Kokkos keep per-process state) on
+The runs are on
 ``CASES["setup_pimple"]`` with its ``solvers`` replaced. Every entry maps to a different
 pairing, so the residual report shows which entry each solve used; the OpenFOAM-named
 ``pFinal`` shows that both spellings run side by side.
 """
 
 import os
-import subprocess
-import sys
 from functools import reduce
 from pathlib import Path
 from typing import Annotated, Any, Literal, Optional
@@ -29,6 +27,9 @@ from typing import Annotated, Any, Literal, Optional
 import neon._neon as nn  # NeoN Python bindings
 import pytest
 from _cases.cpp import CASES
+from _helpers import Run
+from _helpers import run as run_case
+from _solver_cases import solve_neon_case
 
 from neofoam.linear_solvers import (
     OPEN,
@@ -276,6 +277,12 @@ _RUN_CONTROLS = {"tolerance": 1e-08, "relTol": 0.01}
 
 
 @pytest.mark.slow
+def solve_named_pairing() -> Run:
+    # Preserve the Ic pairing under test. Reference Ginkgo traps in ParIc setup.
+    os.environ["FOAM_SIGFPE"] = "false"
+    return solve_neon_case()
+
+
 @pytest.mark.parametrize(
     ("solvers", "reports"),
     [
@@ -350,20 +357,7 @@ def test_named_solvers_run_with_their_ginkgo_pairing(
         | block_mesh()
     ).build_at(tmp_path / "case")
 
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from neofoam.solver.incompressibleFluidNeoN import run;"
-            " run(['incompressibleFluidNeoN'])",
-        ],
-        cwd=str(case.path),
-        env={**os.environ, "FOAM_SIGFPE": "false"},
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    neon = run_case(case, solve_named_pairing)
 
-    assert result.returncode == 0, f"{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
     for report in reports:
-        assert report in result.stdout
+        assert report in neon.log()

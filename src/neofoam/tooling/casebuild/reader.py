@@ -123,6 +123,10 @@ def open_fields(case: CaseDir, *, time: Union[float, str] = "latest") -> Iterato
         shutil.copytree(case.path / "system", staged / "system")
         shutil.copytree(case.path / "constant", staged / "constant")
         shutil.copytree(time_dir, staged / "0")
+        # A case that starts later would read its own start time, which is not staged.
+        # The last entry of a dictionary wins, so this also covers a startTime it includes.
+        with (staged / "system" / "controlDict").open("a") as control_dict:
+            control_dict.write("\nstartFrom startTime;\nstartTime 0;\n")
         with _case_environment(staged):
             runtime = pyf.Time(str(staged.parent), staged.name)
             fields = Fields(pyf.fvMesh(runtime), staged / "0", time_dir)

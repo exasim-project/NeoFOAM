@@ -9,7 +9,7 @@ for ``fields.nu``. Every other test of that adapter injects a fake factory, so
 they all passed while pybFoam's ``singlePhaseTransportModel`` exposed no ``nu()``
 binding at all and the fallback died on its first real use (a non-Newtonian
 tutorial, ``AttributeError: … has no attribute 'nu'``). This test therefore uses
-the *real* pybFoam transport, in a subprocess (see :mod:`_non_newtonian_nu_worker`).
+the *real* pybFoam transport.
 
 The case (:data:`NON_NEWTONIAN_CASE`, built from the turbulence tests'
 :data:`~turbulence._parity_case.TURBULENCE_BOX`) is a unit cube of 1 x 1 x 4 uniform
@@ -27,10 +27,14 @@ at round-off.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from _helpers import run_worker
+import pybFoam as pyf
+import pytest
+from _helpers import run
+from pybFoam.turbulence import singlePhaseTransportModel
 from turbulence._parity_case import (
     TURBULENCE_BOX,
     TURBULENCE_SCHEMES,
@@ -40,9 +44,8 @@ from turbulence._parity_case import (
 
 from neofoam.fields.bc import NoSlipBC
 from neofoam.tooling.casebuild import block_mesh, field, patch
-
-_HERE = Path(__file__).parent
-_WORKER = _HERE / "_non_newtonian_nu_worker.py"
+from neofoam.viscosity.config import TransportPropertiesConfig
+from neofoam.viscosity.selection import select_viscosity_model
 
 #: The ``CrossPowerLawCoeffs`` block of the case, chosen so the expected nu values
 #: below come out as short exact decimals.
@@ -83,17 +86,42 @@ NU_SHEARED = 9.9e-4 / 17.0 + 1e-5
 NU_PER_CELL = [NU_SHEARED, NU_UNSHEARED, NU_UNSHEARED, NU_SHEARED]
 
 
-def test_non_newtonian_fallback_publishes_transport_nu(tmp_path: Path) -> None:
-    """The fallback's ``nu_field`` carries the pybFoam transport's rate-dependent nu."""
-    case = NON_NEWTONIAN_CASE.build_at(tmp_path / "case").path
+@dataclass(frozen=True)
+class Viscosity:
+    """The selected viscosity model, and the name and cell values of its ``nu``."""
 
-    result = run_worker(_WORKER, case)
+    model: str
+    name: str
+    nu: np.ndarray
 
-    assert result["selected"] == "OpenFOAMViscosityModel"
-    assert result["name"] == "nu"
-    np.testing.assert_allclose(
-        result["internal"],
-        NU_PER_CELL,
-        rtol=1e-12,
-        err_msg="NON_NEWTONIAN_CASE: CrossPowerLaw nu published by the OpenFOAM fallback",
+
+def build_viscosity() -> Viscosity:
+    """Select and build the case's viscosity model with the calls the solver makes.
+
+    They are those of ``incompressibleFluid.create_fields``: ``create_laminar_transport``,
+    ``select_viscosity_model``, ``build_viscosity`` and ``create_nu``.
+    """
+    runtime = pyf.Time(pyf.argList(["nonNewtonianNu"]))
+    mesh = pyf.fvMesh(runtime)
+    U = pyf.volVectorField.read_field(mesh, "U")
+    phi = pyf.createPhi(U)
+    transport = singlePhaseTransportModel(U, phi)
+
+    model = select_viscosity_model(TransportPropertiesConfig.load(case_dir=Path.cwd()))
+    nu = model.build(transport=transport).nu_field()
+
+    return Viscosity(
+        model=type(model).__name__,
+        name=str(nu.name()),
+        nu=np.asarray(nu.internalField()).copy(),
     )
+
+
+def test_non_newtonian_fallback_publishes_transport_nu(tmp_path: Path) -> None:
+    case = NON_NEWTONIAN_CASE.build_at(tmp_path / "case")
+
+    viscosity = run(case, build_viscosity)
+
+    assert viscosity.model == "OpenFOAMViscosityModel"
+    assert viscosity.name == "nu"
+    assert viscosity.nu == pytest.approx(NU_PER_CELL, rel=1e-12, abs=0)

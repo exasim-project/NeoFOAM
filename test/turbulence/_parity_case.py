@@ -21,8 +21,8 @@ those assertions are written against.
 The seeded random ``0/`` fields of the solver comparisons are not committed either:
 :data:`SEEDED_TURBULENCE` writes them with
 :func:`~neofoam.tooling.casebuild.field`, after ``block_mesh()``. Building such a case
-reads the mesh in this process; every model build still happens in
-:data:`PARITY_WORKER`, run per role with ``_helpers.run_python``.
+reads the mesh in this process; every model build happens in a process of its own (see
+:mod:`turbulence._correct`).
 """
 
 from __future__ import annotations
@@ -55,10 +55,6 @@ from neofoam.turbulence.config import RASProperties, TurbulencePropertiesConfig
 from neofoam.viscosity.config import TransportPropertiesConfig
 
 _HERE = Path(__file__).parent
-
-#: The worker the tests run once per role, with the trap on: ``run_python(PARITY_WORKER,
-#: case, role)``. It writes its result as ``.npy`` files in the case.
-PARITY_WORKER = _HERE / "_parity_worker.py"
 
 #: Every side of the box zeroGradient.
 _ZERO_GRADIENT = dict.fromkeys(SIDES, ZeroGradientBC())
