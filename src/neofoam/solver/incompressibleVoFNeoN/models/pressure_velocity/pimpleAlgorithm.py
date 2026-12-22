@@ -10,8 +10,10 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Optional
 
 import neon._neon as nn
+import pybFoam as pyf
 
 import neofoam.neofoam_bindings as nfb
+from neofoam.algorithms import correct_phi
 from neofoam.algorithms.pressure_velocity.neon import (
     hydrostatic_pressure,
     p_rgh_equation,
@@ -47,6 +49,8 @@ pimpleVoFNeoN = Model("PimpleVoFNeoN")
 
 PimpleFvSchemes = pimpleVoFNeoN.config(fvSchemes)
 PimpleFvSolution = pimpleVoFNeoN.config(fvSolution)
+# Solved by the start-up flux projection, in OpenFOAM.
+PimpleFvSolution.add("pcorr")
 
 _LINEAR = nn.TokenList(["linear"])
 
@@ -188,6 +192,29 @@ def _check_case_and_read_controls() -> VofNeoNPimpleAlgorithmConfig:
     return controls
 
 
+def _project_initial_flux(
+    runtime: nfb.RunTime, phi: nn.ScalarSurfaceField, n_non_orthogonal: int
+) -> float:
+    """initCorrectPhi.H: make the ``phi`` built from ``U`` divergence-free; its continuity error.
+
+    One solve before the time loop, so it runs in OpenFOAM on the fields as read. Unlike
+    interFoam, a ``phi`` file is taken as written: projecting it again would move a restart
+    off the run it continues, by the solver tolerance.
+    """
+
+    def projected_flux() -> pyf.surfaceScalarField:
+        U = pyf.volVectorField.read_field(runtime.mesh, "U", register=False)
+        p_rgh = pyf.volScalarField.read_field(runtime.mesh, "p_rgh", register=False)
+        rAUf = pyf.dimensionedScalar(pyf.Word("rAUf"), pyf.dimTime / pyf.dimDensity, 1.0)
+        flux = pyf.surfaceScalarField(pyf.fvc.flux(U))
+        correct_phi(U, flux, p_rgh, rAUf, n_non_orthogonal)
+        return flux
+
+    foam_phi = pyf.surfaceScalarField.read_field(runtime.mesh, "phi", default=projected_flux)
+    phi.assign(nfb.surface_scalar_field_from_foam(runtime, foam_phi))
+    return report_continuity_errors(phi, runtime, 0.0)
+
+
 @pimpleVoFNeoN.build
 def build(self: ModelRuntime) -> list[InitStep]:
     """U, p_rgh, gh/ghf, the static pressure p and the PIMPLE state."""
@@ -211,14 +238,19 @@ def build(self: ModelRuntime) -> list[InitStep]:
         # nOuterCorrectors 1 makes the only pass final: p_rgh.relax() takes p_rghFinal alone,
         # no relaxation without it.
         relaxation = PimpleFvSolution.load_relaxation_factors()
+        controls = _check_case_and_read_controls()
+        cumulative_cont_err = _project_initial_flux(
+            runtime, ctx["fields.phi"], controls.nNonOrthogonalCorrectors
+        )
         return PimpleVoFState(
-            controls=_check_case_and_read_controls(),
+            controls=controls,
             p_rgh_relaxation_factor=relaxation.field_factor("p_rgh", True),
             forces=SurfaceForces(ctx["models.phase_properties"].sigma, ctx["fields.phi"], runtime),
             nut=nfb.create_uniform_volume_field(runtime, "nut", 0.0),
             grad_op=nfb.GradScheme(runtime, "U"),
             runtime=runtime,
             mag_sf=nfb.mag_sf(runtime),
+            cumulative_cont_err=cumulative_cont_err,
         )
 
     return [
@@ -242,7 +274,15 @@ def build(self: ModelRuntime) -> list[InitStep]:
         model(
             "pimple_state",
             create_state,
-            depends_on=["_neon_runtime", "models.phase_properties", "fields.phi"],
+            # createFields.H builds rhoPhi from phi before its projection; a closed domain is
+            # refused with p_rgh.
+            depends_on=[
+                "_neon_runtime",
+                "models.phase_properties",
+                "fields.phi",
+                "fields.rhoPhi",
+                "fields.p_rgh",
+            ],
         ),
     ]
 

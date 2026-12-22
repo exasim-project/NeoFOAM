@@ -18,7 +18,9 @@ are tighter; what is left of U (1.1e-4 at tight tolerances) sits in the cells un
 ``sigma`` adds the Brackbill force. ``CrankNicolson`` runs the ``phiCN`` path of both codes; on a
 static mesh the result equals Euler's, so it cannot tell a missing off-centring from a present
 one. ``p_rghFinal_relaxed`` catches a skipped relaxation, ``p_rgh``'s factor instead of
-``p_rghFinal``'s, and a relaxation on the last PISO corrector only.
+``p_rghFinal``'s, and a relaxation on the last PISO corrector only. ``initial_U`` starts from a
+uniform velocity, whose flux piles up at the walls until the start-up projection
+(initCorrectPhi.H) makes it divergence-free.
 
 The ceilings are 3x the largest relL2 over the five write times, the same on every executor.
 """
@@ -30,7 +32,7 @@ from _helpers import Run, run_solver
 from _templates.control import run_for
 from foamlib import FoamFile
 
-from neofoam.tooling.casebuild import Pipeline, empty, patch
+from neofoam.tooling.casebuild import Pipeline, empty, field, patch
 
 from ..incompressibleVoF.dam_break import alpha_controls
 from .dam_break import (
@@ -72,6 +74,9 @@ _RELAXED_CEILINGS = {"alpha.water": 1.1e-6, "p_rgh": 3.5e-6, "U": 3.8e-4}
 # p_rgh 1.48e-6, U 1.14e-3 (x3).
 _SUB_CYCLED_CEILINGS = {"alpha.water": 6.7e-6, "p_rgh": 4.4e-6, "U": 3.4e-3}
 
+# commonBCs from U (0.5 0 0): PLACEHOLDER
+_INITIAL_U_CEILINGS = {"alpha.water": 1.3e-6, "p_rgh": 2.4e-6, "U": 4.0e-4}
+
 # Each comparison: its steps on top of the fixed-step, sigma 0 case, and its ceilings.
 VARIANTS: dict[str, tuple[Pipeline, dict[str, float]]] = {
     "tutorialBCs": (empty(), _CEILINGS),
@@ -91,6 +96,10 @@ VARIANTS: dict[str, tuple[Pipeline, dict[str, float]]] = {
     "commonBCs_p_rghFinal_relaxed": (
         COMMON_ATMOSPHERE | _P_RGH_FINAL_RELAXED,
         _RELAXED_CEILINGS,
+    ),
+    "commonBCs_initial_U": (
+        COMMON_ATMOSPHERE | field("U", internal=(0.5, 0.0, 0.0)),
+        _INITIAL_U_CEILINGS,
     ),
 }
 

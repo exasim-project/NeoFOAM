@@ -249,6 +249,15 @@ void registerFieldFactories(nb::module_& m)
     );
 
     m.def(
+        "surface_scalar_field_from_foam",
+        [](const nf::RunTime& rt, const Foam::surfaceScalarField& foamField)
+        { return nf::constructFrom(rt.exec, rt.nfMesh, foamField); },
+        "runtime"_a,
+        "foam_field"_a,
+        "Copy an OpenFOAM face scalar field (e.g. phi) onto the runtime's executor"
+    );
+
+    m.def(
         "create_uniform_surface_field",
         [](nf::RunTime& rt, const std::string& name, double value)
         {
