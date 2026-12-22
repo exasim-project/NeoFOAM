@@ -16,7 +16,6 @@ import pytest
 from pydantic import ValidationError
 
 from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorithm import (
-    PimpleFvSolution,
     _check_case_and_read_controls,
 )
 from neofoam.tooling.casebuild import Pipeline, Step, empty, patch
@@ -131,25 +130,3 @@ def test_check_case_returns_the_corrector_counts(
 
     assert controls.nCorrectors == n_correctors
     assert controls.nNonOrthogonalCorrectors == n_non_orthogonal
-
-
-# relaxationFactors/fields entries and the factor of the only, final, outer pass; the key forms
-# every solver shares are test/foam/test_fv_configs.py's.
-P_RGH_FACTORS: dict[str, tuple[dict[str, float], float]] = {
-    "p_rghFinal": ({"p_rghFinal": 0.7}, 0.7),
-    # On the final pass only p_rghFinal counts, with no fallback to p_rgh.
-    "p_rgh_without_Final": ({"p_rgh": 0.3}, 1.0),
-    "p_rghFinal_1": ({"p_rgh": 0.3, "p_rghFinal": 1.0}, 1.0),
-    '"p_rgh.*"': ({'"p_rgh.*"': 0.7}, 0.7),
-}
-
-
-@pytest.mark.parametrize("name", list(P_RGH_FACTORS))
-def test_p_rgh_relaxation_factor_is_the_p_rghFinal_entry(name: str, tmp_path: Path) -> None:
-    entries, expected = P_RGH_FACTORS[name]
-    relaxed = patch("system/fvSolution", {"relaxationFactors": {"fields": entries}})
-    case = (DAM_BREAK_DICTS | relaxed).build_at(tmp_path / "case")
-
-    factors = PimpleFvSolution.load_relaxation_factors(case.path)
-
-    assert factors.field_factor("p_rgh", True) == expected

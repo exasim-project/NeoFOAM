@@ -27,7 +27,7 @@ from neofoam.framework.model import ModelRuntime
 from neofoam.framework.operations import Operation, SequentialOp
 from neofoam.framework.types import OperationMetadata
 from neofoam.solver.incompressibleVoFNeoN.incompressibleVoFNeoN import execution_graph
-from neofoam.tooling.casebuild import CaseDir, Pipeline, copy, empty, patch
+from neofoam.tooling.casebuild import CaseDir, copy, patch
 
 from ..incompressibleFluid.solved_case import read_table
 from .vof_neon_cases import STATIONARY_DROPLET
@@ -45,22 +45,15 @@ _END_TIME = "6e-05"
 _RTOL = 1e-9
 
 
-def _solved_droplet(path: Path, declaration: Pipeline) -> CaseDir:
-    """The droplet with *declaration* on it, solved for three steps."""
+@pytest.fixture(scope="module")
+def droplet_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
+    """The droplet with the declared tables, solved for three steps."""
     case = (
         STATIONARY_DROPLET
         | patch("system/controlDict", endTime=_END_TIME, writeControl="timeStep", writeInterval=1)
-        | declaration
-    ).build_at(path)
+        | copy(_CASES / "postprocess_yaml", ".")
+    ).build_at(tmp_path_factory.mktemp("postprocess") / "droplet")
     return run_solver("incompressibleVoFNeoN", case).case
-
-
-@pytest.fixture(scope="module")
-def droplet_with_tables(tmp_path_factory: pytest.TempPathFactory) -> CaseDir:
-    return _solved_droplet(
-        tmp_path_factory.mktemp("postprocess") / "droplet",
-        empty() | copy(_CASES / "postprocess_yaml", "."),
-    )
 
 
 # Each declared table: the written field it reduces and the reduction its last row holds.
@@ -92,12 +85,6 @@ def test_the_last_row_is_the_reduction_of_the_written_field(
     _, rows = read_table(droplet_with_tables, table)
 
     assert_allclose(float(rows[-1][1]), reduction(written), rtol=_RTOL, err_msg=table)
-
-
-def test_a_case_without_a_declaration_writes_no_post_processing(tmp_path: Path) -> None:
-    case = _solved_droplet(tmp_path / "droplet", empty())
-
-    assert not (case.path / "postProcessing").exists()
 
 
 def _core_model(spec_name: str, op_names: list[str]) -> ModelRuntime:

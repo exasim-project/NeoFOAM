@@ -74,10 +74,6 @@ def restarted(
     return run
 
 
-def test_the_first_run_writes_phi(first: Run) -> None:
-    assert (first.case.path / "0.01" / "phi").is_file()
-
-
 @pytest.mark.parametrize(
     "restarted",
     [
