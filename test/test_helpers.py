@@ -14,7 +14,7 @@ the opposite value.
 
 import os
 import shutil
-import time
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -238,21 +238,22 @@ def exit_with_error() -> None:
     raise SystemExit(3)
 
 
-def wait_in_child() -> None:
-    print("started", flush=True)
-    time.sleep(60)
-
-
 def test_run_reports_a_nonzero_exit(tmp_path: Path) -> None:
     case = CONTROL_ONLY.build_at(tmp_path / "case")
     with pytest.raises(pytest.fail.Exception, match=r"(?s)exit 3.*last words"):
         run(case, exit_with_error)
 
 
-def test_run_reports_a_timeout(tmp_path: Path) -> None:
+def test_run_reports_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     case = CONTROL_ONLY.build_at(tmp_path / "case")
+
+    def time_out(argv: list[str], *, timeout: float, **kwargs: Any) -> None:
+        assert timeout == 1
+        raise subprocess.TimeoutExpired(argv, timeout, output=b"started\n")
+
+    monkeypatch.setattr(subprocess, "run", time_out)
     with pytest.raises(pytest.fail.Exception, match=r"(?s)timed out after 1 s.*started"):
-        run(case, wait_in_child, timeout=1)
+        run(case, exit_with_error, timeout=1)
 
 
 def test_run_utility_returns_the_utility_log(tmp_path: Path) -> None:
