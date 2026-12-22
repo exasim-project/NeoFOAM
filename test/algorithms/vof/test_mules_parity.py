@@ -17,46 +17,34 @@ values agree within ``ROUND_OFF``: the conditions only select the patch or the c
 
 from __future__ import annotations
 
-import itertools
-
 import numpy as np
 import pytest
 
 from ._assertions import ROUND_OFF, assert_close, assert_relative_l2
 from ._outputs import unpack
-from .conftest import EXECUTORS, Workers, variants_on_meshes
+from .conftest import EXECUTORS, Workers
 
-FIELDS = ["alpha", "alphaFixed", "alphaInletOutlet", "alphaOutletInlet"]
-VELOCITIES = ["URotation", "UTranslation"]
-DELTA_T = 0.02  # Courant number below 0.3 on all meshes for |U| <= 0.75
+DELTA_T = 0.02  # Courant number below 0.3 for |U| <= 0.75
 
-# (field, velocity, steps, alphaEqn correctors); outletInlet's outflow faces drain 1 from cells
-# holding less, which MULES does not bound (alpha reaches -6 in 20 steps): one step only
-EXPLICIT_SOLVES = variants_on_meshes(
-    [
-        (field, velocity, n_steps, n_corr)
-        for field, velocity, n_steps, n_corr in itertools.product(
-            FIELDS, VELOCITIES, [1, 20], [1, 2]
-        )
-        if (field, n_steps) != ("alphaOutletInlet", 20)
-    ],
-    representatives=[
-        ("alphaFixed", "URotation", 20, 2),
-        ("alphaInletOutlet", "UTranslation", 20, 1),
-    ],
-)
-# (field, field of the upwind base flux, blend of the uncorrected alpha)
-CORRECTIONS = variants_on_meshes(
-    [
-        *((field, field, relax_old) for field in FIELDS for relax_old in (0.0, 0.5)),
-        ("alpha", "alphaFixedShifted", 0.0),
-        ("alpha", "alphaFixedShifted", 0.5),
-    ],
-    representatives=[
-        ("alphaInletOutlet", "alphaInletOutlet", 0.0),
-        ("alpha", "alphaFixedShifted", 0.5),
-    ],
-)
+# (field, velocity, steps, alphaEqn correctors): one step per boundary type, a second corrector,
+# and 20 steps; outletInlet's outflow faces drain 1 from cells holding less, which MULES does
+# not bound (alpha reaches -6 in 20 steps), so it gets one step only
+EXPLICIT_SOLVES = [
+    ("alpha", "URotation", 1, 1),
+    ("alphaFixed", "URotation", 1, 1),
+    ("alphaInletOutlet", "URotation", 1, 1),
+    ("alphaOutletInlet", "URotation", 1, 1),
+    ("alphaFixed", "URotation", 1, 2),
+    ("alphaInletOutlet", "UTranslation", 20, 1),
+]
+# (field, field of the upwind base flux, blend of the uncorrected alpha): the boundary types
+# that fix the value, then the shifted base flux, which gives a boundary correction, with the blend
+CORRECTIONS = [
+    ("alphaFixed", "alphaFixed", 0.0),
+    ("alphaInletOutlet", "alphaInletOutlet", 0.0),
+    ("alphaOutletInlet", "alphaOutletInlet", 0.0),
+    ("alpha", "alphaFixedShifted", 0.5),
+]
 
 
 def _assert_matches(result: np.ndarray, expected: np.ndarray, msg: str) -> None:
@@ -69,10 +57,9 @@ def _assert_matches(result: np.ndarray, expected: np.ndarray, msg: str) -> None:
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh, field, velocity, n_steps, n_corr", EXPLICIT_SOLVES)
+@pytest.mark.parametrize("field, velocity, n_steps, n_corr", EXPLICIT_SOLVES)
 def test_mules_explicit_solve_matches_openfoam(
     workers: Workers,
-    mesh: str,
     field: str,
     velocity: str,
     n_steps: int,
@@ -80,43 +67,38 @@ def test_mules_explicit_solve_matches_openfoam(
     executor: str,
 ) -> None:
     """A second corrector limits around the corrected alpha but advances from the step's start."""
-    openfoam, neon = workers(mesh, executor)
+    openfoam, neon = workers(executor)
     inputs = {"field": field, "velocity": velocity, "n_steps": n_steps, "n_corr": n_corr}
 
     expected = openfoam.evaluate("mules_explicit", **inputs, delta_t=DELTA_T)
     result = neon.evaluate("mules_explicit", **inputs, delta_t=DELTA_T)
 
-    _assert_matches(result, expected, f"{mesh}/{executor} {inputs}")
+    _assert_matches(result, expected, f"{executor} {inputs}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh, field, base, relax_old", CORRECTIONS)
+@pytest.mark.parametrize("field, base, relax_old", CORRECTIONS)
 def test_mules_correct_matches_openfoam(
-    workers: Workers, mesh: str, field: str, base: str, relax_old: float, executor: str
+    workers: Workers, field: str, base: str, relax_old: float, executor: str
 ) -> None:
-    openfoam, neon = workers(mesh, executor)
+    openfoam, neon = workers(executor)
     inputs = {"field": field, "base": base, "relax_old": relax_old, "velocity": "URotation"}
 
     expected = openfoam.evaluate("mules_correct", **inputs, delta_t=DELTA_T)
     result = neon.evaluate("mules_correct", **inputs, delta_t=DELTA_T)
 
-    _assert_matches(result, expected, f"{mesh}/{executor} {inputs}")
+    _assert_matches(result, expected, f"{executor} {inputs}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize(
-    "mesh, field, velocity",
-    variants_on_meshes(
-        list(itertools.product(FIELDS, VELOCITIES)),
-        representatives=[("alphaInletOutlet", "URotation"), ("alphaOutletInlet", "URotation")],
-    ),
-)
+@pytest.mark.parametrize("field", ["alphaInletOutlet", "alphaOutletInlet"])
 def test_correct_boundary_conditions_with_flux_matches_openfoam(
-    workers: Workers, mesh: str, field: str, velocity: str, executor: str
+    workers: Workers, field: str, executor: str
 ) -> None:
-    openfoam, neon = workers(mesh, executor)
+    """The two conditions that pick the patch or the cell value by the sign of the flux."""
+    openfoam, neon = workers(executor)
 
-    expected = openfoam.evaluate("corrected_walls", field=field, velocity=velocity)
-    result = neon.evaluate("corrected_walls", field=field, velocity=velocity)
+    expected = openfoam.evaluate("corrected_walls", field=field, velocity="URotation")
+    result = neon.evaluate("corrected_walls", field=field, velocity="URotation")
 
-    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {field}")
+    assert_close(result, expected, ROUND_OFF, f"{executor} {field}")

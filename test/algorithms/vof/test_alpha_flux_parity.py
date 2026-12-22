@@ -12,115 +12,77 @@ per-face kernels have no such step and agree within ``ROUND_OFF`` in every face.
 
 from __future__ import annotations
 
-import itertools
-
 import numpy as np
 import pytest
 
 from ._assertions import ROUND_OFF, assert_close, assert_relative_l2
-from .conftest import EXECUTORS, Workers, variants_on_meshes
+from .conftest import EXECUTORS, Workers
 
 _NHATF_L2_TOL = 1e-8
 
-_VELOCITIES = ["URotation", "UTranslation"]
-
-PHASE_FLUXES = variants_on_meshes(
-    list(itertools.product(["alpha", "alphaFixed"], _VELOCITIES, [0.0, 1.0], [False, True])),
-    representatives=[
-        ("alpha", "UTranslation", 1.0, False),
-        ("alphaFixed", "URotation", 1.0, True),
-    ],
-)
+# (field, the ``out=`` form): fixedValue walls carry alpha in and out, and phic is zero on them
+PHASE_FLUXES = [("alphaFixed", False), ("alphaInletOutlet", True)]
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh, field, velocity, c_alpha, into", PHASE_FLUXES)
+@pytest.mark.parametrize("field, into", PHASE_FLUXES)
 def test_alpha_phase_flux_matches_openfoam(
-    workers: Workers,
-    mesh: str,
-    field: str,
-    velocity: str,
-    c_alpha: float,
-    into: bool,
-    executor: str,
+    workers: Workers, field: str, into: bool, executor: str
 ) -> None:
     """alphaPhiUn, composed as a solver does; ``into`` runs the ``out=`` form of the bindings."""
-    openfoam, neon = workers(mesh, executor)
-    inputs = {"field": field, "velocity": velocity, "c_alpha": c_alpha}
+    openfoam, neon = workers(executor)
+    inputs = {"field": field, "velocity": "URotation", "c_alpha": 1.0}
 
     expected = openfoam.evaluate("phase_flux", **inputs)
     result = neon.evaluate("phase_flux", **inputs, into=into)
 
-    assert_relative_l2(result, expected, _NHATF_L2_TOL, f"{mesh}/{executor} {inputs}")
+    assert_relative_l2(result, expected, _NHATF_L2_TOL, f"{executor} {inputs} into={into}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize(
-    "mesh, c_alpha, into",
-    variants_on_meshes(
-        list(itertools.product([0.5, 1.0], [False, True])), representatives=[(0.5, True)]
-    ),
-)
+@pytest.mark.parametrize("into", [False, True])
 def test_interface_compression_velocity_matches_openfoam(
-    workers: Workers, mesh: str, c_alpha: float, into: bool, executor: str
+    workers: Workers, into: bool, executor: str
 ) -> None:
-    openfoam, neon = workers(mesh, executor)
-    inputs = {"velocity": "URotation", "c_alpha": c_alpha}
+    """cAlpha 0.5, so a kernel that drops cAlpha fails."""
+    openfoam, neon = workers(executor)
+    inputs = {"velocity": "URotation", "c_alpha": 0.5}
 
     expected = openfoam.evaluate("compression_velocity", **inputs)
     result = neon.evaluate("compression_velocity", **inputs, into=into)
 
-    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {inputs}")
+    assert_close(result, expected, ROUND_OFF, f"{executor} into={into}")
 
 
-# (field, velocity, whether the walls carry compression): (phir*(1 - alpha))*alpha is 0 on the
-# binary walls whatever the kernel does, so only alphaInletOutlet's fractional ones test it
-COMPRESSION_FLUXES = variants_on_meshes(
-    [
-        (field, velocity, field == "alphaInletOutlet")
-        for field in ("alpha", "alphaFixed", "alphaInletOutlet")
-        for velocity in _VELOCITIES
-    ],
-    representatives=[("alphaInletOutlet", "URotation", True)],
-)
+# (field, whether the walls carry compression): (phir*(1 - alpha))*alpha is 0 on the binary
+# walls whatever the kernel does, so only alphaInletOutlet's fractional ones test it
+COMPRESSION_FLUXES = [("alpha", False), ("alphaInletOutlet", True)]
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("mesh, field, velocity, compresses_on_walls", COMPRESSION_FLUXES)
+@pytest.mark.parametrize("field, compresses_on_walls", COMPRESSION_FLUXES)
 def test_add_interface_compression_flux_matches_openfoam(
-    workers: Workers,
-    mesh: str,
-    field: str,
-    velocity: str,
-    compresses_on_walls: bool,
-    executor: str,
+    workers: Workers, field: str, compresses_on_walls: bool, executor: str
 ) -> None:
     """With ``phir = phi``, which keeps the round-off of nHatf out."""
-    openfoam, neon = workers(mesh, executor)
-    inputs = {"field": field, "velocity": velocity}
+    openfoam, neon = workers(executor)
+    inputs = {"field": field, "velocity": "URotation"}
 
     expected = openfoam.evaluate("compression_flux", **inputs)
     result = neon.evaluate("compression_flux", **inputs)
 
     walls = expected[-int(openfoam.evaluate("n_wall_faces")) :]
-    assert np.any(walls != 0) == compresses_on_walls, f"{mesh}/{field}: walls {walls}"
-    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {inputs}")
+    assert np.any(walls != 0) == compresses_on_walls, f"{field}: walls {walls}"
+    assert_close(result, expected, ROUND_OFF, f"{executor} {inputs}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize(
-    "mesh, field",
-    variants_on_meshes(
-        [("alpha",), ("alphaInletOutlet",)], representatives=[("alphaInletOutlet",)]
-    ),
-)
-def test_interface_nhatf_matches_openfoam(
-    workers: Workers, mesh: str, field: str, executor: str
-) -> None:
-    openfoam, neon = workers(mesh, executor)
-    inputs = {"field": field, "velocity": "URotation"}
+def test_interface_nhatf_matches_openfoam(workers: Workers, executor: str) -> None:
+    """On alphaInletOutlet, whose fractional walls give a boundary normal."""
+    openfoam, neon = workers(executor)
+    inputs = {"field": "alphaInletOutlet", "velocity": "URotation"}
 
     expected = openfoam.evaluate("nhatf", **inputs)
     result = neon.evaluate("nhatf", **inputs)
 
-    assert_relative_l2(result, expected, _NHATF_L2_TOL, f"{mesh}/{executor} {inputs}")
+    assert_relative_l2(result, expected, _NHATF_L2_TOL, f"{executor} {inputs}")

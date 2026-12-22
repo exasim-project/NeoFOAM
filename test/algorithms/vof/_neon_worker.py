@@ -156,22 +156,6 @@ def viscosity(rt: Any) -> np.ndarray:
     return _with_boundary(nu)
 
 
-def rho_phi(rt: Any) -> np.ndarray:
-    result = _interpolate(_rho(rt))
-    result *= nfb.create_phi(rt, "URotation")
-    return _with_boundary(result)
-
-
-def rauf(rt: Any) -> np.ndarray:
-    return _with_boundary(_interpolate(nfb.read_scalar_volume_field(rt, "rAU")))
-
-
-def multiply(rt: Any) -> np.ndarray:
-    product = nfb.read_scalar_volume_field(rt, "T")
-    product *= nfb.read_scalar_volume_field(rt, "rAU")
-    return _with_boundary(product)
-
-
 def linear_combination(rt: Any, on_faces: bool, out: str) -> np.ndarray:
     """``[x, y, result]`` of ``2x - 3y``, written into ``new``, ``x`` or ``y``."""
     x, y = (nfb.read_scalar_volume_field(rt, name) for name in ("T", "rAU"))

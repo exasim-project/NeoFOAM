@@ -1,48 +1,43 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The workers and the parametrization of the VoF parity tests.
+"""The workers of the VoF parity tests: one case on one mesh, one NeoN worker per executor.
 
-Every variant of a test runs on one mesh, a few representative ones on the other meshes,
-and all of them on every executor (:func:`variants_on_meshes`).
+The parametrizations hold one row per code path of the kernels, not a grid of variants:
+``neofoam_tutorials`` runs the solver on real cases.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+import json
+import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from _parity import Worker, WorkerPool
 
-from ._case import parity_case
+from neofoam.tooling.casebuild import run, write
+
+from ._case import MESH, parity_case
 
 _TEST_DIR = Path(__file__).parent
 
+#: The kernels are the same code on every executor; CPU and GPU differ from Serial in the
+#: order of atomic sums, the GPU also in device memory. The GPU skips without a device.
 EXECUTORS = ["Serial", "CPU", "GPU"]
 
-Workers = Callable[[str, str], tuple[Worker, Worker]]
-
-
-def variants_on_meshes(
-    variants: Sequence[tuple[Any, ...]],
-    representatives: Sequence[tuple[Any, ...]],
-    meshes: Sequence[str] = ("cartesian_nx5", "cartesian_nx20", "sheared"),
-) -> list[Any]:
-    """``(mesh, *variant)`` rows: all *variants* on the first mesh, *representatives* elsewhere."""
-    rows = [(meshes[0], *variant) for variant in variants]
-    rows += [(mesh, *variant) for mesh in meshes[1:] for variant in representatives]
-    return [pytest.param(*row, id="-".join(map(str, row))) for row in rows]
+Workers = Callable[[str], tuple[Worker, Worker]]
 
 
 def _stage(mesh: str, dest: Path) -> Path:
-    return parity_case(mesh).build_at(dest).path
+    return parity_case().build_at(dest).path
 
 
 @pytest.fixture(scope="session")
 def workers(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Workers]:
-    """``workers(mesh, executor)``: the pybFoam and the NeoN worker; skips an absent GPU."""
+    """``workers(executor)``: the pybFoam and the NeoN worker; skips an absent GPU."""
     pool = WorkerPool(
         tmp_path_factory,
         _stage,
@@ -50,9 +45,24 @@ def workers(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Workers]:
         _TEST_DIR / "_neon_worker.py",
     )
 
-    def on(mesh: str, executor: str) -> tuple[Worker, Worker]:
+    def on(executor: str) -> tuple[Worker, Worker]:
         pool.require(executor)
-        return pool.of_worker(mesh), pool.neon_worker(mesh, executor)
+        return pool.of_worker(MESH), pool.neon_worker(MESH, executor)
 
     yield on
     pool.close()
+
+
+@pytest.fixture(scope="session")
+def ranks(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
+    """What ``_parallel_worker`` wrote on each rank of the case split in two along x."""
+    case = (
+        parity_case()
+        | write(
+            "system/decomposeParDict",
+            {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
+        )
+        | run("decomposePar")
+        | run(sys.executable, str(_TEST_DIR / "_parallel_worker.py"), np=2)
+    ).build_at(tmp_path_factory.mktemp("parallel") / "case")
+    return [json.loads((case.path / f"rank_{rank}.json").read_text()) for rank in range(2)]

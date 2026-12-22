@@ -9,15 +9,9 @@ face OpenFOAM uses the neighbour rank's cell instead.
 
 from __future__ import annotations
 
-import json
-import sys
-from pathlib import Path
+from typing import Any
 
 import pytest
-
-from neofoam.tooling.casebuild import run, write
-
-from ._case import parity_case
 
 _UNSUPPORTED = "coupled (processor) patches are not supported"
 
@@ -31,24 +25,10 @@ KERNELS = {
 }
 
 
-@pytest.fixture(scope="module")
-def errors(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, str | None]]:
-    """What every binding raised, by rank, on the 5x5x5 cube split in two along x."""
-    case = (
-        parity_case("cartesian_nx5")
-        | write(
-            "system/decomposeParDict",
-            {"numberOfSubdomains": 2, "method": "simple", "coeffs": {"n": "(2 1 1)"}},
-        )
-        | run("decomposePar")
-        | run(sys.executable, str(Path(__file__).parent / "_refusal_worker.py"), np=2)
-    ).build_at(tmp_path_factory.mktemp("parallel") / "case")
-    return [json.loads((case.path / f"errors_{rank}.json").read_text()) for rank in range(2)]
-
-
 @pytest.mark.parametrize("binding, kernel", KERNELS.items())
 def test_vof_binding_refuses_processor_patches(
-    errors: list[dict[str, str | None]], binding: str, kernel: str
+    ranks: list[dict[str, Any]], binding: str, kernel: str
 ) -> None:
+    """On the case split in two (the ``ranks`` fixture)."""
     expected = f"RuntimeError: {kernel}: {_UNSUPPORTED}"
-    assert [rank[binding] for rank in errors] == [expected, expected]
+    assert [rank["errors"][binding] for rank in ranks] == [expected, expected]

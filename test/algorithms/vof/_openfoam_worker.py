@@ -34,8 +34,6 @@ _SCALAR_FIELDS = (
     "alphaInletOutlet",
     "alphaOutletInlet",
     "alphaSmooth",
-    "T",
-    "rAU",
 )
 
 
@@ -52,11 +50,8 @@ class _Case:
 
 
 def _with_boundary(case: _Case, field: Any) -> np.ndarray:
-    """Internal then boundary values, the patches in mesh order."""
-    patches = [p for p in ("walls", "atmosphere") if case.mesh.boundary().findPatchID(p) >= 0]
-    return np.concatenate(
-        [np.asarray(field.internalField()), *(np.asarray(field[patch]) for patch in patches)]
-    )
+    """Internal then wall values: the mesh has one patch."""
+    return np.concatenate([np.asarray(field.internalField()), np.asarray(field["walls"])])
 
 
 def _alpha(case: _Case, name: str, velocity: str) -> Any:
@@ -199,24 +194,6 @@ def density(case: _Case) -> np.ndarray:
 def viscosity(case: _Case) -> np.ndarray:
     case.mixture.correct()
     return _with_boundary(case, volScalarField(pyf.Word("nuMixture"), case.mixture.nu()))
-
-
-def rho_phi(case: _Case) -> np.ndarray:
-    """createFields.H's ``fvc::interpolate(rho)*phi``."""
-    case.use_velocity("URotation")
-    return _with_boundary(
-        case, surfaceScalarField(pyf.Word("rhoPhi"), fvc.interpolate(_rho(case)) * case.phi)
-    )
-
-
-def rauf(case: _Case) -> np.ndarray:
-    faces = fvc.interpolate(case.fields["rAU"])
-    return _with_boundary(case, surfaceScalarField(pyf.Word("rAUf"), faces))
-
-
-def multiply(case: _Case) -> np.ndarray:
-    product = volScalarField(pyf.Word("product"), case.fields["T"] * case.fields["rAU"])
-    return _with_boundary(case, product)
 
 
 def n_wall_faces(case: _Case) -> np.ndarray:

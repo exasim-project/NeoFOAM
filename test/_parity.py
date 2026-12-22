@@ -155,7 +155,10 @@ class WorkerPool:
         return self._workers[key]
 
     def require(self, executor: str) -> None:
-        """Skip the test when *executor* is the GPU and this host has none."""
+        """Skip the test when *executor* is the GPU and this host has no device.
+
+        A build without CUDA, HIP or SYCL makes ``GPUExecutor`` a host executor: skip that too.
+        """
         if executor != "GPU":
             return
         if self._gpu_available is None:
@@ -163,7 +166,7 @@ class WorkerPool:
                 [
                     sys.executable,
                     "-c",
-                    "import neon._neon as nn; nn.initialize(['probe']); "
+                    "import neon._neon as nn; assert nn.__has_gpu__; nn.initialize(['probe']); "
                     "nn.GPUExecutor(); nn.finalize()",
                 ],
                 capture_output=True,
@@ -172,7 +175,7 @@ class WorkerPool:
             )
             self._gpu_available = probe.returncode == 0
         if not self._gpu_available:
-            pytest.skip("no GPU executor available on this host")
+            pytest.skip("no GPU device on this host")
 
     def close(self) -> None:
         for worker in self._workers.values():

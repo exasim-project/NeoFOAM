@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The case both backends read: ``cases/parity`` on one mesh, with every input field in ``0/``.
+"""The case both backends read: ``cases/parity`` on :data:`MESH`, every input field in ``0/``.
 
 Positions are relative to the mean cell centre. The velocities are a solid-body rotation
 with a vertical drift (face fluxes of every sign and size) and a uniform translation. The
@@ -37,6 +37,10 @@ from neofoam.tooling.casebuild import (
 )
 
 _CASES = Path(__file__).parent / "cases"
+
+#: The one mesh: the kernels have no mesh-dependent branch, but a uniform mesh hides an
+#: owner/neighbour swap or a wrong cell index, which this sheared and graded box does not.
+MESH = "gradedSheared"
 _RADIUS = 0.3
 
 _ZERO_GRADIENT = {ALL_PATCHES: ZeroGradientBC()}
@@ -118,20 +122,18 @@ _FIELDS: dict[str, dict[str, Any]] = {
 }
 
 
-def meshed_case(mesh: str) -> Pipeline:
-    """The dictionaries on *mesh*, without fields."""
+def meshed_case() -> Pipeline:
+    """The dictionaries on :data:`MESH`, without fields."""
     return (
         from_template(_CASES / "parity")
         | write("system/controlDict", PARITY_CONTROL)
-        | parity_mesh(mesh, _CASES)
+        | parity_mesh(MESH, _CASES)
     )
 
 
-def parity_case(mesh: str) -> Pipeline:
+def parity_case() -> Pipeline:
     """:func:`meshed_case` with every field; 17 digits, so both backends read the same doubles."""
-    pipeline = meshed_case(mesh)
+    pipeline = meshed_case()
     for name, entries in _FIELDS.items():
         pipeline = pipeline | field(name, **entries, precision=17)
-    if mesh == "damBreak":
-        pipeline = pipeline | field("alpha.water", bc={"atmosphere": FixedValueBC(value=-0.1)})
     return pipeline
