@@ -185,17 +185,6 @@ class PybBuoyancy:
         """``mesh.magSf()``: internal faces, then the boundary faces."""
         return POOL.of_worker(case).evaluate("mesh.magSf", ())
 
-    def constrain_pressure(
-        self, p_rgh: "Field", u: "Field", rau: "Field", t: "Field"
-    ) -> np.ndarray:
-        """The walls' gradient ``constrainPressure`` gives ``p_rgh``."""
-        # phiHbyA = flux(U) + flux(U)*interpolate(T), rAUf = interpolate(rAU)
-        return _of_worker(p_rgh).evaluate("constrainPressure", _names((p_rgh, u, rau, t)))
-
-    def update_velocity_buoyant(self, u: "Field", rau: "Field", t: "Field") -> np.ndarray:
-        """``U + rAU*reconstruct(flux(U)*snGrad(T)/rAUf)``."""
-        return _of_worker(u).evaluate("updateVelocityBuoyant", _names((u, rau, t)))
-
 
 class PybFvm:
     """``pybFoam.fvm`` — implicit operators, returned as the matrix applied to
@@ -369,21 +358,11 @@ class NeonBuoyancy:
         """``create_ghf``."""
         return POOL.neon_worker(case, executor).evaluate("ghf", ())
 
-    def constrain_pressure(
-        self, p_rgh: "Field", u: "Field", rau: "Field", t: "Field"
-    ) -> np.ndarray:
-        """The boundary snGrad of ``p_rgh`` after ``constrain_pressure``."""
-        return _neon_worker(p_rgh).evaluate("constrainPressure", _names((p_rgh, u, rau, t)))
-
     def constrain_pressure_with_foreign_flux(
         self, p_rgh: "Field", u: "Field", rau: "Field"
     ) -> None:
         """``constrain_pressure`` with a phiHbyA on a one-cell mesh of its own."""
         _neon_worker(p_rgh).command("constrainPressure.foreignMesh", _names((p_rgh, u, rau)))
-
-    def update_velocity_buoyant(self, u: "Field", rau: "Field", t: "Field") -> np.ndarray:
-        """``U + rAU*reconstruct(flux(U)*snGrad(T)/rAUf)``."""
-        return _neon_worker(u).evaluate("updateVelocityBuoyant", _names((u, rau, t)))
 
 
 pyb = PybBackend()

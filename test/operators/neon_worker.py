@@ -35,9 +35,8 @@ Operator notes:
   ``add_consistent_flux_correction`` the same way ``fvc::snGrad`` reads it,
   without disturbing the schemes every other op shares. Applied to a zeroed
   ``phiHbyA``, so the result is the correction term alone.
-- the buoyancy helpers (``sn_grad``, ``mag_sf``, ``create_gh``/``create_ghf``,
-  ``constrain_pressure``, ``update_velocity_buoyant``) answer with internal faces
-  followed by the boundary faces; ``snGrad`` swaps a copy of the mapped dictionary
+- the buoyancy helpers (``sn_grad``, ``mag_sf``, ``create_gh``/``create_ghf``) answer with
+  internal faces followed by the boundary faces; ``snGrad`` swaps a copy of the mapped dictionary
   with the requested ``snGradSchemes/default`` into the runtime for the one call,
   since ``sn_grad`` reads the runtime's schemes as ``fvc::snGrad`` does.
 - all results are copied to host; every NeoN object stays local to
@@ -184,30 +183,12 @@ def serve(executor: str) -> None:
         """A linear face interpolation."""
         return nn.SurfaceInterpolationScalar(rt.executor, rt.nf_mesh, nn.TokenList(["linear"]))
 
-    def buoyancy_flux() -> Any:
-        """``flux(U) + flux(U)*interpolate(T)``: the OpenFOAM worker's phiHbyA."""
-        return nfb.flux(fields["U"]) + nfb.flux(fields["U"]) * linear().interpolate(fields["T"])
-
-    def constrain_pressure() -> np.ndarray:
-        """The boundary snGrad of p_rgh once constrain_pressure set its walls' gradient."""
-        rauf = linear().interpolate(fields["rAU"])
-        nfb.constrain_pressure(fields["p_rgh"], fields["U"], buoyancy_flux(), rauf)
-        return _to_numpy(nfb.sn_grad(rt, fields["p_rgh"]).boundary_data_value())
-
     def constrain_pressure_foreign_mesh() -> None:
         """constrain_pressure with a phiHbyA on another mesh: must raise."""
         mesh = nn.create_single_cell_mesh(nn.SerialExecutor())
         foreign = nn.ScalarSurfaceField(nn.SerialExecutor(), "phiHbyA", mesh)
         rauf = linear().interpolate(fields["rAU"])
         nfb.constrain_pressure(fields["p_rgh"], fields["U"], foreign, rauf)
-
-    def update_velocity_buoyant() -> np.ndarray:
-        """``U + rAU*reconstruct(flux(U)*snGrad(T)/rAUf)`` into a fresh copy of U."""
-        rauf = linear().interpolate(fields["rAU"])
-        numerator = nfb.flux(fields["U"]) * nfb.sn_grad(rt, fields["T"])
-        corrected = nfb.read_vector_volume_field(rt, "U")
-        nfb.update_velocity_buoyant(fields["U"], fields["rAU"], numerator, rauf, corrected)
-        return _to_numpy(corrected.internal_vector())
 
     def viscous_stress() -> np.ndarray:
         """div(nu*dev2(T(grad(U)))) with nu = 1, nut = 0, the momentum equation's explicit term."""
@@ -358,11 +339,9 @@ def serve(executor: str) -> None:
             ]
         ),
         ("ghf", ()): lambda s, d: _surface(nfb.create_ghf(rt)),
-        ("constrainPressure", ("p_rgh", "U", "rAU", "T")): lambda s, d: constrain_pressure(),
         ("constrainPressure.foreignMesh", ("p_rgh", "U", "rAU")): lambda s, d: (
             constrain_pressure_foreign_mesh()
         ),
-        ("updateVelocityBuoyant", ("U", "rAU", "T")): lambda s, d: update_velocity_buoyant(),
         ("flux.update", ("U",)): lambda s, d: reload_field("phi", lambda: nfb.create_phi(rt, "U")),
         ("interpolate", ("T",)): interpolate_t,
         ("interpolate.schemes", ("T",)): lambda s, d: _to_numpy(
