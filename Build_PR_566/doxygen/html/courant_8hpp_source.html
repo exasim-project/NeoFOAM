@@ -97,30 +97,24 @@ $(document).ready(function() { init_codefold(0); });
 <div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span> </div>
 <div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceNeoN_1_1finiteVolume_1_1cellCentred.html">nnfvcc</a> = <a class="code hl_namespace" href="namespaceNeoN_1_1finiteVolume_1_1cellCentred.html">NeoN::finiteVolume::cellCentred</a>;</div>
 <div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span> </div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment">/* @brief Flow and interface Courant numbers of advectorVoF&#39;s setDeltaT.H, as {CoNum, alphaCoNum}.</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment">/* @brief {CoNum, alphaCoNum} of advectorVoF&#39;s setDeltaT.H, for a VoF solver&#39;s adaptive time step.</span></div>
 <div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * @detail Use it for the adaptive time step of a VoF solver (setDeltaT.H with maxCo and</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * maxAlphaCo). sumPhi = fvc::surfaceSum(mag(phi)), CoNum = 0.5*gMax(sumPhi/V)*deltaT</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * (CourantNo.H) and alphaCoNum = 0.5*gMax(pos(alpha - 0.01)*pos(0.99 - alpha)*sumPhi/V)*deltaT</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * (advectorVoF&#39;s alphaCourantNo.H, with strict inequalities). interFoam&#39;s alphaCourantNo.H</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> * selects the cells with interfaceProperties::nearInterface(), pos0(alpha - 0.01)*pos0(0.99 -</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * alpha), which also counts alpha == 0.01 and alpha == 0.99; this follows advectorVoF, so the</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * two differ only where alpha is exactly one of the two bounds. Each cell sums its faces in</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * OpenFOAM&#39;s order (internal faces by index, then boundary faces), so the result is</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> * bitwise OpenFOAM&#39;s on every executor. The cell-to-face map is built once per mesh and cached</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="comment"> * in its stencil database. Only the internal field of @p alpha is read.</span></div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="comment"> * @code</span></div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="comment"> * const auto [coNum, alphaCoNum] = NeoFOAM::courantNumbers(alpha1, phi, deltaT);</span></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="comment"> * @endcode</span></div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="namespaceNeoFOAM.html#a220b0aed6d36feacc454e55a17abb177">   33</a></span>std::pair&lt;NeoN::scalar, NeoN::scalar&gt; <a class="code hl_function" href="namespaceNeoFOAM.html#a220b0aed6d36feacc454e55a17abb177">courantNumbers</a>(</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>    <span class="keyword">const</span> nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp; alpha,</div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>    <span class="keyword">const</span> nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp; phi,</div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>    NeoN::scalar deltaT</div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>);</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span> </div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>} <span class="comment">// namespace NeoFOAM</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment"> * @detail CoNum = 0.5*gMax(surfaceSum(mag(phi))/V)*deltaT (CourantNo.H); alphaCoNum takes the</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment"> * maximum over the cells with 0.01 &lt; alpha &lt; 0.99 only. interFoam&#39;s nearInterface() includes the</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment"> * two bounds. Every cell sums its faces in OpenFOAM&#39;s order, so the result is OpenFOAM&#39;s double on</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment"> * every executor.</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment"> * @code</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment"> * const auto [coNum, alphaCoNum] = NeoFOAM::courantNumbers(alpha1, phi, deltaT);</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"> * @endcode</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno"><a class="line" href="namespaceNeoFOAM.html#a220b0aed6d36feacc454e55a17abb177">   27</a></span>std::pair&lt;NeoN::scalar, NeoN::scalar&gt; <a class="code hl_function" href="namespaceNeoFOAM.html#a220b0aed6d36feacc454e55a17abb177">courantNumbers</a>(</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>    <span class="keyword">const</span> nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp; alpha,</div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>    <span class="keyword">const</span> nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp; phi,</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>    NeoN::scalar deltaT</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>);</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>} <span class="comment">// namespace NeoFOAM</span></div>
 <div class="ttc" id="anamespaceNeoFOAM_html"><div class="ttname"><a href="namespaceNeoFOAM.html">NeoFOAM</a></div><div class="ttdef"><b>Definition</b> <a href="pressureVelocityCoupling_8hpp_source.html#l00018">pressureVelocityCoupling.hpp:19</a></div></div>
 <div class="ttc" id="anamespaceNeoFOAM_html_a220b0aed6d36feacc454e55a17abb177"><div class="ttname"><a href="namespaceNeoFOAM.html#a220b0aed6d36feacc454e55a17abb177">NeoFOAM::courantNumbers</a></div><div class="ttdeci">std::pair&lt; NeoN::scalar, NeoN::scalar &gt; courantNumbers(const nnfvcc::VolumeField&lt; NeoN::scalar &gt; &amp;alpha, const nnfvcc::SurfaceField&lt; NeoN::scalar &gt; &amp;phi, NeoN::scalar deltaT)</div></div>
 <div class="ttc" id="anamespaceNeoN_1_1finiteVolume_1_1cellCentred_html"><div class="ttname"><a href="namespaceNeoN_1_1finiteVolume_1_1cellCentred.html">NeoN::finiteVolume::cellCentred</a></div><div class="ttdef"><b>Definition</b> <a href="epsilonWallFunction_8hpp_source.html#l00014">epsilonWallFunction.hpp:15</a></div></div>

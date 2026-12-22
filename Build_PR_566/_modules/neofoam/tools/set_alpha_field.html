@@ -667,22 +667,19 @@
 
 <span class="sd">"""setAlphaField tool: initialise volume fractions from a case's ``set_alpha`` function."""</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">cast</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.core.case_module</span><span class="w"> </span><span class="kn">import</span> <span class="n">CaseModuleLoader</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.initialization</span><span class="w"> </span><span class="kn">import</span> <span class="n">InitStep</span><span class="p">,</span> <span class="n">InitStepExecutionError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.initialization</span><span class="w"> </span><span class="kn">import</span> <span class="n">InitStep</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.framework.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tool</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.preprocess.apply</span><span class="w"> </span><span class="kn">import</span> <span class="n">IsoVolumeFractions</span><span class="p">,</span> <span class="n">apply_volume_fractions</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">register_tool</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.set_fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_restart</span>
-
-<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.set_fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">skips_restart</span>
 
 <span class="n">SCRIPT_FILE</span> <span class="o">=</span> <span class="s2">"system/setAlphaField.py"</span>
 
@@ -730,10 +727,10 @@
             <span class="sa">f</span><span class="s2">"setAlphaField: </span><span class="si">{</span><span class="n">case_dir</span><span class="si">}</span><span class="s2"> has no </span><span class="si">{</span><span class="n">SCRIPT_FILE</span><span class="si">}</span><span class="s2"> — remove the tool from "</span>
             <span class="sa">f</span><span class="s2">"system/preprocess.yaml or add the script"</span>
         <span class="p">)</span>
-    <span class="n">set_alpha</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="s2">"set_alpha"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">set_alpha</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="s2">"set_alpha"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">set_alpha</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"setAlphaField: </span><span class="si">{</span><span class="n">SCRIPT_FILE</span><span class="si">}</span><span class="s2"> must define a function set_alpha(mesh)"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">set_alpha</span>  <span class="c1"># type: ignore[no-any-return]</span>
+    <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="n">_SetAlpha</span><span class="p">,</span> <span class="n">set_alpha</span><span class="p">)</span>
 
 
 <span class="c1"># The script is loaded and the mesh resolved from the live ``ctx`` at call time, for the</span>
@@ -742,23 +739,9 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_set_alpha_field</span><span class="p">(</span><span class="n">cfg</span><span class="p">:</span> <span class="n">SetAlphaFieldStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="n">mesh</span> <span class="o">=</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_prev_mesh"</span><span class="p">]</span>
-        <span class="n">case_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
-        <span class="n">time_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">.</span><span class="n">timeName</span><span class="p">())</span>
-        <span class="k">if</span> <span class="n">is_restart</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="n">time_name</span><span class="p">):</span>
-            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-                <span class="s2">"preprocess.setAlphaField: skipped — the run starts at </span><span class="si">%s</span><span class="s2">, which is not the "</span>
-                <span class="s2">"case's earliest time directory, so this is a restart and the fields are "</span>
-                <span class="s2">"left as they are"</span><span class="p">,</span>
-                <span class="n">time_name</span><span class="p">,</span>
-            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">skips_restart</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="s2">"setAlphaField"</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">mesh</span>
-        <span class="n">fractions</span> <span class="o">=</span> <span class="n">_load_set_alpha</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)(</span><span class="n">mesh</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">apply_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">fractions</span><span class="p">)</span>
-        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
-            <span class="k">raise</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># binding-level failure</span>
-            <span class="k">raise</span> <span class="n">InitStepExecutionError</span><span class="p">(</span><span class="s2">"preprocess.setAlphaField"</span><span class="p">,</span> <span class="p">[],</span> <span class="n">exc</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+        <span class="n">apply_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">_load_set_alpha</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">))(</span><span class="n">mesh</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">mesh</span>
 
     <span class="k">return</span> <span class="p">[</span><span class="n">InitStep</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"preprocess.setAlphaField"</span><span class="p">,</span> <span class="n">initializer</span><span class="o">=</span><span class="n">run</span><span class="p">)]</span>

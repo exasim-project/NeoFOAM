@@ -12,10 +12,11 @@ var searchData=
   ['relaxation_2ehpp_9',['relaxation.hpp',['../relaxation_8hpp.html',1,'']]],
   ['relaxownedls_10',['relaxOwnedLs',['../classNeoFOAM_1_1PDE.html#adb2db6a18334f46d42794e5b5aef0fdb',1,'NeoFOAM::PDE']]],
   ['reportcontinuityerror_11',['reportContinuityError',['../namespaceNeoFOAM.html#a216c99c971b9acb00fbd8ff36d9f2ee9',1,'NeoFOAM']]],
-  ['residualmap_12',['ResidualMap',['../namespaceNeoFOAM.html#ad7da788dc1fc4af69c98dea808d84073',1,'NeoFOAM']]],
-  ['rho1_13',['rho1',['../structNeoFOAM_1_1TwoPhaseTransportProperties.html#a9bad24ce08258e5c564c87b3e960482f',1,'NeoFOAM::TwoPhaseTransportProperties']]],
-  ['rho2_14',['rho2',['../structNeoFOAM_1_1TwoPhaseTransportProperties.html#adeb8c3d6175bc63412591bfce18ab6b7',1,'NeoFOAM::TwoPhaseTransportProperties']]],
-  ['rotateoldtimes_15',['rotateoldtimes',['../classNeoFOAM_1_1TurbulenceModel.html#a6af2db926d7eb7d289a1afc6b8df18e9',1,'NeoFOAM::TurbulenceModel::rotateOldTimes()'],['../classNeoFOAM_1_1SpalartAllmarasDDES.html#ad151a477a7928654ac8116f7865165d0',1,'NeoFOAM::SpalartAllmarasDDES::rotateOldTimes()'],['../classNeoFOAM_1_1Laminar.html#a995332ed6034abe073d56dcf2578d26e',1,'NeoFOAM::Laminar::rotateOldTimes()'],['../classNeoFOAM_1_1KOmegaSSTModel.html#a8ed36f464c90ef237eb1ce45d39d20da',1,'NeoFOAM::KOmegaSSTModel::rotateOldTimes()'],['../classNeoFOAM_1_1KEpsilonModel.html#a00304067c26e23ed40d25d3b9ccafced',1,'NeoFOAM::KEpsilonModel::rotateOldTimes()']]],
-  ['runtime_16',['RunTime',['../structNeoFOAM_1_1RunTime.html',1,'NeoFOAM']]],
-  ['runtime_2ehpp_17',['runTime.hpp',['../runTime_8hpp.html',1,'']]]
+  ['requirenoprocessorfaces_12',['requireNoProcessorFaces',['../namespaceNeoFOAM.html#a09ba60dadcd4b8e885731832bb254712',1,'NeoFOAM']]],
+  ['residualmap_13',['ResidualMap',['../namespaceNeoFOAM.html#ad7da788dc1fc4af69c98dea808d84073',1,'NeoFOAM']]],
+  ['rho1_14',['rho1',['../structNeoFOAM_1_1TwoPhaseTransportProperties.html#a9bad24ce08258e5c564c87b3e960482f',1,'NeoFOAM::TwoPhaseTransportProperties']]],
+  ['rho2_15',['rho2',['../structNeoFOAM_1_1TwoPhaseTransportProperties.html#adeb8c3d6175bc63412591bfce18ab6b7',1,'NeoFOAM::TwoPhaseTransportProperties']]],
+  ['rotateoldtimes_16',['rotateoldtimes',['../classNeoFOAM_1_1TurbulenceModel.html#a6af2db926d7eb7d289a1afc6b8df18e9',1,'NeoFOAM::TurbulenceModel::rotateOldTimes()'],['../classNeoFOAM_1_1SpalartAllmarasDDES.html#ad151a477a7928654ac8116f7865165d0',1,'NeoFOAM::SpalartAllmarasDDES::rotateOldTimes()'],['../classNeoFOAM_1_1Laminar.html#a995332ed6034abe073d56dcf2578d26e',1,'NeoFOAM::Laminar::rotateOldTimes()'],['../classNeoFOAM_1_1KOmegaSSTModel.html#a8ed36f464c90ef237eb1ce45d39d20da',1,'NeoFOAM::KOmegaSSTModel::rotateOldTimes()'],['../classNeoFOAM_1_1KEpsilonModel.html#a00304067c26e23ed40d25d3b9ccafced',1,'NeoFOAM::KEpsilonModel::rotateOldTimes()']]],
+  ['runtime_17',['RunTime',['../structNeoFOAM_1_1RunTime.html',1,'NeoFOAM']]],
+  ['runtime_2ehpp_18',['runTime.hpp',['../runTime_8hpp.html',1,'']]]
 ];

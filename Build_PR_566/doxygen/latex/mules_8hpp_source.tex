@@ -15,110 +15,63 @@
 \DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00011}00011\ }
 \DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00012}00012\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{nnfvcc}}\ =\ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{NeoN::finiteVolume::cellCentred}};}
 \DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00013}00013\ }
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00014}00014\ \textcolor{comment}{//\ The\ MULES\ limiter\ of\ interFoam's\ alphaEqn.H\ for\ a\ phase\ fraction\ bounded\ by\ [0,\ 1]\ (psiMax\ ==\ 1,}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00015}00015\ \textcolor{comment}{//\ psiMin\ ==\ 0).\ Use\ mulesExplicitSolve\ for\ the\ explicit\ alpha\ update\ (MULES::explicitSolve)\ and}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00016}00016\ \textcolor{comment}{//\ mulesCorrect\ for\ the\ semi-\/implicit\ corrector\ (MULES::correct\ after\ an\ implicit\ upwind}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00017}00017\ \textcolor{comment}{//\ predictor);\ both\ limit\ a\ flux\ in\ place.\ The\ fluxes\ come\ from\ fluxes.hpp.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00014}00014\ \textcolor{comment}{//\ The\ MULES\ limiter\ of\ interFoam's\ alphaEqn.H\ for\ a\ phase\ fraction\ in\ [0,\ 1],\ with\ rho\ ==\ 1,}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00015}00015\ \textcolor{comment}{//\ Sp\ ==\ Su\ ==\ 0,\ a\ static\ mesh,\ an\ Euler\ time\ step\ and\ extremaCoeff\ ==\ boundaryExtremaCoeff\ ==}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00016}00016\ \textcolor{comment}{//\ smoothLimiter\ ==\ 0.\ The\ fluxes\ come\ from\ fluxes.hpp.\ Both\ functions\ throw\ on\ a\ mesh\ with}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00017}00017\ \textcolor{comment}{//\ processor\ patches\ (requireNoProcessorFaces).}}
 \DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00018}00018\ \textcolor{comment}{//}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00019}00019\ \textcolor{comment}{//\ Boundary\ treatment\ (MULES::limiter):\ patches\ that\ fix\ the\ value\ (NeoN\ fixesValue,\ plus}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00020}00020\ \textcolor{comment}{//\ inletOutlet\ and\ outletInlet,\ which\ are\ mixed\ patches\ and\ fixesValue()\ in\ OpenFOAM)\ widen\ the}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00021}00021\ \textcolor{comment}{//\ local\ extrema\ of\ their\ face\ cells\ by\ the\ patch\ value.\ Coupled\ (processor)\ patches\ throw}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00022}00022\ \textcolor{comment}{//\ std::runtime\_error;\ wedge\ patches\ do\ not\ exist\ in\ NeoN.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00023}00023\ \textcolor{comment}{//}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00024}00024\ \textcolor{comment}{//\ Determinism:\ the\ per-\/cell\ sums\ (limiter\ sums,\ surfaceIntegrate)\ use\ atomics.\ Serial\ adds\ them}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00025}00025\ \textcolor{comment}{//\ in\ OpenFOAM's\ face\ order\ and\ matches\ OpenFOAM;\ on\ CPU\ (threads)\ and\ GPU\ the\ order\ changes\ from}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00026}00026\ \textcolor{comment}{//\ run\ to\ run,\ so\ results\ there\ agree\ with\ OpenFOAM\ and\ with\ each\ other\ only\ to\ round-\/off}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00027}00027\ \textcolor{comment}{//\ (amplified\ by\ the\ nonlinear\ limiter),\ not\ bit\ for\ bit.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00019}00019\ \textcolor{comment}{//\ The\ per-\/cell\ sums\ use\ atomics:\ on\ CPU\ (threads)\ and\ GPU\ their\ order,\ and\ with\ it\ the\ round-\/off,}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00020}00020\ \textcolor{comment}{//\ changes\ from\ run\ to\ run,\ and\ the\ nonlinear\ limiter\ amplifies\ it.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00021}00021\ }
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00022}00022\ \textcolor{comment}{/*\ @brief\ The\ (sub-\/)cycle's\ time\ step\ and\ fvSolution's\ nLimiterIter\ of\ one\ MULES\ call.\ */}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00023}\mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{00023}}\ \textcolor{keyword}{struct\ }\mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{MulesControls}}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00024}00024\ \{}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00025}\mbox{\hyperlink{structNeoFOAM_1_1MulesControls_adf60afe510da859dba08458c62599640}{00025}}\ \ \ \ \ NeoN::scalar\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls_adf60afe510da859dba08458c62599640}{deltaT}};}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00026}\mbox{\hyperlink{structNeoFOAM_1_1MulesControls_a1ca69a30240274e22adbeb4038ead1b9}{00026}}\ \ \ \ \ \textcolor{keywordtype}{int}\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls_a1ca69a30240274e22adbeb4038ead1b9}{nLimiterIter}}\ =\ 3;}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00027}00027\ \};}
 \DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00028}00028\ }
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00029}00029\ \textcolor{comment}{/*\ @brief\ The\ time\ step\ and\ limiter\ sweeps\ of\ one\ MULES\ call.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00029}00029\ \textcolor{comment}{/*\ @brief\ MULES::explicitSolve:\ interFoam's\ explicit\ alpha\ update\ (MULESCorr\ off).}}
 \DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00030}00030\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00031}00031\ \textcolor{comment}{\ *\ @detail\ @p\ deltaT\ is\ the\ (sub-\/)cycle's\ time\ step;\ @p\ nLimiterIter\ is\ fvSolution's}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00032}00032\ \textcolor{comment}{\ *\ nLimiterIter\ of\ the\ alpha\ solver\ entry\ (OpenFOAM's\ default\ 3).}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00033}00033\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00034}00034\ \textcolor{comment}{\ *\ @code}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00035}00035\ \textcolor{comment}{\ *\ const\ NeoFOAM::MulesControls\ controls\ \{runTime.deltaTValue()\ /\ nSubCycles,\ 3\};}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00036}00036\ \textcolor{comment}{\ *\ @endcode}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00037}00037\ \textcolor{comment}{\ */}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00038}\mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{00038}}\ \textcolor{keyword}{struct\ }\mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{MulesControls}}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00039}00039\ \{}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00040}\mbox{\hyperlink{structNeoFOAM_1_1MulesControls_adf60afe510da859dba08458c62599640}{00040}}\ \ \ \ \ NeoN::scalar\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls_adf60afe510da859dba08458c62599640}{deltaT}};}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00041}\mbox{\hyperlink{structNeoFOAM_1_1MulesControls_a1ca69a30240274e22adbeb4038ead1b9}{00041}}\ \ \ \ \ \textcolor{keywordtype}{int}\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls_a1ca69a30240274e22adbeb4038ead1b9}{nLimiterIter}}\ =\ 3;}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00042}00042\ \};}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00043}00043\ }
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00044}00044\ \textcolor{comment}{/*\ @brief\ Bounded\ explicit\ MULES\ solve,\ Foam::MULES::explicitSolve\ (MULESTemplates.C).}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00045}00045\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00046}00046\ \textcolor{comment}{\ *\ @detail\ Use\ it\ for\ interFoam's\ explicit\ alpha\ update\ (MULESCorr\ off);\ with\ MULESCorr\ on,}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00047}00047\ \textcolor{comment}{\ *\ use\ mulesCorrect\ after\ an\ implicit\ upwind\ predictor\ instead.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00048}00048\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00049}00049\ \textcolor{comment}{\ *\ rho\ ==\ 1,\ Sp\ ==\ Su\ ==\ 0,\ static\ mesh,\ Euler\ time\ step,\ extremaCoeff\ ==\ boundaryExtremaCoeff}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00050}00050\ \textcolor{comment}{\ *\ ==\ smoothLimiter\ ==\ 0.\ As\ in\ OpenFOAM,\ @p\ alpha\ (psi,\ the\ current\ corrector's\ field)\ gives}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00051}00051\ \textcolor{comment}{\ *\ the\ upwind\ flux\ phiBD\ and\ the\ local\ extrema,\ while\ @p\ alphaOld\ (psi.oldTime(),\ alpha\ at\ the}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00052}00052\ \textcolor{comment}{\ *\ start\ of\ the\ time\ step)\ enters\ the\ bound\ right-\/hand\ sides\ and\ the\ update\ alpha\ =\ (alphaOld*}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00053}00053\ \textcolor{comment}{\ *\ rDeltaT\ -\/\ surfaceIntegrate(alphaPhi))/rDeltaT.\ Both\ are\ the\ same\ field\ for\ the\ first\ corrector}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00054}00054\ \textcolor{comment}{\ *\ (nAlphaCorr\ ==\ 1);\ @p\ alphaOld\ may\ alias\ @p\ alpha.\ @p\ phi\ is\ the\ volumetric\ flux:\ it\ defines}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00055}00055\ \textcolor{comment}{\ *\ the\ upwind\ (donor)\ flux\ and\ is\ the\ BoundaryContext\ "{}phi"{}\ for\ alpha.correctBoundaryConditions,}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00056}00056\ \textcolor{comment}{\ *\ which\ runs\ on\ entry\ and\ exit\ (as\ in\ OpenFOAM).\ Limits\ @p\ alphaPhi\ in\ place\ (high-\/order\ flux}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00057}00057\ \textcolor{comment}{\ *\ in,\ limited\ flux\ out)\ and\ advances\ @p\ alpha\ conservatively.\ The\ boundary\ correction\ flux\ is}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00058}00058\ \textcolor{comment}{\ *\ zero\ (phiBD\_b\ ==\ alphaPhi\_b),\ so\ the\ boundary\ limiter\ is\ irrelevant.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00059}00059\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00060}00060\ \textcolor{comment}{\ *\ @code}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00061}00061\ \textcolor{comment}{\ *\ NeoFOAM::vanLeerAlphaFlux(rt,\ alpha,\ phi,\ alphaPhi);\ \ \ \ \ \ \ //\ the\ high-\/order\ flux}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00062}00062\ \textcolor{comment}{\ *\ NeoFOAM::mulesExplicitSolve(alpha,\ alphaOld,\ phi,\ alphaPhi,\ \{deltaT\});}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00063}00063\ \textcolor{comment}{\ *\ @endcode}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00064}00064\ \textcolor{comment}{\ */}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00065}\mbox{\hyperlink{namespaceNeoFOAM_a1c5e99226c8e75814f37ce012949ee5c}{00065}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a1c5e99226c8e75814f37ce012949ee5c}{mulesExplicitSolve}}(}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00066}00066\ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00067}00067\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ alphaOld,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00068}00068\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00069}00069\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ alphaPhi,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00070}00070\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{MulesControls}}\&\ controls}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00071}00071\ );}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00072}00072\ }
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00073}00073\ \textcolor{comment}{/*\ @brief\ MULES::correct\ (CMULESTemplates.C)\ for\ the\ VoF\ path.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00074}00074\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00075}00075\ \textcolor{comment}{\ *\ @detail\ Use\ it\ for\ interFoam's\ MULESCorr\ branch:\ limit\ the\ correction\ from\ the\ implicit}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00076}00076\ \textcolor{comment}{\ *\ upwind\ predictor\ to\ the\ high-\/order\ flux;\ mulesExplicitSolve\ is\ the\ explicit\ alternative.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00077}00077\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00078}00078\ \textcolor{comment}{\ *\ Limits\ the\ correction\ flux\ @p\ phiCorr\ (internal\ and\ boundary\ faces)\ so\ that\ applying\ it}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00079}00079\ \textcolor{comment}{\ *\ keeps\ alpha\ bounded,\ then\ applies\ it:\ alpha\ =\ (alpha*rDeltaT\ -\/\ surfaceIntegrate(phiCorr))\ /}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00080}00080\ \textcolor{comment}{\ *\ rDeltaT.\ @p\ phi\ plays\ the\ role\ of\ OpenFOAM's\ limiterCorr\ phi\ argument\ (interFoam\ passes}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00081}00081\ \textcolor{comment}{\ *\ alphaPhiUn):\ a\ boundary\ face\ is\ limited\ only\ where\ phi\_b\ +\ phiCorr\_b\ >\ SMALL\string^2\ (outlets).}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00082}00082\ \textcolor{comment}{\ *\ @p\ relaxOld\ blends\ the\ result\ with\ the\ pre-\/correction\ field\ (interFoam\ aCorr\ >\ 0\ branch,}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00083}00083\ \textcolor{comment}{\ *\ 0.5);\ 0\ disables\ it.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00084}00084\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00085}00085\ \textcolor{comment}{\ *\ Unlike\ OpenFOAM,\ the\ boundary\ values\ of\ @p\ alpha\ are\ NOT\ corrected\ here:\ an\ inletOutlet\ patch}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00086}00086\ \textcolor{comment}{\ *\ needs\ the\ volumetric\ flux,\ which\ @p\ phi\ is\ not.\ Call\ correctBoundaryConditionsWithFlux}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00087}00087\ \textcolor{comment}{\ *\ afterwards.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00088}00088\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00089}00089\ \textcolor{comment}{\ *\ @code}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00090}00090\ \textcolor{comment}{\ *\ //\ alphaPhiCorr\ =\ alphaPhiUn\ -\/\ upwindFlux(alpha)\ on\ entry,\ limited\ on\ exit}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00091}00091\ \textcolor{comment}{\ *\ NeoFOAM::mulesCorrect(alpha,\ alphaPhiUn,\ alphaPhiCorr,\ \{deltaT\},\ 0.0);}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00092}00092\ \textcolor{comment}{\ *\ NeoFOAM::correctBoundaryConditionsWithFlux(alpha,\ phi);}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00093}00093\ \textcolor{comment}{\ *\ @endcode}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00094}00094\ \textcolor{comment}{\ */}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00095}\mbox{\hyperlink{namespaceNeoFOAM_a5e11c3a72de2395f9774b201260e1fd7}{00095}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a5e11c3a72de2395f9774b201260e1fd7}{mulesCorrect}}(}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00096}00096\ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00097}00097\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00098}00098\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ phiCorr,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00099}00099\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{MulesControls}}\&\ controls,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00100}00100\ \ \ \ \ NeoN::scalar\ relaxOld}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00101}00101\ );}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00102}00102\ }
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00103}00103\ \textcolor{comment}{/*\ @brief\ alpha.correctBoundaryConditions\ with\ the\ volumetric\ flux\ @p\ phi\ in\ the}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00104}00104\ \textcolor{comment}{\ *\ BoundaryContext\ under\ "{}phi"{},\ so\ inletOutlet\ patches\ switch\ per\ face\ on\ the\ flux\ sign.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00105}00105\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00106}00106\ \textcolor{comment}{\ *\ @detail\ Use\ it\ wherever\ OpenFOAM\ calls\ alpha.correctBoundaryConditions()\ on\ a\ field\ with}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00107}00107\ \textcolor{comment}{\ *\ flux-\/dependent\ patches;\ the\ context-\/free\ NeoN\ overload\ treats\ every\ face\ as\ outflow.}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00108}00108\ \textcolor{comment}{\ *}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00109}00109\ \textcolor{comment}{\ *\ @code}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00110}00110\ \textcolor{comment}{\ *\ NeoFOAM::correctBoundaryConditionsWithFlux(alpha,\ phi);}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00111}00111\ \textcolor{comment}{\ *\ @endcode}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00112}00112\ \textcolor{comment}{\ */}}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00113}\mbox{\hyperlink{namespaceNeoFOAM_ade1e556856ce6e94add9887c7142c41a}{00113}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_ade1e556856ce6e94add9887c7142c41a}{correctBoundaryConditionsWithFlux}}(}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00114}00114\ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha,}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00115}00115\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00116}00116\ );}
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00117}00117\ }
-\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00118}00118\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00031}00031\ \textcolor{comment}{\ *\ @detail\ @p\ alpha,\ the\ current\ corrector's\ field,\ gives\ the\ upwind\ flux\ and\ the\ local\ extrema;}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00032}00032\ \textcolor{comment}{\ *\ @p\ alphaOld,\ alpha\ at\ the\ start\ of\ the\ time\ step,\ is\ what\ the\ step\ advances\ from.\ It\ may\ be}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00033}00033\ \textcolor{comment}{\ *\ @p\ alpha\ itself.\ @p\ alphaPhi\ holds\ the\ high-\/order\ flux\ on\ entry\ and\ the\ limited\ flux\ on\ exit.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00034}00034\ \textcolor{comment}{\ *\ The\ boundary\ values\ of\ @p\ alpha\ are\ corrected\ with\ the\ volumetric\ flux\ @p\ phi\ on\ entry\ and\ exit.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00035}00035\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00036}00036\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00037}00037\ \textcolor{comment}{\ *\ NeoFOAM::mulesExplicitSolve(alpha,\ alphaOld,\ phi,\ alphaPhi,\ \{deltaT\});}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00038}00038\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00039}00039\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00040}\mbox{\hyperlink{namespaceNeoFOAM_a1c5e99226c8e75814f37ce012949ee5c}{00040}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a1c5e99226c8e75814f37ce012949ee5c}{mulesExplicitSolve}}(}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00041}00041\ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00042}00042\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ alphaOld,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00043}00043\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00044}00044\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ alphaPhi,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00045}00045\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{MulesControls}}\&\ controls}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00046}00046\ );}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00047}00047\ }
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00048}00048\ \textcolor{comment}{/*\ @brief\ MULES::correct:\ interFoam's\ corrector\ after\ an\ implicit\ upwind\ predictor\ (MULESCorr\ on).}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00049}00049\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00050}00050\ \textcolor{comment}{\ *\ @detail\ Limits\ the\ correction\ flux\ @p\ phiCorr\ in\ place\ and\ applies\ it\ to\ @p\ alpha.\ @p\ phi\ marks}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00051}00051\ \textcolor{comment}{\ *\ the\ outlets,\ the\ only\ boundary\ faces\ that\ are\ limited\ (phi\ +\ phiCorr\ >\ SMALL\string^2);\ interFoam\ passes}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00052}00052\ \textcolor{comment}{\ *\ alphaPhiUn.\ @p\ relaxOld\ blends\ in\ that\ fraction\ of\ the\ alpha\ before\ the\ correction\ (interFoam's}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00053}00053\ \textcolor{comment}{\ *\ 0.5\ for\ aCorr\ >\ 0).}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00054}00054\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00055}00055\ \textcolor{comment}{\ *\ Unlike\ in\ OpenFOAM,\ the\ caller\ corrects\ the\ boundary\ values\ of\ @p\ alpha\ afterwards:\ an}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00056}00056\ \textcolor{comment}{\ *\ inletOutlet\ patch\ needs\ the\ volumetric\ flux,\ which\ @p\ phi\ is\ not.}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00057}00057\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00058}00058\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00059}00059\ \textcolor{comment}{\ *\ //\ alphaPhiCorr\ =\ alphaPhiUn\ -\/\ upwindFlux(alpha)\ on\ entry,\ limited\ on\ exit}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00060}00060\ \textcolor{comment}{\ *\ NeoFOAM::mulesCorrect(alpha,\ alphaPhiUn,\ alphaPhiCorr,\ \{deltaT\},\ 0.0);}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00061}00061\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00062}00062\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00063}\mbox{\hyperlink{namespaceNeoFOAM_a5e11c3a72de2395f9774b201260e1fd7}{00063}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a5e11c3a72de2395f9774b201260e1fd7}{mulesCorrect}}(}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00064}00064\ \ \ \ \ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00065}00065\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00066}00066\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ phiCorr,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00067}00067\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{MulesControls}}\&\ controls,}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00068}00068\ \ \ \ \ NeoN::scalar\ relaxOld}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00069}00069\ );}
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{mules_8hpp_source_l00071}00071\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
 
 \end{DoxyCode}

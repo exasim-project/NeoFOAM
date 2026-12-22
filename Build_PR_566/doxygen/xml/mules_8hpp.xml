@@ -40,111 +40,64 @@
 <codeline lineno="11"><highlight class="normal"></highlight></codeline>
 <codeline lineno="12"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespaceNeoN_1_1finiteVolume_1_1cellCentred" kindref="compound">nnfvcc</ref><sp/>=<sp/><ref refid="namespaceNeoN_1_1finiteVolume_1_1cellCentred" kindref="compound">NeoN::finiteVolume::cellCentred</ref>;</highlight></codeline>
 <codeline lineno="13"><highlight class="normal"></highlight></codeline>
-<codeline lineno="14"><highlight class="normal"></highlight><highlight class="comment">//<sp/>The<sp/>MULES<sp/>limiter<sp/>of<sp/>interFoam&apos;s<sp/>alphaEqn.H<sp/>for<sp/>a<sp/>phase<sp/>fraction<sp/>bounded<sp/>by<sp/>[0,<sp/>1]<sp/>(psiMax<sp/>==<sp/>1,</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="15"><highlight class="normal"></highlight><highlight class="comment">//<sp/>psiMin<sp/>==<sp/>0).<sp/>Use<sp/>mulesExplicitSolve<sp/>for<sp/>the<sp/>explicit<sp/>alpha<sp/>update<sp/>(MULES::explicitSolve)<sp/>and</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="16"><highlight class="normal"></highlight><highlight class="comment">//<sp/>mulesCorrect<sp/>for<sp/>the<sp/>semi-implicit<sp/>corrector<sp/>(MULES::correct<sp/>after<sp/>an<sp/>implicit<sp/>upwind</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="17"><highlight class="normal"></highlight><highlight class="comment">//<sp/>predictor);<sp/>both<sp/>limit<sp/>a<sp/>flux<sp/>in<sp/>place.<sp/>The<sp/>fluxes<sp/>come<sp/>from<sp/>fluxes.hpp.</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="14"><highlight class="normal"></highlight><highlight class="comment">//<sp/>The<sp/>MULES<sp/>limiter<sp/>of<sp/>interFoam&apos;s<sp/>alphaEqn.H<sp/>for<sp/>a<sp/>phase<sp/>fraction<sp/>in<sp/>[0,<sp/>1],<sp/>with<sp/>rho<sp/>==<sp/>1,</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="15"><highlight class="normal"></highlight><highlight class="comment">//<sp/>Sp<sp/>==<sp/>Su<sp/>==<sp/>0,<sp/>a<sp/>static<sp/>mesh,<sp/>an<sp/>Euler<sp/>time<sp/>step<sp/>and<sp/>extremaCoeff<sp/>==<sp/>boundaryExtremaCoeff<sp/>==</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="16"><highlight class="normal"></highlight><highlight class="comment">//<sp/>smoothLimiter<sp/>==<sp/>0.<sp/>The<sp/>fluxes<sp/>come<sp/>from<sp/>fluxes.hpp.<sp/>Both<sp/>functions<sp/>throw<sp/>on<sp/>a<sp/>mesh<sp/>with</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="17"><highlight class="normal"></highlight><highlight class="comment">//<sp/>processor<sp/>patches<sp/>(requireNoProcessorFaces).</highlight><highlight class="normal"></highlight></codeline>
 <codeline lineno="18"><highlight class="normal"></highlight><highlight class="comment">//</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="19"><highlight class="normal"></highlight><highlight class="comment">//<sp/>Boundary<sp/>treatment<sp/>(MULES::limiter):<sp/>patches<sp/>that<sp/>fix<sp/>the<sp/>value<sp/>(NeoN<sp/>fixesValue,<sp/>plus</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="20"><highlight class="normal"></highlight><highlight class="comment">//<sp/>inletOutlet<sp/>and<sp/>outletInlet,<sp/>which<sp/>are<sp/>mixed<sp/>patches<sp/>and<sp/>fixesValue()<sp/>in<sp/>OpenFOAM)<sp/>widen<sp/>the</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="21"><highlight class="normal"></highlight><highlight class="comment">//<sp/>local<sp/>extrema<sp/>of<sp/>their<sp/>face<sp/>cells<sp/>by<sp/>the<sp/>patch<sp/>value.<sp/>Coupled<sp/>(processor)<sp/>patches<sp/>throw</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="22"><highlight class="normal"></highlight><highlight class="comment">//<sp/>std::runtime_error;<sp/>wedge<sp/>patches<sp/>do<sp/>not<sp/>exist<sp/>in<sp/>NeoN.</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="23"><highlight class="normal"></highlight><highlight class="comment">//</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="24"><highlight class="normal"></highlight><highlight class="comment">//<sp/>Determinism:<sp/>the<sp/>per-cell<sp/>sums<sp/>(limiter<sp/>sums,<sp/>surfaceIntegrate)<sp/>use<sp/>atomics.<sp/>Serial<sp/>adds<sp/>them</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="25"><highlight class="normal"></highlight><highlight class="comment">//<sp/>in<sp/>OpenFOAM&apos;s<sp/>face<sp/>order<sp/>and<sp/>matches<sp/>OpenFOAM;<sp/>on<sp/>CPU<sp/>(threads)<sp/>and<sp/>GPU<sp/>the<sp/>order<sp/>changes<sp/>from</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="26"><highlight class="normal"></highlight><highlight class="comment">//<sp/>run<sp/>to<sp/>run,<sp/>so<sp/>results<sp/>there<sp/>agree<sp/>with<sp/>OpenFOAM<sp/>and<sp/>with<sp/>each<sp/>other<sp/>only<sp/>to<sp/>round-off</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="27"><highlight class="normal"></highlight><highlight class="comment">//<sp/>(amplified<sp/>by<sp/>the<sp/>nonlinear<sp/>limiter),<sp/>not<sp/>bit<sp/>for<sp/>bit.</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="19"><highlight class="normal"></highlight><highlight class="comment">//<sp/>The<sp/>per-cell<sp/>sums<sp/>use<sp/>atomics:<sp/>on<sp/>CPU<sp/>(threads)<sp/>and<sp/>GPU<sp/>their<sp/>order,<sp/>and<sp/>with<sp/>it<sp/>the<sp/>round-off,</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="20"><highlight class="normal"></highlight><highlight class="comment">//<sp/>changes<sp/>from<sp/>run<sp/>to<sp/>run,<sp/>and<sp/>the<sp/>nonlinear<sp/>limiter<sp/>amplifies<sp/>it.</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="21"><highlight class="normal"></highlight></codeline>
+<codeline lineno="22"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>The<sp/>(sub-)cycle&apos;s<sp/>time<sp/>step<sp/>and<sp/>fvSolution&apos;s<sp/>nLimiterIter<sp/>of<sp/>one<sp/>MULES<sp/>call.<sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="23" refid="structNeoFOAM_1_1MulesControls" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structNeoFOAM_1_1MulesControls" kindref="compound">MulesControls</ref></highlight></codeline>
+<codeline lineno="24"><highlight class="normal">{</highlight></codeline>
+<codeline lineno="25" refid="structNeoFOAM_1_1MulesControls_1adf60afe510da859dba08458c62599640" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/><ref refid="structNeoFOAM_1_1MulesControls_1adf60afe510da859dba08458c62599640" kindref="member">deltaT</ref>;</highlight></codeline>
+<codeline lineno="26" refid="structNeoFOAM_1_1MulesControls_1a1ca69a30240274e22adbeb4038ead1b9" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1MulesControls_1a1ca69a30240274e22adbeb4038ead1b9" kindref="member">nLimiterIter</ref><sp/>=<sp/>3;</highlight></codeline>
+<codeline lineno="27"><highlight class="normal">};</highlight></codeline>
 <codeline lineno="28"><highlight class="normal"></highlight></codeline>
-<codeline lineno="29"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>The<sp/>time<sp/>step<sp/>and<sp/>limiter<sp/>sweeps<sp/>of<sp/>one<sp/>MULES<sp/>call.</highlight></codeline>
+<codeline lineno="29"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>MULES::explicitSolve:<sp/>interFoam&apos;s<sp/>explicit<sp/>alpha<sp/>update<sp/>(MULESCorr<sp/>off).</highlight></codeline>
 <codeline lineno="30"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="31"><highlight class="comment"><sp/>*<sp/>@detail<sp/>@p<sp/>deltaT<sp/>is<sp/>the<sp/>(sub-)cycle&apos;s<sp/>time<sp/>step;<sp/>@p<sp/>nLimiterIter<sp/>is<sp/>fvSolution&apos;s</highlight></codeline>
-<codeline lineno="32"><highlight class="comment"><sp/>*<sp/>nLimiterIter<sp/>of<sp/>the<sp/>alpha<sp/>solver<sp/>entry<sp/>(OpenFOAM&apos;s<sp/>default<sp/>3).</highlight></codeline>
-<codeline lineno="33"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="34"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="35"><highlight class="comment"><sp/>*<sp/>const<sp/>NeoFOAM::MulesControls<sp/>controls<sp/>{runTime.deltaTValue()<sp/>/<sp/>nSubCycles,<sp/>3};</highlight></codeline>
-<codeline lineno="36"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="37"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="38" refid="structNeoFOAM_1_1MulesControls" refkind="compound"><highlight class="normal"></highlight><highlight class="keyword">struct<sp/></highlight><highlight class="normal"><ref refid="structNeoFOAM_1_1MulesControls" kindref="compound">MulesControls</ref></highlight></codeline>
-<codeline lineno="39"><highlight class="normal">{</highlight></codeline>
-<codeline lineno="40" refid="structNeoFOAM_1_1MulesControls_1adf60afe510da859dba08458c62599640" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/><ref refid="structNeoFOAM_1_1MulesControls_1adf60afe510da859dba08458c62599640" kindref="member">deltaT</ref>;</highlight></codeline>
-<codeline lineno="41" refid="structNeoFOAM_1_1MulesControls_1a1ca69a30240274e22adbeb4038ead1b9" refkind="member"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keywordtype">int</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1MulesControls_1a1ca69a30240274e22adbeb4038ead1b9" kindref="member">nLimiterIter</ref><sp/>=<sp/>3;</highlight></codeline>
-<codeline lineno="42"><highlight class="normal">};</highlight></codeline>
-<codeline lineno="43"><highlight class="normal"></highlight></codeline>
-<codeline lineno="44"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Bounded<sp/>explicit<sp/>MULES<sp/>solve,<sp/>Foam::MULES::explicitSolve<sp/>(MULESTemplates.C).</highlight></codeline>
-<codeline lineno="45"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="46"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Use<sp/>it<sp/>for<sp/>interFoam&apos;s<sp/>explicit<sp/>alpha<sp/>update<sp/>(MULESCorr<sp/>off);<sp/>with<sp/>MULESCorr<sp/>on,</highlight></codeline>
-<codeline lineno="47"><highlight class="comment"><sp/>*<sp/>use<sp/>mulesCorrect<sp/>after<sp/>an<sp/>implicit<sp/>upwind<sp/>predictor<sp/>instead.</highlight></codeline>
-<codeline lineno="48"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="49"><highlight class="comment"><sp/>*<sp/>rho<sp/>==<sp/>1,<sp/>Sp<sp/>==<sp/>Su<sp/>==<sp/>0,<sp/>static<sp/>mesh,<sp/>Euler<sp/>time<sp/>step,<sp/>extremaCoeff<sp/>==<sp/>boundaryExtremaCoeff</highlight></codeline>
-<codeline lineno="50"><highlight class="comment"><sp/>*<sp/>==<sp/>smoothLimiter<sp/>==<sp/>0.<sp/>As<sp/>in<sp/>OpenFOAM,<sp/>@p<sp/>alpha<sp/>(psi,<sp/>the<sp/>current<sp/>corrector&apos;s<sp/>field)<sp/>gives</highlight></codeline>
-<codeline lineno="51"><highlight class="comment"><sp/>*<sp/>the<sp/>upwind<sp/>flux<sp/>phiBD<sp/>and<sp/>the<sp/>local<sp/>extrema,<sp/>while<sp/>@p<sp/>alphaOld<sp/>(psi.oldTime(),<sp/>alpha<sp/>at<sp/>the</highlight></codeline>
-<codeline lineno="52"><highlight class="comment"><sp/>*<sp/>start<sp/>of<sp/>the<sp/>time<sp/>step)<sp/>enters<sp/>the<sp/>bound<sp/>right-hand<sp/>sides<sp/>and<sp/>the<sp/>update<sp/>alpha<sp/>=<sp/>(alphaOld*</highlight></codeline>
-<codeline lineno="53"><highlight class="comment"><sp/>*<sp/>rDeltaT<sp/>-<sp/>surfaceIntegrate(alphaPhi))/rDeltaT.<sp/>Both<sp/>are<sp/>the<sp/>same<sp/>field<sp/>for<sp/>the<sp/>first<sp/>corrector</highlight></codeline>
-<codeline lineno="54"><highlight class="comment"><sp/>*<sp/>(nAlphaCorr<sp/>==<sp/>1);<sp/>@p<sp/>alphaOld<sp/>may<sp/>alias<sp/>@p<sp/>alpha.<sp/>@p<sp/>phi<sp/>is<sp/>the<sp/>volumetric<sp/>flux:<sp/>it<sp/>defines</highlight></codeline>
-<codeline lineno="55"><highlight class="comment"><sp/>*<sp/>the<sp/>upwind<sp/>(donor)<sp/>flux<sp/>and<sp/>is<sp/>the<sp/>BoundaryContext<sp/>&quot;phi&quot;<sp/>for<sp/>alpha.correctBoundaryConditions,</highlight></codeline>
-<codeline lineno="56"><highlight class="comment"><sp/>*<sp/>which<sp/>runs<sp/>on<sp/>entry<sp/>and<sp/>exit<sp/>(as<sp/>in<sp/>OpenFOAM).<sp/>Limits<sp/>@p<sp/>alphaPhi<sp/>in<sp/>place<sp/>(high-order<sp/>flux</highlight></codeline>
-<codeline lineno="57"><highlight class="comment"><sp/>*<sp/>in,<sp/>limited<sp/>flux<sp/>out)<sp/>and<sp/>advances<sp/>@p<sp/>alpha<sp/>conservatively.<sp/>The<sp/>boundary<sp/>correction<sp/>flux<sp/>is</highlight></codeline>
-<codeline lineno="58"><highlight class="comment"><sp/>*<sp/>zero<sp/>(phiBD_b<sp/>==<sp/>alphaPhi_b),<sp/>so<sp/>the<sp/>boundary<sp/>limiter<sp/>is<sp/>irrelevant.</highlight></codeline>
-<codeline lineno="59"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="60"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="61"><highlight class="comment"><sp/>*<sp/>NeoFOAM::vanLeerAlphaFlux(rt,<sp/>alpha,<sp/>phi,<sp/>alphaPhi);<sp/><sp/><sp/><sp/><sp/><sp/><sp/>//<sp/>the<sp/>high-order<sp/>flux</highlight></codeline>
-<codeline lineno="62"><highlight class="comment"><sp/>*<sp/>NeoFOAM::mulesExplicitSolve(alpha,<sp/>alphaOld,<sp/>phi,<sp/>alphaPhi,<sp/>{deltaT});</highlight></codeline>
-<codeline lineno="63"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="64"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="65" refid="namespaceNeoFOAM_1a1c5e99226c8e75814f37ce012949ee5c" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1c5e99226c8e75814f37ce012949ee5c" kindref="member">mulesExplicitSolve</ref>(</highlight></codeline>
-<codeline lineno="66"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
-<codeline lineno="67"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alphaOld,</highlight></codeline>
-<codeline lineno="68"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
-<codeline lineno="69"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>alphaPhi,</highlight></codeline>
-<codeline lineno="70"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1MulesControls" kindref="compound">MulesControls</ref>&amp;<sp/>controls</highlight></codeline>
-<codeline lineno="71"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="72"><highlight class="normal"></highlight></codeline>
-<codeline lineno="73"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>MULES::correct<sp/>(CMULESTemplates.C)<sp/>for<sp/>the<sp/>VoF<sp/>path.</highlight></codeline>
-<codeline lineno="74"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="75"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Use<sp/>it<sp/>for<sp/>interFoam&apos;s<sp/>MULESCorr<sp/>branch:<sp/>limit<sp/>the<sp/>correction<sp/>from<sp/>the<sp/>implicit</highlight></codeline>
-<codeline lineno="76"><highlight class="comment"><sp/>*<sp/>upwind<sp/>predictor<sp/>to<sp/>the<sp/>high-order<sp/>flux;<sp/>mulesExplicitSolve<sp/>is<sp/>the<sp/>explicit<sp/>alternative.</highlight></codeline>
-<codeline lineno="77"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="78"><highlight class="comment"><sp/>*<sp/>Limits<sp/>the<sp/>correction<sp/>flux<sp/>@p<sp/>phiCorr<sp/>(internal<sp/>and<sp/>boundary<sp/>faces)<sp/>so<sp/>that<sp/>applying<sp/>it</highlight></codeline>
-<codeline lineno="79"><highlight class="comment"><sp/>*<sp/>keeps<sp/>alpha<sp/>bounded,<sp/>then<sp/>applies<sp/>it:<sp/>alpha<sp/>=<sp/>(alpha*rDeltaT<sp/>-<sp/>surfaceIntegrate(phiCorr))<sp/>/</highlight></codeline>
-<codeline lineno="80"><highlight class="comment"><sp/>*<sp/>rDeltaT.<sp/>@p<sp/>phi<sp/>plays<sp/>the<sp/>role<sp/>of<sp/>OpenFOAM&apos;s<sp/>limiterCorr<sp/>phi<sp/>argument<sp/>(interFoam<sp/>passes</highlight></codeline>
-<codeline lineno="81"><highlight class="comment"><sp/>*<sp/>alphaPhiUn):<sp/>a<sp/>boundary<sp/>face<sp/>is<sp/>limited<sp/>only<sp/>where<sp/>phi_b<sp/>+<sp/>phiCorr_b<sp/>&gt;<sp/>SMALL^2<sp/>(outlets).</highlight></codeline>
-<codeline lineno="82"><highlight class="comment"><sp/>*<sp/>@p<sp/>relaxOld<sp/>blends<sp/>the<sp/>result<sp/>with<sp/>the<sp/>pre-correction<sp/>field<sp/>(interFoam<sp/>aCorr<sp/>&gt;<sp/>0<sp/>branch,</highlight></codeline>
-<codeline lineno="83"><highlight class="comment"><sp/>*<sp/>0.5);<sp/>0<sp/>disables<sp/>it.</highlight></codeline>
-<codeline lineno="84"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="85"><highlight class="comment"><sp/>*<sp/>Unlike<sp/>OpenFOAM,<sp/>the<sp/>boundary<sp/>values<sp/>of<sp/>@p<sp/>alpha<sp/>are<sp/>NOT<sp/>corrected<sp/>here:<sp/>an<sp/>inletOutlet<sp/>patch</highlight></codeline>
-<codeline lineno="86"><highlight class="comment"><sp/>*<sp/>needs<sp/>the<sp/>volumetric<sp/>flux,<sp/>which<sp/>@p<sp/>phi<sp/>is<sp/>not.<sp/>Call<sp/>correctBoundaryConditionsWithFlux</highlight></codeline>
-<codeline lineno="87"><highlight class="comment"><sp/>*<sp/>afterwards.</highlight></codeline>
-<codeline lineno="88"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="89"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="90"><highlight class="comment"><sp/>*<sp/>//<sp/>alphaPhiCorr<sp/>=<sp/>alphaPhiUn<sp/>-<sp/>upwindFlux(alpha)<sp/>on<sp/>entry,<sp/>limited<sp/>on<sp/>exit</highlight></codeline>
-<codeline lineno="91"><highlight class="comment"><sp/>*<sp/>NeoFOAM::mulesCorrect(alpha,<sp/>alphaPhiUn,<sp/>alphaPhiCorr,<sp/>{deltaT},<sp/>0.0);</highlight></codeline>
-<codeline lineno="92"><highlight class="comment"><sp/>*<sp/>NeoFOAM::correctBoundaryConditionsWithFlux(alpha,<sp/>phi);</highlight></codeline>
-<codeline lineno="93"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="94"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="95" refid="namespaceNeoFOAM_1a5e11c3a72de2395f9774b201260e1fd7" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a5e11c3a72de2395f9774b201260e1fd7" kindref="member">mulesCorrect</ref>(</highlight></codeline>
-<codeline lineno="96"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
-<codeline lineno="97"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
-<codeline lineno="98"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phiCorr,</highlight></codeline>
-<codeline lineno="99"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1MulesControls" kindref="compound">MulesControls</ref>&amp;<sp/>controls,</highlight></codeline>
-<codeline lineno="100"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>relaxOld</highlight></codeline>
-<codeline lineno="101"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="102"><highlight class="normal"></highlight></codeline>
-<codeline lineno="103"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>alpha.correctBoundaryConditions<sp/>with<sp/>the<sp/>volumetric<sp/>flux<sp/>@p<sp/>phi<sp/>in<sp/>the</highlight></codeline>
-<codeline lineno="104"><highlight class="comment"><sp/>*<sp/>BoundaryContext<sp/>under<sp/>&quot;phi&quot;,<sp/>so<sp/>inletOutlet<sp/>patches<sp/>switch<sp/>per<sp/>face<sp/>on<sp/>the<sp/>flux<sp/>sign.</highlight></codeline>
-<codeline lineno="105"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="106"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Use<sp/>it<sp/>wherever<sp/>OpenFOAM<sp/>calls<sp/>alpha.correctBoundaryConditions()<sp/>on<sp/>a<sp/>field<sp/>with</highlight></codeline>
-<codeline lineno="107"><highlight class="comment"><sp/>*<sp/>flux-dependent<sp/>patches;<sp/>the<sp/>context-free<sp/>NeoN<sp/>overload<sp/>treats<sp/>every<sp/>face<sp/>as<sp/>outflow.</highlight></codeline>
-<codeline lineno="108"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="109"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="110"><highlight class="comment"><sp/>*<sp/>NeoFOAM::correctBoundaryConditionsWithFlux(alpha,<sp/>phi);</highlight></codeline>
-<codeline lineno="111"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="112"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="113" refid="namespaceNeoFOAM_1ade1e556856ce6e94add9887c7142c41a" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1ade1e556856ce6e94add9887c7142c41a" kindref="member">correctBoundaryConditionsWithFlux</ref>(</highlight></codeline>
-<codeline lineno="114"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
-<codeline lineno="115"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi</highlight></codeline>
-<codeline lineno="116"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="117"><highlight class="normal"></highlight></codeline>
-<codeline lineno="118"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="31"><highlight class="comment"><sp/>*<sp/>@detail<sp/>@p<sp/>alpha,<sp/>the<sp/>current<sp/>corrector&apos;s<sp/>field,<sp/>gives<sp/>the<sp/>upwind<sp/>flux<sp/>and<sp/>the<sp/>local<sp/>extrema;</highlight></codeline>
+<codeline lineno="32"><highlight class="comment"><sp/>*<sp/>@p<sp/>alphaOld,<sp/>alpha<sp/>at<sp/>the<sp/>start<sp/>of<sp/>the<sp/>time<sp/>step,<sp/>is<sp/>what<sp/>the<sp/>step<sp/>advances<sp/>from.<sp/>It<sp/>may<sp/>be</highlight></codeline>
+<codeline lineno="33"><highlight class="comment"><sp/>*<sp/>@p<sp/>alpha<sp/>itself.<sp/>@p<sp/>alphaPhi<sp/>holds<sp/>the<sp/>high-order<sp/>flux<sp/>on<sp/>entry<sp/>and<sp/>the<sp/>limited<sp/>flux<sp/>on<sp/>exit.</highlight></codeline>
+<codeline lineno="34"><highlight class="comment"><sp/>*<sp/>The<sp/>boundary<sp/>values<sp/>of<sp/>@p<sp/>alpha<sp/>are<sp/>corrected<sp/>with<sp/>the<sp/>volumetric<sp/>flux<sp/>@p<sp/>phi<sp/>on<sp/>entry<sp/>and<sp/>exit.</highlight></codeline>
+<codeline lineno="35"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="36"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
+<codeline lineno="37"><highlight class="comment"><sp/>*<sp/>NeoFOAM::mulesExplicitSolve(alpha,<sp/>alphaOld,<sp/>phi,<sp/>alphaPhi,<sp/>{deltaT});</highlight></codeline>
+<codeline lineno="38"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
+<codeline lineno="39"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="40" refid="namespaceNeoFOAM_1a1c5e99226c8e75814f37ce012949ee5c" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1c5e99226c8e75814f37ce012949ee5c" kindref="member">mulesExplicitSolve</ref>(</highlight></codeline>
+<codeline lineno="41"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
+<codeline lineno="42"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alphaOld,</highlight></codeline>
+<codeline lineno="43"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
+<codeline lineno="44"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>alphaPhi,</highlight></codeline>
+<codeline lineno="45"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1MulesControls" kindref="compound">MulesControls</ref>&amp;<sp/>controls</highlight></codeline>
+<codeline lineno="46"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="47"><highlight class="normal"></highlight></codeline>
+<codeline lineno="48"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>MULES::correct:<sp/>interFoam&apos;s<sp/>corrector<sp/>after<sp/>an<sp/>implicit<sp/>upwind<sp/>predictor<sp/>(MULESCorr<sp/>on).</highlight></codeline>
+<codeline lineno="49"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="50"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Limits<sp/>the<sp/>correction<sp/>flux<sp/>@p<sp/>phiCorr<sp/>in<sp/>place<sp/>and<sp/>applies<sp/>it<sp/>to<sp/>@p<sp/>alpha.<sp/>@p<sp/>phi<sp/>marks</highlight></codeline>
+<codeline lineno="51"><highlight class="comment"><sp/>*<sp/>the<sp/>outlets,<sp/>the<sp/>only<sp/>boundary<sp/>faces<sp/>that<sp/>are<sp/>limited<sp/>(phi<sp/>+<sp/>phiCorr<sp/>&gt;<sp/>SMALL^2);<sp/>interFoam<sp/>passes</highlight></codeline>
+<codeline lineno="52"><highlight class="comment"><sp/>*<sp/>alphaPhiUn.<sp/>@p<sp/>relaxOld<sp/>blends<sp/>in<sp/>that<sp/>fraction<sp/>of<sp/>the<sp/>alpha<sp/>before<sp/>the<sp/>correction<sp/>(interFoam&apos;s</highlight></codeline>
+<codeline lineno="53"><highlight class="comment"><sp/>*<sp/>0.5<sp/>for<sp/>aCorr<sp/>&gt;<sp/>0).</highlight></codeline>
+<codeline lineno="54"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="55"><highlight class="comment"><sp/>*<sp/>Unlike<sp/>in<sp/>OpenFOAM,<sp/>the<sp/>caller<sp/>corrects<sp/>the<sp/>boundary<sp/>values<sp/>of<sp/>@p<sp/>alpha<sp/>afterwards:<sp/>an</highlight></codeline>
+<codeline lineno="56"><highlight class="comment"><sp/>*<sp/>inletOutlet<sp/>patch<sp/>needs<sp/>the<sp/>volumetric<sp/>flux,<sp/>which<sp/>@p<sp/>phi<sp/>is<sp/>not.</highlight></codeline>
+<codeline lineno="57"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="58"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
+<codeline lineno="59"><highlight class="comment"><sp/>*<sp/>//<sp/>alphaPhiCorr<sp/>=<sp/>alphaPhiUn<sp/>-<sp/>upwindFlux(alpha)<sp/>on<sp/>entry,<sp/>limited<sp/>on<sp/>exit</highlight></codeline>
+<codeline lineno="60"><highlight class="comment"><sp/>*<sp/>NeoFOAM::mulesCorrect(alpha,<sp/>alphaPhiUn,<sp/>alphaPhiCorr,<sp/>{deltaT},<sp/>0.0);</highlight></codeline>
+<codeline lineno="61"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
+<codeline lineno="62"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="63" refid="namespaceNeoFOAM_1a5e11c3a72de2395f9774b201260e1fd7" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a5e11c3a72de2395f9774b201260e1fd7" kindref="member">mulesCorrect</ref>(</highlight></codeline>
+<codeline lineno="64"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
+<codeline lineno="65"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
+<codeline lineno="66"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phiCorr,</highlight></codeline>
+<codeline lineno="67"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/><ref refid="structNeoFOAM_1_1MulesControls" kindref="compound">MulesControls</ref>&amp;<sp/>controls,</highlight></codeline>
+<codeline lineno="68"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>relaxOld</highlight></codeline>
+<codeline lineno="69"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="70"><highlight class="normal"></highlight></codeline>
+<codeline lineno="71"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
     </programlisting>
     <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/mules.hpp"/>
   </compounddef>
