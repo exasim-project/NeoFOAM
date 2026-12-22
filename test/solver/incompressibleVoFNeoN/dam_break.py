@@ -24,7 +24,8 @@ from ..incompressibleVoF.dam_break import DAM_BREAK
 __all__ = ["DAM_BREAK"]
 
 #: NeoN maps the tutorial's DIC to Ginkgo's Ic, whose factorisation takes the root of the
-#: negative diagonal of the p_rgh matrix (NaN): both solvers precondition p_rgh diagonally.
+#: negative diagonal of the p_rgh matrix (NaN), so the solver refuses it: both solvers
+#: precondition p_rgh diagonally.
 DIAGONAL_P_RGH = patch(
     "system/fvSolution",
     {("solvers", name, "preconditioner"): "diagonal" for name in ("p_rgh", "p_rghFinal")},

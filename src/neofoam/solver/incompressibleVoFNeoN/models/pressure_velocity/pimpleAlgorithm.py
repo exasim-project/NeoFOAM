@@ -26,6 +26,7 @@ from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import InitStep, field, model
 from neofoam.framework.model import Model, ModelRuntime
 from neofoam.io import OF, IOStrategy
+from neofoam.linear_solvers.ginkgo.preconditioners import Ic
 from neofoam.solver.incompressibleVoF.configs import (
     P_RGH_BCS,
     VELOCITY_BCS,
@@ -48,7 +49,22 @@ __all__ = [
 pimpleVoFNeoN = Model("PimpleVoFNeoN")
 
 PimpleFvSchemes = pimpleVoFNeoN.config(fvSchemes)
-PimpleFvSolution = pimpleVoFNeoN.config(fvSolution)
+
+_P_RGH_SOLVERS = ("p_rgh", "p_rghFinal")
+
+
+class _PressureFvSolution(fvSolution):
+    """``fvSolution`` whose starter preconditions ``p_rgh`` with what this solver accepts."""
+
+    @classmethod
+    def form_defaults(cls) -> Optional[dict[str, object]]:
+        defaults: dict[str, Any] = dict(super().form_defaults() or {})
+        for name in _P_RGH_SOLVERS:
+            defaults["solvers"][name]["preconditioner"] = "diagonal"
+        return defaults
+
+
+PimpleFvSolution = pimpleVoFNeoN.config(_PressureFvSolution)
 # Solved by the start-up flux projection, in OpenFOAM.
 PimpleFvSolution.add("pcorr")
 
@@ -166,6 +182,19 @@ def _check_schemes() -> None:
         require_scheme("interpolationSchemes", key, "linear")
 
 
+def _check_p_rgh_preconditioner() -> None:
+    """Refuse Ginkgo's Ic, which DIC runs as: it takes roots of p_rgh's negative diagonal."""
+    solvers = PimpleFvSolution.load().solvers or {}
+    for name in _P_RGH_SOLVERS:
+        preconditioner = getattr(solvers[name], "preconditioner", None)
+        # DIC loads as the Ic plugin, a bare Ginkgo name as written.
+        if preconditioner == "Ic" or isinstance(preconditioner, Ic):
+            raise NotImplementedError(
+                f"incompressibleVoFNeoN: solvers/{name}/preconditioner DIC (Ginkgo's Ic) needs a "
+                "positive definite matrix, which the p_rgh equation is not; use diagonal"
+            )
+
+
 def _check_no_pressure_reference(runtime: nfb.RunTime) -> None:
     """A closed domain needs p_rgh levelling (pEqn.H's setReference), which is not ported."""
     _cell, _value, needs_reference = nfb.set_ref_cell(runtime, "p_rgh", "PIMPLE")
@@ -180,6 +209,7 @@ def _check_case_and_read_controls() -> VofNeoNPimpleAlgorithmConfig:
     """The ``PIMPLE`` dict, after refusing the case settings this solver does not run."""
     _check_laminar()
     _check_schemes()
+    _check_p_rgh_preconditioner()
     controls = VofNeoNPimpleAlgorithmConfig.load(validate=False)
     if controls.momentumPredictor:
         raise NotImplementedError(

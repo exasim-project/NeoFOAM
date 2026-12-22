@@ -4,9 +4,9 @@
 """The case settings incompressibleVoFNeoN's PIMPLE refuses at build, and the counts it reads.
 
 Each variant edits damBreak's dictionaries (``DAM_BREAK_DICTS``: laminar, Euler,
-``momentumPredictor no``, one outer and three pressure correctors). Which fvSchemes entry a
-refusal judges is ``test_supported_schemes``'s; the refusal that needs the mesh is
-``test_start_up_refusals``'s.
+``momentumPredictor no``, one outer and three pressure correctors, p_rgh preconditioned by
+``diagonal``). Which fvSchemes entry a refusal judges is ``test_supported_schemes``'s; the
+refusal that needs the mesh is ``test_start_up_refusals``'s.
 """
 
 import re
@@ -20,7 +20,11 @@ from neofoam.solver.incompressibleVoFNeoN.models.pressure_velocity.pimpleAlgorit
 )
 from neofoam.tooling.casebuild import Pipeline, Step, empty, patch
 
-from ....incompressibleVoF.dam_break import DAM_BREAK_DICTS
+from ....incompressibleVoF.dam_break import DAM_BREAK_DICTS as TUTORIAL_DICTS
+from ...dam_break import DIAGONAL_P_RGH
+
+# The tutorial's DIC on p_rgh is one of the refused settings.
+DAM_BREAK_DICTS = TUTORIAL_DICTS | DIAGONAL_P_RGH
 
 
 def _scheme(section: str, key: str, scheme: str) -> Step:
@@ -50,6 +54,18 @@ REFUSED: dict[str, tuple[Step, str]] = {
     "CrankNicolson_momentum": (
         _scheme("ddtSchemes", "ddt(rho,U)", "CrankNicolson 0.9"),
         "ddtSchemes/ddt\\(rho,U\\)",
+    ),
+    # Ginkgo's Ic, by OpenFOAM's name and its own.
+    "DIC": (
+        patch("system/fvSolution", {"solvers.p_rgh.preconditioner": "DIC"}),
+        "solvers/p_rgh/preconditioner",
+    ),
+    "Ic_in_the_final_solver": (
+        patch(
+            "system/fvSolution",
+            {"solvers.p_rghFinal.solver": "Cg", "solvers.p_rghFinal.preconditioner": "Ic"},
+        ),
+        "solvers/p_rghFinal/preconditioner",
     ),
     # What createFields.H, interfaceProperties and pEqn.H interpolate.
     **{
