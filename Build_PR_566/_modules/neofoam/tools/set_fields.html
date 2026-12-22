@@ -570,7 +570,6 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -736,37 +735,21 @@
     <span class="k">return</span> <span class="kc">False</span>
 
 
-<div class="viewcode-block" id="skips_restart">
-<a class="viewcode-back" href="../../../reference/api/neofoam.tools.set_fields.html#neofoam.tools.set_fields.skips_restart">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">skips_restart</span><span class="p">(</span><span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">tool</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether the run continues an earlier one, so ``tool`` must leave its fields alone.</span>
-
-<span class="sd">    Use it first in a tool that writes the start time's fields. Reads the directory</span>
-<span class="sd">    listing of the working directory and logs a warning when it answers true::</span>
-
-<span class="sd">        if skips_restart(mesh, "setFields"):</span>
-<span class="sd">            return mesh</span>
-<span class="sd">    """</span>
-    <span class="n">start</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">.</span><span class="n">timeName</span><span class="p">())</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_restart</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">),</span> <span class="n">start</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">False</span>
-    <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-        <span class="s2">"preprocess.</span><span class="si">%s</span><span class="s2">: skipped — the run starts at </span><span class="si">%s</span><span class="s2">, which is not the case's earliest "</span>
-        <span class="s2">"time directory, so this is a restart and the fields are left as they are"</span><span class="p">,</span>
-        <span class="n">tool</span><span class="p">,</span>
-        <span class="n">start</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="k">return</span> <span class="kc">True</span></div>
-
-
-
 <span class="nd">@setFieldsTool</span><span class="o">.</span><span class="n">build</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_set_fields</span><span class="p">(</span><span class="n">cfg</span><span class="p">:</span> <span class="n">SetFieldsStep</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">InitStep</span><span class="p">]:</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="n">mesh</span> <span class="o">=</span> <span class="n">ctx</span><span class="p">[</span><span class="s2">"_prev_mesh"</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">skips_restart</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="s2">"setFields"</span><span class="p">):</span>
+        <span class="n">case_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+        <span class="n">time</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">_is_restart</span><span class="p">(</span><span class="n">case_dir</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">timeName</span><span class="p">())):</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"preprocess.setFields: skipped — the run starts at </span><span class="si">%s</span><span class="s2">, which is not the "</span>
+                <span class="s2">"case's earliest time directory, so this is a restart and the fields are "</span>
+                <span class="s2">"left as they are"</span><span class="p">,</span>
+                <span class="n">time</span><span class="o">.</span><span class="n">timeName</span><span class="p">(),</span>
+            <span class="p">)</span>
             <span class="k">return</span> <span class="n">mesh</span>
-        <span class="n">setup</span> <span class="o">=</span> <span class="n">set_fields_for_case</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"."</span><span class="p">))</span>
+        <span class="n">setup</span> <span class="o">=</span> <span class="n">set_fields_for_case</span><span class="p">(</span><span class="n">case_dir</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">apply_set_fields</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">setup</span><span class="o">.</span><span class="n">defaults</span><span class="p">,</span> <span class="n">setup</span><span class="o">.</span><span class="n">regions</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>

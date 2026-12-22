@@ -570,7 +570,6 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -862,13 +861,12 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">create_Uf</span><span class="p">(</span><span class="n">context</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">surfaceVectorField</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Face velocity ``Uf`` (createUfIfPresent.H); ``None`` selects the static ``ddtCorr``."""</span>
-        <span class="n">mesh</span> <span class="o">=</span> <span class="n">context</span><span class="p">[</span><span class="s2">"mesh"</span><span class="p">]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">mesh</span><span class="o">.</span><span class="n">dynamic</span><span class="p">():</span>
+        <span class="c1"># pybFoam has no READ_IF_PRESENT overload, so a restart cannot read</span>
+        <span class="c1"># ``&lt;time&gt;/Uf`` and always starts from ``fvc::interpolate(U)``.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">context</span><span class="p">[</span><span class="s2">"mesh"</span><span class="p">]</span><span class="o">.</span><span class="n">dynamic</span><span class="p">():</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="n">pyf</span><span class="o">.</span><span class="n">Info</span><span class="p">(</span><span class="s2">"Constructing face velocity Uf"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">surfaceVectorField</span><span class="o">.</span><span class="n">read_field</span><span class="p">(</span>
-            <span class="n">mesh</span><span class="p">,</span> <span class="s2">"Uf"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">fvc</span><span class="o">.</span><span class="n">interpolate</span><span class="p">(</span><span class="n">context</span><span class="p">[</span><span class="s2">"fields.U"</span><span class="p">])</span>
-        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">surfaceVectorField</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">Word</span><span class="p">(</span><span class="s2">"Uf"</span><span class="p">),</span> <span class="n">fvc</span><span class="o">.</span><span class="n">interpolate</span><span class="p">(</span><span class="n">context</span><span class="p">[</span><span class="s2">"fields.U"</span><span class="p">]))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">create_pressure_reference</span><span class="p">(</span><span class="n">context</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">PressureReference</span><span class="p">:</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">context</span><span class="p">[</span><span class="s2">"fields.p"</span><span class="p">]</span>

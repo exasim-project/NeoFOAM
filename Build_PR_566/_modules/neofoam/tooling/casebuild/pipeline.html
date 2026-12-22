@@ -570,7 +570,6 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../reference/api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -733,8 +732,8 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">CaseDir</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A materialized case directory.</span>
 
-<span class="sd">    A case-*construction* handle: compose more steps with ``|``, and read a field</span>
-<span class="sd">    back with :meth:`read_field`.</span>
+<span class="sd">    Compose more steps with ``|``, read fields with :meth:`read_field`, or read</span>
+<span class="sd">    saved output with :meth:`log`.</span>
 <span class="sd">    """</span>
 
     <span class="n">path</span><span class="p">:</span> <span class="n">Path</span>
@@ -742,6 +741,14 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__or__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="s2">"Step"</span><span class="p">,</span> <span class="s2">"Pipeline"</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Fork: a new pipeline that copies this case, then applies *step*."""</span>
         <span class="k">return</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">_copy_from</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">))</span> <span class="o">|</span> <span class="n">step</span>
+
+<div class="viewcode-block" id="CaseDir.log">
+<a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir.log">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">log</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Read the default saved log for a program name or a Python callable."""</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">action</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">action</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">action</span><span class="o">.</span><span class="vm">__name__</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"log.</span><span class="si">{</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span></div>
+
 
 <div class="viewcode-block" id="CaseDir.read_field">
 <a class="viewcode-back" href="../../../../reference/api/neofoam.tooling.casebuild.pipeline.html#neofoam.tooling.casebuild.pipeline.CaseDir.read_field">[docs]</a>

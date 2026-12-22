@@ -570,7 +570,6 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../reference/api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -678,24 +677,18 @@
 <span class="sd">a ``volVectorField``, and the on-disk class is checked against it *before* the</span>
 <span class="sd">read — OpenFOAM answers a wrong-class read with a fatal error that takes the</span>
 <span class="sd">process down, not an exception.</span>
-
-<span class="sd">``setAlphaField`` writes its fractions here too, and :func:`iso_volume_fractions` is</span>
-<span class="sd">the cut its case script calls.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy.typing</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">npt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">neofoam_bindings</span> <span class="k">as</span> <span class="n">nfb</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.postprocess.nodes.selectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">Selector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.postprocess.sources.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">CellGeometry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.preprocess.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">RegionValue</span>
@@ -711,9 +704,6 @@
     <span class="s2">"volScalarField"</span><span class="p">:</span> <span class="n">pyf</span><span class="o">.</span><span class="n">volScalarField</span><span class="p">,</span>
     <span class="s2">"volVectorField"</span><span class="p">:</span> <span class="n">pyf</span><span class="o">.</span><span class="n">volVectorField</span><span class="p">,</span>
 <span class="p">}</span>
-
-<span class="c1">#: The digits OpenFOAM's ``setAlphaField`` writes the fractions with.</span>
-<span class="n">_FRACTION_DIGITS</span> <span class="o">=</span> <span class="mi">18</span>
 
 <span class="c1">#: A region as :func:`~neofoam.preprocess.config.resolve_regions` hands it over.</span>
 <span class="n">Region</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Selector</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">RegionValue</span><span class="p">]]</span>
@@ -759,72 +749,6 @@
 
 
 
-<div class="viewcode-block" id="IsoVolumeFractions">
-<a class="viewcode-back" href="../../../reference/api/neofoam.preprocess.apply.html#neofoam.preprocess.apply.IsoVolumeFractions">[docs]</a>
-<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">IsoVolumeFractions</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The volume fractions of one iso-surface cut, as ``setAlphaField`` writes them.</span>
-
-<span class="sd">    ``cells`` holds one value in [0, 1] per cell; ``patches`` holds the wetted</span>
-<span class="sd">    area fraction of every patch face, by patch name. Build one with</span>
-<span class="sd">    :func:`iso_volume_fractions` and return it from a case's ``set_alpha``::</span>
-
-<span class="sd">        return {"alpha.water": iso_volume_fractions(mesh, level_set)}</span>
-<span class="sd">    """</span>
-
-    <span class="n">cells</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">]</span>
-    <span class="n">patches</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">npt</span><span class="o">.</span><span class="n">NDArray</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">]]</span></div>
-
-
-
-<div class="viewcode-block" id="iso_volume_fractions">
-<a class="viewcode-back" href="../../../reference/api/neofoam.preprocess.apply.html#neofoam.preprocess.apply.iso_volume_fractions">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">iso_volume_fractions</span><span class="p">(</span>
-    <span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">point_values</span><span class="p">:</span> <span class="n">npt</span><span class="o">.</span><span class="n">ArrayLike</span><span class="p">,</span> <span class="n">iso_value</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IsoVolumeFractions</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Cut every cell and boundary face at the iso-surface of a point field.</span>
-
-<span class="sd">    The region where ``point_values &gt; iso_value`` is the phase, so a level set is</span>
-<span class="sd">    positive inside it. Use this in ``system/setAlphaField.py`` for a sharp</span>
-<span class="sd">    interface; use :class:`SetFields` for a region of constant values. Reads the</span>
-<span class="sd">    mesh only and writes nothing::</span>
-
-<span class="sd">        points = np.asarray(mesh.points())</span>
-<span class="sd">        level_set = 0.15 - np.linalg.norm(points[:, :2] - (0.3, 0.35), axis=1)</span>
-<span class="sd">        fractions = iso_volume_fractions(mesh, level_set)</span>
-<span class="sd">    """</span>
-    <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">point_values</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-    <span class="n">cells</span><span class="p">,</span> <span class="n">patches</span> <span class="o">=</span> <span class="n">nfb</span><span class="o">.</span><span class="n">iso_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">iso_value</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">IsoVolumeFractions</span><span class="p">(</span><span class="n">cells</span><span class="o">=</span><span class="n">cells</span><span class="p">,</span> <span class="n">patches</span><span class="o">=</span><span class="n">patches</span><span class="p">)</span></div>
-
-
-
-<div class="viewcode-block" id="apply_volume_fractions">
-<a class="viewcode-back" href="../../../reference/api/neofoam.preprocess.apply.html#neofoam.preprocess.apply.apply_volume_fractions">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">apply_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">IsoVolumeFractions</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Write each field's cell and patch fractions to the mesh's current time directory.</span>
-
-<span class="sd">    Use it for the sharp interfaces of :func:`iso_volume_fractions`;</span>
-<span class="sd">    :func:`apply_set_fields` writes constant values per region. The field must already</span>
-<span class="sd">    exist as a ``volScalarField``; its boundary condition types are kept. Returns the</span>
-<span class="sd">    names written::</span>
-
-<span class="sd">        apply_volume_fractions(mesh, {"alpha.water": fractions})</span>
-<span class="sd">    """</span>
-    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fractions</span> <span class="ow">in</span> <span class="n">fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">field</span> <span class="o">=</span> <span class="n">_read_field</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">components</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">internalField</span><span class="p">())[:]</span> <span class="o">=</span> <span class="n">fractions</span><span class="o">.</span><span class="n">cells</span>
-        <span class="n">boundary</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">boundaryFieldRef</span><span class="p">()</span>
-        <span class="k">for</span> <span class="n">patch</span><span class="p">,</span> <span class="n">values</span> <span class="ow">in</span> <span class="n">fractions</span><span class="o">.</span><span class="n">patches</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="c1"># OpenFOAM's forced assignment, not a comparison: evaluating the boundary</span>
-            <span class="c1"># conditions instead would replace the wetted area fractions.</span>
-            <span class="n">boundary</span><span class="p">[</span><span class="n">patch</span><span class="p">]</span> <span class="o">==</span> <span class="n">values</span>
-        <span class="k">with</span> <span class="n">pyf</span><span class="o">.</span><span class="n">write_precision</span><span class="p">(</span><span class="n">_FRACTION_DIGITS</span><span class="p">):</span>
-            <span class="n">pyf</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
-    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span></div>
-
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_field_names</span><span class="p">(</span><span class="n">defaults</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">RegionValue</span><span class="p">],</span> <span class="n">regions</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Region</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Every field named anywhere, in declaration order."""</span>
     <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">defaults</span><span class="p">)</span>
@@ -859,14 +783,15 @@
     <span class="n">expected</span> <span class="o">=</span> <span class="n">_FIELD_CLASS</span><span class="p">[</span><span class="n">components</span><span class="p">]</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">.</span><span class="n">timeName</span><span class="p">()))</span> <span class="o">/</span> <span class="n">name</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"preprocess: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is not in </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2">/"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"setFields: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is not in </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2">/"</span><span class="p">)</span>
     <span class="n">on_disk</span> <span class="o">=</span> <span class="n">_class_on_disk</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">on_disk</span> <span class="o">!=</span> <span class="n">expected</span><span class="p">:</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="s2">"scalar"</span> <span class="k">if</span> <span class="n">components</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"3-vector"</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"preprocess: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">on_disk</span><span class="si">}</span><span class="s2"> on disk, but the values to write "</span>
-            <span class="sa">f</span><span class="s2">"need a </span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"setFields: field </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is a </span><span class="si">{</span><span class="n">on_disk</span><span class="si">}</span><span class="s2"> on disk but is set to a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="sa">f</span><span class="s2">"value, which needs a </span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
-    <span class="c1"># Unregistered: the caller owns the field for the length of this call, and</span>
+    <span class="c1"># Unregistered: setFields owns the field for the length of this call, and</span>
     <span class="c1"># registering it would collide with the solver's own read of the same name.</span>
     <span class="k">return</span> <span class="n">_READERS</span><span class="p">[</span><span class="n">expected</span><span class="p">]</span><span class="o">.</span><span class="n">read_field</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
 
@@ -882,7 +807,7 @@
     <span class="n">head</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"rb"</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">1024</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"}"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
     <span class="n">match</span> <span class="o">=</span> <span class="n">_CLASS_ENTRY</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">head</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"preprocess: </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> has no FoamFile header — it is not a field file"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"setFields: </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> has no FoamFile header — it is not a field file"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 </pre></div>
         </article>

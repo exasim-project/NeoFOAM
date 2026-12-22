@@ -571,7 +571,6 @@
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -683,8 +682,7 @@ receives that dependency’s mesh:</p>
 </div>
 <p>The tools shipped with NeoFOAM are <code class="docutils literal notranslate"><span class="pre">blockMesh</span></code> and <code class="docutils literal notranslate"><span class="pre">snappyHexMesh</span></code> (build the
 mesh from <code class="docutils literal notranslate"><span class="pre">system/blockMeshDict</span></code> / <code class="docutils literal notranslate"><span class="pre">system/snappyHexMeshDict</span></code>), <code class="docutils literal notranslate"><span class="pre">checkMesh</span></code>
-(validate it, optionally failing the run), and <code class="docutils literal notranslate"><span class="pre">setFields</span></code> and
-<code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code> below.</p>
+(validate it, optionally failing the run) and <code class="docutils literal notranslate"><span class="pre">setFields</span></code> below.</p>
 <p>Over MCP, the pipeline is authored with
 <code class="docutils literal notranslate"><span class="pre">save_preprocess(case_dir,</span> <span class="pre">preprocess,</span> <span class="pre">set_fields=None)</span></code>: it validates every
 <code class="docutils literal notranslate"><span class="pre">tools</span></code> entry against the registered tools (an unknown tool name, a bad step
@@ -792,38 +790,6 @@ that may be a device and offers no such view, so a NeoN case has no write path �
 run <code class="docutils literal notranslate"><span class="pre">neofoam</span> <span class="pre">preprocess</span></code> on it with the pybFoam bindings, then solve.</p>
 </section>
 </section>
-<section id="sharp-interfaces-setalphafield">
-<h2>Sharp interfaces — <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code><a class="headerlink" href="#sharp-interfaces-setalphafield" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code> initialises a volume fraction from a level set, with the
-geometric cut of OpenFOAM’s <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code> utility. A case lists the tool after
-the mesh and defines a plain <code class="docutils literal notranslate"><span class="pre">set_alpha(mesh)</span></code> function:</p>
-<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># system/preprocess.yaml</span>
-<span class="nt">tools</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">tool</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">blockMesh</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">tool</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">setAlphaField</span>
-<span class="w">    </span><span class="nt">depends_on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">blockMesh</span><span class="p p-Indicator">]</span>
-</pre></div>
-</div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># system/setAlphaField.py</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neofoam.preprocess</span><span class="w"> </span><span class="kn">import</span> <span class="n">iso_volume_fractions</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">set_alpha</span><span class="p">(</span><span class="n">mesh</span><span class="p">):</span>
-    <span class="n">points</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">points</span><span class="p">())</span>
-    <span class="n">level_set</span> <span class="o">=</span> <span class="mf">0.15</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">points</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.35</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"alpha.water"</span><span class="p">:</span> <span class="n">iso_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">level_set</span><span class="p">)}</span>
-</pre></div>
-</div>
-<p>The level set is given at the mesh points and is <strong>positive inside the phase</strong>.
-<code class="docutils literal notranslate"><span class="pre">iso_volume_fractions(mesh,</span> <span class="pre">point_values,</span> <span class="pre">iso_value=0.0)</span></code> returns <code class="docutils literal notranslate"><span class="pre">.cells</span></code>, the
-cell volume fractions clamped to [0, 1], and <code class="docutils literal notranslate"><span class="pre">.patches</span></code>, the wetted area fraction
-of every boundary face by patch name. The tool writes each returned field into the
-start time directory; the field file must already exist, and its boundary condition
-types are kept. A patch type that stores no <code class="docutils literal notranslate"><span class="pre">value</span></code> entry, such as
-<code class="docutils literal notranslate"><span class="pre">zeroGradient</span></code>, does not keep its wetted fractions in the written file.</p>
-<p>Like <code class="docutils literal notranslate"><span class="pre">setFields</span></code>, the tool skips a restart and is pybFoam-only. A missing
-<code class="docutils literal notranslate"><span class="pre">system/setAlphaField.py</span></code> or a script without <code class="docutils literal notranslate"><span class="pre">set_alpha</span></code> is an error.</p>
-</section>
 </section>
 
         </article>
@@ -889,7 +855,6 @@ types are kept. A patch type that stores no <code class="docutils literal notran
 <li><a class="reference internal" href="#pre-processing-only-pybfoam-only">Pre-processing only, pybFoam only</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#sharp-interfaces-setalphafield">Sharp interfaces — <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code></a></li>
 </ul>
 </li>
 </ul>
