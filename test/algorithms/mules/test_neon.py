@@ -60,6 +60,10 @@ REFUSED: dict[str, tuple[Pipeline | Step, str]] = {
         | _schemes("gradSchemes", "nHat", "Gauss linear"),
         "gradSchemes/default",
     ),
+    "limited_nHat_interpolation": (
+        _schemes("interpolationSchemes", "interpolate(nHat)", "limitedLinear 1"),
+        "interpolate\\(nHat\\)",
+    ),
     "localEuler": (_schemes("ddtSchemes", "default", "localEuler"), "localEuler"),
     "extremaCoeff": (alpha_controls(extremaCoeff=0.5), "extremaCoeff"),
     "boundaryExtremaCoeff": (
@@ -67,14 +71,16 @@ REFUSED: dict[str, tuple[Pipeline | Step, str]] = {
         "boundaryExtremaCoeff",
     ),
     "smoothLimiter": (alpha_controls(smoothLimiter=0.5), "smoothLimiter"),
+    "curvature_smoothing": (alpha_controls(nAlphaSmoothCurvature=2), "nAlphaSmoothCurvature"),
 }
 
 ACCEPTED: dict[str, Pipeline | Step] = {
     "damBreak": empty(),
-    # Without compression div(phirb,alpha) is never formed.
-    "compression_scheme_without_compression": (
+    # Without compression neither div(phirb,alpha) nor nHatf is formed.
+    "compression_schemes_without_compression": (
         empty()
         | alpha_controls(cAlpha=0)
+        | _schemes("interpolationSchemes", "interpolate(nHat)", "limitedLinear 1")
         | _schemes("divSchemes", "div(phirb,alpha)", "Gauss interfaceCompression")
     ),
     # The interface normal reads nHat and vanLeer grad(alpha.water); both override the default.

@@ -40,14 +40,58 @@ from pydantic import (
 from typing_extensions import Self
 
 from neofoam.algorithms.solution_loop.config import TimeControlConfig
+from neofoam.fields import (
+    CalculatedBC,
+    CyclicBC,
+    EmptyBC,
+    FixedFluxPressureBC,
+    FixedValueBC,
+    GenericBC,
+    InletOutletBC,
+    NoSlipBC,
+    PressureInletOutletVelocityBC,
+    SlipBC,
+    SymmetryBC,
+    SymmetryPlaneBC,
+    ZeroGradientBC,
+)
 from neofoam.io import OF, BaseConfig, IOStrategy
 from neofoam.turbulence.config import TurbulencePropertiesConfig
 
 __all__ = [
+    "ALPHA_BCS",
     "ControlDictConfig",
     "TransportPropertiesConfig",
     "GravityConfig",
+    "P_RGH_BCS",
     "TurbulencePropertiesConfig",
+    "VELOCITY_BCS",
+]
+
+# The boundary conditions ``0/U``, ``0/p_rgh`` and ``0/alpha.water`` offer, on pybFoam and NeoN.
+_GEOMETRIC_AND_GENERIC_BCS = [EmptyBC, SymmetryBC, SymmetryPlaneBC, CyclicBC, GenericBC]
+VELOCITY_BCS: list[type[BaseModel]] = [
+    NoSlipBC,
+    FixedValueBC,
+    ZeroGradientBC,
+    SlipBC,
+    InletOutletBC,
+    PressureInletOutletVelocityBC,
+    *_GEOMETRIC_AND_GENERIC_BCS,
+]
+P_RGH_BCS: list[type[BaseModel]] = [
+    FixedFluxPressureBC,
+    FixedValueBC,
+    ZeroGradientBC,
+    InletOutletBC,
+    CalculatedBC,
+    *_GEOMETRIC_AND_GENERIC_BCS,
+]
+ALPHA_BCS: list[type[BaseModel]] = [
+    FixedValueBC,
+    ZeroGradientBC,
+    InletOutletBC,
+    *_GEOMETRIC_AND_GENERIC_BCS,
 ]
 
 

@@ -15,6 +15,8 @@ import re
 from pathlib import Path
 from typing import Any, Optional, Union
 
+from pydantic import TypeAdapter, ValidationError
+
 from neofoam.framework.solver.configurations import configurations, model_catalog
 from neofoam.framework.validation.registry import (
     CaseContext,
@@ -33,6 +35,7 @@ from neofoam.io.dictread import (
     read_section,
     read_toplevel,
 )
+from neofoam.io.switch import Switch
 from neofoam.tooling.workflow.geometry import PatchSet
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
@@ -358,6 +361,7 @@ def _expand_group(name: str) -> list[str]:
 # ``Final`` solver settings. Only a case declaring SIMPLE and neither of these is
 # exempt: an undeclared algorithm stays checked rather than silently passing.
 _FINAL_ITERATION_BLOCKS = frozenset({"PIMPLE", "PISO"})
+_SWITCH: TypeAdapter[bool] = TypeAdapter(Switch)
 
 
 def _without_final(fv_solution: Path, fields: set[str]) -> set[str]:
@@ -367,12 +371,30 @@ def _without_final(fv_solution: Path, fields: set[str]) -> set[str]:
     return {name for name in fields if not mentions(fv_solution, {("solvers", f"{name}Final")})}
 
 
+def _solves_momentum(fv_solution: Path, keys: frozenset[str]) -> bool:
+    """Whether a PIMPLE/PISO block solves UEqn: momentumPredictor is on unless it says off."""
+    blocks = sorted(_FINAL_ITERATION_BLOCKS & keys)
+    return not blocks or any(_switch_on(fv_solution, block) for block in blocks)
+
+
+def _switch_on(fv_solution: Path, block: str) -> bool:
+    """``momentumPredictor`` of ``block``; absent or unreadable counts as on, as checked."""
+    leaf = read_entry(fv_solution, block, "momentumPredictor")
+    if not isinstance(leaf, Value):
+        return True
+    try:
+        return bool(_SWITCH.validate_python(leaf.text))
+    except ValidationError:
+        return True
+
+
 def check_pimple_final(ctx: CaseContext) -> list[Finding]:
     """Every solved field needs a ``<field>Final`` entry — grouped keys expanded.
 
     Skipped for a steady case — one whose ``system/fvSolution`` declares SIMPLE and
     neither PIMPLE nor PISO. ``Final`` settings exist for the final outer iteration and
     a steady run has none, so demanding them there false-fails every steady case.
+    ``U`` needs none with ``momentumPredictor no``: UEqn.H then never solves it.
 
     Base solver keys are expanded to individual fields (``"(U|k|epsilon)"`` gives
     ``U``, ``k`` and ``epsilon``); each needs an entry pybFoam finds for
@@ -402,10 +424,12 @@ def check_pimple_final(ctx: CaseContext) -> list[Finding]:
         stripped = name.strip().strip('"')
         if not stripped.endswith("Final"):
             base_fields.update(_expand_group(stripped))
-    missing = _without_final(fv_solution, base_fields)
-    for field_name in sorted(base_fields):
-        if buoyant and field_name == "p":
-            continue
+    # Never solved: the vestigial p of a Boussinesq case, U without the momentum predictor.
+    unsolved = ({"p"} if buoyant else set()) | (
+        set() if _solves_momentum(fv_solution, keys or frozenset()) else {"U"}
+    )
+    missing = _without_final(fv_solution, base_fields - unsolved)
+    for field_name in sorted(base_fields - unsolved):
         if field_name in missing:
             findings.append(
                 _error(

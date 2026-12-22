@@ -143,6 +143,37 @@ void registerFieldFactories(nb::module_& m)
     );
 
     m.def(
+        "create_registered_scalar_volume_field",
+        [](nf::RunTime& rt, const std::string& name, double value
+        ) -> fvcc::VolumeField<NeoN::scalar>&
+        {
+            // A uniform calculated field, registered like a field read from disk so that
+            // oldTime() works on it (ddt(rho, U) reads rho.oldTime()).
+            Foam::volScalarField ofField(
+                Foam::IOobject(
+                    name,
+                    rt.mesh.time().timeName(),
+                    rt.mesh,
+                    Foam::IOobject::NO_READ,
+                    Foam::IOobject::NO_WRITE,
+                    Foam::IOobject::NO_REGISTER
+                ),
+                rt.mesh,
+                Foam::dimensionedScalar(Foam::dimless, value),
+                Foam::calculatedFvPatchScalarField::typeName
+            );
+            auto& fields = fvcc::VectorCollection::instance(rt.db, "VectorCollection");
+            return nf::constructAndRegister(fields, rt, ofField, false);
+        },
+        "runtime"_a,
+        "name"_a,
+        "value"_a,
+        nb::rv_policy::reference,
+        "Create a uniform scalar VolumeField with calculated patches, registered so that "
+        "old_time/rotate_old_times work on it"
+    );
+
+    m.def(
         "read_vector_volume_field",
         [](nf::RunTime& rt, const std::string& name) -> fvcc::VolumeField<NeoN::Vec3>&
         {
@@ -215,6 +246,15 @@ void registerFieldFactories(nb::module_& m)
         "u_field_name"_a = std::string("U"),
         nb::rv_policy::reference,
         "Create phi (face flux) SurfaceField registered in VectorCollection"
+    );
+
+    m.def(
+        "surface_scalar_field_from_foam",
+        [](const nf::RunTime& rt, const Foam::surfaceScalarField& foamField)
+        { return nf::constructFrom(rt.exec, rt.nfMesh, foamField); },
+        "runtime"_a,
+        "foam_field"_a,
+        "Copy an OpenFOAM face scalar field (e.g. phi) onto the runtime's executor"
     );
 
     m.def(

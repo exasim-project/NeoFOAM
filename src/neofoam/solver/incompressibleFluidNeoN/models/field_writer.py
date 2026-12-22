@@ -47,8 +47,8 @@ class FieldWriteHook(FieldHook):
     """Persist NeoN fields via the NeoN writers (a :class:`FieldHook`).
 
     Receives only the fields flagged ``write=True`` (``p`` / ``U``, with buoyancy
-    ``T`` / ``p_rgh`` / ``alphat``), dispatched
-    by name to the scalar/vector writer; the turbulence model rides along so
+    ``T`` / ``p_rgh`` / ``alphat``, with VoF ``alpha1`` / ``p_rgh`` / ``phi``), dispatched
+    by name to the scalar/vector/flux writer; a turbulence model rides along so
     its own fields land on disk too. The ``RunTimeSync`` backend has already
     synced ``Foam::Time``, so everything lands in the right time directory.
     """
@@ -57,22 +57,30 @@ class FieldWriteHook(FieldHook):
     # ``object`` rather than the binding types: pydantic would otherwise validate
     # them as arbitrary types and they would break the JSON schema.
     runtime: object = None  # the NeoN RunTime adapter (nfb.RunTime)
-    turbulence: object = None  # the turbulence handle (NeoNHandle)
-    scalar_names: tuple[str, ...] = ("p", "p_rgh", "alphat", "T")
+    turbulence: object = None  # the turbulence handle (NeoNHandle), if the solver has one
+    scalar_names: tuple[str, ...] = ("p", "p_rgh", "alphat", "T", "alpha1")
     vector_names: tuple[str, ...] = ("U",)
+    flux_names: tuple[str, ...] = ("phi",)
+    # pyf.dimensionSet of a scalar that the case has no start-time file for, by field name.
+    dimensions: Mapping[str, object] = {}
 
     def write_fields(self, fields: Mapping[str, object]) -> None:
         print("Writing fields")
         runtime = cast(nfb.RunTime, self.runtime)
         for name, fld in fields.items():
             if name in self.scalar_names:
-                nfb.write_scalar_field(fld, runtime)
+                nfb.write_scalar_field(fld, runtime, self.dimensions.get(name, pyf.dimless))
             elif name in self.vector_names:
                 nfb.write_vector_field(fld, runtime)
-        cast(NeoNHandle, self.turbulence).write(runtime.mesh)
+            elif name in self.flux_names:
+                nfb.write_flux(fld, runtime)
+        if self.turbulence is not None:
+            cast(NeoNHandle, self.turbulence).write(runtime.mesh)
 
 
-def writer_backend_steps() -> list[InitStep]:
+def writer_backend_steps(
+    with_turbulence: bool = True, dimensions: Mapping[str, object] = {}
+) -> list[InitStep]:
     """Init steps wiring the NeoN backend into the framework ``fieldWriter``.
 
     * injects the :class:`FieldWriteHook` into the framework-built
@@ -80,10 +88,18 @@ def writer_backend_steps() -> list[InitStep]:
     * registers ``step_reporter`` — the per-step timing report the framework
       ``write_output`` calls (``pybFoam.Time.printExecutionTime``, matching the
       legacy port's per-step print).
+
+    A solver without a ``turbulence`` model passes ``with_turbulence=False``; one that
+    computes a scalar the case has no file for passes its ``dimensions``.
     """
+    turbulence = ["models.turbulence"] if with_turbulence else []
 
     def inject_hook(ctx: dict[str, object]) -> FieldHook:
-        hook = FieldWriteHook(runtime=ctx["_neon_runtime"], turbulence=ctx["models.turbulence"])
+        hook = FieldWriteHook(
+            runtime=ctx["_neon_runtime"],
+            turbulence=ctx.get("models.turbulence"),
+            dimensions=dimensions,
+        )
         cast(FieldWriter, ctx["models.writer"]).hook = hook
         return hook
 
@@ -95,7 +111,7 @@ def writer_backend_steps() -> list[InitStep]:
         model(
             "writer_hook",
             inject_hook,
-            depends_on=["models.writer", "models.turbulence", "_neon_runtime"],
+            depends_on=["models.writer", "_neon_runtime", *turbulence],
         ),
         model("step_reporter", make_reporter, depends_on=["_foam_time"]),
     ]

@@ -12,14 +12,20 @@ import neon._neon as nn
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
-from neofoam.io import DictFile, to_neon
+from neofoam.foam.supported_schemes import require_scheme, selected_scheme
+from neofoam.io import to_neon
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 
 from .controls import MulesAlphaControls
 from .equation import AlphaFields
 
-# MULES limiter controls the NeoN kernels do not implement; 0 is their OpenFOAM default.
-_UNSUPPORTED_LIMITER_CONTROLS = ("extremaCoeff", "boundaryExtremaCoeff", "smoothLimiter")
+# Alpha controls the NeoN kernels do not implement; 0 is their OpenFOAM default.
+_UNSUPPORTED_CONTROLS = (
+    "extremaCoeff",
+    "boundaryExtremaCoeff",
+    "smoothLimiter",
+    "nAlphaSmoothCurvature",
+)
 
 
 def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None:
@@ -27,50 +33,35 @@ def check_neon_mules_case(alpha_name: str, controls: MulesAlphaControls) -> None
 
     :class:`NeoNMulesOps` calls it; call it yourself to judge a case on its dictionaries
     alone, without a mesh. Reads ``system/fvSchemes`` from the working directory. Raises
-    ``NotImplementedError`` for a nonzero ``extremaCoeff``, ``boundaryExtremaCoeff`` or
-    ``smoothLimiter``, a ``localEuler`` ``ddt(alpha)``, and alpha schemes other than the
-    kernels' (Gauss vanLeer and linear, the interface and vanLeer gradients Gauss linear).
+    ``NotImplementedError`` for a nonzero ``extremaCoeff``, ``boundaryExtremaCoeff``,
+    ``smoothLimiter`` or ``nAlphaSmoothCurvature``, a ``localEuler`` ``ddt(alpha)``, and alpha
+    schemes other than the kernels' (Gauss vanLeer and linear, the interface normal Gauss
+    linear and linear, vanLeer's gradient Gauss linear).
 
     Example::
 
         check_neon_mules_case("alpha.water", read_mules_alpha_controls("alpha.water"))
     """
-    for key in _UNSUPPORTED_LIMITER_CONTROLS:
+    for key in _UNSUPPORTED_CONTROLS:
         if getattr(controls, key) != 0.0:
             raise NotImplementedError(
-                f"solvers/{alpha_name}/{key} is nonzero, but the NeoN MULES limiter does "
+                f"solvers/{alpha_name}/{key} is nonzero, but the NeoN MULES kernels do "
                 "not implement it"
             )
-    schemes = DictFile("system/fvSchemes")
-    ddt_key = _first_found(schemes, ("ddtSchemes", "ddt(alpha)"), ("ddtSchemes", "default"))
-    if ddt_key and schemes.get[str](ddt_key).split()[0] == "localEuler":
+    _, ddt_scheme = selected_scheme("ddtSchemes", "ddt(alpha)")
+    if ddt_scheme and ddt_scheme.split()[0] == "localEuler":
         raise NotImplementedError(
             "ddtSchemes/ddt(alpha) is localEuler, but the NeoN MULES kernels have no "
             "local time stepping; use Euler or CrankNicolson"
         )
-    _require_scheme(schemes, ("divSchemes", "div(phi,alpha)"), "Gauss vanLeer")
-    # Without compression the div(phirb,alpha) flux is never formed.
+    require_scheme("divSchemes", "div(phi,alpha)", "Gauss vanLeer")
+    # Without compression neither the div(phirb,alpha) flux nor its nHatf is formed.
     if controls.cAlpha != 0:
-        _require_scheme(schemes, ("divSchemes", "div(phirb,alpha)"), "Gauss linear")
-    default_grad = ("gradSchemes", "default")
+        require_scheme("divSchemes", "div(phirb,alpha)", "Gauss linear")
+        require_scheme("interpolationSchemes", "interpolate(nHat)", "linear")
+    require_scheme("gradSchemes", "nHat", "Gauss linear")
     # vanLeer's limiter reads grad(<alpha>), LimitedScheme's fvc::grad of the advected field.
-    for name in ("nHat", f"grad({alpha_name})"):
-        grad_key = _first_found(schemes, ("gradSchemes", name), default_grad) or default_grad
-        _require_scheme(schemes, grad_key, "Gauss linear")
-
-
-def _first_found(schemes: DictFile, *keys: tuple[str, str]) -> Optional[tuple[str, str]]:
-    """The first of ``keys`` the file has: OpenFOAM's order of a named scheme and its default."""
-    return next((key for key in keys if schemes.found(key)), None)
-
-
-def _require_scheme(schemes: DictFile, key: tuple[str, str], supported: str) -> None:
-    """Refuse an alpha scheme that differs from the one the NeoN kernels implement."""
-    found = schemes.get[str](key) if schemes.found(key) else None
-    if found != supported:
-        raise NotImplementedError(
-            f"{'/'.join(key)} is {found!r}, but the NeoN MULES kernels implement only {supported!r}"
-        )
+    require_scheme("gradSchemes", f"grad({alpha_name})", "Gauss linear")
 
 
 class NeoNMulesOps:
