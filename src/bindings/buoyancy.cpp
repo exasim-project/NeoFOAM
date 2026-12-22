@@ -146,7 +146,8 @@ void registerBuoyancy(nb::module_& m)
         "field"_a,
         "out"_a,
         "sn_grad(runtime, field) into out, with the scheme OpenFOAM selects, pattern keys "
-        "included; refuses all but corrected (with a Gauss linear grad(<name>)) and uncorrected"
+        "included; refuses all but uncorrected, and corrected and limited with a Gauss linear "
+        "grad(<name>)"
     );
 }
 

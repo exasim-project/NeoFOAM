@@ -78,7 +78,7 @@ snGrad(const nnfvcc::VolumeField<scalar>& field, const NeoN::Dictionary& fvSchem
 /* @brief fvc::snGrad(field) into out, with the scheme OpenFOAM selects, pattern keys included.
  *
  * Prefer it to snGrad() where a scheme that NeoN cannot follow must not pass unnoticed:
- * snGradSchemes must give corrected, with a Gauss linear grad(<name>), or uncorrected.
+ * snGradSchemes must give uncorrected, or corrected or limited with a Gauss linear grad(<name>).
  * @throws std::runtime_error for other schemes and on a mesh with processor faces
  * @throws std::invalid_argument if field or out is not on the runtime's mesh
  *

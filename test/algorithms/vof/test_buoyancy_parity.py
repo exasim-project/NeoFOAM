@@ -56,12 +56,16 @@ def test_update_velocity_buoyant_matches_openfoam_on_a_split_mesh(
         assert_close(velocity, expected, ROUND_OFF, f"rank {rank}")
 
 
-# (field, tolerance): alpha.water is corrected, TfixedGradient uncorrected
-SN_GRADS = [("alpha.water", ROUND_OFF), ("TfixedGradient", 50 * ROUND_OFF)]
+# (field, tolerance): fvSchemes selects the scheme by the field's name
+SN_GRADS = {
+    "corrected": ("alpha.water", ROUND_OFF),
+    "limited": ("T", ROUND_OFF),
+    "uncorrected": ("TfixedGradient", 50 * ROUND_OFF),
+}
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-@pytest.mark.parametrize("field, tol", SN_GRADS, ids=["corrected", "uncorrected"])
+@pytest.mark.parametrize("field, tol", SN_GRADS.values(), ids=SN_GRADS)
 def test_sn_grad_into_matches_openfoam(
     workers: Workers, field: str, tol: float, executor: str
 ) -> None:
@@ -98,7 +102,7 @@ def test_surface_tension_force_matches_openfoam(workers: Workers, executor: str)
 @pytest.mark.parametrize(
     "field, message",
     [
-        ("limitedScheme", r"snGrad\(limitedScheme\): only the corrected and uncorrected"),
+        ("faceCorrectedScheme", r"the snGrad scheme faceCorrected is not supported"),
         ("leastSquaresGrad", r"needs grad\(leastSquaresGrad\) under Gauss linear"),
     ],
 )

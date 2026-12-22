@@ -3,7 +3,6 @@
 
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 #include "NeoN/core/dictionary.hpp"
 #include "NeoN/core/error.hpp"
@@ -371,14 +370,10 @@ NeoN::Input readSnGradScheme(const NeoN::Dictionary& fvSchemes, const std::strin
     return NeoN::TokenList({std::string("corrected")});
 }
 
-bool isScheme(const NeoN::TokenList& scheme, const std::vector<std::string>& words)
+bool isGaussLinear(const NeoN::TokenList& scheme)
 {
-    if (scheme.size() != words.size()) return false;
-    for (std::size_t i = 0; i < words.size(); ++i)
-    {
-        if (!scheme.isType<std::string>(i) || scheme.get<std::string>(i) != words[i]) return false;
-    }
-    return true;
+    return scheme.size() == 2 && scheme.get<std::string>(0) == "Gauss"
+        && scheme.isType<std::string>(1) && scheme.get<std::string>(1) == "linear";
 }
 
 // The scheme of snGrad(name) as OpenFOAM selects it: the runtime's NeoN dictionaries drop regex
@@ -388,18 +383,17 @@ NeoN::TokenList checkedSnGradScheme(const Foam::fvMesh& mesh, const std::string&
 {
     const std::string snGradName = "snGrad(" + name + ")";
     const NeoN::TokenList scheme = convert(mesh.snGradScheme(snGradName));
-    if (isScheme(scheme, {"uncorrected"})) return scheme;
-    if (!isScheme(scheme, {"corrected"}))
+    const std::string type = scheme.get<std::string>(0);
+    if (type == "uncorrected") return scheme;
+    if (type != "corrected" && type != "limited")
     {
-        throw std::runtime_error(
-            snGradName + ": only the corrected and uncorrected snGrad schemes are supported"
-        );
+        throw std::runtime_error(snGradName + ": the snGrad scheme " + type + " is not supported");
     }
     const std::string gradName = "grad(" + name + ")";
-    if (!isScheme(convert(mesh.gradScheme(gradName)), {"Gauss", "linear"}))
+    if (!isGaussLinear(convert(mesh.gradScheme(gradName))))
     {
         throw std::runtime_error(
-            snGradName + " corrected: the correction needs " + gradName + " under Gauss linear"
+            snGradName + " " + type + ": the correction needs " + gradName + " under Gauss linear"
         );
     }
     return scheme;

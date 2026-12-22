@@ -34,6 +34,7 @@ _SCALAR_FIELDS = (
     "alphaInletOutlet",
     "alphaOutletInlet",
     "alphaSmooth",
+    "T",
     "TfixedGradient",
     "p_rgh",
     "p_rghFixed",
