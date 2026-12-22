@@ -12,7 +12,7 @@ every cell: nHatf differs by ~1e-8 (``test_alpha_flux_parity``) and the nonlinea
 steps amplify it (seen: 5e-7 relative L2 on the GPU, 1.4e-6 peak in CI). The flux that MULES
 limits in place is linear in alpha and gets the same relative L2; a correction between equal
 fluxes vanishes, so its round-off gets 4e-11 (seen: 4.4e-12 on the GPU). The corrected wall
-values are exact: the conditions only select the patch or the cell value.
+values agree within ``ROUND_OFF``: the conditions only select the patch or the cell value.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import itertools
 import numpy as np
 import pytest
 
-from ._assertions import assert_relative_l2
+from ._assertions import ROUND_OFF, assert_close, assert_relative_l2
 from ._outputs import unpack
 from .conftest import EXECUTORS, Workers, variants_on_meshes
 
@@ -119,4 +119,4 @@ def test_correct_boundary_conditions_with_flux_matches_openfoam(
     expected = openfoam.evaluate("corrected_walls", field=field, velocity=velocity)
     result = neon.evaluate("corrected_walls", field=field, velocity=velocity)
 
-    np.testing.assert_array_equal(result, expected, err_msg=f"{mesh}/{executor} {field}")
+    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {field}")

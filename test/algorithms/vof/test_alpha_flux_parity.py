@@ -3,11 +3,11 @@
 
 """interFoam's alpha fluxes: NeoFOAM bindings against pybFoam, internal and boundary faces.
 
-Tolerances are relative L2 norms, the same on every executor. nHatf, and with it the alpha
-flux, gets ``1e-8`` (seen: 7e-10 on the GPU): ``gradAlphaf/(|gradAlphaf| + deltaN)`` with
+The tolerances are the same on every executor. nHatf, and with it the alpha flux, gets
+``1e-8`` in relative L2 (seen: 7e-10 on the GPU): ``gradAlphaf/(|gradAlphaf| + deltaN)`` with
 ``deltaN = 1e-8/h`` turns a round-off gradient (~1e-16/h) into a normal of size ~1e-8, and
 the round-off differs by FMA use and, on CPU and GPU, by the order of atomic sums. The two
-per-face kernels have no such step and get ``1e-14``, a few ulps (seen: 3e-16).
+per-face kernels have no such step and agree within ``ROUND_OFF`` in every face.
 """
 
 from __future__ import annotations
@@ -17,11 +17,10 @@ import itertools
 import numpy as np
 import pytest
 
-from ._assertions import assert_relative_l2
+from ._assertions import ROUND_OFF, assert_close, assert_relative_l2
 from .conftest import EXECUTORS, Workers, variants_on_meshes
 
 _NHATF_L2_TOL = 1e-8
-_PER_FACE_L2_TOL = 1e-14
 
 _VELOCITIES = ["URotation", "UTranslation"]
 
@@ -71,7 +70,7 @@ def test_interface_compression_velocity_matches_openfoam(
     expected = openfoam.evaluate("compression_velocity", **inputs)
     result = neon.evaluate("compression_velocity", **inputs, into=into)
 
-    assert_relative_l2(result, expected, _PER_FACE_L2_TOL, f"{mesh}/{executor} {inputs}")
+    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {inputs}")
 
 
 # (field, velocity, whether the walls carry compression): (phir*(1 - alpha))*alpha is 0 on the
@@ -105,7 +104,7 @@ def test_add_interface_compression_flux_matches_openfoam(
 
     walls = expected[-int(openfoam.evaluate("n_wall_faces")) :]
     assert np.any(walls != 0) == compresses_on_walls, f"{mesh}/{field}: walls {walls}"
-    assert_relative_l2(result, expected, _PER_FACE_L2_TOL, f"{mesh}/{executor} {inputs}")
+    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {inputs}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)

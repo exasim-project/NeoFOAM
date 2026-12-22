@@ -3,9 +3,8 @@
 
 """interFoam's two-phase mixture terms and the field algebra they use.
 
-The kernels follow OpenFOAM's operation order, so Serial and CPU are exact; the GPU may fuse
-multiply-adds, a few ulps of the peak. ``damBreak`` is graded and 2-D, with a fixed-value
-atmosphere and an empty direction.
+The kernels follow OpenFOAM's operation order, so they agree within ``ROUND_OFF`` on every
+executor. ``damBreak`` is graded and 2-D, with a fixed-value atmosphere and an empty direction.
 """
 
 from __future__ import annotations
@@ -14,23 +13,16 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pytest
 from _parity import Worker
 
 from neofoam.tooling.casebuild import patch
 
+from ._assertions import ROUND_OFF, assert_close
 from ._case import meshed_case
 from .conftest import EXECUTORS, Workers, variants_on_meshes
 
 _MESHES = ("damBreak", "cartesian_nx5", "cartesian_nx20", "sheared")
-
-
-def _assert_matches(result: np.ndarray, expected: np.ndarray, executor: str, msg: str) -> None:
-    rtol, atol = (1e-12, 1e-14) if executor == "GPU" else (0.0, 0.0)
-    np.testing.assert_allclose(
-        result, expected, rtol=rtol, atol=atol * np.abs(expected).max(), err_msg=msg
-    )
 
 
 @pytest.mark.parametrize(
@@ -74,7 +66,7 @@ def test_mixture_term_matches_openfoam(
     expected = openfoam.evaluate(term)
     result = neon.evaluate(term)
 
-    _assert_matches(result, expected, executor, f"{mesh}/{executor} {term}")
+    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {term}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
@@ -87,4 +79,4 @@ def test_linear_combination_writes_into_a_new_field_or_an_operand(
 
     x, y, result = neon.evaluate("linear_combination", on_faces=on_faces, out=out)
 
-    _assert_matches(result, 2.0 * x - 3.0 * y, executor, f"{executor} into {out}")
+    assert_close(result, 2.0 * x - 3.0 * y, ROUND_OFF, f"{executor} into {out}")

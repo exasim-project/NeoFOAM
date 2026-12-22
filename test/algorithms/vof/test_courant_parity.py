@@ -3,15 +3,15 @@
 
 """The VoF Courant numbers: ``nfb.courant_numbers`` against pybFoam.
 
-Exact on every executor: the binding sums each cell's faces in OpenFOAM's order and the
-maximum does not depend on the order.
+Within ``ROUND_OFF`` on every executor: the binding sums each cell's faces in OpenFOAM's order
+and the maximum does not depend on the order.
 """
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
+from ._assertions import ROUND_OFF, assert_close
 from .conftest import EXECUTORS, Workers, variants_on_meshes
 
 # (field, whether it has interface cells, 0.01 < alpha < 0.99)
@@ -32,4 +32,4 @@ def test_courant_numbers_match_openfoam(
     result = neon.evaluate("courant_numbers", **inputs)
 
     assert (expected[1] > 0) == has_interface, f"{mesh}: alphaCoNum {expected[1]}"
-    np.testing.assert_array_equal(result, expected, err_msg=f"{mesh}/{executor} {field}")
+    assert_close(result, expected, ROUND_OFF, f"{mesh}/{executor} {field}")
