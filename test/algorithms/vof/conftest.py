@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import pytest
 from _parity import Worker, WorkerPool
@@ -28,16 +28,20 @@ _TEST_DIR = Path(__file__).parent
 #: order of atomic sums, the GPU also in device memory. The GPU skips without a device.
 EXECUTORS = ["Serial", "CPU", "GPU"]
 
-Workers = Callable[[str], tuple[Worker, Worker]]
+
+class Workers(Protocol):
+    """The type of the :func:`workers` fixture."""
+
+    def __call__(self, executor: str, mesh: str = MESH) -> tuple[Worker, Worker]: ...
 
 
 def _stage(mesh: str, dest: Path) -> Path:
-    return parity_case().build_at(dest).path
+    return parity_case(mesh).build_at(dest).path
 
 
 @pytest.fixture(scope="session")
 def workers(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Workers]:
-    """``workers(executor)``: the pybFoam and the NeoN worker; skips an absent GPU."""
+    """``workers(executor, mesh)``: the pybFoam and the NeoN worker; skips an absent GPU."""
     pool = WorkerPool(
         tmp_path_factory,
         _stage,
@@ -45,9 +49,9 @@ def workers(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Workers]:
         _TEST_DIR / "_neon_worker.py",
     )
 
-    def on(executor: str) -> tuple[Worker, Worker]:
+    def on(executor: str, mesh: str = MESH) -> tuple[Worker, Worker]:
         pool.require(executor)
-        return pool.of_worker(MESH), pool.neon_worker(MESH, executor)
+        return pool.of_worker(mesh), pool.neon_worker(mesh, executor)
 
     yield on
     pool.close()

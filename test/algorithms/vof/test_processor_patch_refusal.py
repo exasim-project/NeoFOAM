@@ -22,6 +22,8 @@ KERNELS = {
     "add_interface_compression_flux": "addInterfaceCompressionFlux",
     "mules_explicit_solve": "mulesExplicitSolve",
     "mules_correct": "mulesCorrect",
+    "interface_curvature": "interfaceCurvature",
+    "sn_grad_into": "snGradInto",
 }
 
 

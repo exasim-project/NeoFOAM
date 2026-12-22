@@ -167,6 +167,83 @@ def linear_combination(rt: Any, on_faces: bool, out: str) -> np.ndarray:
     return np.stack([*inputs, _with_boundary(result)])
 
 
+def _sn_grad(rt: Any, field: Any) -> Any:
+    result = nfb.create_uniform_surface_field(rt, "snGrad", 7.0)
+    nfb.sn_grad_into(rt, field, result)
+    return result
+
+
+def _rauf(rt: Any) -> Any:
+    return _interpolate(nfb.read_scalar_volume_field(rt, "rAU"))
+
+
+def _phig(rt: Any) -> Any:
+    return _sn_grad(rt, _rho(rt)) * nfb.create_ghf(rt) * _rauf(rt) * nfb.mag_sf(rt) * -1.0
+
+
+def constrained_pressure(rt: Any, field: str) -> np.ndarray:
+    pressure = nfb.read_scalar_volume_field(rt, field)
+    velocity = nfb.read_vector_volume_field(rt, "URotation")
+    phi_hbya = nfb.create_phi(rt, "URotation") + _phig(rt)
+    nfb.constrain_pressure(pressure, velocity, phi_hbya, _rauf(rt))
+    return _with_boundary(pressure)
+
+
+def buoyant_velocity(rt: Any) -> np.ndarray:
+    """The velocity corrector with HbyA = U and phi as the pressure flux."""
+    velocity = nfb.read_vector_volume_field(rt, "URotation")
+    rau = nfb.read_scalar_volume_field(rt, "rAU")
+    numerator = _phig(rt) - nfb.create_phi(rt, "URotation")
+    result = nfb.read_vector_volume_field(rt, "UTranslation")
+    nfb.update_velocity_buoyant(velocity, rau, numerator, _rauf(rt), result)
+    return _internal(result)
+
+
+def sn_grad(rt: Any, field: str) -> np.ndarray:
+    return _with_boundary(_sn_grad(rt, nfb.read_scalar_volume_field(rt, field)))
+
+
+def sn_grad_of_scheme(rt: Any, name: str) -> None:
+    """sn_grad_into of a field *name*, which selects its fvSchemes entries."""
+    _sn_grad(rt, nfb.create_uniform_volume_field(rt, name, 1.0))
+
+
+def _curvature(rt: Any, flux: Any) -> Any:
+    result = nfb.create_uniform_volume_field(rt, "K", 7.0)
+    nfb.interface_curvature(flux, result)
+    return result
+
+
+def curvature(rt: Any) -> np.ndarray:
+    """Of ``rhoPhi`` in place of nHatf, which keeps the round-off of nHatf out."""
+    return _with_boundary(_curvature(rt, _interpolate(_rho(rt)) * nfb.create_phi(rt, "URotation")))
+
+
+def surface_tension_force(rt: Any) -> np.ndarray:
+    alpha = nfb.read_scalar_volume_field(rt, "alpha.water")
+    sigma_k = _curvature(rt, nfb.interface_nhatf(alpha))
+    sigma_k *= nfb.read_two_phase_transport_properties(rt).sigma
+    return _with_boundary(_interpolate(sigma_k) * _sn_grad(rt, alpha))
+
+
+def foreign_mesh(rt: Any, binding: str, operand: str) -> None:
+    """*binding* with its *operand* on another mesh."""
+    serial = nn.SerialExecutor()
+    mesh = nn.create_single_cell_mesh(serial)
+    surface = nn.ScalarSurfaceField(serial, "foreign", mesh)
+    volume = nn.ScalarVolumeField(serial, "foreign", mesh)
+    phi = nfb.create_phi(rt, "URotation")
+    rau = nfb.read_scalar_volume_field(rt, "rAU")
+    velocity = nfb.read_vector_volume_field(rt, "URotation")
+    arguments = {
+        ("interface_curvature", "out"): (phi, volume),
+        ("sn_grad_into", "field"): (rt, volume, phi),
+        ("sn_grad_into", "out"): (rt, rau, surface),
+        ("update_velocity_buoyant", "numerator_flux"): (velocity, rau, surface, phi, velocity),
+    }
+    getattr(nfb, binding)(*arguments[binding, operand])
+
+
 def _serve_case(executor: str) -> None:
     # every NeoN object must die with this frame, before _main finalizes Kokkos
     arg_list = pyf.argList(["neonVofWorker"])
