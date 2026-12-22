@@ -53,11 +53,15 @@ echo "MPI launcher: ${MPIEXEC}"
 [ -n "${MPIEXEC}" ] && { "${MPIEXEC}" --version | head -4 || true; }
 g++ --version || clang++ --version
 
-# Benchmark generation (benchmarks/benchmarkSuite/createStudies.py) needs pandas;
-# the images only provide python3, pip and venv. Install it into a venv in
-# the job directory on /scratch: $HOME on the runners is small and full.
-python3 -m venv .venv-ci
+# python3 in the CUDA and SYCL images has no headers (Python.h), which the Python package below
+# is compiled against, so uv provides a Python that ships them. Everything goes into the job directory
+# on /scratch: $HOME on the runners is small and full.
+python3 -m venv .venv-uv
+.venv-uv/bin/pip install --no-cache-dir --quiet uv
+UV_CACHE_DIR="$PWD/.uv-cache" UV_PYTHON_INSTALL_DIR="$PWD/.uv-python" \
+    .venv-uv/bin/uv venv --seed --managed-python --python 3.12 .venv-ci
 source .venv-ci/bin/activate
+# Benchmark generation (benchmarks/benchmarkSuite/createStudies.py) needs pandas
 pip install --no-cache-dir --quiet pandas
 
 # use host buffer since no gpu aware mpi is available
@@ -165,9 +169,16 @@ echo "=== Building NeoFOAM against NeoN ==="
 cmake --build --preset $PRESET
 
 # The C++ tests' cases are built by test/_cases/cpp.py with casebuild, which needs the neofoam
-# package and pybFoam; only the pip build provides pybFoam
+# package and pybFoam; only the pip build provides pybFoam. No test runs its kernels, so it is a
+# CPU build: with a device enabled, NeoN needs the compiler and flags of the CMake build above.
+# The images' Ginkgo is a device build and hands its flags (-fsycl) on, so NeoN builds its own.
 echo "=== Installing the NeoFOAM Python package ==="
-pip install --no-cache-dir ".[all]" -Ccmake.define.NEOFOAM_NEON_DIR="$PWD/../NeoN"
+pip install --no-cache-dir ".[all]" \
+    -Ccmake.define.NEOFOAM_NEON_DIR="$PWD/../NeoN" \
+    -Ccmake.define.Kokkos_ENABLE_CUDA=OFF \
+    -Ccmake.define.Kokkos_ENABLE_HIP=OFF \
+    -Ccmake.define.Kokkos_ENABLE_SYCL=OFF \
+    -Ccmake.define.CMAKE_DISABLE_FIND_PACKAGE_Ginkgo=ON
 
 # -------------------------
 # Step 3: Run Tests
