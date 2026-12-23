@@ -14,7 +14,7 @@
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 
-#include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
+#include "NeoFOAM/algorithms/buoyancy.hpp"
 #include "NeoFOAM/auxiliary/convert.hpp"
 #include "exactReconstruct.hpp"
 #include "meshChecks.hpp"
