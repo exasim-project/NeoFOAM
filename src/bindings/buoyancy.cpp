@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 NeoFOAM authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The fvc quantities of a Boussinesq p_rgh formulation (buoyantBoussinesqPimpleFoam) that NeoN
-// has no Python handle for: the geopotential gh/ghf of gh.H, the face areas |Sf| as a surface
-// field, and snGrad with the case's snGrad scheme.
-
-#include <stdexcept>
-#include <string>
+// The parts of a Boussinesq p_rgh formulation (buoyantBoussinesqPimpleFoam) that NeoN has no
+// Python handle for: the geopotential gh/ghf of gh.H, the face areas |Sf| as a surface field,
+// snGrad with the case's snGrad scheme, the wall pressure gradient and the velocity update.
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
@@ -15,6 +12,7 @@
 #include "NeoN/NeoN.hpp"
 
 // NeoFOAM headers
+#include "NeoFOAM/algorithms/buoyancy.hpp"
 #include "NeoFOAM/algorithms/pressureVelocityCoupling.hpp"
 #include "NeoFOAM/auxiliary/readers.hpp"
 #include "NeoFOAM/datastructures/runTime.hpp"
@@ -115,21 +113,13 @@ void registerBuoyancy(nb::module_& m)
 
     m.def(
         "sn_grad",
-        [](nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& field)
-        {
-            if (&field.mesh() != &rt.nfMesh)
-            {
-                throw std::invalid_argument(
-                    "sn_grad: field '" + field.name + "' lives on another mesh than the runtime"
-                );
-            }
-            return nf::snGrad(field, rt.fvSchemesDict);
-        },
+        [](const nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& field)
+        { return nf::snGrad(rt, field); },
         "runtime"_a,
         "field"_a,
-        "Face-normal gradient fvc::snGrad(field) with the runtime's snGradSchemes entry "
-        "(snGrad(<name>), else default): corrected/limitedCorrected include the "
-        "non-orthogonal correction"
+        "Face-normal gradient fvc::snGrad(field) with the scheme OpenFOAM selects, pattern keys "
+        "included; refuses all but uncorrected, and corrected and limited with a Gauss linear "
+        "grad(<name>)"
     );
     m.def(
         "sn_grad",
@@ -137,7 +127,40 @@ void registerBuoyancy(nb::module_& m)
         { return nf::snGrad(field, schemes); },
         "field"_a,
         "schemes"_a,
-        "Face-normal gradient fvc::snGrad(field) with snGradSchemes snGrad(<name>), else default"
+        "Face-normal gradient fvc::snGrad(field) with snGradSchemes snGrad(<name>), else default; "
+        "schemes has no pattern keys"
+    );
+    m.def(
+        "constrain_pressure",
+        [](fvcc::VolumeField<NeoN::scalar>& pRgh,
+           const fvcc::VolumeField<NeoN::Vec3>& U,
+           const fvcc::SurfaceField<NeoN::scalar>& phiHbyA,
+           const fvcc::SurfaceField<NeoN::scalar>& rAUf)
+        { nf::constrainPressure(pRgh, U, phiHbyA, rAUf); },
+        "p_rgh"_a,
+        "U"_a,
+        "phiHbyA"_a,
+        "rAUf"_a,
+        "OpenFOAM's constrainPressure (rho 1, no MRF): set the refGrad of every "
+        "fixedFluxPressure patch to (phiHbyA - (Sf & U))/(magSf*rAUf), so the projection "
+        "cancels the wall-normal flux, then correct p_rgh's boundary."
+    );
+
+    m.def(
+        "update_velocity_buoyant",
+        [](const fvcc::VolumeField<NeoN::Vec3>& hByA,
+           const fvcc::VolumeField<NeoN::scalar>& rAU,
+           const fvcc::SurfaceField<NeoN::scalar>& numeratorFlux,
+           const fvcc::SurfaceField<NeoN::scalar>& rAUf,
+           fvcc::VolumeField<NeoN::Vec3>& U)
+        { nf::updateVelocityBuoyant(hByA, rAU, numeratorFlux, rAUf, U); },
+        "hByA"_a,
+        "rAU"_a,
+        "numerator_flux"_a,
+        "rAUf"_a,
+        "U"_a,
+        "Buoyant velocity corrector U = HbyA + rAU*reconstruct(numerator_flux/rAUf), with "
+        "numerator_flux = phig - p_rghEqn.flux(); sets the internal cells only."
     );
 }
 

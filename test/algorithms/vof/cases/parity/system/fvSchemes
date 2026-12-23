@@ -22,6 +22,8 @@ ddtSchemes
 gradSchemes
 {
     default         Gauss linear;
+    // sn_grad refuses it
+    "grad.leastSquares.*"    leastSquares;
 }
 
 divSchemes
@@ -47,6 +49,12 @@ interpolationSchemes
 snGradSchemes
 {
     default         uncorrected;
+    snGrad(rho)         corrected;
+    snGrad(alpha.water) corrected;
+    "snGrad.T."         limited corrected 0.5;
+    // sn_grad refuses these, the second for its gradient
+    "snGrad.faceCorrected.*"    faceCorrected;
+    snGrad(leastSquaresGrad)    corrected;
 }
 
 // ************************************************************************* //

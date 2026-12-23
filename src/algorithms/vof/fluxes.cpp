@@ -3,14 +3,16 @@
 
 #include <cmath>
 #include <memory>
-#include <stdexcept>
 
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
+#include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
 
 #include "NeoFOAM/algorithms/vof/fluxes.hpp"
+#include "../meshChecks.hpp"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 
@@ -84,14 +86,6 @@ void addCompressionFlux(
 
 } // namespace
 
-void requireNoProcessorFaces(const NeoN::UnstructuredMesh& mesh, const std::string& what)
-{
-    if (mesh.nProcBoundaryFaces() > 0)
-    {
-        throw std::runtime_error(what + ": coupled (processor) patches are not supported");
-    }
-}
-
 void computeNHatf(const fvcc::VolumeField<scalar>& alpha1, fvcc::SurfaceField<scalar>& nHatf)
 {
     const auto& mesh = alpha1.mesh();
@@ -106,6 +100,23 @@ void computeNHatf(const fvcc::VolumeField<scalar>& alpha1, fvcc::SurfaceField<sc
         deltaN,
         nHatf.boundaryData().value()
     );
+}
+
+fvcc::VolumeField<scalar> interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf)
+{
+    const auto& mesh = nHatf.mesh();
+    requireNoProcessorFaces(mesh, "interfaceCurvature");
+    fvcc::VolumeField<scalar> curvature(
+        nHatf.exec(),
+        "K",
+        mesh,
+        fvcc::createExtrapolatedBCs<fvcc::VolumeBoundary<scalar>>(mesh)
+    );
+    NeoN::fill(curvature.internalVector(), 0.0);
+    fvcc::SurfaceIntegrate<scalar>(nHatf).explicitOperation(curvature.internalVector());
+    curvature.internalVector() *= -1.0;
+    curvature.correctBoundaryConditions();
+    return curvature;
 }
 
 void interfaceCompressionVelocity(
