@@ -14,6 +14,7 @@ from . import field_port
 from .coupled import CoupledPort
 from .data import base_name
 from .field_port import FieldAccess
+from .iteration_state import IterationState
 from .location import Location, MeshGeometry
 from .loop._loop_op import CouplingLoopOp
 
@@ -40,6 +41,9 @@ class Participant:
         ctx.models["coupling"] = Participant(self.coupling, FoamGeometry(mesh))
         ...
         coupling(ctx).add(Patch("top"), bc)
+
+    A region whose solve is not idempotent declares the state its repeated
+    coupling passes start from in :attr:`iteration_state`.
     """
 
     def __init__(
@@ -51,6 +55,7 @@ class Participant:
         self.coupling = coupling
         self.geometry = geometry
         self._ports: dict[str, CoupledPort] = {}
+        self.iteration_state = IterationState()
         self._operations: Optional[Operations] = None
         self._bind_field_ports(fields)
 
@@ -126,7 +131,9 @@ class Participant:
         geometries = {port.name: port.location.geometry(self.geometry) for port in self.ports}
         ops: list[Operation] = []
         for loop in coupling.loops:
-            couple = CouplingLoopOp(coupling, loop, by_loop[loop.name], geometries)
+            couple = CouplingLoopOp(
+                coupling, loop, by_loop[loop.name], geometries, self.iteration_state
+            )
             metadata = OperationMetadata(
                 op_name=couple.label, wraps=loop.placement_of(coupling.region)
             )

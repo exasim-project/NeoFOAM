@@ -23,12 +23,15 @@ turbulence package ``__init__``.
 
 from typing import Any, Optional
 
+import neon._neon as nn  # NeoN Python bindings
+
 from neofoam import neofoam_bindings as nfb  # NeoFOAM Python bindings
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import field as init_field
 from neofoam.framework.initialization import model as init_model
 from neofoam.framework.initialization.execution import execute_initialization
 from neofoam.framework.model import ModelRuntime
+from neofoam.turbulence.momentumTransport import momentumTransportModel
 
 __all__ = ["NeoNHandle"]
 
@@ -127,13 +130,27 @@ class NeoNHandle:
         """The effective viscosity ``nuEff`` (surface field) the model maintains."""
         return self.field("nuEff")
 
-    def rotate_old_times(self) -> None:
-        """No-op: each transport ``@operation`` rotates its own field before its solve.
+    def transported(self) -> tuple[str, ...]:
+        """The fields the model solves a ``ddt`` equation for (``k``, ``epsilon``, ...)."""
+        return momentumTransportModel.transported_of(self._runtime.spec.name)
 
-        The C++ handle rotates its transport fields' old times at the start of a
-        time step; the pure-Python closures do the equivalent ``nn.rotate_old_times``
-        inside :meth:`correct` (nothing touches those fields in between).
+    def rotate_old_times(self) -> None:
+        """Make the transported fields' current values their old times; once per time step.
+
+        Outside :meth:`correct`, so a coupling pass that repeats :meth:`correct` keeps the
+        old times of the step (the solver's ``rotate_and_report`` runs in the first pass).
         """
+        for name in self.transported():
+            nn.rotate_old_times(self.field(name))
+
+    def state_fields(self) -> tuple[str, ...]:
+        """The fields a repeated coupling pass restores: transported, ``nut`` and ``nuEff``.
+
+        Empty for a model without transported fields (``laminar``): its :meth:`correct`
+        changes nothing.
+        """
+        transported = self.transported()
+        return (*transported, "nut", "nuEff") if transported else ()
 
     def write(self, mesh: Any = None) -> None:
         """Write the owned volume fields (``nut`` + transport unknowns) to disk.

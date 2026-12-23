@@ -27,7 +27,12 @@ from pydantic import model_validator
 
 from neofoam.framework.context import Context
 from neofoam.postprocess.node import InternalDataSet, PatchDataSet, Pipeline, PointDataSet, Source
-from neofoam.postprocess.sources.geometry import PatchGeometry, PointGeometry
+from neofoam.postprocess.sources.geometry import (
+    NeoNPatchGeometry,
+    PatchGeometry,
+    PointGeometry,
+    is_neon_field,
+)
 
 #: A point in space, as a spec writes it.
 Point = tuple[float, float, float]
@@ -117,8 +122,15 @@ class PatchField(Source):
     patch: str
 
     def resolve(self, ctx: Context) -> PatchDataSet:
-        geometry = PatchGeometry(ctx.mesh, self.patch, ctx.fields)
+        geometry = _patch_geometry(ctx, self.patch, self.field)
         return PatchDataSet(name=self.field, field=geometry.sample(self.field), geometry=geometry)
+
+
+def _patch_geometry(ctx: Context, patch: str, field: str) -> Any:
+    """The patch geometry for ``field``: off the NeoN field's own mesh, or a sampled patch."""
+    if is_neon_field(ctx.fields.get(field)):
+        return NeoNPatchGeometry(ctx.mesh, patch, ctx.fields, ctx.fields[field].mesh())
+    return PatchGeometry(ctx.mesh, patch, ctx.fields)
 
 
 @Source.register

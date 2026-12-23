@@ -13,7 +13,8 @@ interpolate a *registered field name* onto their elements, so a node never
 learns which one it is working on. :class:`CellGeometry` and
 :class:`NeoNCellGeometry` need nothing but an fvMesh-shaped object, and differ
 only in where they put the numbers (host, or a NeoN executor); the others build
-a pybFoam ``sampledSurface`` or ``sampledSet``, which are host-only.
+a pybFoam ``sampledSurface`` or ``sampledSet``, which are host-only, except
+:class:`NeoNPatchGeometry`, a NeoN field's patch read off its own mesh.
 """
 
 from __future__ import annotations
@@ -44,6 +45,16 @@ def _patch_names(mesh: Any) -> list[str]:
     """The mesh's boundary patch names, by index (iterating fvBoundaryMesh crashes nanobind)."""
     boundary = mesh.boundary()
     return [str(boundary[index].name()) for index in range(len(boundary))]
+
+
+def is_neon_field(field: Any) -> bool:
+    """Whether a registered field is a NeoN one (a pybFoam field has no ``internal_vector``)."""
+    return hasattr(field, "internal_vector")
+
+
+def _host(vector: Any) -> np.ndarray[Any, Any]:
+    """A NeoN vector as host numpy."""
+    return np.asarray(vector.copy_to_host())
 
 
 def _sample(
@@ -126,10 +137,6 @@ class NeoNCellGeometry:
 _NEON_CELL_GEOMETRIES: dict[tuple[int, str], tuple[Any, NeoNCellGeometry]] = {}
 
 
-#: Whether the cache is already set to empty itself at exit (see below).
-_RELEASE_REGISTERED = False
-
-
 def _ensure_kokkos() -> None:
     """Initialize NeoN/Kokkos if no NeoN solver has done so yet.
 
@@ -147,29 +154,15 @@ def neon_cell_geometry(mesh: Any, executor: Any) -> NeoNCellGeometry:
     key = (id(mesh), repr(executor))
     cached = _NEON_CELL_GEOMETRIES.get(key)
     if cached is None:
-        # Before the release hook: atexit runs last-registered-first, so Kokkos'
-        # finalize, registered on initialization, has to come first to run last.
+        # Kokkos' finalize, registered on initialization, has to come first: atexit runs
+        # last-registered-first, and a vector still held here after Kokkos::finalize
+        # aborts the process. So the first entry has the cache dropped at exit before it.
         _ensure_kokkos()
-        _release_the_cache_before_kokkos_finalizes()
+        if not _NEON_CELL_GEOMETRIES:
+            atexit.register(_NEON_CELL_GEOMETRIES.clear)
         cached = (mesh, NeoNCellGeometry(mesh, executor))
         _NEON_CELL_GEOMETRIES[key] = cached
     return cached[1]
-
-
-def _release_the_cache_before_kokkos_finalizes() -> None:
-    """Have the cache drop its vectors at exit, while Kokkos is still up.
-
-    NeoN's own ``atexit`` handler collects the Python-owned NeoN objects and
-    then calls ``Kokkos::finalize``; a vector still held here would be
-    deallocated after that and Kokkos aborts the process. ``atexit`` runs its
-    handlers last-registered-first, and this one is registered on the first NeoN
-    field — long after NeoN was initialized — so it runs before that handler.
-    """
-    global _RELEASE_REGISTERED
-    if _RELEASE_REGISTERED:
-        return
-    atexit.register(_NEON_CELL_GEOMETRIES.clear)
-    _RELEASE_REGISTERED = True
 
 
 class SurfaceGeometry:
@@ -259,6 +252,54 @@ class PatchGeometry(SurfaceGeometry):
         super().__init__(surface, fields, _PATCH_INTERPOLATION)
 
 
+class NeoNPatchGeometry:
+    """One boundary patch of a NeoN field's mesh: its faces' centres and areas, on the host.
+
+    The geometry of :class:`~neofoam.postprocess.sources.fields.PatchField` for a NeoN
+    field, which never reaches the OpenFOAM registry a ``sampledSurface`` reads. NeoN
+    keeps a field's boundary values flat in patch order, so the patch is a slice of
+    them, :attr:`faces`; :meth:`sample` hands back a field's own values there (a
+    patch's values, as ``cell`` interpolation does on the pybFoam path). An unknown
+    patch name raises::
+
+        NeoNPatchGeometry(ctx.mesh, "outlet", ctx.fields, ctx.fields["T"].mesh()).total_area()
+    """
+
+    def __init__(
+        self, mesh: Any, patch_name: str, fields: Mapping[str, Any], neon_mesh: Any
+    ) -> None:
+        available = _patch_names(mesh)
+        if patch_name not in available:
+            raise KeyError(
+                f"postProcess: patch {patch_name!r} is not on the mesh; available: {available}"
+            )
+        index = available.index(patch_name)
+        self.boundary = neon_mesh.boundary_mesh()
+        offset = self.boundary.offset()
+        self.faces = slice(int(offset[index]), int(offset[index + 1]))
+        self._fields = fields
+
+    def positions(self) -> np.ndarray[Any, Any]:
+        """Face centres, shape ``(n, 3)``."""
+        return _host(self.boundary.face_centers())[self.faces]
+
+    def face_areas(self) -> np.ndarray[Any, Any]:
+        """Face area vectors, shape ``(n, 3)``."""
+        return _host(self.boundary.face_normals())[self.faces]
+
+    def face_area_magnitudes(self) -> np.ndarray[Any, Any]:
+        """Face areas, shape ``(n,)``."""
+        return _host(self.boundary.face_areas())[self.faces]
+
+    def total_area(self) -> float:
+        """The area of the patch, over all ranks."""
+        return float(reduce_sum(np.array([self.face_area_magnitudes().sum()]))[0])
+
+    def sample(self, name: str) -> np.ndarray[Any, Any]:
+        """The registered NeoN field *name*'s values on the patch faces."""
+        return _host(self._fields[name].boundary_data_value())[self.faces]
+
+
 class PointGeometry:
     """The sample points of a pybFoam ``sampledSet`` — positions and distances, no measure.
 
@@ -289,5 +330,11 @@ class PointGeometry:
         return np.asarray(self._set.distance())
 
     def sample(self, name: str) -> np.ndarray[Any, Any]:
-        """Interpolate the registered field *name* at the sample points."""
+        """Interpolate the registered field *name* at the sample points.
+
+        A NeoN field never reaches the OpenFOAM registry an interpolation reads, so a
+        point takes the value of the cell it lies in, as OpenFOAM's ``probes`` do.
+        """
+        if is_neon_field(self._fields.get(name)):
+            return _host(self._fields[name].internal_vector())[np.asarray(self._set.cells())]
         return _sample(self._set, "sampleSet", self._fields, _POINT_INTERPOLATION, name)

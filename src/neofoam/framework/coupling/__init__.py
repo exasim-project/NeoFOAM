@@ -25,6 +25,7 @@ from .coupled import CoupledPort, coupled
 from .data import Array, CellData, FaceData, ProbeData, Scalar, ValueData
 from .exchanges import CouplingLoop, Exchange, ParticipantExchanges, participant_exchanges
 from .field_port import FieldAccess, FieldPort
+from .iteration_state import IterationState, StateSnapshot, register_state_handler
 from .location import Cells, Geometry, Global, MeshGeometry, Patch
 from .loop._leader import CouplingNotConvergedWarning
 from .model import Participant, coupling
@@ -73,6 +74,7 @@ __all__ = [
     "Global",
     "IdentityMapping",
     "InProcessCommChannel",
+    "IterationState",
     "MeshGeometry",
     "NearestNeighborMapping",
     "Participant",
@@ -82,6 +84,7 @@ __all__ = [
     "ProbeMapping",
     "RelativeConvergence",
     "Scalar",
+    "StateSnapshot",
     "StreamChange",
     "UniformMapping",
     "ValueData",
@@ -91,5 +94,6 @@ __all__ = [
     "coupled",
     "coupling",
     "participant_exchanges",
+    "register_state_handler",
     "run_participants",
 ]

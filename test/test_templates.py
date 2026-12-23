@@ -10,7 +10,7 @@ one). Each file is read with pybFoam, the way OpenFOAM reads it, and patched in 
 The templates are the folders under ``test/_templates`` and every other folder a test builds
 from with ``from_template`` or lays over one with ``copy``, listed in ``TEMPLATES``. Not listed:
 the ``test/tooling/casebuild/cases`` fixtures (regex keys and macros on purpose) and
-non-dictionary files (``preprocess.yaml``, JSON files).
+non-dictionary files (``preprocess.yaml``, JSON files, a tutorial's ``Allrun`` and ``Allclean``).
 """
 
 from pathlib import Path
@@ -27,6 +27,8 @@ TEMPLATES = sorted(
 ) + [
     TEST / path
     for path in (
+        # not ../tutorials/flowOverHeatedPlate: regex keys in its fluid fvSolution and 0.orig
+        "../tutorials/heatConductionNeoN/coupledBlocks",
         "_cases/setup_operator",
         # not bindings/cases/polyhedralCells: its polyMesh files are lists, not dictionaries
         "solver/incompressibleFluid/cases/four_cell_channel/common",
@@ -48,6 +50,7 @@ TEMPLATE_FILES = sorted(
     if path.is_file()
     and "__pycache__" not in path.parts
     and path.suffix not in {".py", ".yaml", ".json"}
+    and path.name not in {"Allrun", "Allclean"}
 )
 
 

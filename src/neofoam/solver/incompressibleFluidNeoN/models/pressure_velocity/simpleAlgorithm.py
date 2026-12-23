@@ -235,13 +235,16 @@ def inner_loop(ctx: Context) -> bool:
 @simple.operation(operation_number="2.0")
 def rotate_and_report(
     simple_state: Model[SimpleState],
+    turbulence: Model[NeoNHandle],
 ) -> None:
     """Start-of-step bookkeeping: reset the per-step residual report.
 
-    Steady state — nothing rotates (no ddt operator reads an oldTime) and
-    simpleFoam prints no Courant number.
+    Steady state — no ddt operator reads an oldTime and simpleFoam prints no Courant
+    number; the turbulence model rotates its transported fields as each iteration did
+    before it moved the rotation out of its ``correct``.
     """
     simple_state.residuals = {}
+    turbulence.rotate_old_times()
 
 
 @simple.operation(operation_number="2.1")

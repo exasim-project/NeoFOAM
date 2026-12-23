@@ -33,3 +33,14 @@ def test_boussinesq_is_not_detected_without_beta_and_tref(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert "boussinesq" not in _detected(turbulent_box("kEpsilon"), tmp_path, monkeypatch)
+
+
+def test_boussinesq_is_detected_and_loaded_from_the_case_dir_it_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the working directory is elsewhere, so the detection must read the case directory it is given
+    hotroom("hotRoomLaminar").build_at(tmp_path / "fluid")
+    monkeypatch.chdir(tmp_path)
+    detected = {m.spec.name: m for m in incompressibleFluidNeoNModel.detect_models(Path("fluid"))}
+
+    assert (detected["boussinesq"].config.beta, detected["boussinesq"].config.TRef) == (3e-3, 300.0)

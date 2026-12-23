@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 NeoFOAM authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <stdexcept>
+#include <string>
+
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h> // copy_from_host (host array -> field)
 #include <nanobind/stl/string.h>
@@ -355,6 +358,111 @@ void registerFieldFactories(nb::module_& m)
         "field"_a,
         "values"_a,
         "Overwrite a scalar field's internal values from a host array; corrects BCs"
+    );
+
+    // NeoN's set_patch_fixed_values also sets refValue and valueFraction; a Neumann side
+    // whose flux enters as a source only refreshes the face values it reports, in one
+    // kernel instead of one fill per face.
+    m.def(
+        "set_patch_values",
+        [](fvcc::VolumeField<NeoN::scalar>& field,
+           NeoN::localIdx patchID,
+           nb::ndarray<const NeoN::scalar, nb::ndim<1>, nb::c_contig, nb::device::cpu> values)
+        {
+            const auto& offset = field.mesh().boundaryMesh().offset();
+            if (patchID < 0 || static_cast<std::size_t>(patchID) + 1 >= offset.size())
+            {
+                throw std::invalid_argument("set_patch_values: patch id out of range");
+            }
+            const auto start = offset[static_cast<std::size_t>(patchID)];
+            const auto n = offset[static_cast<std::size_t>(patchID) + 1] - start;
+            if (static_cast<NeoN::localIdx>(values.shape(0)) != n)
+            {
+                throw std::invalid_argument(
+                    "set_patch_values: " + std::to_string(values.shape(0)) + " values but patch "
+                    + std::to_string(patchID) + " has " + std::to_string(n) + " faces"
+                );
+            }
+            const auto exec = field.exec();
+            NeoN::Vector<NeoN::scalar> deviceValues(exec, values.data(), n, NeoN::SerialExecutor());
+            auto [value, patchValues] = NeoN::views(field.boundaryData().value(), deviceValues);
+            NeoN::parallelFor(
+                exec,
+                {start, start + n},
+                NEON_LAMBDA(const NeoN::localIdx i) { value[i] = patchValues[i - start]; },
+                "setPatchValues"
+            );
+        },
+        "field"_a,
+        "patch_id"_a,
+        "values"_a,
+        "Overwrite one patch's face values, per face; refValue, refGrad and valueFraction stay."
+    );
+
+    // NeoN binds per-face Dirichlet values (set_patch_fixed_values) but no mixed ones; a
+    // Robin coupling (OpenFOAM's turbulentTemperatureCoupledBaffleMixed) needs the
+    // valueFraction per face, which the laplacian treats implicitly.
+    m.def(
+        "set_patch_mixed_values",
+        [](fvcc::VolumeField<NeoN::scalar>& field,
+           NeoN::localIdx patchID,
+           nb::ndarray<const NeoN::scalar, nb::ndim<1>, nb::c_contig, nb::device::cpu> refValues,
+           nb::ndarray<const NeoN::scalar, nb::ndim<1>, nb::c_contig, nb::device::cpu> fractions)
+        {
+            const auto& boundaryMesh = field.mesh().boundaryMesh();
+            const auto& offset = boundaryMesh.offset();
+            if (patchID < 0 || static_cast<std::size_t>(patchID) + 1 >= offset.size())
+            {
+                throw std::invalid_argument("set_patch_mixed_values: patch id out of range");
+            }
+            const auto start = offset[static_cast<std::size_t>(patchID)];
+            const auto end = offset[static_cast<std::size_t>(patchID) + 1];
+            const auto n = end - start;
+            if (static_cast<NeoN::localIdx>(refValues.shape(0)) != n
+                || static_cast<NeoN::localIdx>(fractions.shape(0)) != n)
+            {
+                throw std::invalid_argument(
+                    "set_patch_mixed_values: " + std::to_string(refValues.shape(0)) + " and "
+                    + std::to_string(fractions.shape(0)) + " values but patch "
+                    + std::to_string(patchID) + " has " + std::to_string(n) + " faces"
+                );
+            }
+            const auto exec = field.exec();
+            NeoN::Vector<NeoN::scalar> deviceRef(exec, refValues.data(), n, NeoN::SerialExecutor());
+            NeoN::Vector<NeoN::scalar>
+                deviceFraction(exec, fractions.data(), n, NeoN::SerialExecutor());
+            auto& bd = field.boundaryData();
+            auto [refGrad, value, valueFraction, refValue, cells, owners, patchRef, patchFraction] =
+                NeoN::views(
+                    bd.refGrad(),
+                    bd.value(),
+                    bd.valueFraction(),
+                    bd.refValue(),
+                    field.internalVector(),
+                    boundaryMesh.faceOwners(),
+                    deviceRef,
+                    deviceFraction
+                );
+            NeoN::parallelFor(
+                exec,
+                {start, end},
+                NEON_LAMBDA(const NeoN::localIdx i) {
+                    const auto f = patchFraction[i - start];
+                    refValue[i] = patchRef[i - start];
+                    valueFraction[i] = f;
+                    refGrad[i] = 0.0;
+                    value[i] = f * patchRef[i - start] + (1.0 - f) * cells[owners[i]];
+                },
+                "setPatchMixedValues"
+            );
+        },
+        "field"_a,
+        "patch_id"_a,
+        "ref_values"_a,
+        "value_fractions"_a,
+        "Impose a mixed condition with zero refGrad on one patch, per face: refValue, "
+        "valueFraction, and the face value f refValue + (1 - f) T_cell from the current cells. "
+        "Call it again after a solve to refresh the face values. Declare the patch 'calculated'."
     );
 
     // NeoN binds `boundary_data_value` on its scalar VolumeField only, so the boundary

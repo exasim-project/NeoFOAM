@@ -31,11 +31,12 @@ the typed :class:`KEpsilonCoeffs`: its field defaults are OpenFOAM's, the ``RAS`
 sub-dictionary's ``kEpsilonCoeffs`` entry overrides them per case
 (:func:`~neofoam.turbulence.config.model_coefficients`).
 
-Each transport ``@operation`` mirrors the NeoN solver's PDE lifecycle exactly:
-``rotate_old_times`` seeds the field's previous-time value for ``imp.ddt``; every
-intermediate coefficient is bound to a local because the implicit operators hold
-*references* (not ownership) to their operands, so an inline temporary would be
-freed before ``solve()`` and read as garbage.
+Each transport ``@operation`` mirrors the NeoN solver's PDE lifecycle: the handle's
+``rotate_old_times``, once at the start of the time step, seeds the previous-time value
+``imp.ddt`` reads (``k`` and ``epsilon`` are ``transported``); every intermediate
+coefficient is bound to a local because the implicit operators hold *references* (not
+ownership) to their operands, so an inline temporary would be freed before ``solve()``
+and read as garbage.
 """
 
 from pathlib import Path
@@ -81,7 +82,9 @@ class KEpsilonCoeffs(BaseConfig):
 kMin = 1e-15
 epsilonMin = 1e-15
 
-kEpsilon = register_momentum_transport(Model("kEpsilon"), family="RAS")
+kEpsilon = register_momentum_transport(
+    Model("kEpsilon"), family="RAS", transported=("k", "epsilon")
+)
 kEpsilon.config(TurbulencePropertiesConfig)
 # Schema-only registration: ``@kEpsilon.load`` below still resolves the instance
 # out of the ``RAS`` block, but declaring the class here is what exports its
@@ -250,9 +253,6 @@ def correct_epsilon(
     nut: Annotated[Any, "fields"],
 ) -> FieldUpdates:
     """epsilon transport: ddt + div - laplacian == C1 GbyNu Cmu k - SuSp - Sp; bound."""
-    # ``ddt`` reads epsilon's previous-time value; seed it (old := current) so the
-    # first step's ddt is (epsilon - epsilon_0)/dt, matching OpenFOAM's oldTime.
-    nn.rotate_old_times(epsilon)
     # kEpsilon.C calls epsilon's updateCoeffs before building epsEqn: the near-wall cells
     # and wall faces take the wall-function value of the current k.
     nfb.refresh_epsilon_wall_cells(epsilon, k, kEpsilon_nearWallDist, neon_runtime)
@@ -313,7 +313,6 @@ def correct_k(
     Uses ``Gk`` — the production with the near-wall cells overwritten by the
     epsilonWallFunction G form — not the bulk production the epsilon equation uses.
     """
-    nn.rotate_old_times(k)  # old := current k (still initial — k solved after epsilon)
     # Bind operands to locals (operator-operand lifetime — see correct_epsilon).
     eps_over_k = epsilon / k
     diffusivity = nut / coeffs.sigmak + nu_vol

@@ -3,7 +3,7 @@
 
 """incompressibleFluidNeoN on a named mesh region of a case in OpenFOAM's multi-region layout.
 
-``MESH_REGIONS`` (``test/_templates/neon_fluid.py``) holds two closed boxes at rest. The
+``BUOYANT_REGION`` (``test/_templates/neon_fluid.py``) holds two closed boxes at rest. The
 default region, ``region0``, is a line of 4 unit cells along x without buoyancy: one step
 leaves ``p`` at its reference 0. The ``fluid`` region (``constant/fluid``, ``0/fluid``,
 ``system/fluid``) is a column of 3 unit cells along gravity's axis, ``g = (0 -9.81 0)``,
@@ -28,10 +28,9 @@ import pytest
 from _compare import assert_close
 from _helpers import Run, run, tool
 from _solver_cases import solve_neon_case
-from _templates.neon_fluid import MESH_REGIONS
+from _templates.neon_fluid import BUOYANT_REGION
 
 from neofoam.solver.incompressibleFluidNeoN import incompressibleFluidNeoN
-from neofoam.solver.neon_runtime import ensure_neon_initialized
 from neofoam.tooling.casebuild import CaseDir
 
 FLUID_P = np.array([0.0, -9.5157, -19.0314])
@@ -44,13 +43,10 @@ T_TOL = 3e-12
 
 def solve_fluid_region() -> dict[str, np.ndarray]:
     """``p`` and ``T`` after the run of the region ``fluid`` of the case in the cwd."""
-    ensure_neon_initialized(["incompressibleFluidNeoN"])
     runtime = incompressibleFluidNeoN.instantiate(
         argv=["incompressibleFluidNeoN"], mesh_region="fluid"
     )
-    ctx = runtime.initialize()
-    runtime.resolve_operations(ctx).run(ctx)
-    runtime.finalize(ctx)
+    ctx = runtime.run()
     return {
         name: np.asarray(ctx.fields[name].internal_vector().copy_to_host()).copy()
         for name in ("p", "T")
@@ -58,8 +54,8 @@ def solve_fluid_region() -> dict[str, np.ndarray]:
 
 
 def _meshed(tmp_path_factory: pytest.TempPathFactory, name: str) -> CaseDir:
-    """``MESH_REGIONS`` with both regions meshed."""
-    case = MESH_REGIONS.build_at(tmp_path_factory.mktemp(name) / "case")
+    """``BUOYANT_REGION`` with both regions meshed."""
+    case = BUOYANT_REGION.build_at(tmp_path_factory.mktemp(name) / "case")
     for region_args in ([], ["-region", "fluid"]):
         run(case, tool("blockMesh", *region_args))
     return case

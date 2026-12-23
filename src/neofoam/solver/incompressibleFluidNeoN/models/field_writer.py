@@ -69,7 +69,8 @@ class FieldWriteHook(FieldHook):
                 nfb.write_scalar_field(fld, runtime)
             elif name in self.vector_names:
                 nfb.write_vector_field(fld, runtime)
-        cast(NeoNHandle, self.turbulence).write(runtime.mesh)
+        if self.turbulence is not None:  # heatConductionNeoN has none
+            cast(NeoNHandle, self.turbulence).write(runtime.mesh)
 
 
 def writer_backend_steps() -> list[InitStep]:

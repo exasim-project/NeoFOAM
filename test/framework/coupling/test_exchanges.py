@@ -162,3 +162,25 @@ def test_a_region_no_exchange_names_is_not_coupled() -> None:
     )
 
     assert list(couplings) == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    ("region", "operation", "wraps"),
+    [
+        ("a", "solve_T", True),  # named in a's placement
+        ("a", "inner_loop", False),  # named in b's placement only
+        ("b", "inner_loop", True),
+        ("b", "solve_T", False),
+    ],
+)
+def test_a_region_wraps_the_operations_its_placement_names(
+    region: str, operation: str, wraps: bool
+) -> None:
+    loop = CouplingLoop(
+        "n",
+        ("x",),
+        placement={"a": Placement(("solve_T",)), "b": Placement(("inner_loop",))},
+    )
+    couplings = participant_exchanges(["a", "b"], [X], InProcessCommChannel(), [loop])
+
+    assert couplings[region].wraps(operation) is wraps

@@ -90,7 +90,9 @@ def _fv1(c: SpalartAllmarasCoeffs, chi: Any) -> Any:
     return chi3 / (chi3 + c.Cv1**3)
 
 
-spalartAllmaras = register_momentum_transport(Model("SpalartAllmaras"), family="RAS")
+spalartAllmaras = register_momentum_transport(
+    Model("SpalartAllmaras"), family="RAS", transported=("nuTilda",)
+)
 spalartAllmaras.config(TurbulencePropertiesConfig)
 # Schema-only registration (see ``kEpsilon``): ``@spalartAllmaras.load`` still
 # resolves the instance out of the ``RAS`` block, but declaring the class here is
@@ -211,7 +213,6 @@ def correct_nutilda(
     Every coefficient is a chained ``ScalarVolumeField`` expression, so the whole
     step runs on the executor the fields live on — no host transfer.
     """
-    nn.rotate_old_times(nuTilda)
     rt = neon_runtime
     nu = nfb.read_transport_viscosity(rt)
     y = sa_wall_dist

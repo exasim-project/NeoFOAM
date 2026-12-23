@@ -23,16 +23,18 @@ from neofoam.framework.annotations import Model
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import ConfigContext, InitStep, field, lazy, model
 from neofoam.framework.model import ModelRuntime
+from neofoam.framework.operations import Operations
 from neofoam.solver.incompressibleFluid.models.boussinesq import (
     BoussinesqConfig,
     GravityConfig,
+    after_flow_operations,
     detect_model,
 )
 from neofoam.turbulence.native import NeoNHandle
 
 from .incompressibleFluidNeoNModel import ModelSpec, incompressibleFluidNeoNModel
 
-__all__ = ["ThermalDiffusivity", "boussinesq"]
+__all__ = ["ThermalDiffusivity", "boussinesq", "energy_after_flow"]
 
 # The nutWallFunction coefficients the Jayatilleke wall function reads (wallFunctionCoefficients
 # defaults; a case that overrides Cmu/kappa/E on its nut patches is not supported).
@@ -336,17 +338,40 @@ def solve_energy(
     Per outer corrector after the momentum predictor and before the pressure correction
     (the native solver's order: U, T, rhok, p_rgh), with ``alphaEff = nu/Pr + alphat``.
     """
+    final = bool(pimple_state.control.final_iter())
+    # TEqn.solve() enters T into the residuals PIMPLE's residualControl checks
+    pimple_state.residuals["T"] = _solve_T(T, phi, thermal_diffusivity, neon_runtime, final)
+    return FieldUpdates({"T": T})
+
+
+def solve_T(
+    T: nn.ScalarVolumeField,
+    phi: nn.ScalarSurfaceField,
+    thermal_diffusivity: Model[ThermalDiffusivity],
+    neon_runtime: Model[nfb.RunTime],
+) -> FieldUpdates:
+    """TEqn.H once after the PIMPLE loop, with the step's final flux and ``TFinal``."""
+    _solve_T(T, phi, thermal_diffusivity, neon_runtime, final=True)
+    return FieldUpdates({"T": T})
+
+
+def _solve_T(
+    T: nn.ScalarVolumeField,
+    phi: nn.ScalarSurfaceField,
+    thermal_diffusivity: ThermalDiffusivity,
+    runtime: nfb.RunTime,
+    final: bool,
+) -> tuple[float, float]:
+    """Solve the energy equation of TEqn.H for ``T``; its (initial, final) residual."""
     equation = nn.imp.ddt(T) + nn.imp.div(phi, T) - nn.imp.laplacian(thermal_diffusivity(), T)
-    solver = nfb.PDESolverScalar(equation, T, neon_runtime)
-    solver.set_final_iter(bool(pimple_state.control.final_iter()))
+    solver = nfb.PDESolverScalar(equation, T, runtime)
+    solver.set_final_iter(final)
     solver.relax()  # TEqn.relax()
     entry = solver.solve().entries[0]
-    # TEqn.solve() enters T into the residuals PIMPLE's residualControl checks
-    pimple_state.residuals["T"] = (entry.initial_residual, entry.final_residual)
     # NeoN's solve, unlike OpenFOAM's, leaves a zeroGradient patch at its old values,
     # which rhok reads
     T.correct_boundary_conditions()
-    return FieldUpdates({"T": T})
+    return (entry.initial_residual, entry.final_residual)
 
 
 @boussinesq.operation(operation_number="2.7", depends_on=["solve_energy"])
@@ -361,6 +386,22 @@ def update_rhok(
     """The end of TEqn.H: ``rhok`` from the new ``T``; the prghPressure patches follow it."""
     _update_rhok_field(rhok, T, self.config)
     _impose_prgh_pressure(p_rgh, rhok, gh, prgh_pressure_patches)
+
+
+def energy_after_flow(runtime: ModelRuntime) -> Operations:
+    """The model's operations for a run that solves the energy once the flow is solved.
+
+    Use them in place of ``runtime.operations`` when a coupling loop repeats the energy
+    equation alone (``wraps`` names ``solve_T``): ``solve_T`` and ``update_rhok`` after
+    the PIMPLE loop, so the loop leaves momentum and pressure out and the buoyancy of a
+    step takes the ``rhok`` of the step before. Without such a loop the energy stays in
+    every outer corrector (``runtime.operations``), as in buoyantBoussinesqPimpleFoam.
+    The solver steps them after its PIMPLE loop. Example::
+
+        for op in energy_after_flow(boussinesq):
+            time_builder.step(op)
+    """
+    return after_flow_operations(boussinesq, runtime, solve_T, update_rhok)
 
 
 def _linear_interpolation(runtime: nfb.RunTime) -> nn.SurfaceInterpolationScalar:

@@ -68,6 +68,14 @@ class Outcomes(ExecutionObserver):
         with self._lock:
             return tuple(self._by_label.get(label, ()))
 
+    def iterations(self, ctx: Context) -> list[int]:
+        """The iterations per time step of the coupling loop ``ctx``'s region leads; else none."""
+        operations = coupling(ctx).operations()
+        op = operations[0].func if len(operations) else None
+        if isinstance(op, CouplingLoopOp) and op.controller is not None:
+            return [outcome.iterations for outcome in self.of(op.controller.label)]
+        return []
+
 
 class RecordingCommChannel(InProcessCommChannel):
     """An in-process comm channel that records every message it sends."""

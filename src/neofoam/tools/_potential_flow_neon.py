@@ -11,7 +11,7 @@ import numpy as np
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
-from neofoam.solver.neon_runtime import case_executor, ensure_neon_initialized
+from neofoam.solver.neon_runtime import NeoNGeometry, case_executor, ensure_neon_initialized
 
 # The NeoN condition (type, value key) of each OpenFOAM patch type Phi can have
 _CONDITIONS = {
@@ -85,14 +85,7 @@ def _correct_flux(runtime: Any, flux: Any, potential: Any) -> None:
             nfb.update_face_velocity(_copy(flux), potential_eqn, flux)
 
 
-def _patch_faces(runtime: Any, patch: str) -> slice:
-    """The slice of NeoN's boundary faces that are ``patch``'s."""
-    index = int(runtime.mesh.boundary().findPatchID(patch))
-    offset = runtime.nf_mesh.boundary_mesh().offset()
-    return slice(offset[index], offset[index + 1])
-
-
-def _write(neon_field: Any, foam_field: Any, runtime: Any) -> None:
+def _write(neon_field: Any, foam_field: Any, geometry: NeoNGeometry) -> None:
     """Write ``foam_field`` with the cell and patch values of ``neon_field``."""
     cells = np.ascontiguousarray(np.asarray(neon_field.internal_vector().copy_to_host()))
     foam_field["internalField"] = type(foam_field["internalField"])(cells)
@@ -101,7 +94,7 @@ def _write(neon_field: Any, foam_field: Any, runtime: Any) -> None:
     for i in range(len(boundary)):
         if len(boundary[i]):  # an empty patch holds no values in OpenFOAM
             # OpenFOAM's forced assignment, which sets fixed-value patches too
-            boundary[i] == faces[_patch_faces(runtime, boundary[i].name())]
+            boundary[i] == faces[geometry.faces(boundary[i].name())]
     pyf.write(foam_field)
 
 
@@ -116,6 +109,7 @@ def _solve_potential_flow(
     _correct_flux(runtime, neon_flux, _neon_potential(runtime, potential))
     neon_velocity.assign(nn.reconstruct(neon_flux))
     neon_velocity.correct_boundary_conditions()
-    _write(neon_velocity, velocity, runtime)
+    geometry = NeoNGeometry(runtime)
+    _write(neon_velocity, velocity, geometry)
     if writephi:
-        _write(neon_flux, flux, runtime)
+        _write(neon_flux, flux, geometry)

@@ -20,7 +20,9 @@ from typing import Any, Optional, Union
 from pybFoam import Info
 
 from neofoam import telemetry
+from neofoam.foam.coupling import FoamFields, FoamGeometry
 from neofoam.framework.context import Context
+from neofoam.framework.coupling import Participant, Patch, coupling
 from neofoam.framework.operations import (
     IterativeOp,
     Operation,
@@ -33,6 +35,7 @@ from neofoam.framework.types import OperationMetadata
 from neofoam.io import mentions
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
+from neofoam.solver.regions import keep_coupled_entries
 from neofoam.solver.vtkhdf_output import add_vtkhdf_output
 from neofoam.telemetry import TelemetrySettings
 from neofoam.tools.block_mesh import BlockMeshDictConfig
@@ -41,8 +44,10 @@ from neofoam.turbulence import momentumTransportModel
 from neofoam.viscosity import viscosityModel
 
 from .configs import ControlDictConfig, TelemetryDictConfig
+from .coupled_patches import COUPLED_FIELDS, coupled_patches, start_entries
 from .create_fields import create_init
-from .models.incompressibleFluidModel import incompressibleFluidModel
+from .models.boussinesq import boussinesq, energy_after_flow
+from .models.incompressibleFluidModel import ModelRuntime, incompressibleFluidModel
 from .models.pressure_velocity.base import PressureVelocityAlgorithm
 from .models.solution_loop import SolutionLoopPredicate
 from .solver_spec import incompressibleFluid as incompressibleFluid
@@ -124,14 +129,33 @@ incompressibleFluid.models(incompressibleFluidModel)  # optional: zero or more
 
 @incompressibleFluid.initializer
 def initialize(self: Any) -> Context:
-    """The context on the case in the working directory.
+    """The context on the region's case, then the coupling model, then the coupled patches.
 
-    The run reads and writes the case's mesh region ``self.mesh_region``.
+    As a region of a multiRun case it couples through the coupled patches of
+    ``coupled_patches``: of ``T`` (heat).
     """
     init = create_init(region=self.region, argv=list(self.argv), mesh_region=self.mesh_region)
     ctx = init.run()
     self.core_models = init.core_models
     self.optional_models = init.optional_models
+    case_dir = Path(".")
+    start = ctx.models["solution_loop"].timeName()
+    entries = {
+        field: start_entries(case_dir, start, field, self.mesh_region) for field in COUPLED_FIELDS
+    }
+    ctx.models["coupling"] = Participant(
+        self.coupling, FoamGeometry(ctx.fields["p"].mesh()), FoamFields(ctx.fields)
+    )
+    patches: list[Any] = []
+    for field, field_entries in entries.items():
+        patches_of_field = coupled_patches(field, ctx, field_entries, case_dir, self.mesh_region)
+        for patch, bc in patches_of_field.items():
+            coupling(ctx).add(Patch(patch), bc)
+            patches.append(bc)
+    ctx.models["coupled_patches"] = patches
+    if any(entries.values()):
+        time = ctx.fields["p"].mesh().time()
+        keep_coupled_entries(ctx.models["writer"], time, case_dir, entries, self.mesh_region)
     add_vtkhdf_output(ctx, self.mesh_region, case_dir=init.case_dir)
     return ctx
 
@@ -172,6 +196,12 @@ def execution_graph(
     viscosity_ops = ctx.models["viscosity"].operations
     turbulence_ops = ctx.models["turbulence"].operations
 
+    # a coupling loop around solve_T alone: the energy after the PIMPLE loop
+    boussinesq_runtime = _energy_after_flow(self)
+    energy_ops = (
+        Operations() if boussinesq_runtime is None else energy_after_flow(boussinesq_runtime)
+    )
+
     with builder.loop(time_loop_op) as time_builder:
         time_builder.step(loop_ops["set_time_step"])
         time_builder.step(loop_ops["increment_time"])
@@ -191,6 +221,8 @@ def execution_graph(
             for op in turbulence_ops:
                 inner_builder.step(_under_turb_corr(op))
 
+        for op in energy_ops:
+            time_builder.step(op)
         time_builder.step(writer_ops["write_output"])
         # Last in the loop: pure readers, so a CSV row and the time directory
         # just written describe the same state.
@@ -201,9 +233,25 @@ def execution_graph(
     # depends_on / operation_number).
     model_ops = Operations()
     for opt in self.state.optional_models:
-        model_ops.add(opt.operations)
+        if opt is not boussinesq_runtime:
+            model_ops.add(opt.operations)
 
     return builder, model_ops
+
+
+def _energy_after_flow(self: Any) -> Optional[ModelRuntime]:
+    """The Boussinesq model when a coupling loop wraps ``solve_T`` alone; else ``None``."""
+    if self.coupling is None or not self.coupling.wraps("solve_T"):
+        return None
+    runtimes: list[ModelRuntime] = [
+        opt for opt in self.state.optional_models if opt.spec is boussinesq
+    ]
+    if not runtimes:
+        raise ValueError(
+            f"region {self.region}: coupling.yaml wraps solve_T, the energy equation of the "
+            "Boussinesq model, but the region has none (constant/transportProperties: beta, TRef)"
+        )
+    return runtimes[0]
 
 
 def run(

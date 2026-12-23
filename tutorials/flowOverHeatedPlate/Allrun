@@ -1,0 +1,17 @@
+#!/bin/bash
+cd "${0%/*}" || exit                                # Run from this directory
+. ${WM_PROJECT_DIR:?}/bin/tools/RunFunctions        # Tutorial run functions
+#------------------------------------------------------------------------------
+
+# OpenFOAM's multi-region layout: constant/<region>, system/<region>, 0/<region>
+restore0Dir                                         # 0.orig -> 0
+for region in fluid solid
+do
+    runApplication -s "$region" blockMesh -region "$region"
+done
+
+# incompressibleFluid (fluid) and heatConductionNeoN (solid), system/controlDict.yaml,
+# coupled at the plate's top (system/coupling.yaml)
+runApplication python -m neofoam.solver.multiRun
+
+#------------------------------------------------------------------------------

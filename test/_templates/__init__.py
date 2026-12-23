@@ -68,7 +68,18 @@ MESH_REGIONS                      two unmeshed regions that differ in     io, tu
 SPLIT_BLOCKS       regions.py     regions_split_blocks: two cellZones     tools, solver
                                   its preprocess.yaml meshes and splits
                                   into regions; T in 0.orig
-MESH_REGIONS       neon_fluid.py  two box regions, the second buoyant     solver
+COUPLED_BLOCKS     heat.py        the tutorial                            solver
+                                  heatConductionNeoN/coupledBlocks: two
+                                  blocks coupled, multiRun;
+                                  UNCOUPLED_RIGHT its right block alone
+BAR                               a bar 8x1x1, heatConductionNeoN         solver
+coupled()                         an interface patch the coupling         solver
+                                  sets; thermal_properties() a region's
+                                  thermalProperties
+BUOYANT_REGION     neon_fluid.py  two box regions, the second buoyant     solver
+STILL_AIR_LAYER                   a box 1x10x1 of buoyant air             solver
+BUOYANT_CHT                       buoyant air over the plate of           solver
+                                  neon_fluid_buoyant_cht, multiRun
 =================  =============  ======================================  ========================
 """
 
