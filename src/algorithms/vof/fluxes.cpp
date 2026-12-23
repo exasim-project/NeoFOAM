@@ -106,13 +106,17 @@ fvcc::VolumeField<scalar> interfaceCurvature(const fvcc::SurfaceField<scalar>& n
 {
     const auto& mesh = nHatf.mesh();
     requireNoProcessorFaces(mesh, "interfaceCurvature");
-    fvcc::VolumeField<scalar>
-        K(nHatf.exec(), "K", mesh, fvcc::createExtrapolatedBCs<fvcc::VolumeBoundary<scalar>>(mesh));
-    NeoN::fill(K.internalVector(), 0.0);
-    fvcc::SurfaceIntegrate<scalar>(nHatf).explicitOperation(K.internalVector());
-    K.internalVector() *= -1.0;
-    K.correctBoundaryConditions();
-    return K;
+    fvcc::VolumeField<scalar> curvature(
+        nHatf.exec(),
+        "K",
+        mesh,
+        fvcc::createExtrapolatedBCs<fvcc::VolumeBoundary<scalar>>(mesh)
+    );
+    NeoN::fill(curvature.internalVector(), 0.0);
+    fvcc::SurfaceIntegrate<scalar>(nHatf).explicitOperation(curvature.internalVector());
+    curvature.internalVector() *= -1.0;
+    curvature.correctBoundaryConditions();
+    return curvature;
 }
 
 void interfaceCompressionVelocity(
