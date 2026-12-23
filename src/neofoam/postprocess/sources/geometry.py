@@ -137,7 +137,7 @@ def _ensure_kokkos() -> None:
     ever starting NeoN; since Kokkos 5.1 creating a NeoN vector then aborts the
     process ("execution space is being constructed before initialize()").
     """
-    from neofoam.solver.neon_runtime import ensure_neon_initialized  # noqa: PLC0415
+    from neofoam.neon_runtime import ensure_neon_initialized  # noqa: PLC0415
 
     ensure_neon_initialized(["neofoam-postprocess"])
 

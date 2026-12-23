@@ -39,7 +39,7 @@ from _helpers import run
 from pybFoam import fvc, surfaceScalarField, volVectorField
 
 from neofoam import neofoam_bindings as nfb
-from neofoam.solver.neon_runtime import ensure_neon_initialized, requested_executor
+from neofoam.neon_runtime import ensure_neon_initialized, requested_executor
 from neofoam.tooling.casebuild import block_mesh
 
 from ._mrf_rotor_box import MRF_ROTOR_BOX

@@ -32,11 +32,11 @@ from neofoam.framework.operations import (
 from neofoam.framework.solver import SolverRuntime, SolverState
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
+from neofoam.neon_runtime import NeoNControlConfig, ensure_neon_initialized
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
 from neofoam.solver.incompressibleFluid.configs import TelemetryDictConfig
 from neofoam.solver.incompressibleFluid.incompressibleFluid import maybe_configure_telemetry
-from neofoam.solver.neon_runtime import NeoNControlConfig, ensure_neon_initialized
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 from neofoam.turbulence import momentumTransportModel
