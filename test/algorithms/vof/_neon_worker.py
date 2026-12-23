@@ -167,18 +167,12 @@ def linear_combination(rt: Any, on_faces: bool, out: str) -> np.ndarray:
     return np.stack([*inputs, _with_boundary(result)])
 
 
-def _sn_grad(rt: Any, field: Any) -> Any:
-    result = nfb.create_uniform_surface_field(rt, "snGrad", 7.0)
-    nfb.sn_grad_into(rt, field, result)
-    return result
-
-
 def _rauf(rt: Any) -> Any:
     return _interpolate(nfb.read_scalar_volume_field(rt, "rAU"))
 
 
 def _phig(rt: Any) -> Any:
-    return _sn_grad(rt, _rho(rt)) * nfb.create_ghf(rt) * _rauf(rt) * nfb.mag_sf(rt) * -1.0
+    return nfb.sn_grad(rt, _rho(rt)) * nfb.create_ghf(rt) * _rauf(rt) * nfb.mag_sf(rt) * -1.0
 
 
 def constrained_pressure(rt: Any, field: str) -> np.ndarray:
@@ -200,30 +194,26 @@ def buoyant_velocity(rt: Any) -> np.ndarray:
 
 
 def sn_grad(rt: Any, field: str) -> np.ndarray:
-    return _with_boundary(_sn_grad(rt, nfb.read_scalar_volume_field(rt, field)))
+    return _with_boundary(nfb.sn_grad(rt, nfb.read_scalar_volume_field(rt, field)))
 
 
 def sn_grad_of_scheme(rt: Any, name: str) -> None:
-    """sn_grad_into of a field *name*, which selects its fvSchemes entries."""
-    _sn_grad(rt, nfb.create_uniform_volume_field(rt, name, 1.0))
-
-
-def _curvature(rt: Any, flux: Any) -> Any:
-    result = nfb.create_uniform_volume_field(rt, "K", 7.0)
-    nfb.interface_curvature(flux, result)
-    return result
+    """sn_grad of a field *name*, which selects its fvSchemes entries."""
+    nfb.sn_grad(rt, nfb.create_uniform_volume_field(rt, name, 1.0))
 
 
 def curvature(rt: Any) -> np.ndarray:
     """Of ``rhoPhi`` in place of nHatf, which keeps the round-off of nHatf out."""
-    return _with_boundary(_curvature(rt, _interpolate(_rho(rt)) * nfb.create_phi(rt, "URotation")))
+    return _with_boundary(
+        nfb.interface_curvature(_interpolate(_rho(rt)) * nfb.create_phi(rt, "URotation"))
+    )
 
 
 def surface_tension_force(rt: Any) -> np.ndarray:
     alpha = nfb.read_scalar_volume_field(rt, "alpha.water")
-    sigma_k = _curvature(rt, nfb.interface_nhatf(alpha))
+    sigma_k = nfb.interface_curvature(nfb.interface_nhatf(alpha))
     sigma_k *= nfb.read_two_phase_transport_properties(rt).sigma
-    return _with_boundary(_interpolate(sigma_k) * _sn_grad(rt, alpha))
+    return _with_boundary(_interpolate(sigma_k) * nfb.sn_grad(rt, alpha))
 
 
 def foreign_mesh(rt: Any, binding: str, operand: str) -> None:
@@ -236,9 +226,7 @@ def foreign_mesh(rt: Any, binding: str, operand: str) -> None:
     rau = nfb.read_scalar_volume_field(rt, "rAU")
     velocity = nfb.read_vector_volume_field(rt, "URotation")
     arguments = {
-        ("interface_curvature", "out"): (phi, volume),
-        ("sn_grad_into", "field"): (rt, volume, phi),
-        ("sn_grad_into", "out"): (rt, rau, surface),
+        ("sn_grad", "field"): (rt, volume),
         ("update_velocity_buoyant", "numerator_flux"): (velocity, rau, surface, phi, velocity),
     }
     getattr(nfb, binding)(*arguments[binding, operand])

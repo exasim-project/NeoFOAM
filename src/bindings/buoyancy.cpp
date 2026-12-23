@@ -5,9 +5,6 @@
 // Python handle for: the geopotential gh/ghf of gh.H, the face areas |Sf| as a surface field,
 // snGrad with the case's snGrad scheme, the wall pressure gradient and the velocity update.
 
-#include <stdexcept>
-#include <string>
-
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 
@@ -116,21 +113,13 @@ void registerBuoyancy(nb::module_& m)
 
     m.def(
         "sn_grad",
-        [](nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& field)
-        {
-            if (&field.mesh() != &rt.nfMesh)
-            {
-                throw std::invalid_argument(
-                    "sn_grad: field '" + field.name + "' lives on another mesh than the runtime"
-                );
-            }
-            return nf::snGrad(field, rt.fvSchemesDict);
-        },
+        [](const nf::RunTime& rt, const fvcc::VolumeField<NeoN::scalar>& field)
+        { return nf::snGrad(rt, field); },
         "runtime"_a,
         "field"_a,
-        "Face-normal gradient fvc::snGrad(field) with the runtime's snGradSchemes entry "
-        "(snGrad(<name>), else default): corrected/limitedCorrected include the "
-        "non-orthogonal correction"
+        "Face-normal gradient fvc::snGrad(field) with the scheme OpenFOAM selects, pattern keys "
+        "included; refuses all but uncorrected, and corrected and limited with a Gauss linear "
+        "grad(<name>)"
     );
     m.def(
         "sn_grad",
@@ -138,19 +127,9 @@ void registerBuoyancy(nb::module_& m)
         { return nf::snGrad(field, schemes); },
         "field"_a,
         "schemes"_a,
-        "Face-normal gradient fvc::snGrad(field) with snGradSchemes snGrad(<name>), else default"
+        "Face-normal gradient fvc::snGrad(field) with snGradSchemes snGrad(<name>), else default; "
+        "schemes has no pattern keys"
     );
-    m.def(
-        "sn_grad_into",
-        &nf::snGradInto,
-        "runtime"_a,
-        "field"_a,
-        "out"_a,
-        "sn_grad(runtime, field) into out, with the scheme OpenFOAM selects, pattern keys "
-        "included; refuses all but uncorrected, and corrected and limited with a Gauss linear "
-        "grad(<name>)"
-    );
-
     m.def(
         "constrain_pressure",
         [](fvcc::VolumeField<NeoN::scalar>& pRgh,

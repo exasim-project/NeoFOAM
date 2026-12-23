@@ -6,6 +6,7 @@
 
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
@@ -101,22 +102,17 @@ void computeNHatf(const fvcc::VolumeField<scalar>& alpha1, fvcc::SurfaceField<sc
     );
 }
 
-void interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf, fvcc::VolumeField<scalar>& K)
+fvcc::VolumeField<scalar> interfaceCurvature(const fvcc::SurfaceField<scalar>& nHatf)
 {
     const auto& mesh = nHatf.mesh();
-    requireSameMesh(mesh, K.mesh(), "interface_curvature", "out");
     requireNoProcessorFaces(mesh, "interfaceCurvature");
+    fvcc::VolumeField<scalar>
+        K(nHatf.exec(), "K", mesh, fvcc::createExtrapolatedBCs<fvcc::VolumeBoundary<scalar>>(mesh));
     NeoN::fill(K.internalVector(), 0.0);
     fvcc::SurfaceIntegrate<scalar>(nHatf).explicitOperation(K.internalVector());
     K.internalVector() *= -1.0;
-    const auto [own, cells] = NeoN::views(mesh.boundaryMesh().faceOwners(), K.internalVector());
-    auto faces = K.boundaryData().value().view();
-    NeoN::parallelFor(
-        mesh.exec(),
-        {0, mesh.nBoundaryFaces()},
-        NEON_LAMBDA(const localIdx bf) { faces[bf] = cells[own[bf]]; },
-        "vof::curvatureBoundary"
-    );
+    K.correctBoundaryConditions();
+    return K;
 }
 
 void interfaceCompressionVelocity(

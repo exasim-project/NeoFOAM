@@ -13,10 +13,10 @@
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/faceNormalGradient.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
+#include "NeoN/finiteVolume/cellCentred/operators/reconstruct.hpp"
 
 #include "NeoFOAM/algorithms/buoyancy.hpp"
 #include "NeoFOAM/auxiliary/convert.hpp"
-#include "exactReconstruct.hpp"
 #include "meshChecks.hpp"
 
 namespace NeoFOAM
@@ -103,9 +103,10 @@ void updateVelocityBuoyant(
         "updateVelocityBuoyantBoundary"
     );
 
-    const auto uCorr = exactReconstruct(scaledFlux);
+    const auto uCorr = nnfvcc::reconstruct(scaledFlux);
 
-    const auto [iHbyA, iRAU, iCorr] = views(hByA.internalVector(), rAU.internalVector(), uCorr);
+    const auto [iHbyA, iRAU, iCorr] =
+        views(hByA.internalVector(), rAU.internalVector(), uCorr.internalVector());
     u.internalVector().apply(NEON_LAMBDA(const std::size_t celli) {
         return iHbyA[celli] + iRAU[celli] * iCorr[celli];
     });
@@ -145,18 +146,13 @@ NeoN::TokenList checkedSnGradScheme(const Foam::fvMesh& mesh, const std::string&
 
 } // namespace
 
-void snGradInto(
-    const RunTime& runTime,
-    const nnfvcc::VolumeField<scalar>& field,
-    nnfvcc::SurfaceField<scalar>& out
-)
+nnfvcc::SurfaceField<scalar>
+snGrad(const RunTime& runTime, const nnfvcc::VolumeField<scalar>& field)
 {
-    requireSameMesh(runTime.nfMesh, field.mesh(), "sn_grad_into", "field");
-    requireSameMesh(runTime.nfMesh, out.mesh(), "sn_grad_into", "out");
-    requireNoProcessorFaces(runTime.nfMesh, "snGradInto");
+    requireSameMesh(runTime.nfMesh, field.mesh(), "sn_grad", "field");
     const NeoN::Input scheme = checkedSnGradScheme(runTime.mesh, field.name);
-    nnfvcc::FaceNormalGradient<scalar>(field.exec(), field.mesh(), scheme)
-        .faceNormalGrad(field, out);
+    return nnfvcc::FaceNormalGradient<scalar>(field.exec(), field.mesh(), scheme)
+        .faceNormalGrad(field);
 }
 
 } // namespace NeoFOAM

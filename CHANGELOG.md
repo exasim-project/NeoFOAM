@@ -1,6 +1,6 @@
 # Version 0.3.0 (unreleased)
-- Add the interface curvature `interface_curvature` (`K = -div(nHatf)`) and `sn_grad_into`, the face-normal gradient with the scheme OpenFOAM selects, pattern keys included (corrected, limited and uncorrected, no processor patches), with Python bindings; tested for parity with OpenFOAM on Serial, CPU and GPU together with the two-phase face forces and `create_gh`/`create_ghf`/`constrain_pressure`/`update_velocity_buoyant`
-- `update_velocity_buoyant` reconstructs the cell velocity with OpenFOAM's `fvc::reconstruct` operation order: right on flat cells (aspect ratio above 1e6), reproducible on CPU and GPU; results shift in the last digits
+- Add the interface curvature `interface_curvature` (`K = -div(nHatf)`) with a Python binding; tested for parity with OpenFOAM on Serial, CPU and GPU together with the two-phase face forces, `constrain_pressure` and `update_velocity_buoyant`
+- `sn_grad(runtime, field)` uses the scheme OpenFOAM selects, pattern keys included (before: silently the default), and refuses all but corrected, limited and uncorrected
 - Fix the volume field reader for `fixedGradient` patches: it took the gradient from the `value` entry instead of `gradient`
 - Add two-phase mixture building blocks on NeoN (transport properties, interFoam's mixture density and viscosity) with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU
 - Add device-safe VoF alpha flux operators (interface compression, `nHatf`, in-place `linear_combination`) and Courant numbers with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU (`nHatf` within tolerance on CPU and GPU: its gradient is summed atomically, not reproducible run to run); processor patches throw

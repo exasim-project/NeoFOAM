@@ -45,6 +45,22 @@ def _openfoam_buoyant_velocity(mesh: Any) -> np.ndarray:
     return np.array(result.internalField())
 
 
+def _sn_grad(rt: Any) -> np.ndarray:
+    """Of ``alpha.water``, whose correction needs the gradient of the other rank's cells."""
+    result = nfb.sn_grad(rt, nfb.read_scalar_volume_field(rt, "alpha.water"))
+    parts = (result.internal_vector(), result.boundary_data_value())
+    return np.concatenate([np.asarray(part.copy_to_host()) for part in parts])
+
+
+def _openfoam_sn_grad(mesh: Any) -> np.ndarray:
+    result = fvc.snGrad(volScalarField.read_field(mesh, "alpha.water")).ref()
+    rank = pyf.Pstream.myProcNo()
+    patches = ("walls", f"procBoundary{rank}to{1 - rank}")
+    return np.concatenate(
+        [np.array(result.internalField()), *(np.array(result[p]) for p in patches)]
+    )
+
+
 def _run() -> None:
     """Probe every binding; all NeoN objects die with this frame, before finalize."""
     arg_list = pyf.argList(["neonVofParallelWorker", "-parallel"])
@@ -53,7 +69,6 @@ def _run() -> None:
     alpha = nfb.read_scalar_volume_field(rt, "alpha")
     phi = nfb.create_phi(rt, "UTranslation")
     flux = phi * 1.0
-    curvature = nfb.create_uniform_volume_field(rt, "K", 0.0)
     controls = nfb.MulesControls(0.02)
     errors = {
         name: _raised(lambda: getattr(nfb, name)(*args))
@@ -63,19 +78,21 @@ def _run() -> None:
             "add_interface_compression_flux": (alpha, phi, phi, flux),
             "mules_explicit_solve": (alpha, alpha, phi, flux, controls),
             "mules_correct": (alpha, phi, flux, controls),
-            "interface_curvature": (phi, curvature),
-            "sn_grad_into": (rt, alpha, flux),
+            "interface_curvature": (phi,),
         }.items()
     }
     rotation = nfb.create_phi(rt, "URotation")
     alpha_smooth = nfb.read_scalar_volume_field(rt, "alphaSmooth")
     alpha_smooth.correct_boundary_conditions(rotation)
     courant = nfb.courant_numbers(alpha_smooth, rotation, 0.02)
+    mesh = pyf.fvMesh(run_time)
     result = {
         "errors": errors,
         "courant": list(courant),
         "velocity": _buoyant_velocity(rt).tolist(),
-        "openfoam_velocity": _openfoam_buoyant_velocity(pyf.fvMesh(run_time)).tolist(),
+        "openfoam_velocity": _openfoam_buoyant_velocity(mesh).tolist(),
+        "sn_grad": _sn_grad(rt).tolist(),
+        "openfoam_sn_grad": _openfoam_sn_grad(mesh).tolist(),
     }
     Path(f"rank_{pyf.Pstream.myProcNo()}.json").write_text(json.dumps(result, indent=1))
 

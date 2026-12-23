@@ -6,9 +6,9 @@
 incompressibleFluidNeoN's buoyancy builds buoyantBoussinesqPimpleFoam's pEqn.H from
 ``nfb.sn_grad`` (``fvc::snGrad`` with the case's scheme), ``nfb.mag_sf``,
 ``nfb.create_gh``/``create_ghf`` (gh.H), ``nfb.constrain_pressure`` and
-``nfb.update_velocity_buoyant``; the last two are compared with OpenFOAM in
-``test/algorithms/vof/test_buoyancy_parity.py``. The others are compared here on the
-orthogonal and the sheared mesh, the latter the one where ``corrected`` and
+``nfb.update_velocity_buoyant``; the last two, and ``nfb.sn_grad`` with the runtime's schemes, are
+compared with OpenFOAM in ``test/algorithms/vof/test_buoyancy_parity.py``. The others are
+compared here on the orthogonal and the sheared mesh, the latter the one where ``corrected`` and
 ``uncorrected`` snGrad differ (by ~30% of the peak there, so a scheme selection that
 falls back to one of them is caught by a 5% bound).
 
@@ -61,19 +61,14 @@ def _seed(sim: Simulation) -> tuple[Field, Field, Field, Field]:
     return T, U, rAU, p_rgh
 
 
-SN_GRAD_FORMS = ["runtime", "schemes"]
-
-
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("mesh", MESH_NAMES)
 @pytest.mark.parametrize("scheme", SCHEMES)
-@pytest.mark.parametrize("form", SN_GRAD_FORMS)
-def test_sn_grad_matches_openfoam(mesh: str, scheme: str, executor: str, form: str) -> None:
+def test_sn_grad_matches_openfoam(mesh: str, scheme: str, executor: str) -> None:
     T, _, _, _ = _seed(simulation(mesh, executor))
-    sn_grad = nb.buoyancy.sn_grad if form == "runtime" else nb.buoyancy.sn_grad_from_schemes
 
     expected = pyb.fvc.sn_grad(T, scheme)
-    result = sn_grad(T, scheme)
+    result = nb.buoyancy.sn_grad(T, scheme)
 
     np.testing.assert_allclose(
         result,

@@ -23,7 +23,6 @@ KERNELS = {
     "mules_explicit_solve": "mulesExplicitSolve",
     "mules_correct": "mulesCorrect",
     "interface_curvature": "interfaceCurvature",
-    "sn_grad_into": "snGradInto",
 }
 
 

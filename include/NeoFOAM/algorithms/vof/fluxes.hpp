@@ -11,9 +11,9 @@ namespace NeoFOAM
 
 namespace nnfvcc = NeoN::finiteVolume::cellCentred;
 
-// The interface compression flux of interFoam's alphaEqn.H. The functions overwrite an existing
-// field (internal and boundary values), so a time loop reuses its buffers. All of them throw on a
-// mesh with processor patches.
+// The interface compression flux of interFoam's alphaEqn.H. All functions except interfaceCurvature
+// overwrite an existing field (internal and boundary values), so a time loop reuses its buffers.
+// All of them throw on a mesh with processor patches.
 
 /* @brief Interface unit-normal flux of interfaceProperties::calculateK, without contact angle.
  *
@@ -29,16 +29,12 @@ void computeNHatf(
 
 /* @brief Interface curvature K = -fvc::div(nHatf); boundary faces take their cell's value.
  *
- * @throws std::invalid_argument if nHatf and K do not share one mesh
- *
  * @code
  * NeoFOAM::computeNHatf(alpha1, nHatf);
- * NeoFOAM::interfaceCurvature(nHatf, K);
+ * const auto K = NeoFOAM::interfaceCurvature(nHatf);
  * @endcode
  */
-void interfaceCurvature(
-    const nnfvcc::SurfaceField<NeoN::scalar>& nHatf,
-    nnfvcc::VolumeField<NeoN::scalar>& K
+nnfvcc::VolumeField<NeoN::scalar> interfaceCurvature(const nnfvcc::SurfaceField<NeoN::scalar>& nHatf
 );
 
 /* @brief alphaEqn.H's compression velocity phic = cAlpha*|phi/magSf|, zero on boundary faces. */

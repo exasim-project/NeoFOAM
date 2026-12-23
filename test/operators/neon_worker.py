@@ -36,9 +36,8 @@ Operator notes:
   without disturbing the schemes every other op shares. Applied to a zeroed
   ``phiHbyA``, so the result is the correction term alone.
 - the buoyancy helpers (``sn_grad``, ``mag_sf``, ``create_gh``/``create_ghf``) answer with
-  internal faces followed by the boundary faces; ``snGrad`` swaps a copy of the mapped dictionary
-  with the requested ``snGradSchemes/default`` into the runtime for the one call,
-  since ``sn_grad`` reads the runtime's schemes as ``fvc::snGrad`` does.
+  internal faces followed by the boundary faces; ``snGrad`` passes a copy of the mapped
+  dictionary with the requested ``snGradSchemes/default``.
 - all results are copied to host; every NeoN object stays local to
   ``serve`` so teardown happens before ``nn.finalize()``.
 """
@@ -169,15 +168,6 @@ def serve(executor: str) -> None:
         sn_grad_schemes.insert_string("default", scheme)
         schemes.insert_dict("snGradSchemes", sn_grad_schemes)
         return schemes
-
-    def sn_grad(scheme: str) -> np.ndarray:
-        """``nfb.sn_grad(T)`` with ``scheme`` as the runtime's snGradSchemes default."""
-        staged = rt.fv_schemes_dict
-        rt.fv_schemes_dict = with_sn_grad_scheme(scheme)
-        try:
-            return _surface(nfb.sn_grad(rt, fields["T"]))
-        finally:
-            rt.fv_schemes_dict = staged
 
     def linear() -> Any:
         """A linear face interpolation."""
@@ -327,8 +317,7 @@ def serve(executor: str) -> None:
         ("field.reload", ("p_rgh",)): lambda s, d: reload_field(
             "p_rgh", lambda: nfb.read_scalar_volume_field(rt, "p_rgh")
         ),
-        ("snGrad", ("T",)): lambda s, d: sn_grad(s),
-        ("snGrad.schemes", ("T",)): lambda s, d: _surface(
+        ("snGrad", ("T",)): lambda s, d: _surface(
             nfb.exp.sn_grad(fields["T"], with_sn_grad_scheme(s))
         ),
         ("magSf", ()): lambda s, d: _surface(nfb.mag_sf(rt)),

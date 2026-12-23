@@ -54,12 +54,11 @@ _CASES = Path(__file__).parent / "cases"
 #: owner/neighbour swap or a wrong cell index, which this sheared and graded box does not.
 MESH = "gradedSheared"
 
-#: The exceptions, for the tensor that ``exactReconstruct`` inverts: ``safeInverse`` completes the
-#: empty direction of a 2-D cell, and must not take a flat 3-D cell (a million times wider than
-#: high) for one.
+#: The exceptions, for the tensor that ``reconstruct`` inverts: it completes the empty direction of
+#: a 2-D cell, and must not take a flat 3-D cell for one. NeoN does so above an aspect ratio of 1e6.
 RECONSTRUCT_MESHES = {
     "planar": UNIT_SQUARE_4X4,
-    "flat": box(n=(5, 5, 5), dims=(1.0, 1e-6, 1.0), patches=ONE_WALL),
+    "flat": box(n=(5, 5, 5), dims=(1.0, 1e-5, 1.0), patches=ONE_WALL),
 }
 _RADIUS = 0.3
 

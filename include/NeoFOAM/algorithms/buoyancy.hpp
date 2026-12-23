@@ -53,21 +53,18 @@ void updateVelocityBuoyant(
     nnfvcc::VolumeField<Vec3>& U
 );
 
-/* @brief fvc::snGrad(field) into out, with the scheme OpenFOAM selects, pattern keys included.
+/* @brief fvc::snGrad(field) with the scheme OpenFOAM selects, pattern keys included.
  *
- * Prefer it to snGrad() where a scheme that NeoN cannot follow must not pass unnoticed:
- * snGradSchemes must give uncorrected, or corrected or limited with a Gauss linear grad(<name>).
- * @throws std::runtime_error for other schemes and on a mesh with processor faces
- * @throws std::invalid_argument if field or out is not on the runtime's mesh
+ * Prefer it to snGrad(field, fvSchemes), whose NeoN dictionary has no pattern keys: snGradSchemes
+ * must give uncorrected, or corrected or limited with a Gauss linear grad(<name>).
+ * @throws std::runtime_error for other schemes
+ * @throws std::invalid_argument if field is not on the runtime's mesh
  *
  * @code
- * NeoFOAM::snGradInto(runTime, rho, snGradRho);
+ * const auto snGradRho = NeoFOAM::snGrad(runTime, rho);
  * @endcode
  */
-void snGradInto(
-    const RunTime& runTime,
-    const nnfvcc::VolumeField<scalar>& field,
-    nnfvcc::SurfaceField<scalar>& out
-);
+nnfvcc::SurfaceField<scalar>
+snGrad(const RunTime& runTime, const nnfvcc::VolumeField<scalar>& field);
 
 } // namespace NeoFOAM

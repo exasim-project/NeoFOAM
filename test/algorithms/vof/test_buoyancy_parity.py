@@ -66,15 +66,19 @@ SN_GRADS = {
 
 @pytest.mark.parametrize("executor", EXECUTORS)
 @pytest.mark.parametrize("field, tol", SN_GRADS.values(), ids=SN_GRADS)
-def test_sn_grad_into_matches_openfoam(
-    workers: Workers, field: str, tol: float, executor: str
-) -> None:
+def test_sn_grad_matches_openfoam(workers: Workers, field: str, tol: float, executor: str) -> None:
     openfoam, neon = workers(executor)
 
     expected = openfoam.evaluate("sn_grad", field=field)
     result = neon.evaluate("sn_grad", field=field)
 
     assert_close(result, expected, tol, f"{executor} {field}")
+
+
+def test_sn_grad_matches_openfoam_on_a_split_mesh(ranks: list[dict[str, Any]]) -> None:
+    for rank, result in enumerate(ranks):
+        sn_grad, expected = np.array(result["sn_grad"]), np.array(result["openfoam_sn_grad"])
+        assert_close(sn_grad, expected, ROUND_OFF, f"rank {rank}")
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
@@ -106,7 +110,7 @@ def test_surface_tension_force_matches_openfoam(workers: Workers, executor: str)
         ("leastSquaresGrad", r"needs grad\(leastSquaresGrad\) under Gauss linear"),
     ],
 )
-def test_sn_grad_into_refuses_other_schemes(workers: Workers, field: str, message: str) -> None:
+def test_sn_grad_refuses_other_schemes(workers: Workers, field: str, message: str) -> None:
     """Each scheme comes from a pattern key, which the NeoN dictionaries drop."""
     _, neon = workers("Serial")
 
@@ -117,9 +121,7 @@ def test_sn_grad_into_refuses_other_schemes(workers: Workers, field: str, messag
 @pytest.mark.parametrize(
     "binding, operand",
     [
-        ("interface_curvature", "out"),
-        ("sn_grad_into", "field"),
-        ("sn_grad_into", "out"),
+        ("sn_grad", "field"),
         ("update_velocity_buoyant", "numerator_flux"),
     ],
 )

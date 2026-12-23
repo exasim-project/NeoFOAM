@@ -156,8 +156,7 @@ void registerVofOperators(nb::module_& m)
         "interface_curvature",
         &nf::interfaceCurvature,
         "nhatf"_a,
-        "out"_a,
-        "Interface curvature K = -div(nHatf) (interfaceProperties::calculateK) written into out; "
+        "Interface curvature K = -div(nHatf) (interfaceProperties::calculateK); "
         "boundary faces take their cell's value"
     );
 

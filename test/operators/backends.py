@@ -339,12 +339,8 @@ class NeonBuoyancy:
     # surface results: internal faces, then the boundary faces
 
     def sn_grad(self, field: "Field", scheme: str) -> np.ndarray:
-        """``nfb.sn_grad(field)`` with ``scheme`` as the snGrad default."""
-        return _neon_worker(field).evaluate("snGrad", (field.name,), scheme)
-
-    def sn_grad_from_schemes(self, field: "Field", scheme: str) -> np.ndarray:
         """``nfb.exp.sn_grad(field, schemes)`` with ``scheme`` as the snGrad default."""
-        return _neon_worker(field).evaluate("snGrad.schemes", (field.name,), scheme)
+        return _neon_worker(field).evaluate("snGrad", (field.name,), scheme)
 
     def mag_sf(self, case: str, executor: str) -> np.ndarray:
         """``nfb.mag_sf``."""
