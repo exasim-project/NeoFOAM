@@ -394,6 +394,11 @@ jobs:
         with:
           fetch-depth: 1
 
+      # Homebrew installs from a third-party tap only after an explicit tap, which
+      # setup-openfoam does not do
+      - name: Tap the OpenFOAM casks
+        run: brew tap gerlero/openfoam
+
       - name: Set up OpenFOAM
         uses: gerlero/setup-openfoam@v1
         with:
