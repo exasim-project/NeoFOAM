@@ -47,30 +47,24 @@
 <codeline lineno="13"><highlight class="normal"></highlight></codeline>
 <codeline lineno="14"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespaceNeoN_1_1finiteVolume_1_1cellCentred" kindref="compound">nnfvcc</ref><sp/>=<sp/><ref refid="namespaceNeoN_1_1finiteVolume_1_1cellCentred" kindref="compound">NeoN::finiteVolume::cellCentred</ref>;</highlight></codeline>
 <codeline lineno="15"><highlight class="normal"></highlight></codeline>
-<codeline lineno="16"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Flow<sp/>and<sp/>interface<sp/>Courant<sp/>numbers<sp/>of<sp/>advectorVoF&apos;s<sp/>setDeltaT.H,<sp/>as<sp/>{CoNum,<sp/>alphaCoNum}.</highlight></codeline>
+<codeline lineno="16"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>{CoNum,<sp/>alphaCoNum}<sp/>of<sp/>advectorVoF&apos;s<sp/>setDeltaT.H,<sp/>for<sp/>a<sp/>VoF<sp/>solver&apos;s<sp/>adaptive<sp/>time<sp/>step.</highlight></codeline>
 <codeline lineno="17"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="18"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Use<sp/>it<sp/>for<sp/>the<sp/>adaptive<sp/>time<sp/>step<sp/>of<sp/>a<sp/>VoF<sp/>solver<sp/>(setDeltaT.H<sp/>with<sp/>maxCo<sp/>and</highlight></codeline>
-<codeline lineno="19"><highlight class="comment"><sp/>*<sp/>maxAlphaCo).<sp/>sumPhi<sp/>=<sp/>fvc::surfaceSum(mag(phi)),<sp/>CoNum<sp/>=<sp/>0.5*gMax(sumPhi/V)*deltaT</highlight></codeline>
-<codeline lineno="20"><highlight class="comment"><sp/>*<sp/>(CourantNo.H)<sp/>and<sp/>alphaCoNum<sp/>=<sp/>0.5*gMax(pos(alpha<sp/>-<sp/>0.01)*pos(0.99<sp/>-<sp/>alpha)*sumPhi/V)*deltaT</highlight></codeline>
-<codeline lineno="21"><highlight class="comment"><sp/>*<sp/>(advectorVoF&apos;s<sp/>alphaCourantNo.H,<sp/>with<sp/>strict<sp/>inequalities).<sp/>interFoam&apos;s<sp/>alphaCourantNo.H</highlight></codeline>
-<codeline lineno="22"><highlight class="comment"><sp/>*<sp/>selects<sp/>the<sp/>cells<sp/>with<sp/>interfaceProperties::nearInterface(),<sp/>pos0(alpha<sp/>-<sp/>0.01)*pos0(0.99<sp/>-</highlight></codeline>
-<codeline lineno="23"><highlight class="comment"><sp/>*<sp/>alpha),<sp/>which<sp/>also<sp/>counts<sp/>alpha<sp/>==<sp/>0.01<sp/>and<sp/>alpha<sp/>==<sp/>0.99;<sp/>this<sp/>follows<sp/>advectorVoF,<sp/>so<sp/>the</highlight></codeline>
-<codeline lineno="24"><highlight class="comment"><sp/>*<sp/>two<sp/>differ<sp/>only<sp/>where<sp/>alpha<sp/>is<sp/>exactly<sp/>one<sp/>of<sp/>the<sp/>two<sp/>bounds.<sp/>Each<sp/>cell<sp/>sums<sp/>its<sp/>faces<sp/>in</highlight></codeline>
-<codeline lineno="25"><highlight class="comment"><sp/>*<sp/>OpenFOAM&apos;s<sp/>order<sp/>(internal<sp/>faces<sp/>by<sp/>index,<sp/>then<sp/>boundary<sp/>faces),<sp/>so<sp/>the<sp/>result<sp/>is</highlight></codeline>
-<codeline lineno="26"><highlight class="comment"><sp/>*<sp/>bitwise<sp/>OpenFOAM&apos;s<sp/>on<sp/>every<sp/>executor.<sp/>The<sp/>cell-to-face<sp/>map<sp/>is<sp/>built<sp/>once<sp/>per<sp/>mesh<sp/>and<sp/>cached</highlight></codeline>
-<codeline lineno="27"><highlight class="comment"><sp/>*<sp/>in<sp/>its<sp/>stencil<sp/>database.<sp/>Only<sp/>the<sp/>internal<sp/>field<sp/>of<sp/>@p<sp/>alpha<sp/>is<sp/>read.</highlight></codeline>
-<codeline lineno="28"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="29"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="30"><highlight class="comment"><sp/>*<sp/>const<sp/>auto<sp/>[coNum,<sp/>alphaCoNum]<sp/>=<sp/>NeoFOAM::courantNumbers(alpha1,<sp/>phi,<sp/>deltaT);</highlight></codeline>
-<codeline lineno="31"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="32"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="33" refid="namespaceNeoFOAM_1a220b0aed6d36feacc454e55a17abb177" refkind="member"><highlight class="normal">std::pair&lt;NeoN::scalar,<sp/>NeoN::scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a220b0aed6d36feacc454e55a17abb177" kindref="member">courantNumbers</ref>(</highlight></codeline>
-<codeline lineno="34"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
-<codeline lineno="35"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
-<codeline lineno="36"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>deltaT</highlight></codeline>
-<codeline lineno="37"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="38"><highlight class="normal"></highlight></codeline>
-<codeline lineno="39"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="18"><highlight class="comment"><sp/>*<sp/>@detail<sp/>CoNum<sp/>=<sp/>0.5*gMax(surfaceSum(mag(phi))/V)*deltaT<sp/>(CourantNo.H);<sp/>alphaCoNum<sp/>takes<sp/>the</highlight></codeline>
+<codeline lineno="19"><highlight class="comment"><sp/>*<sp/>maximum<sp/>over<sp/>the<sp/>cells<sp/>with<sp/>0.01<sp/>&lt;<sp/>alpha<sp/>&lt;<sp/>0.99<sp/>only.<sp/>interFoam&apos;s<sp/>nearInterface()<sp/>includes<sp/>the</highlight></codeline>
+<codeline lineno="20"><highlight class="comment"><sp/>*<sp/>two<sp/>bounds.<sp/>Every<sp/>cell<sp/>sums<sp/>its<sp/>faces<sp/>in<sp/>OpenFOAM&apos;s<sp/>order,<sp/>so<sp/>the<sp/>result<sp/>is<sp/>OpenFOAM&apos;s<sp/>double<sp/>on</highlight></codeline>
+<codeline lineno="21"><highlight class="comment"><sp/>*<sp/>every<sp/>executor.</highlight></codeline>
+<codeline lineno="22"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="23"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
+<codeline lineno="24"><highlight class="comment"><sp/>*<sp/>const<sp/>auto<sp/>[coNum,<sp/>alphaCoNum]<sp/>=<sp/>NeoFOAM::courantNumbers(alpha1,<sp/>phi,<sp/>deltaT);</highlight></codeline>
+<codeline lineno="25"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
+<codeline lineno="26"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="27" refid="namespaceNeoFOAM_1a220b0aed6d36feacc454e55a17abb177" refkind="member"><highlight class="normal">std::pair&lt;NeoN::scalar,<sp/>NeoN::scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a220b0aed6d36feacc454e55a17abb177" kindref="member">courantNumbers</ref>(</highlight></codeline>
+<codeline lineno="28"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha,</highlight></codeline>
+<codeline lineno="29"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
+<codeline lineno="30"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>deltaT</highlight></codeline>
+<codeline lineno="31"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="32"><highlight class="normal"></highlight></codeline>
+<codeline lineno="33"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
     </programlisting>
     <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/courant.hpp"/>
   </compounddef>

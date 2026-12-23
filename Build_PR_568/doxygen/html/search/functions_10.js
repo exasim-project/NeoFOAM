@@ -6,13 +6,13 @@ var searchData=
   ['setdeltat_3',['setDeltaT',['../namespaceNeoFOAM.html#a39bc76acefb5a1dd3074b0feba5864eb',1,'NeoFOAM']]],
   ['setepsilonwallfunction_4',['setEpsilonWallFunction',['../namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail.html#a2b3a302605f8be74924d6c02292b44b9',1,'NeoN::finiteVolume::cellCentred::volumeBoundary::detail']]],
   ['setfinaliter_5',['setFinalIter',['../classNeoFOAM_1_1PDE.html#a12a547d6a089a5805df40f91c0a48318',1,'NeoFOAM::PDE']]],
-  ['setgraduoperator_6',['setgraduoperator',['../classNeoFOAM_1_1KEpsilon.html#a8636de0361868e6fd98036092c244e20',1,'NeoFOAM::KEpsilon::setGradUOperator()'],['../classNeoFOAM_1_1KOmegaSST.html#a1c498529d562fe4138daa0cd035e31b8',1,'NeoFOAM::KOmegaSST::setGradUOperator()']]],
+  ['setgraduoperator_6',['setgraduoperator',['../classNeoFOAM_1_1KOmegaSST.html#a1c498529d562fe4138daa0cd035e31b8',1,'NeoFOAM::KOmegaSST::setGradUOperator()'],['../classNeoFOAM_1_1KEpsilon.html#a8636de0361868e6fd98036092c244e20',1,'NeoFOAM::KEpsilon::setGradUOperator()']]],
   ['setnutkwallfunction_7',['setNutkWallFunction',['../namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail.html#a6e4066976cc0ee47735a6e24f96510e7',1,'NeoN::finiteVolume::cellCentred::volumeBoundary::detail']]],
   ['setnutuspaldingwallfunction_8',['setNutUSpaldingWallFunction',['../namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail.html#aae1a87a0c4d00386db2c7df821ec128f',1,'NeoN::finiteVolume::cellCentred::volumeBoundary::detail']]],
   ['setomegawallfunction_9',['setOmegaWallFunction',['../namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail.html#ac4ccace2b5c8b2c1a97c0132f4f76a9a',1,'NeoN::finiteVolume::cellCentred::volumeBoundary::detail']]],
   ['setpostrelaxconstraint_10',['setPostRelaxConstraint',['../classNeoFOAM_1_1PDE.html#afc566cf8232d8c83effa4c8981e8ca39',1,'NeoFOAM::PDE']]],
   ['setreference_11',['setReference',['../classNeoFOAM_1_1PDE.html#a761c2d04db4af1d188d452bda66ac827',1,'NeoFOAM::PDE']]],
-  ['sngrad_12',['snGrad',['../namespaceNeoFOAM.html#addb51ca5c50d8b88505d5e52711e998c',1,'NeoFOAM']]],
+  ['sngrad_12',['sngrad',['../namespaceNeoFOAM.html#addb51ca5c50d8b88505d5e52711e998c',1,'NeoFOAM::snGrad(const nnfvcc::VolumeField&lt; scalar &gt; &amp;field, const NeoN::Dictionary &amp;fvSchemes)'],['../namespaceNeoFOAM.html#a3a07d8f742067b81b45d3f929f8c74b9',1,'NeoFOAM::snGrad(const RunTime &amp;runTime, const nnfvcc::VolumeField&lt; scalar &gt; &amp;field)']]],
   ['solve_13',['solve',['../classNeoFOAM_1_1PDE.html#adc6783a51aa3e6a0b2bf822e8d354c95',1,'NeoFOAM::PDE::solve()'],['../classNeoFOAM_1_1PDE.html#a1a19c403768745a0a9a3b7637335f2ac',1,'NeoFOAM::PDE::solve(dsl::SpatialOperator&lt; NeoN::Vec3 &gt; &amp;&amp;rhs)']]],
   ['solveimpl_14',['solveImpl',['../classNeoFOAM_1_1PDE.html#a665045e1ab13f9c86f3b80f70827288e',1,'NeoFOAM::PDE']]],
   ['solversettings_15',['solversettings',['../namespaceNeoFOAM.html#abc46b4350a98be3404e35df437aa1117',1,'NeoFOAM::solverSettings(const NeoN::Dictionary &amp;solvers, const std::string &amp;field)'],['../namespaceNeoFOAM.html#a767c1c39b482e365574ff872327ae9f1',1,'NeoFOAM::solverSettings(NeoN::Dictionary &amp;solvers, const std::string &amp;field)']]],
@@ -23,6 +23,5 @@ var searchData=
   ['spomegafield_20',['spOmegaField',['../classNeoFOAM_1_1KOmegaSST.html#aa662abe259d497281375c1dfe233792a',1,'NeoFOAM::KOmegaSST']]],
   ['stripneofoamkeys_21',['stripNeoFOAMKeys',['../classNeoFOAM_1_1PDE.html#a4e30324f164b229f31bedac3d023484c',1,'NeoFOAM::PDE']]],
   ['subtractconsistenthbya_22',['subtractConsistentHbyA',['../namespaceNeoFOAM.html#a222e258d8cf0cd2d7f3134c2df8d6342',1,'NeoFOAM']]],
-  ['surfacetensionfaceforce_23',['surfaceTensionFaceForce',['../namespaceNeoFOAM.html#ab32f541793984a5e84df1cf58c778074',1,'NeoFOAM']]],
-  ['syncruntimes_24',['syncRunTimes',['../namespaceNeoFOAM.html#aff116721405a6ad86fee9675a3cc3156',1,'NeoFOAM']]]
+  ['syncruntimes_23',['syncRunTimes',['../namespaceNeoFOAM.html#aff116721405a6ad86fee9675a3cc3156',1,'NeoFOAM']]]
 ];

@@ -19,6 +19,5 @@ var searchData=
   ['mules_2ehpp_16',['mules.hpp',['../mules_8hpp.html',1,'']]],
   ['mulescontrols_17',['MulesControls',['../structNeoFOAM_1_1MulesControls.html',1,'NeoFOAM']]],
   ['mulescorrect_18',['mulesCorrect',['../namespaceNeoFOAM.html#a5e11c3a72de2395f9774b201260e1fd7',1,'NeoFOAM']]],
-  ['mulesexplicitsolve_19',['mulesExplicitSolve',['../namespaceNeoFOAM.html#a1c5e99226c8e75814f37ce012949ee5c',1,'NeoFOAM']]],
-  ['multiply_20',['multiply',['../namespaceNeoFOAM.html#a921b9ace360178d5b58396293ceb1935',1,'NeoFOAM::multiply(const nnfvcc::VolumeField&lt; NeoN::scalar &gt; &amp;x, const nnfvcc::VolumeField&lt; NeoN::scalar &gt; &amp;y, nnfvcc::VolumeField&lt; NeoN::scalar &gt; &amp;out)'],['../namespaceNeoFOAM.html#a3fb6277d94b9edbb4ac9d7ce947820f3',1,'NeoFOAM::multiply(const nnfvcc::SurfaceField&lt; NeoN::scalar &gt; &amp;x, const nnfvcc::SurfaceField&lt; NeoN::scalar &gt; &amp;y, nnfvcc::SurfaceField&lt; NeoN::scalar &gt; &amp;out)']]]
+  ['mulesexplicitsolve_19',['mulesExplicitSolve',['../namespaceNeoFOAM.html#a1c5e99226c8e75814f37ce012949ee5c',1,'NeoFOAM']]]
 ];

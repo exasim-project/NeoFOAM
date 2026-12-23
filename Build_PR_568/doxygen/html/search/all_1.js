@@ -8,7 +8,5 @@ var searchData=
   ['bound_2ehpp_5',['bound.hpp',['../bound_8hpp.html',1,'']]],
   ['boundary_6',['boundary',['../structNeoFOAM_1_1FieldRelaxationSnapshot.html#a234a8cb3399c7b9dee3828a4ee051e28',1,'NeoFOAM::FieldRelaxationSnapshot']]],
   ['boundcache_7',['BoundCache',['../structNeoFOAM_1_1BoundCache.html',1,'NeoFOAM']]],
-  ['buoyancy_2ehpp_8',['buoyancy.hpp',['../buoyancy_8hpp.html',1,'']]],
-  ['buoyancyflux_9',['buoyancyFlux',['../namespaceNeoFOAM.html#a64d9be81f7448f7e5d888bba90901bd7',1,'NeoFOAM']]],
-  ['buoyantmomentumflux_10',['buoyantMomentumFlux',['../namespaceNeoFOAM.html#a56e48a3d66e6612ad644899803437f87',1,'NeoFOAM']]]
+  ['buoyancy_2ehpp_8',['buoyancy.hpp',['../buoyancy_8hpp.html',1,'']]]
 ];

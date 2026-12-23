@@ -1,7 +1,7 @@
 var searchData=
 [
   ['addconsistentfluxcorrection_0',['addConsistentFluxCorrection',['../namespaceNeoFOAM.html#a8cb1800d5b6a017b3c9003bce3ea6a4b',1,'NeoFOAM']]],
-  ['addinterfacecompressionflux_1',['addInterfaceCompressionFlux',['../namespaceNeoFOAM.html#abf5fa6a07a56cecb31ce1cfe774f3484',1,'NeoFOAM']]],
+  ['addinterfacecompressionflux_1',['addInterfaceCompressionFlux',['../namespaceNeoFOAM.html#a7988fe29fab0b69b9d456bbfec764e89',1,'NeoFOAM']]],
   ['applyfixedvalueconstraints_2',['applyFixedValueConstraints',['../namespaceNeoFOAM_1_1detail.html#a599b28f960f5c2fb5023957ebb933d30',1,'NeoFOAM::detail']]],
   ['applyoperator_3',['applyOperator',['../namespaceNeoFOAM.html#a1a20de9aeea93a39b256d91014ce9039',1,'NeoFOAM']]],
   ['applyrelaxation_4',['applyRelaxation',['../classNeoFOAM_1_1PDE.html#a6651b874bb117d327e8c923255c8d0fc',1,'NeoFOAM::PDE']]],
