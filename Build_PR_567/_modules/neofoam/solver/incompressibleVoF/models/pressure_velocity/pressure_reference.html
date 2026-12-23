@@ -229,7 +229,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../reference/cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../reference/preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../reference/postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../../../../reference/sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../../../reference/index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../../../reference/api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="../../../../../../reference/api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -571,7 +570,6 @@
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="../../../../../../reference/api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -669,11 +667,53 @@
 <span class="sd">"""Closed-domain pressure reference for the VoF PIMPLE algorithm.</span>
 
 <span class="sd">Reproduces the tail of interFoam's ``pEqn.H``, which pins the free pressure</span>
-<span class="sd">level of a closed domain against ``pRefCell``/``pRefValue``.</span>
+<span class="sd">level of a closed domain against ``pRefCell``/``pRefValue``. pybFoam binds</span>
+<span class="sd">neither ``GeometricField::needReference()`` nor ``getRefCellValue``, so both are</span>
+<span class="sd">recovered here from bound primitives.</span>
 <span class="sd">"""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pyf</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybFoam</span><span class="w"> </span><span class="kn">import</span> <span class="n">volScalarField</span>
+
+<span class="c1"># ``pTraits&lt;scalar&gt;::min`` — what a max-reduction over an empty field returns.</span>
+<span class="n">_VGREAT</span> <span class="o">=</span> <span class="mf">1.0e300</span>
+
+
+<div class="viewcode-block" id="need_reference">
+<a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference.html#neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference.need_reference">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">need_reference</span><span class="p">(</span><span class="n">ref_cell</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the pressure level is undetermined by the boundary conditions.</span>
+
+<span class="sd">    ``Foam::setRefCell`` returns this as a ``bool`` the pybFoam binding drops, so</span>
+<span class="sd">    it is recovered from the cell index, which ``findRefCell.C`` sets to ``-1``</span>
+<span class="sd">    on the no-reference path. Valid only for ``forceReference=False`` — otherwise</span>
+<span class="sd">    an index is always assigned. Only the rank owning the cell sees a</span>
+<span class="sd">    non-negative index, hence the OR-reduction.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_reduce_or</span><span class="p">(</span><span class="n">ref_cell</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_reduce_or</span><span class="p">(</span><span class="n">flag</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``returnReduce(flag, orOp)``, composed from the bound ``gMax`` reduction."""</span>
+    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">gMax</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">scalarField</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span> <span class="k">if</span> <span class="n">flag</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">])))</span> <span class="o">&gt;</span> <span class="mf">0.5</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="get_ref_cell_value">
+<a class="viewcode-back" href="../../../../../../reference/api/neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference.html#neofoam.solver.incompressibleVoF.models.pressure_velocity.pressure_reference.get_ref_cell_value">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_ref_cell_value</span><span class="p">(</span><span class="n">field</span><span class="p">:</span> <span class="n">volScalarField</span><span class="p">,</span> <span class="n">ref_cell</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Value of ``field`` in ``ref_cell``, reduced over all ranks.</span>
+
+<span class="sd">    Python stand-in for ``getRefCellValue``: the owning rank contributes a</span>
+<span class="sd">    one-element field and every other rank an empty one, so a max-reduction picks</span>
+<span class="sd">    the owner's value and yields ``-VGREAT`` when no rank owns a cell.</span>
+<span class="sd">    """</span>
+    <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">internalField</span><span class="p">())</span>
+    <span class="n">local</span> <span class="o">=</span> <span class="n">values</span><span class="p">[</span><span class="n">ref_cell</span> <span class="p">:</span> <span class="n">ref_cell</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">ref_cell</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">values</span><span class="p">[:</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">reduced</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">gMax</span><span class="p">(</span><span class="n">pyf</span><span class="o">.</span><span class="n">scalarField</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ascontiguousarray</span><span class="p">(</span><span class="n">local</span><span class="p">))))</span>
+    <span class="k">return</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">reduced</span> <span class="o">&lt;=</span> <span class="o">-</span><span class="n">_VGREAT</span> <span class="k">else</span> <span class="n">reduced</span></div>
+
 
 
 <div class="viewcode-block" id="update_absolute_pressure">
@@ -696,12 +736,14 @@
 <span class="sd">    """</span>
     <span class="n">p</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p_rgh</span> <span class="o">+</span> <span class="n">rho</span> <span class="o">*</span> <span class="n">gh</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">needs_reference</span><span class="p">:</span>
-        <span class="n">p</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="p">(</span><span class="n">ref_value</span> <span class="o">-</span> <span class="n">pyf</span><span class="o">.</span><span class="n">getRefCellValue</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">ref_cell</span><span class="p">)))</span>
+        <span class="n">p</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="p">(</span><span class="n">ref_value</span> <span class="o">-</span> <span class="n">get_ref_cell_value</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">ref_cell</span><span class="p">)))</span>
         <span class="n">p_rgh</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">rho</span> <span class="o">*</span> <span class="n">gh</span><span class="p">)</span></div>
 
 
 
 <span class="n">__all__</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"get_ref_cell_value"</span><span class="p">,</span>
+    <span class="s2">"need_reference"</span><span class="p">,</span>
     <span class="s2">"update_absolute_pressure"</span><span class="p">,</span>
 <span class="p">]</span>
 </pre></div>

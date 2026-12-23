@@ -230,7 +230,6 @@
 <li class="toctree-l1"><a class="reference internal" href="../cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2 current has-children"><a class="reference internal" href="neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l3 has-children"><a class="reference internal" href="neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -572,7 +571,6 @@
 <li class="toctree-l4"><a class="reference internal" href="neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -682,19 +680,6 @@ device and offers no such view, so a NeoN case has no write path here.</p>
 a <code class="docutils literal notranslate"><span class="pre">volVectorField</span></code>, and the on-disk class is checked against it <em>before</em> the
 read — OpenFOAM answers a wrong-class read with a fatal error that takes the
 process down, not an exception.</p>
-<dl class="py class">
-<dt class="sig sig-object py" id="neofoam.preprocess.apply.IsoVolumeFractions">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neofoam.preprocess.apply.</span></span><span class="sig-name descname"><span class="pre">IsoVolumeFractions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cells</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NDArray</span><span class="p"><span class="pre">[</span></span><span class="pre">float64</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">NDArray</span><span class="p"><span class="pre">[</span></span><span class="pre">float64</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neofoam/preprocess/apply.html#IsoVolumeFractions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.preprocess.apply.IsoVolumeFractions" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>The volume fractions of one iso-surface cut, as <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code> writes them.</p>
-<p><code class="docutils literal notranslate"><span class="pre">cells</span></code> holds one value in [0, 1] per cell; <code class="docutils literal notranslate"><span class="pre">patches</span></code> holds the wetted
-area fraction of every patch face, by patch name. Build one with
-<a class="reference internal" href="#neofoam.preprocess.apply.iso_volume_fractions" title="neofoam.preprocess.apply.iso_volume_fractions"><code class="xref py py-func docutils literal notranslate"><span class="pre">iso_volume_fractions()</span></code></a> and return it from a case’s <code class="docutils literal notranslate"><span class="pre">set_alpha</span></code>:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">return</span> <span class="p">{</span><span class="s2">"alpha.water"</span><span class="p">:</span> <span class="n">iso_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">level_set</span><span class="p">)}</span>
-</pre></div>
-</div>
-</dd></dl>
-
 <dl class="py data">
 <dt class="sig sig-object py" id="neofoam.preprocess.apply.Region">
 <span class="sig-prename descclassname"><span class="pre">neofoam.preprocess.apply.</span></span><span class="sig-name descname"><span class="pre">Region</span></span><a class="headerlink" href="#neofoam.preprocess.apply.Region" title="Link to this definition">¶</a></dt>
@@ -712,34 +697,6 @@ order, so a later region wins — and written back. Paths are relative to the
 working directory, like every preprocessing tool’s dict file, so the caller
 runs from the case:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">apply_set_fields</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="p">{</span><span class="s2">"alpha.water"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">},</span> <span class="n">resolve_regions</span><span class="p">(</span><span class="n">config</span><span class="p">))</span>
-</pre></div>
-</div>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="neofoam.preprocess.apply.apply_volume_fractions">
-<span class="sig-prename descclassname"><span class="pre">neofoam.preprocess.apply.</span></span><span class="sig-name descname"><span class="pre">apply_volume_fractions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mesh</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#neofoam.preprocess.apply.IsoVolumeFractions" title="neofoam.preprocess.apply.IsoVolumeFractions"><span class="pre">IsoVolumeFractions</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/neofoam/preprocess/apply.html#apply_volume_fractions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.preprocess.apply.apply_volume_fractions" title="Link to this definition">¶</a></dt>
-<dd><p>Write each field’s cell and patch fractions to the mesh’s current time directory.</p>
-<p>Use it for the sharp interfaces of <a class="reference internal" href="#neofoam.preprocess.apply.iso_volume_fractions" title="neofoam.preprocess.apply.iso_volume_fractions"><code class="xref py py-func docutils literal notranslate"><span class="pre">iso_volume_fractions()</span></code></a>;
-<a class="reference internal" href="#neofoam.preprocess.apply.apply_set_fields" title="neofoam.preprocess.apply.apply_set_fields"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_set_fields()</span></code></a> writes constant values per region. The field must already
-exist as a <code class="docutils literal notranslate"><span class="pre">volScalarField</span></code>; its boundary condition types are kept. Returns the
-names written:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">apply_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="p">{</span><span class="s2">"alpha.water"</span><span class="p">:</span> <span class="n">fractions</span><span class="p">})</span>
-</pre></div>
-</div>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="neofoam.preprocess.apply.iso_volume_fractions">
-<span class="sig-prename descclassname"><span class="pre">neofoam.preprocess.apply.</span></span><span class="sig-name descname"><span class="pre">iso_volume_fractions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mesh</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">point_values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iso_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#neofoam.preprocess.apply.IsoVolumeFractions" title="neofoam.preprocess.apply.IsoVolumeFractions"><span class="pre">IsoVolumeFractions</span></a></span></span><a class="reference internal" href="../../_modules/neofoam/preprocess/apply.html#iso_volume_fractions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neofoam.preprocess.apply.iso_volume_fractions" title="Link to this definition">¶</a></dt>
-<dd><p>Cut every cell and boundary face at the iso-surface of a point field.</p>
-<p>The region where <code class="docutils literal notranslate"><span class="pre">point_values</span> <span class="pre">&gt;</span> <span class="pre">iso_value</span></code> is the phase, so a level set is
-positive inside it. Use this in <code class="docutils literal notranslate"><span class="pre">system/setAlphaField.py</span></code> for a sharp
-interface; use <code class="xref py py-class docutils literal notranslate"><span class="pre">SetFields</span></code> for a region of constant values. Reads the
-mesh only and writes nothing:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">points</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">points</span><span class="p">())</span>
-<span class="n">level_set</span> <span class="o">=</span> <span class="mf">0.15</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">points</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.35</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-<span class="n">fractions</span> <span class="o">=</span> <span class="n">iso_volume_fractions</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">level_set</span><span class="p">)</span>
 </pre></div>
 </div>
 </dd></dl>
@@ -802,11 +759,8 @@ mesh only and writes nothing:</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">neofoam.preprocess.apply</a><ul>
-<li><a class="reference internal" href="#neofoam.preprocess.apply.IsoVolumeFractions"><code class="docutils literal notranslate"><span class="pre">IsoVolumeFractions</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.preprocess.apply.Region"><code class="docutils literal notranslate"><span class="pre">Region</span></code></a></li>
 <li><a class="reference internal" href="#neofoam.preprocess.apply.apply_set_fields"><code class="docutils literal notranslate"><span class="pre">apply_set_fields()</span></code></a></li>
-<li><a class="reference internal" href="#neofoam.preprocess.apply.apply_volume_fractions"><code class="docutils literal notranslate"><span class="pre">apply_volume_fractions()</span></code></a></li>
-<li><a class="reference internal" href="#neofoam.preprocess.apply.iso_volume_fractions"><code class="docutils literal notranslate"><span class="pre">iso_volume_fractions()</span></code></a></li>
 </ul>
 </li>
 </ul>

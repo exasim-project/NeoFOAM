@@ -88,6 +88,8 @@ void \mbox{\hyperlink{namespaceNeoFOAM_a2517ae4c7fd1c5fd3c1a1de07025d9be}{update
 \item 
 nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \mbox{\hyperlink{namespaceNeoFOAM_addb51ca5c50d8b88505d5e52711e998c}{sn\+Grad}} (const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&field, const Neo\+N\+::\+Dictionary \&fv\+Schemes)
 \item 
+void \mbox{\hyperlink{namespaceNeoFOAM_a53d260a343a64daeb7e103987e95a43b}{sn\+Grad\+Into}} (const \mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&run\+Time, const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&field, nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&out)
+\item 
 \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} \mbox{\hyperlink{namespaceNeoFOAM_ab43f988333b88badc5c9b52d3795ceea}{cell\+Value}} (const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&field, Neo\+N\+::local\+Idx cell)
 \item 
 nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \mbox{\hyperlink{namespaceNeoFOAM_a74cc48fddc351d5e37ae614dda7bd934}{compute\+RAU}} (const \mbox{\hyperlink{classNeoFOAM_1_1PDE}{PDE}}$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}} $>$ \&expr)
@@ -110,63 +112,25 @@ nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc
 \item 
 nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \mbox{\hyperlink{namespaceNeoFOAM_aa79f91bdbe9a82eff267f5169d03c81e}{flux}} (const \mbox{\hyperlink{classNeoFOAM_1_1PDE}{PDE}}$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&expr)
 \item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a3fcdb23875122fbf22873b10f34eee15}{gravity\+Face\+Force}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&ghf, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&rho, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&force)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_ab32f541793984a5e84df1cf58c778074}{surface\+Tension\+Face\+Force}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&sigmaK, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&force)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a64d9be81f7448f7e5d888bba90901bd7}{buoyancy\+Flux}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&force, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&r\+AUf, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phig)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a56e48a3d66e6612ad644899803437f87}{buoyant\+Momentum\+Flux}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&force, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&p\+\_\+rgh, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&\mbox{\hyperlink{namespaceNeoFOAM_a0d9937816ddfe9d997066890d86705a3}{flux}})
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a8b9de99e3a8b247b837625c484127162}{reconstruct}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&ssf, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::\+Vec3 $>$ \&out)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_afa14a45978f143fe802f35052eaab6f1}{update\+Velocity\+Buoyant\+Split}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::\+Vec3 $>$ \&h\+ByA, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&r\+AU, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&numerator\+Flux, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&r\+AUf, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::\+Vec3 $>$ \&U)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a582db528d28e92b1c6848398ca9c3f29}{update\+Static\+Pressure}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&p\+\_\+rgh, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&rho, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&gh, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&p)
-\item 
 std\+::pair$<$ Neo\+N\+::scalar, Neo\+N\+::scalar $>$ \mbox{\hyperlink{namespaceNeoFOAM_a220b0aed6d36feacc454e55a17abb177}{courant\+Numbers}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, Neo\+N\+::scalar deltaT)
 \item 
-nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \mbox{\hyperlink{namespaceNeoFOAM_a56a70dd6af6a3d83fa25fe0fa855aa4b}{compute\+NHatf}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1)
+void \mbox{\hyperlink{namespaceNeoFOAM_a19983e1cfa29d12a2b110cc9409947ab}{compute\+NHatf}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&n\+Hatf)
 \item 
-void \mbox{\hyperlink{namespaceNeoFOAM_aac6cea6cf1190a10f16c555e95e6b75f}{compute\+NHatf}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&n\+Hatf)
-\item 
-nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \mbox{\hyperlink{namespaceNeoFOAM_a3304bf9456fd4dcacc8d9f6a1852d8ad}{van\+Leer\+Alpha\+Flux}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_aa7f6842491bb6b2f0208f835eea2a193}{van\+Leer\+Alpha\+Flux}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&\mbox{\hyperlink{namespaceNeoFOAM_a0d9937816ddfe9d997066890d86705a3}{flux}})
-\item 
-nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \mbox{\hyperlink{namespaceNeoFOAM_a68785352f940db76e3456b12105fa1cd}{upwind\+Alpha\+Flux}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a2f08e5c629e0e0fad02fb3e326533607}{upwind\+Alpha\+Flux}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&\mbox{\hyperlink{namespaceNeoFOAM_a0d9937816ddfe9d997066890d86705a3}{flux}})
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a6877cb45530936caf17d048617448a27}{linear\+Combination}} (Neo\+N\+::scalar a, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&x, Neo\+N\+::scalar b, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&y, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&out)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a4f1ab0bccfa7a39e1d1dab3b1e633b92}{linear\+Combination}} (Neo\+N\+::scalar a, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&x, Neo\+N\+::scalar b, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&y, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&out)
-\item 
-nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \mbox{\hyperlink{namespaceNeoFOAM_a8d466cfc369ee30808d15a748f4b8e6b}{interface\+Compression\+Velocity}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, Neo\+N\+::scalar c\+Alpha)
+void \mbox{\hyperlink{namespaceNeoFOAM_aa78beeb0cbc23fbbbf4e215e89a0f0db}{interface\+Curvature}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&n\+Hatf, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&K)
 \item 
 void \mbox{\hyperlink{namespaceNeoFOAM_a1f3180f341ece363e1c4b62d93273929}{interface\+Compression\+Velocity}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, Neo\+N\+::scalar c\+Alpha, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phic)
 \item 
-void \mbox{\hyperlink{namespaceNeoFOAM_abf5fa6a07a56cecb31ce1cfe774f3484}{add\+Interface\+Compression\+Flux}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phic, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&n\+Hatf, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&alpha\+Phi)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_aa78beeb0cbc23fbbbf4e215e89a0f0db}{interface\+Curvature}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&n\+Hatf, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&K)
+void \mbox{\hyperlink{namespaceNeoFOAM_a7988fe29fab0b69b9d456bbfec764e89}{add\+Interface\+Compression\+Flux}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phic, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&n\+Hatf, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&alpha\+Phi)
 \item 
 void \mbox{\hyperlink{namespaceNeoFOAM_a1c5e99226c8e75814f37ce012949ee5c}{mules\+Explicit\+Solve}} (nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha\+Old, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&alpha\+Phi, const \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{Mules\+Controls}} \&controls)
 \item 
 void \mbox{\hyperlink{namespaceNeoFOAM_a5e11c3a72de2395f9774b201260e1fd7}{mules\+Correct}} (nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi\+Corr, const \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{Mules\+Controls}} \&controls, Neo\+N\+::scalar relax\+Old)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_ade1e556856ce6e94add9887c7142c41a}{correct\+Boundary\+Conditions\+With\+Flux}} (nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&phi)
 \item 
 \mbox{\hyperlink{structNeoFOAM_1_1TwoPhaseTransportProperties}{Two\+Phase\+Transport\+Properties}} \mbox{\hyperlink{namespaceNeoFOAM_a25735709355207d17287fcca515b2375}{read\+Two\+Phase\+Transport\+Properties}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt)
 \item 
 void \mbox{\hyperlink{namespaceNeoFOAM_a6c425cbb368c66980073dd7672eb6f6d}{update\+Mixture\+Density}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, Neo\+N\+::scalar rho1, Neo\+N\+::scalar rho2, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&rho)
 \item 
 void \mbox{\hyperlink{namespaceNeoFOAM_ab052b9856ac3c7c29b4c45ae4fee864c}{update\+Mixture\+Viscosity}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&alpha1, const \mbox{\hyperlink{structNeoFOAM_1_1TwoPhaseTransportProperties}{Two\+Phase\+Transport\+Properties}} \&properties, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&nu)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a921b9ace360178d5b58396293ceb1935}{multiply}} (const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&x, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&y, nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&out)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a3fb6277d94b9edbb4ac9d7ce947820f3}{multiply}} (const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&x, const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&y, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&out)
-\item 
-void \mbox{\hyperlink{namespaceNeoFOAM_a2051467cef7cf3b4815aa268e865c563}{linear\+Interpolate}} (\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&rt, const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&vf, nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&out)
 \item 
 bool \mbox{\hyperlink{namespaceNeoFOAM_a6cbdfd4b2fffd39d6929b34f32cb586f}{bound}} (Neo\+N\+::finite\+Volume\+::cell\+Centred\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&vsf, const Neo\+N\+::scalar lower\+Bound, \mbox{\hyperlink{structNeoFOAM_1_1BoundCache}{Bound\+Cache}} \&cache)
 \begin{DoxyCompactList}\small\item\em Bound a scalar field from below, following Open\+FOAM\textquotesingle{}s Foam\+::bound(). \end{DoxyCompactList}\item 
@@ -199,6 +163,10 @@ Neo\+N\+::\+Dictionary \mbox{\hyperlink{namespaceNeoFOAM_a75a914fbbb00d2f6a71272
 {\footnotesize template$<$typename T $>$ }\\bool \mbox{\hyperlink{namespaceNeoFOAM_af3b37c9dbbd37df8a0849a0f383f06d9}{insert}} (Neo\+N\+::\+Dictionary \&neo\+Dict, const Foam\+::entry \&entry)
 \item 
 Foam\+::vector \mbox{\hyperlink{namespaceNeoFOAM_ae5529700fe31e6531dc129ac14ad3966}{convert}} (const Neo\+N\+::\+Vec3 \&in)
+\item 
+{\footnotesize template$<$typename Field $>$ }\\void \mbox{\hyperlink{namespaceNeoFOAM_aa8152865caf94896403415ae6e354348}{linear\+Combination}} (Neo\+N\+::scalar a, const Field \&x, Neo\+N\+::scalar b, const Field \&y, Field \&out)
+\item 
+void \mbox{\hyperlink{namespaceNeoFOAM_a8f8d852c3040c9a193f47504afe34fb4}{linear\+Combination}} (Neo\+N\+::scalar a, const Neo\+N\+::\+Vector$<$ Neo\+N\+::scalar $>$ \&x, Neo\+N\+::scalar b, const Neo\+N\+::\+Vector$<$ Neo\+N\+::scalar $>$ \&y, Neo\+N\+::\+Vector$<$ Neo\+N\+::scalar $>$ \&out)
 \item 
 {\footnotesize template$<$typename Foam\+Type $>$ }\\auto \mbox{\hyperlink{namespaceNeoFOAM_a1dfe753898e56c3e2e7b5c6f00bd2a4f}{from\+Foam\+Field}} (const Neo\+N\+::\+Executor \&exec, const Foam\+Type \&field)
 \item 
@@ -349,11 +317,11 @@ Definition at line \mbox{\hyperlink{pimpleControl_8hpp_source_l00020}{20}} of fi
 \doxysubsubsection{\texorpdfstring{addConsistentFluxCorrection()}{addConsistentFluxCorrection()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::add\+Consistent\+Flux\+Correction (\begin{DoxyParamCaption}\item[{nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{phi\+HbyA,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{r\+AU,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{r\+AtU,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{p,  }\item[{const Neo\+N\+::\+Dictionary \&}]{fv\+Schemes }\end{DoxyParamCaption})}
 
-\Hypertarget{namespaceNeoFOAM_abf5fa6a07a56cecb31ce1cfe774f3484}\label{namespaceNeoFOAM_abf5fa6a07a56cecb31ce1cfe774f3484} 
+\Hypertarget{namespaceNeoFOAM_a7988fe29fab0b69b9d456bbfec764e89}\label{namespaceNeoFOAM_a7988fe29fab0b69b9d456bbfec764e89} 
 \index{NeoFOAM@{NeoFOAM}!addInterfaceCompressionFlux@{addInterfaceCompressionFlux}}
 \index{addInterfaceCompressionFlux@{addInterfaceCompressionFlux}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{addInterfaceCompressionFlux()}{addInterfaceCompressionFlux()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::add\+Interface\+Compression\+Flux (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha1,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phic,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{n\+Hatf,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha\+Phi }\end{DoxyParamCaption})}
+{\footnotesize\ttfamily void Neo\+FOAM\+::add\+Interface\+Compression\+Flux (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha1,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phic,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{n\+Hatf,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha\+Phi }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_a1a20de9aeea93a39b256d91014ce9039}\label{namespaceNeoFOAM_a1a20de9aeea93a39b256d91014ce9039} 
 \index{NeoFOAM@{NeoFOAM}!applyOperator@{applyOperator}}
@@ -406,18 +374,6 @@ The min test and the reported extrema are global, so a distributed run bounds an
 \begin{DoxyReturn}{Returns}
 true if the field was out of bounds and has been modified 
 \end{DoxyReturn}
-\Hypertarget{namespaceNeoFOAM_a64d9be81f7448f7e5d888bba90901bd7}\label{namespaceNeoFOAM_a64d9be81f7448f7e5d888bba90901bd7} 
-\index{NeoFOAM@{NeoFOAM}!buoyancyFlux@{buoyancyFlux}}
-\index{buoyancyFlux@{buoyancyFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{buoyancyFlux()}{buoyancyFlux()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::buoyancy\+Flux (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{force,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{r\+AUf,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phig }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a56e48a3d66e6612ad644899803437f87}\label{namespaceNeoFOAM_a56e48a3d66e6612ad644899803437f87} 
-\index{NeoFOAM@{NeoFOAM}!buoyantMomentumFlux@{buoyantMomentumFlux}}
-\index{buoyantMomentumFlux@{buoyantMomentumFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{buoyantMomentumFlux()}{buoyantMomentumFlux()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::buoyant\+Momentum\+Flux (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{force,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{p\+\_\+rgh,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{flux }\end{DoxyParamCaption})}
-
 \Hypertarget{namespaceNeoFOAM_ab43f988333b88badc5c9b52d3795ceea}\label{namespaceNeoFOAM_ab43f988333b88badc5c9b52d3795ceea} 
 \index{NeoFOAM@{NeoFOAM}!cellValue@{cellValue}}
 \index{cellValue@{cellValue}!NeoFOAM@{NeoFOAM}}
@@ -470,17 +426,11 @@ Definition at line \mbox{\hyperlink{continuityError_8hpp_source_l00035}{35}} of 
 \doxysubsubsection{\texorpdfstring{computeNeighbourRank()}{computeNeighbourRank()}}
 {\footnotesize\ttfamily std\+::vector$<$ Neo\+N\+::local\+Idx $>$ Neo\+FOAM\+::compute\+Neighbour\+Rank (\begin{DoxyParamCaption}\item[{const Foam\+::fv\+Mesh \&}]{mesh }\end{DoxyParamCaption})}
 
-\Hypertarget{namespaceNeoFOAM_a56a70dd6af6a3d83fa25fe0fa855aa4b}\label{namespaceNeoFOAM_a56a70dd6af6a3d83fa25fe0fa855aa4b} 
+\Hypertarget{namespaceNeoFOAM_a19983e1cfa29d12a2b110cc9409947ab}\label{namespaceNeoFOAM_a19983e1cfa29d12a2b110cc9409947ab} 
 \index{NeoFOAM@{NeoFOAM}!computeNHatf@{computeNHatf}}
 \index{computeNHatf@{computeNHatf}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{computeNHatf()}{computeNHatf()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
-{\footnotesize\ttfamily nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ Neo\+FOAM\+::compute\+NHatf (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha1 }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_aac6cea6cf1190a10f16c555e95e6b75f}\label{namespaceNeoFOAM_aac6cea6cf1190a10f16c555e95e6b75f} 
-\index{NeoFOAM@{NeoFOAM}!computeNHatf@{computeNHatf}}
-\index{computeNHatf@{computeNHatf}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{computeNHatf()}{computeNHatf()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::compute\+NHatf (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha1,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{n\+Hatf }\end{DoxyParamCaption})}
+\doxysubsubsection{\texorpdfstring{computeNHatf()}{computeNHatf()}}
+{\footnotesize\ttfamily void Neo\+FOAM\+::compute\+NHatf (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha1,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{n\+Hatf }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_a62f928cde50543e956837887cd78fc2e}\label{namespaceNeoFOAM_a62f928cde50543e956837887cd78fc2e} 
 \index{NeoFOAM@{NeoFOAM}!computeOffset@{computeOffset}}
@@ -624,12 +574,6 @@ Definition at line \mbox{\hyperlink{readers_8hpp_source_l00727}{727}} of file \m
 \index{convert@{convert}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{convert()}{convert()}\hspace{0.1cm}{\footnotesize\ttfamily [7/7]}}
 {\footnotesize\ttfamily Foam\+::vector Neo\+FOAM\+::convert (\begin{DoxyParamCaption}\item[{const Neo\+N\+::\+Vec3 \&}]{in }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_ade1e556856ce6e94add9887c7142c41a}\label{namespaceNeoFOAM_ade1e556856ce6e94add9887c7142c41a} 
-\index{NeoFOAM@{NeoFOAM}!correctBoundaryConditionsWithFlux@{correctBoundaryConditionsWithFlux}}
-\index{correctBoundaryConditionsWithFlux@{correctBoundaryConditionsWithFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{correctBoundaryConditionsWithFlux()}{correctBoundaryConditionsWithFlux()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::correct\+Boundary\+Conditions\+With\+Flux (\begin{DoxyParamCaption}\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_a220b0aed6d36feacc454e55a17abb177}\label{namespaceNeoFOAM_a220b0aed6d36feacc454e55a17abb177} 
 \index{NeoFOAM@{NeoFOAM}!courantNumbers@{courantNumbers}}
@@ -804,12 +748,6 @@ Built on first use and cached, so call sites need not hoist the operator out of 
 
 Definition at line \mbox{\hyperlink{runTime_8hpp_source_l00056}{56}} of file \mbox{\hyperlink{runTime_8hpp_source}{run\+Time.\+hpp}}.
 
-\Hypertarget{namespaceNeoFOAM_a3fcdb23875122fbf22873b10f34eee15}\label{namespaceNeoFOAM_a3fcdb23875122fbf22873b10f34eee15} 
-\index{NeoFOAM@{NeoFOAM}!gravityFaceForce@{gravityFaceForce}}
-\index{gravityFaceForce@{gravityFaceForce}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{gravityFaceForce()}{gravityFaceForce()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::gravity\+Face\+Force (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{ghf,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{rho,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{force }\end{DoxyParamCaption})}
-
 \Hypertarget{namespaceNeoFOAM_a2b038624585d8850cda16add325c3791}\label{namespaceNeoFOAM_a2b038624585d8850cda16add325c3791} 
 \index{NeoFOAM@{NeoFOAM}!hasSolverSettings@{hasSolverSettings}}
 \index{hasSolverSettings@{hasSolverSettings}!NeoFOAM@{NeoFOAM}}
@@ -827,16 +765,10 @@ bool Neo\+FOAM\+::insert (\begin{DoxyParamCaption}\item[{Neo\+N\+::\+Dictionary 
 
 Definition at line \mbox{\hyperlink{convert_8hpp_source_l00068}{68}} of file \mbox{\hyperlink{convert_8hpp_source}{convert.\+hpp}}.
 
-\Hypertarget{namespaceNeoFOAM_a8d466cfc369ee30808d15a748f4b8e6b}\label{namespaceNeoFOAM_a8d466cfc369ee30808d15a748f4b8e6b} 
-\index{NeoFOAM@{NeoFOAM}!interfaceCompressionVelocity@{interfaceCompressionVelocity}}
-\index{interfaceCompressionVelocity@{interfaceCompressionVelocity}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{interfaceCompressionVelocity()}{interfaceCompressionVelocity()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
-{\footnotesize\ttfamily nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ Neo\+FOAM\+::interface\+Compression\+Velocity (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi,  }\item[{Neo\+N\+::scalar}]{c\+Alpha }\end{DoxyParamCaption})}
-
 \Hypertarget{namespaceNeoFOAM_a1f3180f341ece363e1c4b62d93273929}\label{namespaceNeoFOAM_a1f3180f341ece363e1c4b62d93273929} 
 \index{NeoFOAM@{NeoFOAM}!interfaceCompressionVelocity@{interfaceCompressionVelocity}}
 \index{interfaceCompressionVelocity@{interfaceCompressionVelocity}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{interfaceCompressionVelocity()}{interfaceCompressionVelocity()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
+\doxysubsubsection{\texorpdfstring{interfaceCompressionVelocity()}{interfaceCompressionVelocity()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::interface\+Compression\+Velocity (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi,  }\item[{Neo\+N\+::scalar}]{c\+Alpha,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phic }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_aa78beeb0cbc23fbbbf4e215e89a0f0db}\label{namespaceNeoFOAM_aa78beeb0cbc23fbbbf4e215e89a0f0db} 
@@ -845,23 +777,18 @@ Definition at line \mbox{\hyperlink{convert_8hpp_source_l00068}{68}} of file \mb
 \doxysubsubsection{\texorpdfstring{interfaceCurvature()}{interfaceCurvature()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::interface\+Curvature (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{n\+Hatf,  }\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{K }\end{DoxyParamCaption})}
 
-\Hypertarget{namespaceNeoFOAM_a4f1ab0bccfa7a39e1d1dab3b1e633b92}\label{namespaceNeoFOAM_a4f1ab0bccfa7a39e1d1dab3b1e633b92} 
+\Hypertarget{namespaceNeoFOAM_aa8152865caf94896403415ae6e354348}\label{namespaceNeoFOAM_aa8152865caf94896403415ae6e354348} 
 \index{NeoFOAM@{NeoFOAM}!linearCombination@{linearCombination}}
 \index{linearCombination@{linearCombination}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{linearCombination()}{linearCombination()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::linear\+Combination (\begin{DoxyParamCaption}\item[{Neo\+N\+::scalar}]{a,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{x,  }\item[{Neo\+N\+::scalar}]{b,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{y,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{out }\end{DoxyParamCaption})}
+{\footnotesize\ttfamily template$<$typename Field $>$ \\
+void Neo\+FOAM\+::linear\+Combination (\begin{DoxyParamCaption}\item[{Neo\+N\+::scalar}]{a,  }\item[{const Field \&}]{x,  }\item[{Neo\+N\+::scalar}]{b,  }\item[{const Field \&}]{y,  }\item[{Field \&}]{out }\end{DoxyParamCaption})}
 
-\Hypertarget{namespaceNeoFOAM_a6877cb45530936caf17d048617448a27}\label{namespaceNeoFOAM_a6877cb45530936caf17d048617448a27} 
+\Hypertarget{namespaceNeoFOAM_a8f8d852c3040c9a193f47504afe34fb4}\label{namespaceNeoFOAM_a8f8d852c3040c9a193f47504afe34fb4} 
 \index{NeoFOAM@{NeoFOAM}!linearCombination@{linearCombination}}
 \index{linearCombination@{linearCombination}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{linearCombination()}{linearCombination()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::linear\+Combination (\begin{DoxyParamCaption}\item[{Neo\+N\+::scalar}]{a,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{x,  }\item[{Neo\+N\+::scalar}]{b,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{y,  }\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{out }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a2051467cef7cf3b4815aa268e865c563}\label{namespaceNeoFOAM_a2051467cef7cf3b4815aa268e865c563} 
-\index{NeoFOAM@{NeoFOAM}!linearInterpolate@{linearInterpolate}}
-\index{linearInterpolate@{linearInterpolate}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{linearInterpolate()}{linearInterpolate()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::linear\+Interpolate (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{vf,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{out }\end{DoxyParamCaption})}
+{\footnotesize\ttfamily void Neo\+FOAM\+::linear\+Combination (\begin{DoxyParamCaption}\item[{Neo\+N\+::scalar}]{a,  }\item[{const Neo\+N\+::\+Vector$<$ Neo\+N\+::scalar $>$ \&}]{x,  }\item[{Neo\+N\+::scalar}]{b,  }\item[{const Neo\+N\+::\+Vector$<$ Neo\+N\+::scalar $>$ \&}]{y,  }\item[{Neo\+N\+::\+Vector$<$ Neo\+N\+::scalar $>$ \&}]{out }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_a26d70bfdefea0c104b27867a553012d2}\label{namespaceNeoFOAM_a26d70bfdefea0c104b27867a553012d2} 
 \index{NeoFOAM@{NeoFOAM}!lookupEqnRelaxation@{lookupEqnRelaxation}}
@@ -953,18 +880,6 @@ Internal values are zero\+: k\+Epsilon only ever reads the boundary. Build the f
 \index{mulesExplicitSolve@{mulesExplicitSolve}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{mulesExplicitSolve()}{mulesExplicitSolve()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::mules\+Explicit\+Solve (\begin{DoxyParamCaption}\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha\+Old,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha\+Phi,  }\item[{const \mbox{\hyperlink{structNeoFOAM_1_1MulesControls}{Mules\+Controls}} \&}]{controls }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a3fb6277d94b9edbb4ac9d7ce947820f3}\label{namespaceNeoFOAM_a3fb6277d94b9edbb4ac9d7ce947820f3} 
-\index{NeoFOAM@{NeoFOAM}!multiply@{multiply}}
-\index{multiply@{multiply}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{multiply()}{multiply()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::multiply (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{x,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{y,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{out }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a921b9ace360178d5b58396293ceb1935}\label{namespaceNeoFOAM_a921b9ace360178d5b58396293ceb1935} 
-\index{NeoFOAM@{NeoFOAM}!multiply@{multiply}}
-\index{multiply@{multiply}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{multiply()}{multiply()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::multiply (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{x,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{y,  }\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{out }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_a999e61dc6e0868f9fe6cd7e4ea91f917}\label{namespaceNeoFOAM_a999e61dc6e0868f9fe6cd7e4ea91f917} 
 \index{NeoFOAM@{NeoFOAM}!operator\&@{operator\&}}
@@ -1059,12 +974,6 @@ auto Neo\+FOAM\+::read\+Vol\+Boundary\+Conditions (\begin{DoxyParamCaption}\item
 
 
 Definition at line \mbox{\hyperlink{readers_8hpp_source_l00195}{195}} of file \mbox{\hyperlink{readers_8hpp_source}{readers.\+hpp}}.
-
-\Hypertarget{namespaceNeoFOAM_a8b9de99e3a8b247b837625c484127162}\label{namespaceNeoFOAM_a8b9de99e3a8b247b837625c484127162} 
-\index{NeoFOAM@{NeoFOAM}!reconstruct@{reconstruct}}
-\index{reconstruct@{reconstruct}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{reconstruct()}{reconstruct()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::reconstruct (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{ssf,  }\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::\+Vec3 $>$ \&}]{out }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e}\label{namespaceNeoFOAM_ada98b330b31c6f27b6e5b54e1fd5289e} 
 \index{NeoFOAM@{NeoFOAM}!relax@{relax}}
@@ -1163,6 +1072,12 @@ Definition at line \mbox{\hyperlink{continuityError_8hpp_source_l00109}{109}} of
 \doxysubsubsection{\texorpdfstring{snGrad()}{snGrad()}}
 {\footnotesize\ttfamily nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ Neo\+FOAM\+::sn\+Grad (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{field,  }\item[{const Neo\+N\+::\+Dictionary \&}]{fv\+Schemes }\end{DoxyParamCaption})}
 
+\Hypertarget{namespaceNeoFOAM_a53d260a343a64daeb7e103987e95a43b}\label{namespaceNeoFOAM_a53d260a343a64daeb7e103987e95a43b} 
+\index{NeoFOAM@{NeoFOAM}!snGradInto@{snGradInto}}
+\index{snGradInto@{snGradInto}!NeoFOAM@{NeoFOAM}}
+\doxysubsubsection{\texorpdfstring{snGradInto()}{snGradInto()}}
+{\footnotesize\ttfamily void Neo\+FOAM\+::sn\+Grad\+Into (\begin{DoxyParamCaption}\item[{const \mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{run\+Time,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{field,  }\item[{nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{out }\end{DoxyParamCaption})}
+
 \Hypertarget{namespaceNeoFOAM_abc46b4350a98be3404e35df437aa1117}\label{namespaceNeoFOAM_abc46b4350a98be3404e35df437aa1117} 
 \index{NeoFOAM@{NeoFOAM}!solverSettings@{solverSettings}}
 \index{solverSettings@{solverSettings}!NeoFOAM@{NeoFOAM}}
@@ -1180,12 +1095,6 @@ Definition at line \mbox{\hyperlink{continuityError_8hpp_source_l00109}{109}} of
 \index{subtractConsistentHbyA@{subtractConsistentHbyA}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{subtractConsistentHbyA()}{subtractConsistentHbyA()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::subtract\+Consistent\+HbyA (\begin{DoxyParamCaption}\item[{nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}} $>$ \&}]{h\+ByA,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{r\+AU,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{r\+AtU,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{p }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_ab32f541793984a5e84df1cf58c778074}\label{namespaceNeoFOAM_ab32f541793984a5e84df1cf58c778074} 
-\index{NeoFOAM@{NeoFOAM}!surfaceTensionFaceForce@{surfaceTensionFaceForce}}
-\index{surfaceTensionFaceForce@{surfaceTensionFaceForce}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{surfaceTensionFaceForce()}{surfaceTensionFaceForce()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::surface\+Tension\+Face\+Force (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{sigmaK,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha1,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{force }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_aff116721405a6ad86fee9675a3cc3156}\label{namespaceNeoFOAM_aff116721405a6ad86fee9675a3cc3156} 
 \index{NeoFOAM@{NeoFOAM}!syncRunTimes@{syncRunTimes}}
@@ -1229,12 +1138,6 @@ Definition at line \mbox{\hyperlink{continuityError_8hpp_source_l00109}{109}} of
 \doxysubsubsection{\texorpdfstring{updateSolver()}{updateSolver()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::update\+Solver (\begin{DoxyParamCaption}\item[{Neo\+N\+::\+Dictionary \&}]{solver\+Dict }\end{DoxyParamCaption})}
 
-\Hypertarget{namespaceNeoFOAM_a582db528d28e92b1c6848398ca9c3f29}\label{namespaceNeoFOAM_a582db528d28e92b1c6848398ca9c3f29} 
-\index{NeoFOAM@{NeoFOAM}!updateStaticPressure@{updateStaticPressure}}
-\index{updateStaticPressure@{updateStaticPressure}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{updateStaticPressure()}{updateStaticPressure()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::update\+Static\+Pressure (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{p\+\_\+rgh,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{rho,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{gh,  }\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{p }\end{DoxyParamCaption})}
-
 \Hypertarget{namespaceNeoFOAM_a1a89cbc2a1aaa29473e86e780907ca57}\label{namespaceNeoFOAM_a1a89cbc2a1aaa29473e86e780907ca57} 
 \index{NeoFOAM@{NeoFOAM}!updateVelocity@{updateVelocity}}
 \index{updateVelocity@{updateVelocity}!NeoFOAM@{NeoFOAM}}
@@ -1252,36 +1155,6 @@ Definition at line \mbox{\hyperlink{continuityError_8hpp_source_l00109}{109}} of
 \index{updateVelocityBuoyant@{updateVelocityBuoyant}!NeoFOAM@{NeoFOAM}}
 \doxysubsubsection{\texorpdfstring{updateVelocityBuoyant()}{updateVelocityBuoyant()}}
 {\footnotesize\ttfamily void Neo\+FOAM\+::update\+Velocity\+Buoyant (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}} $>$ \&}]{h\+ByA,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{r\+AU,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{numerator\+Flux,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}} $>$ \&}]{r\+AUf,  }\item[{nnfvcc\+::\+Volume\+Field$<$ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}} $>$ \&}]{U }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_afa14a45978f143fe802f35052eaab6f1}\label{namespaceNeoFOAM_afa14a45978f143fe802f35052eaab6f1} 
-\index{NeoFOAM@{NeoFOAM}!updateVelocityBuoyantSplit@{updateVelocityBuoyantSplit}}
-\index{updateVelocityBuoyantSplit@{updateVelocityBuoyantSplit}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{updateVelocityBuoyantSplit()}{updateVelocityBuoyantSplit()}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::update\+Velocity\+Buoyant\+Split (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::\+Vec3 $>$ \&}]{h\+ByA,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{r\+AU,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{numerator\+Flux,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{r\+AUf,  }\item[{nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::\+Vec3 $>$ \&}]{U }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a68785352f940db76e3456b12105fa1cd}\label{namespaceNeoFOAM_a68785352f940db76e3456b12105fa1cd} 
-\index{NeoFOAM@{NeoFOAM}!upwindAlphaFlux@{upwindAlphaFlux}}
-\index{upwindAlphaFlux@{upwindAlphaFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{upwindAlphaFlux()}{upwindAlphaFlux()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
-{\footnotesize\ttfamily nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ Neo\+FOAM\+::upwind\+Alpha\+Flux (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a2f08e5c629e0e0fad02fb3e326533607}\label{namespaceNeoFOAM_a2f08e5c629e0e0fad02fb3e326533607} 
-\index{NeoFOAM@{NeoFOAM}!upwindAlphaFlux@{upwindAlphaFlux}}
-\index{upwindAlphaFlux@{upwindAlphaFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{upwindAlphaFlux()}{upwindAlphaFlux()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::upwind\+Alpha\+Flux (\begin{DoxyParamCaption}\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{flux }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_a3304bf9456fd4dcacc8d9f6a1852d8ad}\label{namespaceNeoFOAM_a3304bf9456fd4dcacc8d9f6a1852d8ad} 
-\index{NeoFOAM@{NeoFOAM}!vanLeerAlphaFlux@{vanLeerAlphaFlux}}
-\index{vanLeerAlphaFlux@{vanLeerAlphaFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{vanLeerAlphaFlux()}{vanLeerAlphaFlux()}\hspace{0.1cm}{\footnotesize\ttfamily [1/2]}}
-{\footnotesize\ttfamily nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ Neo\+FOAM\+::van\+Leer\+Alpha\+Flux (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi }\end{DoxyParamCaption})}
-
-\Hypertarget{namespaceNeoFOAM_aa7f6842491bb6b2f0208f835eea2a193}\label{namespaceNeoFOAM_aa7f6842491bb6b2f0208f835eea2a193} 
-\index{NeoFOAM@{NeoFOAM}!vanLeerAlphaFlux@{vanLeerAlphaFlux}}
-\index{vanLeerAlphaFlux@{vanLeerAlphaFlux}!NeoFOAM@{NeoFOAM}}
-\doxysubsubsection{\texorpdfstring{vanLeerAlphaFlux()}{vanLeerAlphaFlux()}\hspace{0.1cm}{\footnotesize\ttfamily [2/2]}}
-{\footnotesize\ttfamily void Neo\+FOAM\+::van\+Leer\+Alpha\+Flux (\begin{DoxyParamCaption}\item[{\mbox{\hyperlink{structNeoFOAM_1_1RunTime}{Run\+Time}} \&}]{rt,  }\item[{const nnfvcc\+::\+Volume\+Field$<$ Neo\+N\+::scalar $>$ \&}]{alpha,  }\item[{const nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{phi,  }\item[{nnfvcc\+::\+Surface\+Field$<$ Neo\+N\+::scalar $>$ \&}]{flux }\end{DoxyParamCaption})}
 
 \Hypertarget{namespaceNeoFOAM_a83dd7a8c4cb9a0c13d825e8ca93d8587}\label{namespaceNeoFOAM_a83dd7a8c4cb9a0c13d825e8ca93d8587} 
 \index{NeoFOAM@{NeoFOAM}!write@{write}}

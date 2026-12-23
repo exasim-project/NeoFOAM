@@ -230,7 +230,6 @@
 <li class="toctree-l1"><a class="reference internal" href="cli.html">The <code class="docutils literal notranslate"><span class="pre">neofoam</span></code> command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="preprocessing.html">Pre-processing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="postprocessing.html">In-situ post-processing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="sweeps.html">Parameter sweeps</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="index.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="api/neofoam.html">neofoam</a><input aria-label="Toggle navigation of neofoam" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3 has-children"><a class="reference internal" href="api/neofoam.algorithms.html">neofoam.algorithms</a><input aria-label="Toggle navigation of neofoam.algorithms" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -572,7 +571,6 @@
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.check_mesh.html">neofoam.tools.check_mesh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.registry.html">neofoam.tools.registry</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.run.html">neofoam.tools.run</a></li>
-<li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.set_alpha_field.html">neofoam.tools.set_alpha_field</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.set_fields.html">neofoam.tools.set_fields</a></li>
 <li class="toctree-l4"><a class="reference internal" href="api/neofoam.tools.snappy_hex_mesh.html">neofoam.tools.snappy_hex_mesh</a></li>
 </ul>
@@ -714,8 +712,7 @@ fallback handle.</p>
 pybFoam’s <code class="docutils literal notranslate"><span class="pre">singlePhaseTransportModel</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">tools/</span></code></dt><dd><p>Solver-agnostic preprocessing tools (<code class="docutils literal notranslate"><span class="pre">blockMesh</span></code>, <code class="docutils literal notranslate"><span class="pre">snappyHexMesh</span></code>,
-<code class="docutils literal notranslate"><span class="pre">checkMesh</span></code>, <code class="docutils literal notranslate"><span class="pre">setFields</span></code>, <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code>), their registry, and the
-<code class="docutils literal notranslate"><span class="pre">system/preprocess.yaml</span></code> runner behind
+<code class="docutils literal notranslate"><span class="pre">checkMesh</span></code>), their registry, and the <code class="docutils literal notranslate"><span class="pre">system/preprocess.yaml</span></code> runner behind
 <code class="docutils literal notranslate"><span class="pre">neofoam</span> <span class="pre">preprocess</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">telemetry/</span></code></dt><dd><p>Opt-in OpenTelemetry performance tracing (<code class="docutils literal notranslate"><span class="pre">telemetry</span></code> extra) and the trace
@@ -752,10 +749,7 @@ tool writes the values into the case’s <code class="docutils literal notransla
 regions are the post-processing selectors, imported from <code class="docutils literal notranslate"><span class="pre">postprocess/</span></code>.
 The two front doors (<code class="docutils literal notranslate"><span class="pre">config.py</span></code>, <code class="docutils literal notranslate"><span class="pre">script.py</span></code>) are pure numpy;
 <code class="docutils literal notranslate"><span class="pre">apply.py</span></code> is the one module that touches pybFoam, which is what makes the
-tool pybFoam-only. The <code class="docutils literal notranslate"><span class="pre">setAlphaField</span></code> tool runs a case’s
-<code class="docutils literal notranslate"><span class="pre">system/setAlphaField.py</span></code>, whose <code class="docutils literal notranslate"><span class="pre">iso_volume_fractions</span></code> (also in <code class="docutils literal notranslate"><span class="pre">apply.py</span></code>)
-cuts cells and boundary faces at an iso-surface through OpenFOAM’s
-<code class="docutils literal notranslate"><span class="pre">cutCellIso</span></code> and <code class="docutils literal notranslate"><span class="pre">cutFaceIso</span></code>. See <a class="reference internal" href="preprocessing.html"><span class="doc">Pre-processing</span></a>.</p>
+tool pybFoam-only. See <a class="reference internal" href="preprocessing.html"><span class="doc">Pre-processing</span></a>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">tooling/</span></code></dt><dd><p>The “above the library” layer: the stdlib-only <code class="docutils literal notranslate"><span class="pre">Workspace</span></code> path sandbox and
 other frontend/trust-boundary concerns.</p>
