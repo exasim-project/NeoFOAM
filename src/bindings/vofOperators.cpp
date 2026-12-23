@@ -191,7 +191,9 @@ void registerVofOperators(nb::module_& m)
         "Bounded explicit MULES solve (MULES::explicitSolve; rho=1, Sp=Su=0, static mesh). "
         "alpha is the current corrector's field (upwind flux, local extrema), alpha_old the "
         "field at the start of the time step (psi.oldTime(): bounds and update; may be alpha "
-        "itself). Limits alpha_phi in place and advances alpha conservatively."
+        "itself). Limits alpha_phi in place and advances alpha conservatively. Boundary values of "
+        "alpha are not corrected; call alpha.correct_boundary_conditions(phi), with the "
+        "volumetric flux, before and afterwards."
     );
 
     m.def(

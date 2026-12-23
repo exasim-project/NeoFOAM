@@ -23,7 +23,9 @@ different subset (TEST_STYLE rule 10):
 * ``CrankNicolson_3_outer_correctors`` — the same with ``nOuterCorrectors 3``.
   From the second outer corrector ``phi`` is the end-of-step estimate while its
   old time is the start-of-step value, so ``phiCN`` genuinely differs from
-  ``phi`` and the transport itself is off-centred.
+  ``phi`` and the transport itself is off-centred. ``_explicit`` is the same with
+  ``MULESCorr no``, whose ``MULES::explicitSolve`` advects with ``phiCN`` instead of the
+  implicit predictor.
 * ``alpha_Euler_momentum_CrankNicolson`` — ``ddt(alpha) Euler`` under a
   ``CrankNicolson`` default. ocCoeff is 0 but ``ddt(rho,U)`` is not Euler, so
   native takes its *second* ``rhoPhi`` expression with the conversion switched
@@ -52,17 +54,23 @@ from neofoam.tooling.casebuild import patch
 from ..incompressibleFluid.comparison_helpers import assert_fields_match
 from .dam_break import DAM_BREAK, LIMITS
 
-PimpleControls = Mapping[str, Union[bool, float]]
+SolutionEntries = Mapping[str, Union[bool, float]]
 DdtSchemes = Mapping[str, str]
 
 _CRANK_NICOLSON: DdtSchemes = {"default": "CrankNicolson 0.5"}
+_THREE_OUTER: SolutionEntries = {"PIMPLE.nOuterCorrectors": 3.0}
+_EXPLICIT: SolutionEntries = {'solvers."alpha.water.*".MULESCorr': False}
 
 SCHEMES = [
-    pytest.param(({}, {"nOuterCorrectors": 3.0}), id="Euler_3_outer_correctors"),
+    pytest.param(({}, _THREE_OUTER), id="Euler_3_outer_correctors"),
     pytest.param((_CRANK_NICOLSON, {}), id="CrankNicolson"),
     pytest.param(
-        (_CRANK_NICOLSON, {"nOuterCorrectors": 3.0}),
+        (_CRANK_NICOLSON, _THREE_OUTER),
         id="CrankNicolson_3_outer_correctors",
+    ),
+    pytest.param(
+        (_CRANK_NICOLSON, {**_THREE_OUTER, **_EXPLICIT}),
+        id="CrankNicolson_3_outer_correctors_explicit",
     ),
     pytest.param(
         ({**_CRANK_NICOLSON, "ddt(alpha)": "Euler"}, {}),
@@ -76,7 +84,7 @@ class SchemeRun:
     """One ddt configuration, run to ``endTime`` by both solvers."""
 
     ddt_schemes: DdtSchemes
-    pimple_controls: PimpleControls
+    solution_entries: SolutionEntries
     python: Run
     native: Run
 
@@ -86,22 +94,20 @@ def scheme_run(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 ) -> SchemeRun:
     """Run one ddt configuration with both solvers, once."""
-    ddt_schemes, pimple_controls = request.param
+    ddt_schemes, solution_entries = request.param
     pipeline = (
         DAM_BREAK
         | patch(
             "system/fvSchemes", {f"ddtSchemes.{key}": value for key, value in ddt_schemes.items()}
         )
-        | patch(
-            "system/fvSolution", {f"PIMPLE.{key}": value for key, value in pimple_controls.items()}
-        )
+        | patch("system/fvSolution", solution_entries)
     )
     root = tmp_path_factory.mktemp("crankNicolsonDdt")
     case = pipeline.build_at(root / "python")
     native = pipeline.build_at(root / "openfoam")
     return SchemeRun(
         ddt_schemes,
-        pimple_controls,
+        solution_entries,
         run(case, solve_vof_case),
         run(native, solver("interFoam")),
     )
@@ -114,5 +120,5 @@ def test_alpha_ddt_scheme_matches_native_interFoam(scheme_run: SchemeRun) -> Non
         scheme_run.native.case.path,
         LIMITS,
         context=f"ddtSchemes {dict(scheme_run.ddt_schemes)}, "
-        f"PIMPLE {dict(scheme_run.pimple_controls)}",
+        f"fvSolution {dict(scheme_run.solution_entries)}",
     )

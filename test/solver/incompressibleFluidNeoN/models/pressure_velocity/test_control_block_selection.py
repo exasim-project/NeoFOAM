@@ -43,8 +43,8 @@ import pytest
 from _cases.cpp import CASES
 from _helpers import run
 
+from neofoam.neon_runtime import ensure_neon_initialized
 from neofoam.solver.incompressibleFluidNeoN import incompressibleFluidNeoN
-from neofoam.solver.neon_runtime import ensure_neon_initialized
 from neofoam.tooling.casebuild import block_mesh, patch
 
 #: The laminar lid-driven cavity every case here starts from — it ships ``PIMPLE``.

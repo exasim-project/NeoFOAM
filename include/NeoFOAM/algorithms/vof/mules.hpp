@@ -31,7 +31,9 @@ struct MulesControls
  * @detail @p alpha, the current corrector's field, gives the upwind flux and the local extrema;
  * @p alphaOld, alpha at the start of the time step, is what the step advances from. It may be
  * @p alpha itself. @p alphaPhi holds the high-order flux on entry and the limited flux on exit.
- * The boundary values of @p alpha are corrected with the volumetric flux @p phi on entry and exit.
+ *
+ * Unlike in OpenFOAM, the caller corrects the boundary values of @p alpha before and afterwards: an
+ * inletOutlet patch needs the volumetric flux, which @p phi, interFoam's phiCN, need not be.
  *
  * @code
  * NeoFOAM::mulesExplicitSolve(alpha, alphaOld, phi, alphaPhi, {deltaT});

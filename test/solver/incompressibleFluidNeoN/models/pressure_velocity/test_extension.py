@@ -29,12 +29,12 @@ import neon._neon as nn
 
 from neofoam.framework.context import Context
 from neofoam.framework.model import Extension
+from neofoam.neon_runtime import ensure_neon_initialized
 from neofoam.solver.incompressibleFluidNeoN.models.pressure_velocity.extension import (
     momentum_extension,
     pressure_extension,
     zero_expression,
 )
-from neofoam.solver.neon_runtime import ensure_neon_initialized
 
 
 def single_cell_fields() -> tuple[Any, Any]:

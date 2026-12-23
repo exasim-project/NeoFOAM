@@ -10,7 +10,7 @@ import pytest
 def _neon_runtime() -> None:
     """Bring up NeoN/Kokkos once; since Kokkos 5.1 a NeoN vector aborts without it."""
     try:
-        from neofoam.solver.neon_runtime import ensure_neon_initialized  # noqa: PLC0415
+        from neofoam.neon_runtime import ensure_neon_initialized  # noqa: PLC0415
     except ImportError:  # NeoN bindings not built: those tests skip themselves
         return
     ensure_neon_initialized(["pytest"])

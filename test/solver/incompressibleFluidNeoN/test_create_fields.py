@@ -6,7 +6,7 @@
 ``create_fields`` used to call ``create_adapter_run_time`` with no executor at
 all, so every run silently took the binding's ``Serial`` default and there was no
 way to ask for another one. The executor now comes from the ``executor`` entry of
-``system/controlDict`` (:func:`neofoam.solver.neon_runtime.requested_executor`),
+``system/controlDict`` (:func:`neofoam.neon_runtime.requested_executor`),
 the same entry the C++ solvers read.
 
 An unknown name must reach NeoFOAM's C++ executor factory and fail with the
@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 from _helpers import run
 
+from neofoam.neon_runtime import ensure_neon_initialized
 from neofoam.solver.incompressibleFluidNeoN.create_fields import create_init
-from neofoam.solver.neon_runtime import ensure_neon_initialized
 from neofoam.tooling.casebuild import block_mesh, patch
 from solver.incompressibleFluidNeoN._regex_case import regex_solver_keys_case
 

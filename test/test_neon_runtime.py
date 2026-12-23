@@ -4,7 +4,7 @@
 """Process-wide NeoN/Kokkos initialization: executor selection and teardown.
 
 ``requested_executor`` and the report wording are a config read
-(:class:`~neofoam.solver.neon_runtime.NeoNControlConfig`) and string formatting,
+(:class:`~neofoam.neon_runtime.NeoNControlConfig`) and string formatting,
 tested in-process — so the wording holds on a host-only build too, where the
 subprocess test below has nothing to provoke and skips. Both report tests run
 in the ``setup_pimple`` case, because the report names the executor and
@@ -48,8 +48,8 @@ import neon._neon as nn
 import pytest
 from _cases.cpp import CASES
 
-from neofoam.solver import neon_runtime
-from neofoam.solver.neon_runtime import (
+from neofoam import neon_runtime
+from neofoam.neon_runtime import (
     _gpu_init_report,
     ensure_neon_initialized,
     requested_executor,
@@ -67,7 +67,7 @@ _FORCED_GPU_INIT_FAILURE = """
 import os
 import sys
 
-from neofoam.solver.neon_runtime import ensure_neon_initialized
+from neofoam.neon_runtime import ensure_neon_initialized
 
 try:
     ensure_neon_initialized(["forced-gpu-init-failure"])
@@ -88,7 +88,7 @@ os._exit(0)
 # precise condition that aborted the process before the finalize ordering fix.
 _PINNED_BY_TRACEBACK = """
 import sys
-from neofoam.solver.neon_runtime import ensure_neon_initialized
+from neofoam.neon_runtime import ensure_neon_initialized
 import neon._neon as nn
 
 ensure_neon_initialized(["regression"])
