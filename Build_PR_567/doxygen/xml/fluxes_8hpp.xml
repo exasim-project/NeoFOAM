@@ -39,9 +39,9 @@
 <codeline lineno="11"><highlight class="normal"></highlight></codeline>
 <codeline lineno="12"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespaceNeoN_1_1finiteVolume_1_1cellCentred" kindref="compound">nnfvcc</ref><sp/>=<sp/><ref refid="namespaceNeoN_1_1finiteVolume_1_1cellCentred" kindref="compound">NeoN::finiteVolume::cellCentred</ref>;</highlight></codeline>
 <codeline lineno="13"><highlight class="normal"></highlight></codeline>
-<codeline lineno="14"><highlight class="normal"></highlight><highlight class="comment">//<sp/>The<sp/>interface<sp/>compression<sp/>flux<sp/>of<sp/>interFoam&apos;s<sp/>alphaEqn.H.<sp/>The<sp/>functions<sp/>overwrite<sp/>an<sp/>existing</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="15"><highlight class="normal"></highlight><highlight class="comment">//<sp/>field<sp/>(internal<sp/>and<sp/>boundary<sp/>values),<sp/>so<sp/>a<sp/>time<sp/>loop<sp/>reuses<sp/>its<sp/>buffers.<sp/>All<sp/>of<sp/>them<sp/>throw<sp/>on<sp/>a</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="16"><highlight class="normal"></highlight><highlight class="comment">//<sp/>mesh<sp/>with<sp/>processor<sp/>patches.</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="14"><highlight class="normal"></highlight><highlight class="comment">//<sp/>The<sp/>interface<sp/>compression<sp/>flux<sp/>of<sp/>interFoam&apos;s<sp/>alphaEqn.H.<sp/>All<sp/>functions<sp/>except<sp/>interfaceCurvature</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="15"><highlight class="normal"></highlight><highlight class="comment">//<sp/>overwrite<sp/>an<sp/>existing<sp/>field<sp/>(internal<sp/>and<sp/>boundary<sp/>values),<sp/>so<sp/>a<sp/>time<sp/>loop<sp/>reuses<sp/>its<sp/>buffers.</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="16"><highlight class="normal"></highlight><highlight class="comment">//<sp/>All<sp/>of<sp/>them<sp/>throw<sp/>on<sp/>a<sp/>mesh<sp/>with<sp/>processor<sp/>patches.</highlight><highlight class="normal"></highlight></codeline>
 <codeline lineno="17"><highlight class="normal"></highlight></codeline>
 <codeline lineno="18"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Interface<sp/>unit-normal<sp/>flux<sp/>of<sp/>interfaceProperties::calculateK,<sp/>without<sp/>contact<sp/>angle.</highlight></codeline>
 <codeline lineno="19"><highlight class="comment"><sp/>*</highlight></codeline>
@@ -57,45 +57,41 @@
 <codeline lineno="29"><highlight class="normal"></highlight></codeline>
 <codeline lineno="30"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>Interface<sp/>curvature<sp/>K<sp/>=<sp/>-fvc::div(nHatf);<sp/>boundary<sp/>faces<sp/>take<sp/>their<sp/>cell&apos;s<sp/>value.</highlight></codeline>
 <codeline lineno="31"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="32"><highlight class="comment"><sp/>*<sp/>@throws<sp/>std::invalid_argument<sp/>if<sp/>nHatf<sp/>and<sp/>K<sp/>do<sp/>not<sp/>share<sp/>one<sp/>mesh</highlight></codeline>
-<codeline lineno="33"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="34"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="35"><highlight class="comment"><sp/>*<sp/>NeoFOAM::computeNHatf(alpha1,<sp/>nHatf);</highlight></codeline>
-<codeline lineno="36"><highlight class="comment"><sp/>*<sp/>NeoFOAM::interfaceCurvature(nHatf,<sp/>K);</highlight></codeline>
-<codeline lineno="37"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="38"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="39" refid="namespaceNeoFOAM_1aa78beeb0cbc23fbbbf4e215e89a0f0db" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1aa78beeb0cbc23fbbbf4e215e89a0f0db" kindref="member">interfaceCurvature</ref>(</highlight></codeline>
-<codeline lineno="40"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>nHatf,</highlight></codeline>
-<codeline lineno="41"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>K</highlight></codeline>
-<codeline lineno="42"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="43"><highlight class="normal"></highlight></codeline>
-<codeline lineno="44"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>alphaEqn.H&apos;s<sp/>compression<sp/>velocity<sp/>phic<sp/>=<sp/>cAlpha*|phi/magSf|,<sp/>zero<sp/>on<sp/>boundary<sp/>faces.<sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="45" refid="namespaceNeoFOAM_1a1f3180f341ece363e1c4b62d93273929" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1f3180f341ece363e1c4b62d93273929" kindref="member">interfaceCompressionVelocity</ref>(</highlight></codeline>
-<codeline lineno="46"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
-<codeline lineno="47"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>cAlpha,</highlight></codeline>
-<codeline lineno="48"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phic</highlight></codeline>
-<codeline lineno="49"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="50"><highlight class="normal"></highlight></codeline>
-<codeline lineno="51"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>alphaPhi<sp/>+=<sp/>fvc::flux(-fvc::flux(-phir,<sp/>1<sp/>-<sp/>alpha1,<sp/>linear),<sp/>alpha1,<sp/>linear)<sp/>with</highlight></codeline>
-<codeline lineno="52"><highlight class="comment"><sp/>*<sp/>phir<sp/>=<sp/>phic*nHatf.</highlight></codeline>
-<codeline lineno="53"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="54"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Added<sp/>to<sp/>fvc::flux(phi,<sp/>alpha1,<sp/>&quot;Gauss<sp/>vanLeer&quot;)<sp/>it<sp/>gives<sp/>interFoam&apos;s<sp/>alphaPhiUn<sp/>(linear</highlight></codeline>
-<codeline lineno="55"><highlight class="comment"><sp/>*<sp/>alpharScheme,<sp/>icAlpha<sp/>==<sp/>scAlpha<sp/>==<sp/>0).</highlight></codeline>
-<codeline lineno="56"><highlight class="comment"><sp/>*</highlight></codeline>
-<codeline lineno="57"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
-<codeline lineno="58"><highlight class="comment"><sp/>*<sp/>NeoFOAM::interfaceCompressionVelocity(phi,<sp/>cAlpha,<sp/>phic);</highlight></codeline>
-<codeline lineno="59"><highlight class="comment"><sp/>*<sp/>NeoFOAM::computeNHatf(alpha1,<sp/>nHatf);</highlight></codeline>
-<codeline lineno="60"><highlight class="comment"><sp/>*<sp/>NeoFOAM::addInterfaceCompressionFlux(alpha1,<sp/>phic,<sp/>nHatf,<sp/>alphaPhiUn);</highlight></codeline>
-<codeline lineno="61"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
-<codeline lineno="62"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
-<codeline lineno="63" refid="namespaceNeoFOAM_1a7988fe29fab0b69b9d456bbfec764e89" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a7988fe29fab0b69b9d456bbfec764e89" kindref="member">addInterfaceCompressionFlux</ref>(</highlight></codeline>
-<codeline lineno="64"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha1,</highlight></codeline>
-<codeline lineno="65"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phic,</highlight></codeline>
-<codeline lineno="66"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>nHatf,</highlight></codeline>
-<codeline lineno="67"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>alphaPhi</highlight></codeline>
-<codeline lineno="68"><highlight class="normal">);</highlight></codeline>
-<codeline lineno="69"><highlight class="normal"></highlight></codeline>
-<codeline lineno="70"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="32"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
+<codeline lineno="33"><highlight class="comment"><sp/>*<sp/>NeoFOAM::computeNHatf(alpha1,<sp/>nHatf);</highlight></codeline>
+<codeline lineno="34"><highlight class="comment"><sp/>*<sp/>const<sp/>auto<sp/>K<sp/>=<sp/>NeoFOAM::interfaceCurvature(nHatf);</highlight></codeline>
+<codeline lineno="35"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
+<codeline lineno="36"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="37" refid="namespaceNeoFOAM_1a89cf813c86532861d43c81a09cf1a344" refkind="member"><highlight class="normal">nnfvcc::VolumeField&lt;NeoN::scalar&gt;<sp/><ref refid="namespaceNeoFOAM_1a89cf813c86532861d43c81a09cf1a344" kindref="member">interfaceCurvature</ref>(</highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>nHatf</highlight></codeline>
+<codeline lineno="38"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="39"><highlight class="normal"></highlight></codeline>
+<codeline lineno="40"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>alphaEqn.H&apos;s<sp/>compression<sp/>velocity<sp/>phic<sp/>=<sp/>cAlpha*|phi/magSf|,<sp/>zero<sp/>on<sp/>boundary<sp/>faces.<sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="41" refid="namespaceNeoFOAM_1a1f3180f341ece363e1c4b62d93273929" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a1f3180f341ece363e1c4b62d93273929" kindref="member">interfaceCompressionVelocity</ref>(</highlight></codeline>
+<codeline lineno="42"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phi,</highlight></codeline>
+<codeline lineno="43"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>cAlpha,</highlight></codeline>
+<codeline lineno="44"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phic</highlight></codeline>
+<codeline lineno="45"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="46"><highlight class="normal"></highlight></codeline>
+<codeline lineno="47"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>alphaPhi<sp/>+=<sp/>fvc::flux(-fvc::flux(-phir,<sp/>1<sp/>-<sp/>alpha1,<sp/>linear),<sp/>alpha1,<sp/>linear)<sp/>with</highlight></codeline>
+<codeline lineno="48"><highlight class="comment"><sp/>*<sp/>phir<sp/>=<sp/>phic*nHatf.</highlight></codeline>
+<codeline lineno="49"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="50"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Added<sp/>to<sp/>fvc::flux(phi,<sp/>alpha1,<sp/>&quot;Gauss<sp/>vanLeer&quot;)<sp/>it<sp/>gives<sp/>interFoam&apos;s<sp/>alphaPhiUn<sp/>(linear</highlight></codeline>
+<codeline lineno="51"><highlight class="comment"><sp/>*<sp/>alpharScheme,<sp/>icAlpha<sp/>==<sp/>scAlpha<sp/>==<sp/>0).</highlight></codeline>
+<codeline lineno="52"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="53"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
+<codeline lineno="54"><highlight class="comment"><sp/>*<sp/>NeoFOAM::interfaceCompressionVelocity(phi,<sp/>cAlpha,<sp/>phic);</highlight></codeline>
+<codeline lineno="55"><highlight class="comment"><sp/>*<sp/>NeoFOAM::computeNHatf(alpha1,<sp/>nHatf);</highlight></codeline>
+<codeline lineno="56"><highlight class="comment"><sp/>*<sp/>NeoFOAM::addInterfaceCompressionFlux(alpha1,<sp/>phic,<sp/>nHatf,<sp/>alphaPhiUn);</highlight></codeline>
+<codeline lineno="57"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
+<codeline lineno="58"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="59" refid="namespaceNeoFOAM_1a7988fe29fab0b69b9d456bbfec764e89" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1a7988fe29fab0b69b9d456bbfec764e89" kindref="member">addInterfaceCompressionFlux</ref>(</highlight></codeline>
+<codeline lineno="60"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::VolumeField&lt;NeoN::scalar&gt;&amp;<sp/>alpha1,</highlight></codeline>
+<codeline lineno="61"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>phic,</highlight></codeline>
+<codeline lineno="62"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>nHatf,</highlight></codeline>
+<codeline lineno="63"><highlight class="normal"><sp/><sp/><sp/><sp/>nnfvcc::SurfaceField&lt;NeoN::scalar&gt;&amp;<sp/>alphaPhi</highlight></codeline>
+<codeline lineno="64"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="65"><highlight class="normal"></highlight></codeline>
+<codeline lineno="66"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
     </programlisting>
     <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/fluxes.hpp"/>
   </compounddef>

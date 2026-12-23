@@ -24,27 +24,27 @@
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00020}00020\ \textcolor{comment}{//\ OpenFOAM\ nutUSpaldingWallFunction\ defaults\ (maxIter=10,\ tolerance=0.01).\ The}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00021}00021\ \textcolor{comment}{//\ Newton\ loop\ must\ stop\ at\ the\ same\ err\ threshold\ as\ upstream,\ otherwise\ the}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00022}00022\ \textcolor{comment}{//\ wall\ nut\ converges\ to\ a\ slightly\ different\ uTau\ and\ the\ momentum\ solve\ drifts.}}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00023}00023\ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ TOLERANCE\ =\ 0.01;}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00024}00024\ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ KAPPA\ =\ 0.41;}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00025}00025\ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ eCoeff\ =\ 9.8;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00023}00023\ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ TOLERANCE\ =\ 0.01;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00024}00024\ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ KAPPA\ =\ 0.41;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00025}00025\ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ eCoeff\ =\ 9.8;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00026}00026\ }
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00027}00027\ \textcolor{comment}{//\ tolerance\ mirrors\ OpenFOAM's\ dict-\/configurable\ tolerance\_\ (default\ 0.01):\ the}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00028}00028\ \textcolor{comment}{//\ Newton\ loop\ stops\ on\ the\ relative\ uTau\ update,\ not\ on\ full\ convergence.}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00029}00029\ KOKKOS\_INLINE\_FUNCTION}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00030}\mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail_a6eda4a8f1d5150b72f10f0cc3a2ce3ff}{00030}}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail_a6eda4a8f1d5150b72f10f0cc3a2ce3ff}{computeUTau}}(}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00031}00031\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magGradU,}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magUp,}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00033}00033\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ y,}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00034}00034\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nuw,}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nutw,}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00036}00036\ \ \ \ \ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\&\ err,}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00030}\mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail_a6eda4a8f1d5150b72f10f0cc3a2ce3ff}{00030}}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail_a6eda4a8f1d5150b72f10f0cc3a2ce3ff}{computeUTau}}(}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00031}00031\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magGradU,}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magUp,}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00033}00033\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ y,}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00034}00034\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nuw,}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nutw,}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00036}00036\ \ \ \ \ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\&\ err,}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00037}00037\ \ \ \ \ \textcolor{keyword}{const}\ \textcolor{keywordtype}{int}\ maxIter,}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00038}00038\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ tolerance}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00038}00038\ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ tolerance}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00039}00039\ )}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00040}00040\ \{}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00041}00041\ \ \ \ \ err\ =\ 0.0;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00042}00042\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00043}00043\ \ \ \ \ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ ut\ =\ Kokkos::sqrt((nutw\ +\ nuw)\ *\ magGradU);}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00043}00043\ \ \ \ \ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ ut\ =\ Kokkos::sqrt((nutw\ +\ nuw)\ *\ magGradU);}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00044}00044\ \ \ \ \ \textcolor{keywordflow}{if}\ (ut\ <=\ ROOTVSMALL)}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00045}00045\ \ \ \ \ \{}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 0.0;}
@@ -53,15 +53,15 @@
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00049}00049\ \ \ \ \ \textcolor{keywordtype}{int}\ iter\ =\ 0;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00050}00050\ \ \ \ \ \textcolor{keywordflow}{do}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00051}00051\ \ \ \ \ \{}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ kUu\ =\ Kokkos::min(KAPPA\ *\ magUp\ /\ ut,\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}(50));}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ fkUu\ =\ Kokkos::exp(kUu)\ -\/\ 1.0\ -\/\ kUu\ *\ (1.0\ +\ 0.5\ *\ kUu);}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ kUu\ =\ Kokkos::min(KAPPA\ *\ magUp\ /\ ut,\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}(50));}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ fkUu\ =\ Kokkos::exp(kUu)\ -\/\ 1.0\ -\/\ kUu\ *\ (1.0\ +\ 0.5\ *\ kUu);}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00054}00054\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00055}00055\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ f\ =}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00055}00055\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ f\ =}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ -\/ut\ *\ y\ /\ nuw\ +\ magUp\ /\ ut\ +\ (1.0\ /\ eCoeff)\ *\ (fkUu\ -\/\ (1.0\ /\ 6.0)\ *\ kUu\ *\ kUu\ *\ kUu);}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00057}00057\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00058}00058\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ df\ =\ y\ /\ nuw\ +\ magUp\ /\ (ut\ *\ ut)\ +\ (1.0\ /\ eCoeff)\ *\ kUu\ *\ fkUu\ /\ ut;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00058}00058\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ df\ =\ y\ /\ nuw\ +\ magUp\ /\ (ut\ *\ ut)\ +\ (1.0\ /\ eCoeff)\ *\ kUu\ *\ fkUu\ /\ ut;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00059}00059\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ uTauNew\ =\ ut\ +\ f\ /\ df;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ uTauNew\ =\ ut\ +\ f\ /\ df;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00061}00061\ \ \ \ \ \ \ \ \ err\ =\ NeoN::mag((ut\ -\/\ uTauNew)\ /\ ut);}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00062}00062\ \ \ \ \ \ \ \ \ ut\ =\ uTauNew;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00063}00063\ \ \ \ \ \}}
@@ -98,27 +98,27 @@
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00094}00094\ \ \ \ \ \ \ \ \ NEON\_LAMBDA(\textcolor{keyword}{const}\ localIdx\ i)\ \{}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ localIdx\ owner\ =\ faceCells[i];}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00096}00096\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}}\ uInt\ =\ uInternal[owner];}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}}\ uWall\ =\ uBoundary[i];}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}}\ diff\ =\ uInt\ -\/\ uWall;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}}\ uInt\ =\ uInternal[owner];}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}}\ uWall\ =\ uBoundary[i];}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_ae261b7f2859c508a432e8a334ad179d2}{Vec3}}\ diff\ =\ uInt\ -\/\ uWall;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00100}00100\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magUp\ =\ NeoN::mag(diff);}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magGradU\ =\ NeoN::mag(diff\ *\ deltaCoeffs[i]);}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ y\ =\ delta[i];}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nuw\ =\ nuBoundary[i];}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magUp\ =\ NeoN::mag(diff);}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ magGradU\ =\ NeoN::mag(diff\ *\ deltaCoeffs[i]);}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ y\ =\ delta[i];}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nuw\ =\ nuBoundary[i];}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00105}00105\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ currentNut\ =\ value[i];}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ currentNut\ =\ value[i];}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00107}00107\ }
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ err\ =\ 0.0;}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ uTau\ =}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ err\ =\ 0.0;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ uTau\ =}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred_1_1volumeBoundary_1_1detail_a6eda4a8f1d5150b72f10f0cc3a2ce3ff}{computeUTau}}(magGradU,\ magUp,\ y,\ nuw,\ currentNut,\ err,\ MAX\_ITER,\ TOLERANCE);}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00111}00111\ }
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ OF\ nutUSpaldingWallFunctionFvPatchScalarField::calcNut:\ at\ the\ default}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00113}00113\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ tolerance\ (0.01)\ the\ restart-\/preservation\ branch\ (kept\ only\ for\ a}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ user-\/overridden\ tolerance)\ is\ skipped,\ so\ nutw\ is\ taken\ straight\ from}}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{//\ the\ freshly-\/solved\ uTau:\ max(0,\ uTau\string^2/magGradU\ -\/\ nuw).}}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nutCandidate\ =\ (uTau\ *\ uTau)\ /\ (magGradU\ +\ ROOTVSMALL)\ -\/\ nuw;}
-\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{pressureVelocityCoupling_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nutw\ =\ nutCandidate\ >\ 0.0\ ?\ nutCandidate\ :\ 0.0;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nutCandidate\ =\ (uTau\ *\ uTau)\ /\ (magGradU\ +\ ROOTVSMALL)\ -\/\ nuw;}
+\DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{buoyancy_8hpp_acc912e7a5a44b028589fda3fd76ba7ea}{scalar}}\ nutw\ =\ nutCandidate\ >\ 0.0\ ?\ nutCandidate\ :\ 0.0;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00118}00118\ }
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ refValue[i]\ =\ nutw;}
 \DoxyCodeLine{\Hypertarget{nutWallFunction_8hpp_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ value[i]\ =\ nutw;}
