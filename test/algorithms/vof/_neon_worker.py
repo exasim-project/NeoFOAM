@@ -18,10 +18,13 @@ from typing import Any
 import neon._neon as nn
 import numpy as np
 import pybFoam as pyf
+from _alpha_eqn import AlphaRun, advance, controls_of
 from _outputs import pack
 from _worker import serve
 
 from neofoam import neofoam_bindings as nfb
+from neofoam.algorithms.mules import AlphaFields
+from neofoam.algorithms.mules.neon import NeoNMulesOps
 
 
 def _with_boundary(field: Any) -> np.ndarray:
@@ -129,6 +132,23 @@ def mules_correct(
     controls = nfb.MulesControls(delta_t)
     nfb.mules_correct(alpha, alpha_phi_un, correction, controls, relax_old=relax_old)
     return pack(alpha=_internal(alpha), flux=_with_boundary(correction))
+
+
+def alpha_eqn(
+    rt: Any, field: str, oc_coeff: float, second_flux: float, delta_t: float, **settings: Any
+) -> np.ndarray:
+    phi = nfb.create_phi(rt, "UTranslation")
+    alpha = _alpha(rt, field, phi)
+    runtime = rt.mesh.time()
+    runtime.setDeltaT(delta_t, False)
+    controls = controls_of(field, settings)
+    ops = NeoNMulesOps(runtime, rt, alpha, phi, controls)
+    run = AlphaRun(
+        runtime, ops, AlphaFields(alpha, phi * 0.0, phi * 0.0), phi, phi * 1.0, second_flux
+    )
+    flux = advance(run, controls, oc_coeff, _with_boundary)
+    walls = np.asarray(alpha.boundary_data_value().copy_to_host())
+    return pack(alpha=_internal(alpha), walls=walls, flux=flux)
 
 
 def transport_properties(rt: Any) -> np.ndarray:

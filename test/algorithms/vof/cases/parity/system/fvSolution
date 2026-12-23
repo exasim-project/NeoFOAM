@@ -14,14 +14,20 @@ FoamFile
 }
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
-// Nothing is solved implicitly. MULES reads its limiter controls from the solver
-// entry of the limited field.
+// MULES reads its limiter controls from the solver entry of the limited field; the linear
+// solver is the MULESCorr predictor's. alpha_eqn takes the other controls per request.
 solvers
 {
     "alpha.*"
     {
         nLimiterIter    3;
         cAlpha          1;
+        nAlphaCorr      1;
+        nAlphaSubCycles 1;
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-12;
+        relTol          0;
     }
 }
 

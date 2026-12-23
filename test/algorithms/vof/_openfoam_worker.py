@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 import pybFoam as pyf
+from _alpha_eqn import AlphaRun, advance, controls_of
 from _outputs import pack
 from _worker import serve
 from pybFoam import (
@@ -25,6 +26,8 @@ from pybFoam import (
     volScalarField,
     volVectorField,
 )
+
+from neofoam.algorithms.mules import AlphaFields, OpenFOAMMulesOps
 
 _VELOCITIES = ("URotation", "UTranslation")
 _SCALAR_FIELDS = (
@@ -182,6 +185,44 @@ def mules_correct(
     after = np.array(alpha.internalField())
     blended = (1.0 - relax_old) * after + relax_old * before if relax_old else after
     return pack(alpha=blended, flux=_with_boundary(case, correction))
+
+
+@dataclass(frozen=True)
+class _Interface:
+    """The mixture's ``cAlpha``/``nHatf`` for *alpha*: the case's mixture has a field of its own."""
+
+    case: _Case
+    alpha: Any
+    c_alpha: float
+
+    def cAlpha(self) -> float:
+        return self.c_alpha
+
+    def nHatf(self) -> Any:
+        return _nhatf_field(self.case, self.alpha)
+
+    def correct(self) -> None:
+        """nHatf is computed from the current alpha."""
+
+
+def alpha_eqn(
+    case: _Case, field: str, oc_coeff: float, second_flux: float, delta_t: float, **settings: Any
+) -> np.ndarray:
+    alpha, phi = _alpha(case, field, "UTranslation"), case.phi
+    case.mesh.setFluxRequired(pyf.Word(field))
+    case.runtime.setDeltaT(delta_t, False)
+    controls = controls_of(field, settings)
+    ops = OpenFOAMMulesOps(alpha, _Interface(case, alpha, controls.cAlpha))
+    fields = AlphaFields(
+        alpha,
+        surfaceScalarField(pyf.Word("alphaPhiUn"), 0.0 * phi),
+        surfaceScalarField(pyf.Word("alphaPhi10"), 0.0 * phi),
+        alpha2=volScalarField(pyf.Word("alpha2"), -alpha + 1.0),
+    )
+    phi0 = surfaceScalarField(pyf.Word("phi0"), 1.0 * phi)
+    run = AlphaRun(case.runtime, ops, fields, phi, phi0, second_flux)
+    flux = advance(run, controls, oc_coeff, lambda faces: _with_boundary(case, faces))
+    return pack(alpha=np.array(alpha.internalField()), walls=np.array(alpha["walls"]), flux=flux)
 
 
 def _rho(case: _Case) -> Any:
