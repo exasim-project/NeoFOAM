@@ -13,7 +13,19 @@ that scaled its vertices (``scale 0.1``) gives ``dims`` as the same products
 (``0.1 * 0.1``), so the points are the same doubles.
 """
 
-from neofoam.tooling.casebuild import SIDES, BoxMesh, Patch, Side, box
+from pathlib import Path
+
+from neofoam.tooling.casebuild import (
+    SIDES,
+    BoxMesh,
+    Patch,
+    Pipeline,
+    Side,
+    block_mesh,
+    box,
+    copy,
+    empty,
+)
 
 #: Laminar 1 x 0.5 x 0.5 duct of 16 x 8 x 8 cells: inlet at x = 0, outlet at x = 1.
 LAMINAR_DUCT = box(
@@ -67,6 +79,24 @@ DDT_CORR_CUBE = box(
 #: Every side of a box in one ``walls`` patch, in the order the committed operator meshes
 #: listed them: the ``patches`` of the operator cubes and the VoF closed rows.
 ONE_WALL = {"walls": Patch("zMin", "zMax", "yMax", "xMin", "xMax", "yMin", type="wall")}
+
+#: The meshes of the operator and VoF parity tests: two unit cubes and a non-orthogonal box.
+PARITY_MESHES = ["cartesian_nx5", "cartesian_nx20", "sheared"]
+
+
+def parity_mesh(name: str, cases_dir: Path) -> Pipeline:
+    """Write and mesh one of :data:`PARITY_MESHES`, all its sides in one ``walls`` patch.
+
+    Any other name is a test area's own mesh, ``<cases_dir>/<name>/blockMeshDict``.
+    """
+    if name.startswith("cartesian_nx"):
+        n = int(name.removeprefix("cartesian_nx"))
+        return empty() | block_mesh(box(n=(n, n, n), dims=(1.0, 1.0, 1.0), patches=ONE_WALL))
+    mesh = cases_dir / name / "blockMeshDict"
+    if name == "sheared":
+        mesh = Path(__file__).parent / "sheared_box" / "system" / "blockMeshDict"
+    return empty() | copy(mesh, "system/blockMeshDict") | block_mesh()
+
 
 #: Unit square of 4 x 4 x 1 cells (centres at 0.125 ... 0.875), ``walls`` and an ``empty``
 #: ``frontAndBack``: the preprocess setFields box and the VoF dam-break box.

@@ -31,6 +31,17 @@ CONTROL: dict[str, object] = {
     "runTimeModifiable": False,
 }
 
+#: The ``controlDict`` of the parity cases, which are never run; with 17 significant digits
+#: the fields round-trip unchanged, so both backends read the same doubles.
+PARITY_CONTROL = CONTROL | {
+    "application": "none",
+    "endTime": 1,
+    "deltaT": 1,
+    "writeInterval": 1,
+    "writePrecision": 17,
+    "timePrecision": 16,
+}
+
 
 def run_for(end_time: float, every: Optional[float] = None, **more: object) -> Pipeline:
     """Run the case to *end_time*, writing every *every* seconds (only at the end without it).
