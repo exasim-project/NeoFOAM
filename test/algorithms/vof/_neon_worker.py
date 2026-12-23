@@ -114,6 +114,7 @@ def mules_explicit(
         for _ in range(n_corr):
             alpha_phi = _alpha_phi_un(alpha, phi, 1.0)
             nfb.mules_explicit_solve(alpha, alpha_old, phi, alpha_phi, controls)
+            alpha.correct_boundary_conditions(phi)
     walls = np.asarray(alpha.boundary_data_value().copy_to_host())
     return pack(alpha=_internal(alpha), walls=walls, flux=_with_boundary(alpha_phi))
 

@@ -6,7 +6,6 @@
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
-#include "NeoN/finiteVolume/cellCentred/boundary/boundaryContext.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/upwind.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
 
@@ -46,16 +45,6 @@ struct InOut
         , out(mesh.exec(), mesh.nCells())
     {}
 };
-
-void correctBoundaryConditions(
-    fvcc::VolumeField<scalar>& alpha,
-    const fvcc::SurfaceField<scalar>& phi
-)
-{
-    fvcc::BoundaryContext ctx;
-    ctx.insert("phi", phi);
-    alpha.correctBoundaryConditions(ctx);
-}
 
 // fvc::flux(phi, alpha, "Gauss upwind"), MULES' bounded donor flux.
 void upwindFlux(
@@ -320,7 +309,6 @@ void mulesExplicitSolve(
 )
 {
     requireNoProcessorFaces(alpha.mesh(), "mulesExplicitSolve");
-    correctBoundaryConditions(alpha, phi);
 
     // MULES' phiBD: the upwind flux, but alphaPhi itself on the (non-coupled) patches, whose
     // correction is therefore zero.
@@ -341,7 +329,6 @@ void mulesExplicitSolve(
     linearCombination(1.0, phiBD, 1.0, alphaPhi, alphaPhi);
 
     advance(alphaOld.internalVector(), alphaPhi, controls.deltaT, alpha.internalVector());
-    correctBoundaryConditions(alpha, phi);
 }
 
 void mulesCorrect(
