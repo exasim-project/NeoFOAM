@@ -175,6 +175,38 @@ void registerFieldFactories(nb::module_& m)
     );
 
     m.def(
+        "read_scalar_surface_field",
+        [](nf::RunTime& rt, const std::string& name) -> fvcc::SurfaceField<NeoN::scalar>&
+        {
+            Foam::surfaceScalarField ofField(
+                Foam::IOobject(
+                    name,
+                    rt.mesh.time().timeName(),
+                    rt.mesh,
+                    Foam::IOobject::MUST_READ,
+                    Foam::IOobject::NO_WRITE,
+                    Foam::IOobject::NO_REGISTER
+                ),
+                rt.mesh
+            );
+            fvcc::VectorCollection& vc =
+                fvcc::VectorCollection::instance(rt.db, "VectorCollection");
+            return vc.registerVector<fvcc::SurfaceField<NeoN::scalar>>(
+                nf::CreateFromFoamField<Foam::surfaceScalarField> {
+                    .exec = rt.exec,
+                    .nfMesh = rt.nfMesh,
+                    .foamField = ofField,
+                    .name = name
+                }
+            );
+        },
+        "runtime"_a,
+        "name"_a,
+        nb::rv_policy::reference,
+        "Read an OpenFOAM scalar surface field and register it as a NeoN SurfaceField"
+    );
+
+    m.def(
         "create_phi",
         [](nf::RunTime& rt, const std::string& uFieldName) -> fvcc::SurfaceField<NeoN::scalar>&
         {

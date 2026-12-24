@@ -1,0 +1,26 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class volScalarField;
+    object T;
+}
+dimensions [0 0 0 1 0 0 0];
+internalField uniform 300;
+boundaryField
+{
+    xMin
+    {
+        type mixed;
+        bc_type testFluxBlend;
+        inletTemperature 340;
+        outletTemperature 320;
+        inletFlux -1;
+        faceWeights (1 0.5 0 0.5);
+        refValue uniform 280;
+        refGradient uniform 0;
+        valueFraction uniform 1;
+        value uniform 280;
+    }
+    ".*" { type zeroGradient; }
+}

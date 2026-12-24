@@ -18,6 +18,8 @@ its two non-transferable parameters replaced by their only inputs:
 
 from __future__ import annotations
 
+from typing import Any
+
 import pybFoam as pyf
 from pybFoam import (
     dimensionedScalar,
@@ -29,10 +31,16 @@ from pybFoam import (
     volVectorField,
 )
 
+from neofoam.fields.mixed import update_boundaries
+from neofoam.fields.pressure_equation import adjust_phi, fixed_patches, set_foam_patch
+from neofoam.framework.context import Context
+from neofoam.neofoam_bindings import patch_values
+
 __all__ = ["correct_phi"]
 
 
 def correct_phi(
+    context: Context,
     U: volVectorField,
     phi: surfaceScalarField,
     p: volScalarField,
@@ -42,13 +50,10 @@ def correct_phi(
     """Project ``phi`` divergence-free by solving for a pressure correction."""
     mesh = U.mesh()
 
-    pyf.correctUphiBCs(U, phi)
+    _correct_boundary_flux(context, U, phi)
 
     # pcorr fixes its value exactly where p does; zero-gradient everywhere else.
-    pcorr_types = [
-        "fixedValue" if p.fixesValue(patchi) else "zeroGradient"
-        for patchi in range(len(mesh.boundary()))
-    ]
+    pcorr_types = ["fixedValue" if fixed else "zeroGradient" for fixed in fixed_patches(context, p)]
     pcorr = volScalarField.uniform(
         "pcorr",
         mesh,
@@ -60,7 +65,7 @@ def correct_phi(
         # adjustPhi balances the fluxes the boundary prescribes, which on a
         # moving mesh are the relative ones.
         fvc.makeRelative(phi, U)
-        pyf.adjustPhi(phi, U, pcorr)
+        adjust_phi(context, phi, U, pcorr)
         fvc.makeAbsolute(phi, U)
 
     mesh.setFluxRequired(pyf.Word("pcorr"))
@@ -72,3 +77,15 @@ def correct_phi(
         pcorr_eqn.solve(pcorr.select(final_non_orth))
         if final_non_orth:
             phi.assign(phi - pcorr_eqn.flux())
+
+
+def _correct_boundary_flux(context: Context, U: volVectorField, phi: surfaceScalarField) -> None:
+    """``correctUphiBCs``, which would take the flux from ``U`` on every Python patch."""
+    if not U.mesh().changing():
+        return
+    update_boundaries(context, "U")
+    free = [i for i, fixed in enumerate(fixed_patches(context, U)) if not fixed]
+    kept: dict[int, Any] = {i: patch_values(phi, i) for i in free}
+    pyf.correctUphiBCs(U, phi)
+    for i, values in kept.items():
+        set_foam_patch(phi, i, values)

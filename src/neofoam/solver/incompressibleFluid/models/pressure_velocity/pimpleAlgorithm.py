@@ -16,6 +16,7 @@ per-spec slices are obtained from ``pimple.config(fvSchemes)`` /
 model rather than mutating the shared base classes.
 """
 
+from pathlib import Path
 from typing import Annotated, Any, Callable, Optional, Protocol
 
 import pybFoam as pyf
@@ -49,6 +50,13 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import (
+    needs_reference,
+    prepare_boundaries,
+    steps_without_dependencies,
+    update_boundaries,
+)
+from neofoam.fields.pressure_equation import adjust_phi, constrain_hbya, ddt_corr
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.algorithm_configs import (
     DynamicMeshControls,
@@ -207,22 +215,23 @@ def build(
 
         reference = PressureReferenceConfig.load(subdict=(settings.algorithm_type,))
         pressure_field = p_rgh if p_rgh is not None else p
+        needs_ref = needs_reference(mesh, Path("0") / pressure_field.name())
 
         if p_rgh is not None and not reference.has("p_rgh") and reference.has("p"):
             pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict(), True)
         else:
-            pRefCell, pRefValue = pyf.setRefCell(pressure_field, reference.as_foam_dict())
+            pRefCell, pRefValue = pyf.setRefCell(
+                pressure_field, reference.as_foam_dict(), needs_ref
+            )
 
         mesh.setFluxRequired(pyf.Word("p"))
         if p_rgh is not None:
             mesh.setFluxRequired(pyf.Word("p_rgh"))
 
-        # ``needs_ref`` is the same boolean pEqn.H queries off the field below,
-        # carried for consumers that have no field in hand.
         return PressureReference(
             cell=pRefCell,
             value=pRefValue,
-            needs_ref=bool(pressure_field.needReference()),
+            needs_ref=needs_ref,
         )
 
     init_steps = [
@@ -230,14 +239,23 @@ def build(
         # boundaryField the way ``U`` / ``p`` carry, and no ``0/phi``
         # disk file in the standard sense) so it stays on the legacy
         # ``field()`` helper until a surface-field schema lands.
-        field("phi", create_phi, depends_on=["fields.U"], write=True),
+        field(
+            "phi",
+            create_phi,
+            depends_on=["fields.U", *steps_without_dependencies(Path("0/U"))],
+            write=True,
+        ),
         model("pimple_control", lambda _ctx: create_pimple_control(controls), depends_on=["mesh"]),
         model(
             "dynamic_mesh_controls",
             lambda ctx: create_dynamic_mesh_controls(mesh_controls, ctx["mesh"]),
             depends_on=["mesh"],
         ),
-        model("Uf", create_Uf, depends_on=["mesh", "fields.U"]),
+        model(
+            "Uf",
+            create_Uf,
+            depends_on=["mesh", "fields.U", *steps_without_dependencies(Path("0/U"))],
+        ),
         model("cumulativeContErr", create_cumulative_cont_err),
     ]
 
@@ -309,6 +327,7 @@ def mesh_update(
     # relative. pimpleFoam projects with a uniform rAUf of 1 (interFoam re-uses rAU).
     phi.assign(mesh.Sf() & Uf)
     correct_phi(
+        ctx,
         U,
         phi,
         p,
@@ -356,6 +375,7 @@ def momentum(
         viscousStress.update(ctx)
         # as in UEqn.H: correctBoundaryVelocity before assembly — it feeds
         # the boundary coefficients of ``div(phi,U)``.
+        prepare_boundaries(ctx, "U")
         ext.correct_boundary_velocity(U)
         UEqn = fvVectorMatrix(
             fvm.ddt(U) + fvm.div(phi, U) + viscousStress.divDevReff(U) + ext.terms(U)
@@ -388,6 +408,7 @@ def momentum(
 @PimpleFvSolution.add("p", backend="openfoam")
 @PimpleFvSolution.relax("p", kind="fields")
 def continuity(
+    ctx: Context,
     U: volVectorField,
     p: volScalarField,
     phi: surfaceScalarField,
@@ -409,14 +430,14 @@ def continuity(
     while pimple_control.correct():
         with telemetry.span("pressure.flux"):
             rAU = volScalarField(pyf.Word("rAU"), 1.0 / UEqn.A())
-            HbyA = volVectorField(pyf.constrainHbyA(rAU * UEqn.H(), U, p))
+            HbyA = constrain_hbya(ctx, rAU * UEqn.H(), U, p)
 
             # on a moving mesh the correction is built from Uf, not phi — what
             # native's fvc::ddtCorr(U, phi, Uf) dispatches to when mesh.dynamic().
-            ddt_corr = fvc.ddtCorr(U, phi) if Uf is None else fvc.ddtCorr(U, Uf)
+            correction = ddt_corr(ctx, U, phi if Uf is None else Uf)
             # as in pEqn.H: the ddt correction is zeroed inside the MRF cells
             # (it belongs to the absolute frame) before the flux is made relative.
-            corr = ext.filter_ddt_corr(fvc.interpolate(rAU) * ddt_corr)
+            corr = ext.filter_ddt_corr(fvc.interpolate(rAU) * correction)
             phiHbyA = surfaceScalarField(
                 pyf.Word("phiHbyA"),
                 fvc.flux(HbyA) + corr,
@@ -426,21 +447,21 @@ def continuity(
             # adjustPhi balances the global flux, which only means anything relative
             # to the mesh motion — hence the bracket. It stays behind the same
             # needReference() guard native uses: the pair restores phiHbyA only to round-off.
-            needs_reference = p.needReference()
-            if needs_reference:
+            if pressure_reference.needs_ref:
                 fvc.makeRelative(phiHbyA, U)
-            pyf.adjustPhi(phiHbyA, U, p)
-            if needs_reference:
+                adjust_phi(ctx, phiHbyA, U, p)
                 fvc.makeAbsolute(phiHbyA, U)
             if not ext.constrain_pressure(p, U, phiHbyA, rAU):
                 pyf.constrainPressure(p, U, phiHbyA, rAU)
 
         while pimple_control.correctNonOrthogonal():
             with telemetry.span("pressure.assemble"):
+                prepare_boundaries(ctx, "p")
                 pEqn = fvScalarMatrix(fvm.laplacian(rAU, p) - fvc.div(phiHbyA))
-                pEqn.setReference(pRefCell, pRefValue, False)
+                pEqn.setReference(pRefCell, pRefValue, pressure_reference.needs_ref)
             with telemetry.span("pressure.solve", final=pimple_control.finalInnerIter()):
                 pEqn.solve(p.select(pimple_control.finalInnerIter()))
+            update_boundaries(ctx, "p")
 
             if pimple_control.finalNonOrthogonalIter():
                 phi.assign(phiHbyA - pEqn.flux())
@@ -448,6 +469,7 @@ def continuity(
         # as in pEqn.H: under-relax p before the momentum corrector, not after.
         p.relax()
         U.assign(HbyA - rAU * fvc.grad(p))
+        update_boundaries(ctx, "U")
         U.correctBoundaryConditions()
         # as in pEqn.H: a second fvOptions.correct(U) closes the corrector,
         # which has just overwritten the predictor's correction.
@@ -497,6 +519,7 @@ def momentum_boussinesq(
     # Refresh nuEff where it is consumed (see ``momentum``).
     with telemetry.span("momentum.assemble"):
         viscousStress.update(ctx)
+        prepare_boundaries(ctx, "U")
         UEqn = fvVectorMatrix(fvm.ddt(U) + fvm.div(phi, U) + viscousStress.divDevReff(U))
         UEqn.relax()
 
@@ -519,6 +542,7 @@ def momentum_boussinesq(
 )
 @BoussinesqFvSolution.add("p_rgh", backend="openfoam")
 def continuity_boussinesq(
+    ctx: Context,
     U: volVectorField,
     p: volScalarField,
     phi: surfaceScalarField,
@@ -539,29 +563,32 @@ def continuity_boussinesq(
         with telemetry.span("pressure.flux"):
             rAU = volScalarField(pyf.Word("rAU"), 1.0 / UEqn.A())
             rAUf = surfaceScalarField(pyf.Word("rAUf"), fvc.interpolate(rAU))
-            HbyA = volVectorField(pyf.constrainHbyA(rAU * UEqn.H(), U, p_rgh))
+            HbyA = constrain_hbya(ctx, rAU * UEqn.H(), U, p_rgh)
 
             phig = surfaceScalarField(
                 pyf.Word("phig"), -rAUf * ghf * fvc.snGrad(rhok) * mesh.magSf()
             )
             phiHbyA = surfaceScalarField(
                 pyf.Word("phiHbyA"),
-                fvc.flux(HbyA) + rAUf * fvc.ddtCorr(U, phi) + phig,
+                fvc.flux(HbyA) + rAUf * ddt_corr(ctx, U, phi) + phig,
             )
 
             pyf.constrainPressure(p_rgh, U, phiHbyA, rAUf)
 
         while pimple_control.correctNonOrthogonal():
             with telemetry.span("pressure.assemble"):
+                prepare_boundaries(ctx, "p_rgh")
                 pEqn = fvScalarMatrix(fvm.laplacian(rAUf, p_rgh) - fvc.div(phiHbyA))
-                pEqn.setReference(pRefCell, pRefValue, False)
+                pEqn.setReference(pRefCell, pRefValue, pressure_reference.needs_ref)
             with telemetry.span("pressure.solve", final=pimple_control.finalInnerIter()):
                 pEqn.solve(p_rgh.select(pimple_control.finalInnerIter()))
+            update_boundaries(ctx, "p_rgh")
 
             if pimple_control.finalNonOrthogonalIter():
                 phi.assign(phiHbyA - pEqn.flux())
 
         U.assign(HbyA + rAU * fvc.reconstruct((phig - pEqn.flux()) / rAUf))
+        update_boundaries(ctx, "U")
         U.correctBoundaryConditions()
         p.assign(p_rgh + rhok * gh)
 

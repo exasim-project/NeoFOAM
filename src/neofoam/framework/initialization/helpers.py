@@ -34,6 +34,7 @@ def _make_lazy(
     depends_on: Optional[List[str]] = None,
     write: bool = False,
     replaces: Optional[List[str]] = None,
+    optional: Optional[List[str]] = None,
 ) -> InitStep:
     """Internal factory shared by field / operator / model / lazy."""
     full_name = f"{prefix}.{name}" if prefix else name
@@ -44,6 +45,7 @@ def _make_lazy(
         category=category,
         write=write,
         replaces=replaces or [],
+        optional=optional or [],
     )
 
 
@@ -136,6 +138,8 @@ def model(
     name: str,
     create: Callable[[dict[str, Any]], Any],
     depends_on: Optional[List[str]] = None,
+    *,
+    optional: Optional[List[str]] = None,
 ) -> InitStep:
     """
     Helper for creating model instance lazy initializers.
@@ -146,6 +150,7 @@ def model(
         name: Model name (e.g., "transport", "turbulence", "algorithm")
         create: Function that creates the model
         depends_on: List of dependencies
+        optional: Steps to run first if they exist
 
     Returns:
         InitStep for the model
@@ -153,7 +158,7 @@ def model(
     Example:
         model("transport", depends_on=["fields.U"], create=lambda ctx: ...)
     """
-    return _make_lazy("models", "models", name, create, depends_on)
+    return _make_lazy("models", "models", name, create, depends_on, optional=optional)
 
 
 class InitializerBuilder:

@@ -33,6 +33,7 @@ from neofoam.framework.types import OperationMetadata
 from neofoam.io import mentions
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
+from neofoam.solver.neon_runtime import ensure_neon_initialized
 from neofoam.telemetry import TelemetrySettings
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
@@ -227,6 +228,8 @@ def run(
         # Opt-in via the controlDict `telemetry` dict — activated before
         # initialize() so the init/build steps are traced too.
         maybe_configure_telemetry()
+        # Python boundary conditions compute with NeoN vectors
+        ensure_neon_initialized(["incompressibleFluid"])
         with telemetry.span("solver.run"):
             solver = incompressibleFluid.instantiate(argv=argv or [])
             ctx = solver.initialize()

@@ -16,6 +16,7 @@ pass per step and the turbulence model is corrected once per step by the
 solver graph, mirroring ``simpleFoam``'s ``while (simple.loop())`` body.
 """
 
+from pathlib import Path
 from typing import Annotated, Any, Callable, Protocol
 
 import pybFoam as pyf
@@ -48,6 +49,13 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import (
+    needs_reference,
+    prepare_boundaries,
+    steps_without_dependencies,
+    update_boundaries,
+)
+from neofoam.fields.pressure_equation import adjust_phi, constrain_hbya, relax
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.algorithm_configs import SimpleAlgorithmConfig
 from neofoam.framework.context import Context, FieldUpdates
@@ -145,19 +153,23 @@ def build(self: Any, controls: SimpleAlgorithmConfig) -> list[Any]:
         mesh = context["mesh"]
 
         reference = PressureReferenceConfig.load(subdict=("SIMPLE",))
-        pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict())
+        needs_ref = needs_reference(mesh, Path("0/p"))
+        pRefCell, pRefValue = pyf.setRefCell(p, reference.as_foam_dict(), needs_ref)
 
         mesh.setFluxRequired(pyf.Word("p"))
-        # ``needs_ref`` is the same boolean pEqn.H queries off the field,
-        # carried for consumers that have none in hand.
         return PressureReference(
             cell=pRefCell,
             value=pRefValue,
-            needs_ref=bool(p.needReference()),
+            needs_ref=needs_ref,
         )
 
     return [
-        field("phi", create_phi, depends_on=["fields.U"], write=True),
+        field(
+            "phi",
+            create_phi,
+            depends_on=["fields.U", *steps_without_dependencies(Path("0/U"))],
+            write=True,
+        ),
         model("simple_control", lambda _ctx: create_simple_control(controls), depends_on=["mesh"]),
         model("cumulativeContErr", create_cumulative_cont_err),
         model(
@@ -202,6 +214,7 @@ def momentum(
         viscousStress.update(ctx)
         # as in UEqn.H: correctBoundaryVelocity before assembly — it feeds
         # the boundary coefficients of ``div(phi,U)``.
+        prepare_boundaries(ctx, "U")
         ext.correct_boundary_velocity(U)
         UEqn = fvVectorMatrix(fvm.div(phi, U) + viscousStress.divDevReff(U) + ext.terms(U))
         # as in UEqn.H, the call order is the physics: source before relax(),
@@ -227,6 +240,7 @@ def momentum(
 @SimpleFvSolution.add("p", backend="openfoam", final_required=False)
 @SimpleFvSolution.relax("p", kind="fields")
 def continuity(
+    ctx: Context,
     U: volVectorField,
     p: volScalarField,
     phi: surfaceScalarField,
@@ -241,14 +255,15 @@ def continuity(
 
     with telemetry.span("pressure.flux"):
         rAU = volScalarField(pyf.Word("rAU"), 1.0 / UEqn.A())
-        HbyA = volVectorField(pyf.constrainHbyA(rAU * UEqn.H(), U, p))
+        HbyA = constrain_hbya(ctx, rAU * UEqn.H(), U, p)
         phiHbyA = surfaceScalarField(pyf.Word("phiHbyA"), fvc.flux(HbyA))
 
         # pEqn.H hands the pressure equation the flux seen from the rotating
         # frame; ``adjustPhi`` then balances that relative flux.
         ext.make_relative(phiHbyA)
 
-        pyf.adjustPhi(phiHbyA, U, p)
+        if pressure_reference.needs_ref:
+            adjust_phi(ctx, phiHbyA, U, p)
 
         # SIMPLEC (``consistent yes``): sharpen the pressure-laplacian
         # coefficient with the H1 diagonal contribution.
@@ -263,10 +278,12 @@ def continuity(
 
     while simple_control.correctNonOrthogonal():
         with telemetry.span("pressure.assemble"):
+            prepare_boundaries(ctx, "p")
             pEqn = fvScalarMatrix(fvm.laplacian(rAtU, p) - fvc.div(phiHbyA))
-            pEqn.setReference(pRefCell, pRefValue, False)
+            pEqn.setReference(pRefCell, pRefValue, pressure_reference.needs_ref)
         with telemetry.span("pressure.solve"):
             pEqn.solve()
+        update_boundaries(ctx, "p")
 
         if simple_control.finalNonOrthogonalIter():
             phi.assign(phiHbyA - pEqn.flux())
@@ -280,8 +297,9 @@ def continuity(
 
     # Explicit pressure under-relaxation (relaxationFactors.fields), then the
     # velocity correction — the simpleFoam ordering.
-    p.relax()
+    relax(ctx, p)
     U.assign(HbyA - rAtU * fvc.grad(p))
+    update_boundaries(ctx, "U")
     U.correctBoundaryConditions()
     # as in pEqn.H: a second fvOptions.correct(U) closes the corrector, which
     # has just overwritten the predictor's correction.

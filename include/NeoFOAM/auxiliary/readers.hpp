@@ -25,6 +25,8 @@
 #include "NeoFOAM/auxiliary/fieldTraits.hpp"
 #include "messageStream.H"
 #include "processorFvPatch.H"
+#include "mixedFvPatchFields.H"
+#include "NeoFOAM/fvcc/boundary/volume/mixed.hpp"
 
 namespace fvcc = NeoN::finiteVolume::cellCentred;
 
@@ -213,6 +215,8 @@ auto readVolBoundaryConditions(const NeoN::UnstructuredMesh& nfMesh, const FoamT
 
     std::map<std::string, std::function<void(NeoN::Dictionary&)>>
         patchInserter {
+            // setMixedPatches adds the coefficients
+            {"mixed", [](auto&) { (void)Mixed<type_primitive_t>::REGISTERED; }},
             {"fixedGradient",
              [](auto& dict)
              {
@@ -719,6 +723,31 @@ auto readSurfaceBoundaryConditions(
     return bcs;
 }
 
+/* @brief hand the coefficients of OpenFOAM's mixed patches to the NeoN field */
+template<typename ContainerType, typename FoamFieldType>
+void setMixedPatches(ContainerType& out, const FoamFieldType& in)
+{
+    using FoamMixed = Foam::mixedFvPatchField<typename FoamFieldType::value_type>;
+    auto values = [&out](const auto& field)
+    {
+        auto vector = fromFoamField(out.exec(), field);
+        return std::make_shared<const decltype(vector)>(std::move(vector));
+    };
+    forAll(in.boundaryField(), patchi)
+    {
+        const auto& patch = in.boundaryField()[patchi];
+        if (patch.type() != FoamMixed::typeName) continue; // derived types have a NeoN patch
+        const auto& mixed = Foam::refCast<const FoamMixed>(patch);
+        setMixed<typename ContainerType::VectorValueType>(
+            out.boundaryData(),
+            patchi,
+            values(mixed.refValue()),
+            values(mixed.refGrad()),
+            values(mixed.valueFraction())
+        );
+    }
+}
+
 template<class FoamFieldType>
 auto constructFrom(
     const NeoN::Executor exec,
@@ -756,6 +785,7 @@ auto constructFrom(
 
         NF_ASSERT_EQUAL(static_cast<std::size_t>(bi), nBnd);
         out.boundaryData().value() = fromFoamField(exec, bval);
+        setMixedPatches(out, in);
         out.correctBoundaryConditions();
         return out;
     }

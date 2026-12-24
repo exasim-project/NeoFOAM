@@ -16,6 +16,8 @@ NB_MODULE(neofoam_bindings, m)
 
     NeoFOAM::bindings::registerRuntime(m);
     NeoFOAM::bindings::registerFieldFactories(m);
+    NeoFOAM::bindings::registerMixedBoundary(m);
+    NeoFOAM::bindings::registerPatchVectors(m);
     NeoFOAM::bindings::registerFieldWriters(m);
     NeoFOAM::bindings::registerPDESolver(m);
     NeoFOAM::bindings::registerPressureVelocityCoupling(m);

@@ -40,6 +40,7 @@ from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
 from neofoam.preprocess import SetFieldsConfig
+from neofoam.solver.neon_runtime import ensure_neon_initialized
 from neofoam.tools.block_mesh import BlockMeshDictConfig
 from neofoam.tools.snappy_hex_mesh import SnappyHexMeshDictConfig
 
@@ -217,6 +218,8 @@ def run(
         os.close(log_fd)
 
     try:
+        # Python boundary conditions compute with NeoN vectors
+        ensure_neon_initialized(["incompressibleVoF"])
         solver = incompressibleVoF.instantiate(argv=argv or [])
         ctx = solver.initialize()
 
