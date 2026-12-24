@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import inspect
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from neofoam.fields.mixed import boundary_steps
 from neofoam.fields.synthesis import synthesize_init_step
 from neofoam.framework.config_injection import (
     _discover_configs_from_signature,
@@ -70,6 +72,8 @@ class ModelRuntime:
             return user_steps
 
         auto_steps = [synthesize_init_step(decl) for decl in field_decls]
+        for decl in field_decls:
+            auto_steps += boundary_steps(Path("0") / decl.name)
         return auto_steps + user_steps
 
     def run_build_func(self) -> list["InitStep"]:

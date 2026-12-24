@@ -50,12 +50,14 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import prepare_boundaries, update_boundaries
+from neofoam.fields.pressure_equation import constrain_hbya, neon_ddt_corr
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.algorithm_configs import PimpleAlgorithmConfig
 from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
-from neofoam.framework.initialization import InitStep, field, model
+from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import BoundExtension, ModelRuntime
 from neofoam.framework.operations import (
     IterativeOp,
@@ -72,6 +74,7 @@ from neofoam.turbulence.native import NeoNHandle
 from ..boussinesq import BoussinesqFvSchemes, BoussinesqFvSolution
 from ..incompressibleFluidNeoNModel import ModelSpec
 from .extension import momentum_extension, pressure_extension
+from .initial_state import flux_steps, read_pressure_reference
 
 pimple = ModelSpec("Pimple")
 
@@ -148,6 +151,10 @@ pimple.field(
     write=True,
 )
 
+# The fields read from the case, with the steps of their Python boundary conditions.
+pimple.fields.register("p", field_type=nn.ScalarVolumeField, write=True)
+pimple.fields.register("U", field_type=nn.VectorVolumeField, write=True)
+
 
 def _control_block_name(fv_solution: Path) -> str:
     """Pick the fvSolution block the pressure-velocity control is read from.
@@ -205,20 +212,6 @@ def _uses_boussinesq(owner: ModelRuntime | ModelSpec) -> bool:
     return isinstance(owner, ModelRuntime) and bool(owner.config.use_boussinesq)
 
 
-def _pressure_reference(
-    runtime: nfb.RunTime, algorithm: str, boussinesq: bool
-) -> PressureReference:
-    """The reference cell and value of ``p`` from the ``algorithm`` block of fvSolution."""
-    # A Boussinesq case solves p_rgh but keeps the pRefCell/pRefValue entries of p.
-    if boussinesq:
-        cell, value, needs_ref = nfb.set_ref_cell(
-            runtime, "p", algorithm, solved_field_name="p_rgh"
-        )
-    else:
-        cell, value, needs_ref = nfb.set_ref_cell(runtime, "p", algorithm)
-    return PressureReference(cell=cell, value=value, needs_ref=needs_ref)
-
-
 @pimple.build
 def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     """Lazy initializers for the NeoN PIMPLE state.
@@ -228,19 +221,6 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     field factories and need the ``_neon_runtime`` adapter, an init-only
     resource built in ``create_fields``.
     """
-
-    def create_p(context: dict[str, object]) -> nn.ScalarVolumeField:
-        return cast(
-            nn.ScalarVolumeField, nfb.read_scalar_volume_field(context["_neon_runtime"], "p")
-        )
-
-    def create_u(context: dict[str, object]) -> nn.VectorVolumeField:
-        return cast(
-            nn.VectorVolumeField, nfb.read_vector_volume_field(context["_neon_runtime"], "U")
-        )
-
-    def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
-        return cast(nn.ScalarSurfaceField, nfb.create_phi(context["_neon_runtime"], "U"))
 
     def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
         return PimpleFvSolution.load_relaxation_factors()
@@ -266,12 +246,11 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         # Same block as the corrector counts: a pisoFoam case would otherwise
         # abort with *Entry 'PIMPLE' not found in fvSolution*.
         algorithm = _control_block_name(Path("system/fvSolution"))
-        return _pressure_reference(rt, algorithm, _uses_boussinesq(self))
+        return read_pressure_reference(rt, algorithm, "p_rgh" if _uses_boussinesq(self) else "p")
 
     return [
-        field("p", create_p, depends_on=["_neon_runtime"], write=True),
-        field("U", create_u, depends_on=["_neon_runtime"], write=True),
-        field("phi", create_phi, depends_on=["_neon_runtime", "fields.U"]),
+        *pimple.fields,
+        *flux_steps(),
         model("pimple_state", create_pimple_state, depends_on=["_neon_runtime"]),
         model("field_relaxation", create_field_relaxation),
         model(
@@ -328,6 +307,7 @@ def rotate_and_report(
 @PimpleFvSolution.add("U", backend="ginkgo")
 @PimpleFvSolution.relax("U", kind="equations")
 def momentum(
+    ctx: Context,
     U: nn.VectorVolumeField,
     phi: nn.ScalarSurfaceField,
     p: nn.ScalarVolumeField,
@@ -350,6 +330,7 @@ def momentum(
     # pressure solve (explicit field under-relaxation, consumed by continuity).
     prev_p = nfb.field_relaxation_snapshot(p)
 
+    prepare_boundaries(ctx, "U")
     ext.constrain(U)
 
     # grad(U) for the explicit dev2 viscous stress. Keep ``grad_u`` alive for
@@ -396,6 +377,7 @@ def momentum(
 @PimpleFvSolution.add("p", backend="ginkgo")
 @PimpleFvSolution.relax("p", kind="fields")
 def continuity(
+    ctx: Context,
     U: nn.VectorVolumeField,
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
@@ -428,15 +410,17 @@ def continuity(
 
     while state.piso.correct():
         rAU, hByA = nfb.compute_rau_and_hbya(UEqn)
-        nfb.constrain_hbya(U, p, hByA)
+        hByA = constrain_hbya(ctx, hByA, U, p)
 
         rAUf = nn.exp.interpolate(rAU, schemes)
         rAUf.name = "rAUf"
 
-        phiHbyA = nfb.exp.flux(hByA) + rAUf * nfb.exp.ddt_corr(U, phi, rt.dt, schemes)
+        correction = neon_ddt_corr(ctx, U, phi, UEqn.ddt_scheme())
+        phiHbyA = nfb.exp.flux(hByA) + rAUf * correction
         phiHbyA = ext.predicted_flux(phiHbyA)
 
         while state.piso.correct_non_orthogonal():
+            prepare_boundaries(ctx, "p")
             pEqn = nfb.PDESolverScalar(
                 nn.imp.laplacian(rAUf, p) - nn.exp.div(phiHbyA),
                 p,
@@ -454,6 +438,7 @@ def continuity(
                 entry = stats_p.entries[0]
                 p_res = (entry.initial_residual, entry.final_residual)
                 have_p_res = True
+            update_boundaries(ctx, "p")
             p.correct_boundary_conditions()
 
             if state.piso.final_non_orthogonal_iter():
@@ -473,6 +458,7 @@ def continuity(
         )
 
         U[:] = hByA - rAU * nfb.exp.grad(p, schemes)
+        update_boundaries(ctx, "U")
         U.correct_boundary_conditions()
         ext.constrain_corrected_velocity(U)
 
@@ -527,6 +513,7 @@ def rotate_and_report_boussinesq(
 )
 @PimpleFvSolution.add("U")
 def momentum_boussinesq(
+    ctx: Context,
     U: nn.VectorVolumeField,
     phi: nn.ScalarSurfaceField,
     p_rgh: nn.ScalarVolumeField,
@@ -546,6 +533,7 @@ def momentum_boussinesq(
     """
     final_iter = bool(pimple_state.control.final_iter())
     prev_p_rgh = nfb.field_relaxation_snapshot(p_rgh)
+    prepare_boundaries(ctx, "U")
     grad_u = nfb.exp.grad(U, schemes)
 
     UEqn = nfb.PDESolverVec3(
@@ -583,6 +571,7 @@ def momentum_boussinesq(
 @BoussinesqFvSolution.add("p_rgh")
 @PimpleFvSolution.relax("p_rgh", kind="fields")
 def continuity_boussinesq(
+    ctx: Context,
     U: nn.VectorVolumeField,
     p: nn.ScalarVolumeField,
     p_rgh: nn.ScalarVolumeField,
@@ -616,19 +605,22 @@ def continuity_boussinesq(
 
     while state.piso.correct():
         rAU, hByA = nfb.compute_rau_and_hbya(UEqn)
-        nfb.constrain_hbya(U, p_rgh, hByA)
+        hByA = constrain_hbya(ctx, hByA, U, p_rgh)
         rAUf = nn.exp.interpolate(rAU, schemes)
         rAUf.name = "rAUf"
 
         phig = (-1.0 * rAUf) * ghf * nfb.exp.sn_grad(rhok, schemes) * mag_sf
-        phiHbyA = nfb.exp.flux(hByA) + rAUf * nfb.exp.ddt_corr(U, phi, rt.dt, schemes) + phig
+        correction = neon_ddt_corr(ctx, U, phi, UEqn.ddt_scheme())
+        phiHbyA = nfb.exp.flux(hByA) + rAUf * correction + phig
         nfb.constrain_pressure(p_rgh, U, phiHbyA, rAUf)
 
         while state.piso.correct_non_orthogonal():
+            prepare_boundaries(ctx, "p_rgh")
             pEqn = _p_rgh_equation(p_rgh, rAUf, phiHbyA, reference, rt)
             pEqn.set_final_iter(final_outer and state.piso.final_inner_iter())
             stats = pEqn.solve()
             p_res = p_res or (stats.entries[0].initial_residual, stats.entries[0].final_residual)
+            update_boundaries(ctx, "p_rgh")
             p_rgh.correct_boundary_conditions()
 
             if state.piso.final_non_orthogonal_iter():
@@ -640,6 +632,7 @@ def continuity_boussinesq(
                 )
                 # as pEqn.H: the momentum corrector takes the flux of the relaxed p_rgh
                 nfb.update_velocity_buoyant(hByA, rAU, phig - nfb.flux(pEqn), rAUf, U)
+                update_boundaries(ctx, "U")
                 U.correct_boundary_conditions()
 
         _report_continuity_errors(phi, state, rt)

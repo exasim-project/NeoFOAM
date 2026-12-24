@@ -15,6 +15,7 @@ import re
 from types import SimpleNamespace
 from typing import Any, Callable, Optional, TypeVar, cast
 
+from neofoam.fields.registry import FieldRegistry
 from neofoam.framework.config_injection import (
     _create_runtime_config_wrapper,
     _discover_configs_from_signature,
@@ -47,6 +48,7 @@ class SolverSpec:
 
     def __init__(self, name: str) -> None:
         self.name = name
+        self.fields = FieldRegistry()
         self._config_classes: list[type] = []
         self._model_families: list[tuple[Any, bool]] = []
         self._operations: list[tuple[Any, dict[str, Any]]] = []

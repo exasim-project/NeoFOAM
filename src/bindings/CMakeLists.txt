@@ -29,6 +29,8 @@ nanobind_add_module(
   neofoam.cpp
   runtime.cpp
   fieldFactories.cpp
+  mixedBoundary.cpp
+  patchVectors.cpp
   fieldWriters.cpp
   pdeSolver.cpp
   pressureVelocityCoupling.cpp

@@ -43,8 +43,9 @@ from neofoam.fields import (
     SymmetryPlaneBC,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import prepare_boundaries, steps_without_dependencies, update_boundaries
 from neofoam.foam import fvSchemes, fvSolution
-from neofoam.framework.context import FieldUpdates
+from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import ConfigContext, field, lazy
 from neofoam.io import OF, BaseConfig, IOStrategy, mentions
 
@@ -340,7 +341,11 @@ def build(configs: BoussinesqConfig) -> list[object]:
     return [
         # rhok / gh / ghf have no 0/ file (computed at init) so they
         # stay on the legacy ``field()`` helper.
-        field("rhok", create_rhok, depends_on=["mesh", "fields.T"]),
+        field(
+            "rhok",
+            create_rhok,
+            depends_on=["mesh", "fields.T", *steps_without_dependencies(Path("0/T"))],
+        ),
         field("gh", create_gh, depends_on=["mesh"]),
         field("ghf", create_ghf, depends_on=["mesh"]),
         # The setFluxRequired side-effect p_rgh used to do inline now
@@ -355,6 +360,7 @@ def build(configs: BoussinesqConfig) -> list[object]:
 @BoussinesqFvSolution.add("T", backend="openfoam")
 @BoussinesqFvSolution.relax("T", kind="equations")
 def solve_energy(
+    ctx: Context,
     cfg: BoussinesqConfig,
     T: volScalarField,
     phi: surfaceScalarField,
@@ -374,9 +380,11 @@ def solve_energy(
     alphat.correctBoundaryConditions()
 
     alpha_eff = _divide(turbulence.nu(), pr) + alphat
+    prepare_boundaries(ctx, "T")
     t_eqn = pyf.fvScalarMatrix(fvm.ddt(T) + fvm.div(phi, T) - fvm.laplacian(alpha_eff, T))
     t_eqn.relax()
     t_eqn.solve()
+    update_boundaries(ctx, "T")
 
     return FieldUpdates({"T": T, "alphat": alphat})
 

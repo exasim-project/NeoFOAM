@@ -36,8 +36,9 @@ from pybFoam import (
     volVectorField,
 )
 
+from neofoam.fields.mixed import update_boundaries
 from neofoam.foam.initialization import read_vol_field
-from neofoam.framework.context import FieldUpdates
+from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import model
 from neofoam.framework.operations import (
     Operation,
@@ -134,6 +135,7 @@ def read_n_alpha_sub_cycles(alpha_name: str) -> int:
 
 
 def advect_alpha(
+    ctx: Context,
     alpha1: volScalarField,
     alpha2: volScalarField,
     rhoPhi: surfaceScalarField,
@@ -160,6 +162,7 @@ def advect_alpha(
         U.assign(U - mesh_velocity)
 
     advector.advect()
+    update_boundaries(ctx, alpha1.name())
 
     if mesh_velocity is not None:
         U.assign(U + mesh_velocity)
@@ -179,6 +182,8 @@ def alpha_advection(
     U: volVectorField,
     mixture: Annotated[MixtureProtocol, "models"],
     advector: Annotated[Any, "models"],
+    # Without a context, as in a direct call, there are no Python boundary conditions
+    ctx: Context = Context(fields={}, models={}),
 ) -> FieldUpdates:
     """Advect alpha geometrically (isoAdvector) and update rho / rhoPhi.
 
@@ -196,11 +201,11 @@ def alpha_advection(
         with alpha_sub_cycle(alpha1, n_alpha_sub_cycles) as runtime:
             for _ in range(n_alpha_sub_cycles):
                 runtime.increment()
-                advect_alpha(alpha1, alpha2, rhoPhi, U, mixture, advector)
+                advect_alpha(ctx, alpha1, alpha2, rhoPhi, U, mixture, advector)
                 rho_phi_sum.assign(rho_phi_sum + (runtime.deltaTValue() / total_delta_t) * rhoPhi)
         rhoPhi.assign(rho_phi_sum)
     else:
-        advect_alpha(alpha1, alpha2, rhoPhi, U, mixture, advector)
+        advect_alpha(ctx, alpha1, alpha2, rhoPhi, U, mixture, advector)
 
     rho.assign(alpha1 * mixture.rho1() + alpha2 * mixture.rho2())
     # interIsoFoam.C:166 — one more correct() after the whole alpha block; an

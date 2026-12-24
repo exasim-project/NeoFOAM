@@ -18,9 +18,15 @@ import pybFoam as pyf
 
 import neofoam.neofoam_bindings as nfb
 from neofoam.algorithms import PressureReference
+from neofoam.fields.mixed import (
+    boundary_steps,
+    prepare_boundaries,
+    steps_without_dependencies,
+    update_boundaries,
+)
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.framework.annotations import Model
-from neofoam.framework.context import FieldUpdates
+from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import ConfigContext, InitStep, field, lazy, model
 from neofoam.framework.model import ModelRuntime
 from neofoam.solver.incompressibleFluid.models.boussinesq import (
@@ -283,7 +289,13 @@ def build(config: BoussinesqConfig) -> list[InitStep]:
         field("T", read("T"), depends_on=["_neon_runtime"], write=True),
         field("p_rgh", read("p_rgh"), depends_on=["_neon_runtime"], write=True),
         field("alphat", read("alphat"), depends_on=["_neon_runtime"], write=True),
-        field("rhok", create_rhok, depends_on=["_neon_runtime", "fields.T"]),
+        *boundary_steps(Path("0/T")),
+        *boundary_steps(Path("0/p_rgh")),
+        field(
+            "rhok",
+            create_rhok,
+            depends_on=["_neon_runtime", "fields.T", *steps_without_dependencies(Path("0/T"))],
+        ),
         field("gh", lambda ctx: nfb.create_gh(ctx["_neon_runtime"]), depends_on=["_neon_runtime"]),
         field(
             "ghf", lambda ctx: nfb.create_ghf(ctx["_neon_runtime"]), depends_on=["_neon_runtime"]
@@ -325,6 +337,7 @@ def _update_rhok_field(
 @BoussinesqFvSolution.add("T")
 @BoussinesqFvSolution.relax("T", kind="equations")
 def solve_energy(
+    ctx: Context,
     T: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
     thermal_diffusivity: Model[ThermalDiffusivity],
@@ -336,6 +349,7 @@ def solve_energy(
     Per outer corrector after the momentum predictor and before the pressure correction
     (the native solver's order: U, T, rhok, p_rgh), with ``alphaEff = nu/Pr + alphat``.
     """
+    prepare_boundaries(ctx, "T")
     equation = nn.imp.ddt(T) + nn.imp.div(phi, T) - nn.imp.laplacian(thermal_diffusivity(), T)
     solver = nfb.PDESolverScalar(equation, T, neon_runtime)
     solver.set_final_iter(bool(pimple_state.control.final_iter()))
@@ -345,6 +359,7 @@ def solve_energy(
     pimple_state.residuals["T"] = (entry.initial_residual, entry.final_residual)
     # NeoN's solve, unlike OpenFOAM's, leaves a zeroGradient patch at its old values,
     # which rhok reads
+    update_boundaries(ctx, "T")
     T.correct_boundary_conditions()
     return FieldUpdates({"T": T})
 

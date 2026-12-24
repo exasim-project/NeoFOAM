@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from neofoam.core.plugin_system import PluginSystem
 from neofoam.fields.decl import FieldDecl
+from neofoam.fields.registry import FieldRegistry
 from neofoam.framework.config_injection import (
     _create_runtime_config_wrapper,
     _discover_configs_from_signature,
@@ -56,6 +57,7 @@ class ModelSpec:
         # Independent of required-ness; set at registration via :meth:`labeled`.
         self.label: str = name
 
+        self.fields = FieldRegistry()
         self._config_classes: list[type] = []
         self._field_decls: list[FieldDecl] = []
 

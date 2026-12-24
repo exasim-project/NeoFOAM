@@ -1,0 +1,14 @@
+FoamFile { version 2.0; format ascii; class volVectorField; object U; }
+
+// All components non-zero, so normal and tangential parts differ.
+dimensions [0 1 -1 0 0 0 0];
+internalField nonuniform List<vector> 8((1 2 3) (2 3 4) (3 4 5) (4 5 6) (5 6 7) (6 7 8) (7 8 9) (8 9 10));
+boundaryField
+{
+    xMin
+    {
+        type calculated; value nonuniform List<vector> 4((1 0 0) (2 1 0) (3 0 1) (4 1 1));
+        refValue uniform (0 0 0); refGradient uniform (0 0 0); valueFraction uniform 0;  // start values for mixed
+    }
+    ".*" { type zeroGradient; }
+}

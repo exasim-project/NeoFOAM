@@ -14,14 +14,18 @@ interIsoFoam sub-cycle the alpha equation identically.
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Protocol
 
 import pybFoam as pyf
 import pybFoam.multiphase as multiphase
 from pybFoam import fvc, surfaceScalarField, volScalarField
 
-from neofoam.framework.initialization import field, model
+from neofoam.fields.mixed import boundary_steps, steps_without_dependencies
+from neofoam.framework.initialization import field, lazy, model
 from neofoam.io import OF, BaseConfig, IOStrategy, Label, Switch
+
+from ...configs import TransportPropertiesConfig
 
 
 class MixtureProtocol(Protocol):
@@ -100,6 +104,13 @@ def alpha_sub_cycle(alpha1: volScalarField, n_alpha_sub_cycles: int) -> Iterator
         alpha1.oldTime().setTimeIndex(runtime.timeIndex())
 
 
+def _first_phase() -> str:
+    """The phase whose fraction is solved for; the default without a case."""
+    if not Path("constant/transportProperties").is_file():
+        return TransportPropertiesConfig().phases[0]
+    return TransportPropertiesConfig.load().phases[0]
+
+
 def shared_field_build_steps() -> list[Any]:
     """InitSteps for the fields every advection scheme owns.
 
@@ -162,17 +173,47 @@ def shared_field_build_steps() -> list[Any]:
         alpha1 = context["fields.alpha1"]
         return surfaceScalarField(pyf.Word("alphaPhi10"), phi * fvc.interpolate(alpha1))
 
+    def correct_mixture(context: dict[str, Any]) -> None:
+        """Repeat for the evaluated conditions what the mixture's constructor did."""
+        alpha2 = context["fields.alpha2"]
+        alpha2.assign(-context["fields.alpha1"] + 1.0)
+        context["models.mixture"].correct()
+
+    alpha_name = f"alpha.{_first_phase()}"
+    alpha_steps = boundary_steps(Path("0") / alpha_name)
+    corrected = []
+    if alpha_steps:
+        corrected = ["corrected_mixture"]
+        alpha_steps += [
+            # The conditions look the field up by the name of its file
+            field(alpha_name, create_alpha1, depends_on=["models.mixture"]),
+            lazy(
+                "corrected_mixture",
+                correct_mixture,
+                depends_on=["fields.alpha1", "fields.alpha2", *(s.name for s in alpha_steps)],
+            ),
+        ]
+
     return [
-        field("phi", create_phi, depends_on=["fields.U"]),
+        *alpha_steps,
+        field(
+            "phi",
+            create_phi,
+            depends_on=["fields.U", *steps_without_dependencies(Path("0/U"))],
+        ),
         model("mixture", create_mixture, depends_on=["fields.U", "fields.phi", "mesh"]),
         field("alpha1", create_alpha1, depends_on=["models.mixture"]),
         field("alpha2", create_alpha2, depends_on=["models.mixture"]),
         field(
             "rho",
             create_rho,
-            depends_on=["models.mixture", "fields.alpha1", "fields.alpha2"],
+            depends_on=["models.mixture", "fields.alpha1", "fields.alpha2", *corrected],
         ),
         field("rhoPhi", create_rho_phi, depends_on=["fields.rho", "fields.phi"]),
         field("alphaPhiUn", create_alpha_phi_un, depends_on=["fields.phi"]),
-        field("alphaPhi10", create_alpha_phi10, depends_on=["fields.phi", "fields.alpha1"]),
+        field(
+            "alphaPhi10",
+            create_alpha_phi10,
+            depends_on=["fields.phi", "fields.alpha1", *corrected],
+        ),
     ]

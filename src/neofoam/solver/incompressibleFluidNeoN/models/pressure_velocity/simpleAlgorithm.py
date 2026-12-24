@@ -54,12 +54,14 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import prepare_boundaries, update_boundaries
+from neofoam.fields.pressure_equation import constrain_hbya
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.algorithm_configs import SimpleAlgorithmConfig
 from neofoam.foam.fv_configs import RelaxationFactors
 from neofoam.framework.annotations import Model
 from neofoam.framework.context import Context, FieldUpdates
-from neofoam.framework.initialization import InitStep, field, model
+from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import BoundExtension, ModelRuntime
 from neofoam.framework.operations import (
     IterativeOp,
@@ -74,6 +76,7 @@ from neofoam.turbulence.native import NeoNHandle
 
 from ..incompressibleFluidNeoNModel import ModelSpec
 from .extension import momentum_extension, pressure_extension
+from .initial_state import flux_steps, read_pressure_reference
 
 # simpleFoam's laplacian(rAtU, p) interpolates rAtU with the laplacian's own linear scheme.
 _LINEAR = nn.TokenList(["linear"])
@@ -129,6 +132,10 @@ simple.field(
     write=True,
 )
 
+# The fields read from the case, with the steps of their Python boundary conditions.
+simple.fields.register("p", field_type=nn.ScalarVolumeField, write=True)
+simple.fields.register("U", field_type=nn.VectorVolumeField, write=True)
+
 
 def _reduce_u(stats: nn.SolverStats) -> tuple[float, float]:
     """Max-component reduction: Ux/Uy/Uz entries -> one {init, final} pair."""
@@ -172,19 +179,6 @@ def _build_simple_state(controls: SimpleAlgorithmConfig) -> SimpleState:
 def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     """Lazy initializers for the NeoN SIMPLE state (see pimpleAlgorithm)."""
 
-    def create_p(context: dict[str, object]) -> nn.ScalarVolumeField:
-        return cast(
-            nn.ScalarVolumeField, nfb.read_scalar_volume_field(context["_neon_runtime"], "p")
-        )
-
-    def create_u(context: dict[str, object]) -> nn.VectorVolumeField:
-        return cast(
-            nn.VectorVolumeField, nfb.read_vector_volume_field(context["_neon_runtime"], "U")
-        )
-
-    def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
-        return cast(nn.ScalarSurfaceField, nfb.create_phi(context["_neon_runtime"], "U"))
-
     def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
         return SimpleFvSolution.load_relaxation_factors()
 
@@ -192,14 +186,11 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         return _build_simple_state(SimpleAlgorithmConfig.load())
 
     def create_pressure_reference(context: dict[str, object]) -> PressureReference:
-        rt = context["_neon_runtime"]
-        cell, value, needs_ref = nfb.set_ref_cell(rt, "p", "SIMPLE")
-        return PressureReference(cell=cell, value=value, needs_ref=needs_ref)
+        return read_pressure_reference(cast(nfb.RunTime, context["_neon_runtime"]), "SIMPLE")
 
     return [
-        field("p", create_p, depends_on=["_neon_runtime"], write=True),
-        field("U", create_u, depends_on=["_neon_runtime"], write=True),
-        field("phi", create_phi, depends_on=["_neon_runtime", "fields.U"]),
+        *simple.fields,
+        *flux_steps(),
         model("simple_state", create_simple_state, depends_on=["_neon_runtime"]),
         model("field_relaxation", create_field_relaxation),
         model(
@@ -241,6 +232,7 @@ def rotate_and_report(
 @SimpleFvSolution.add("U", backend="ginkgo", final_required=False)
 @SimpleFvSolution.relax("U", kind="equations")
 def momentum(
+    ctx: Context,
     U: nn.VectorVolumeField,
     phi: nn.ScalarSurfaceField,
     p: nn.ScalarVolumeField,
@@ -264,6 +256,7 @@ def momentum(
 
     # as in UEqn.H: constrain the velocity before assembly — it feeds the
     # boundary coefficients of ``div(phi,U)``.
+    prepare_boundaries(ctx, "U")
     ext.constrain(U)
 
     # grad(U) for the explicit dev2 viscous stress; kept alive via FieldUpdates.
@@ -301,6 +294,7 @@ def momentum(
 @SimpleFvSolution.add("p", backend="ginkgo", final_required=False)
 @SimpleFvSolution.relax("p", kind="fields")
 def continuity(
+    ctx: Context,
     U: nn.VectorVolumeField,
     p: nn.ScalarVolumeField,
     phi: nn.ScalarSurfaceField,
@@ -328,7 +322,7 @@ def continuity(
     needs_ref = pressure_reference.needs_ref
 
     rAU, hByA = nfb.compute_rau_and_hbya(UEqn)
-    nfb.constrain_hbya(U, p, hByA)
+    hByA = constrain_hbya(ctx, hByA, U, p)
 
     # SIMPLEC (``consistent yes``): rAtU absorbs the off-diagonal neighbour
     # coupling into the diagonal. For plain SIMPLE rAtU *is* rAU.
@@ -348,6 +342,7 @@ def continuity(
 
     have_p_res = False
     while state.piso.correct_non_orthogonal():
+        prepare_boundaries(ctx, "p")
         pEqn = nfb.PDESolverScalar(
             nn.imp.laplacian(rAUf, p) - nn.exp.div(phiHbyA),
             p,
@@ -363,6 +358,7 @@ def continuity(
             entry = stats_p.entries[0]
             state.residuals["p"] = (entry.initial_residual, entry.final_residual)
             have_p_res = True
+        update_boundaries(ctx, "p")
         p.correct_boundary_conditions()
 
         if state.piso.final_non_orthogonal_iter():
@@ -384,6 +380,7 @@ def continuity(
     )
 
     U[:] = hByA - rAtU * nfb.exp.grad(p, schemes)
+    update_boundaries(ctx, "U")
     U.correct_boundary_conditions()
     ext.constrain_corrected_velocity(U)
 

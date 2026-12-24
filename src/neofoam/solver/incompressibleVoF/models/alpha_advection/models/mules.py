@@ -24,8 +24,9 @@ Provides the shared VoF fields (via ``shared_field_build_steps``) and the
 ``alpha_advection`` operation (a Python-orchestrated MULES corrector loop).
 """
 
+from functools import partial
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated, Callable, Optional
 
 import pybFoam as pyf
 import pybFoam.fvm as fvm
@@ -52,8 +53,9 @@ from neofoam.fields import (
     SymmetryPlaneBC,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import update_boundaries
 from neofoam.foam import fvSchemes, fvSolution
-from neofoam.framework.context import FieldUpdates
+from neofoam.framework.context import Context, FieldUpdates
 from neofoam.framework.initialization import model
 from neofoam.framework.operations import (
     Operation,
@@ -361,6 +363,7 @@ def alpha_eqn(
     alphaPhiUn: surfaceScalarField,
     alphaPhi10: surfaceScalarField,
     alphaPhi1Corr0: list[Optional[surfaceScalarField]],
+    correct_boundary: Callable[[], None],
 ) -> surfaceScalarField:
     """One pass of ``alphaEqn.H``: advance ``alpha1``/``alpha2``, return alphaPhi10.
 
@@ -368,7 +371,8 @@ def alpha_eqn(
     ``phi``; the two must not be swapped. ``alphaPhiUn``/``alphaPhi10`` are the
     persistent flux fields, overwritten in place each corrector — never
     accumulated. ``alphaPhi1Corr0`` is the ``talphaPhi1Corr0`` holder that
-    survives between passes.
+    survives between passes. ``correct_boundary`` applies the Python boundary
+    conditions of ``alpha1``.
     """
     # (a) Interface compression velocity.
     phic = interface_compression_velocity(mixture, phi)
@@ -377,6 +381,7 @@ def alpha_eqn(
     if mules_corr:
         # The pure upwind flux stays alive alongside alphaPhi10, which is about to
         # grow by the previous pass's correction; the cache below measures against it.
+        correct_boundary()
         alpha_phi1_ud = mules_implicit_predictor(alpha1, phi_cn)
         alphaPhi10.assign(alpha_phi1_ud)
 
@@ -414,6 +419,7 @@ def alpha_eqn(
             alphaPhi10.assign(alpha_phi_un)
             mules_lib.explicit_solve(alpha1, phi_cn, alphaPhi10)
 
+        correct_boundary()
         alpha2.assign(-alpha1 + 1.0)
         mixture.correct()
 
@@ -443,6 +449,7 @@ def sub_cycled_alpha_eqn(
     alphaPhiUn: surfaceScalarField,
     alphaPhi10: surfaceScalarField,
     alphaPhi1Corr0: list[Optional[surfaceScalarField]],
+    correct_boundary: Callable[[], None],
 ) -> None:
     """Transcription of ``alphaEqnSubCycle.H``: n alpha passes per time step.
 
@@ -471,6 +478,7 @@ def sub_cycled_alpha_eqn(
                 alphaPhiUn,
                 alphaPhi10,
                 alphaPhi1Corr0,
+                correct_boundary,
             )
             update_rho_phi(rhoPhi, phi, phi, alpha_phi10, mixture, 0.0)
             rho_phi_sum.assign(rho_phi_sum + (runtime.deltaTValue() / total_delta_t) * rhoPhi)
@@ -489,6 +497,7 @@ def _solve_alpha_python(
     alphaPhiUn: surfaceScalarField,
     alphaPhi10: surfaceScalarField,
     alphaPhi1Corr0: list[Optional[surfaceScalarField]],
+    correct_boundary: Callable[[], None],
 ) -> None:
     """Pure-Python MULES phase-fraction advection (transcription of alphaEqn.H)."""
     n_alpha_corr, n_alpha_sub_cycles, mules_corr, alpha_apply_prev_corr = read_alpha_controls(
@@ -511,6 +520,7 @@ def _solve_alpha_python(
             alphaPhiUn,
             alphaPhi10,
             alphaPhi1Corr0,
+            correct_boundary,
         )
     else:
         phi_cn = crank_nicolson_flux(phi, oc_coeff)
@@ -526,6 +536,7 @@ def _solve_alpha_python(
             alphaPhiUn,
             alphaPhi10,
             alphaPhi1Corr0,
+            correct_boundary,
         )
         update_rho_phi(rhoPhi, phi, phi_cn, alpha_phi10, mixture, oc_coeff)
         update_rho(rho, alpha1, alpha2, mixture)
@@ -559,10 +570,21 @@ def alpha_advection(
     alphaPhi10: surfaceScalarField,
     mixture: Annotated[MixtureProtocol, "models"],
     alphaPhi1Corr0: Annotated[list[Optional[surfaceScalarField]], "models"],
+    # Without a context, as in a direct call, there are no Python boundary conditions
+    ctx: Context = Context(fields={}, models={}),
 ) -> FieldUpdates:
     """Solve alpha equation (MULES) and update rho / rhoPhi / alphaPhiUn / alphaPhi10."""
     _solve_alpha_python(
-        alpha1, alpha2, phi, rhoPhi, rho, mixture, alphaPhiUn, alphaPhi10, alphaPhi1Corr0
+        alpha1,
+        alpha2,
+        phi,
+        rhoPhi,
+        rho,
+        mixture,
+        alphaPhiUn,
+        alphaPhi10,
+        alphaPhi1Corr0,
+        partial(update_boundaries, ctx, alpha1.name()),
     )
     return FieldUpdates(
         {

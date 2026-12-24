@@ -35,6 +35,7 @@ without modifying framework code.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Optional
 
 from ...context import Context
@@ -61,6 +62,13 @@ def execute_initialization(
     ``router`` defaults to :func:`default_router`; pass a custom router to
     extend category dispatch without touching the orchestrator.
     """
+    names = {step.name for step in lazy_inits}
+    lazy_inits = [
+        replace(step, depends_on=[*step.depends_on, *(n for n in step.optional if n in names)])
+        if step.optional
+        else step
+        for step in lazy_inits
+    ]
     report = validate(lazy_inits)
     if not report.is_valid:
         raise InitializationGraphError(report)

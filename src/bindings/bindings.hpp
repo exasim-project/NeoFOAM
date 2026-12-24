@@ -10,6 +10,8 @@ namespace NeoFOAM::bindings
 
 void registerRuntime(nanobind::module_& m);
 void registerFieldFactories(nanobind::module_& m);
+void registerMixedBoundary(nanobind::module_& m);
+void registerPatchVectors(nanobind::module_& m);
 void registerFieldWriters(nanobind::module_& m);
 void registerPDESolver(nanobind::module_& m);
 void registerPressureVelocityCoupling(nanobind::module_& m);

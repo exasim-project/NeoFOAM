@@ -46,6 +46,7 @@ class InitStep:
     Attributes:
         name: Unique identifier (e.g., "fields.U", "operators.momentum")
         depends_on: List of dependency names that must be initialized first
+        optional: Dependencies that must be initialized first if they exist
         initializer: Lazy function that produces the runtime object using context
         category: Optional category for grouping (e.g., "fields", "operators")
 
@@ -64,6 +65,7 @@ class InitStep:
     write: bool = False  # flag a field for persistence (auto-write)
     replaces: list[str] = field(default_factory=list)  # default step names this supersedes
     region: Optional[str] = None
+    optional: list[str] = field(default_factory=list)  # run after these steps if they exist
 
     def __post_init__(self) -> None:
         """Validate InitStep after creation."""

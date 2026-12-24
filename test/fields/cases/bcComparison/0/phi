@@ -1,0 +1,13 @@
+FoamFile { version 2.0; format ascii; class surfaceScalarField; object phi; }
+
+// Volume flux: inflow on faces 0 and 2.
+dimensions [0 3 -1 0 0 0 0];
+internalField uniform 0;
+boundaryField
+{
+    xMin
+    {
+        type calculated; value nonuniform List<scalar> 4(-1 2 -3 4);
+    }
+    ".*" { type calculated; value uniform 0; }
+}

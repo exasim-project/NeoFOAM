@@ -48,6 +48,14 @@ from neofoam.fields import (
     Vector,
     ZeroGradientBC,
 )
+from neofoam.fields.mixed import (
+    boundary_steps,
+    needs_reference,
+    prepare_boundaries,
+    steps_without_dependencies,
+    update_boundaries,
+)
+from neofoam.fields.pressure_equation import adjust_phi, constrain_hbya, ddt_corr
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.foam.algorithm_configs import DynamicMeshControls
 from neofoam.foam.initialization import read_vol_field
@@ -224,6 +232,7 @@ def _report_continuity_errors(phi: surfaceScalarField, cumulativeContErr: list[f
 
 
 def project_flux(
+    context: Context,
     U: volVectorField,
     phi: surfaceScalarField,
     p_rgh: volScalarField,
@@ -243,7 +252,7 @@ def project_flux(
     else:
         rAUf = surfaceScalarField(pyf.Word("rAUf"), fvc.interpolate(rAU))
 
-    correct_phi(U, phi, p_rgh, rAUf, pimple_control.nNonOrthogonalCorrectors)
+    correct_phi(context, U, phi, p_rgh, rAUf, pimple_control.nNonOrthogonalCorrectors)
     _report_continuity_errors(phi, cumulativeContErr)
 
 
@@ -327,8 +336,9 @@ def build(  # noqa: C901
         algo_dict = PressureReferenceConfig.load(subdict=("PIMPLE",)).as_foam_dict()
         # Two-field setRefCell(p, p_rgh, dict) overload. The pybFoam binding drops
         # native's "reference needed" return value, so ``need_reference`` recovers it
-        # from the negative cell index — which holds only for ``forceReference=False``.
-        pRefCell, pRefValue = pyf.setRefCell(p, p_rgh, algo_dict, False)
+        # from the negative cell index, which a closed domain alone does not get.
+        closed = needs_reference(context["mesh"], Path("0/p_rgh"))
+        pRefCell, pRefValue = pyf.setRefCell(p, p_rgh, algo_dict, closed)
         needsRef = need_reference(pRefCell)
         if needsRef:
             # as in createFields.H: level both fields right after setRefCell, not
@@ -350,7 +360,11 @@ def build(  # noqa: C901
         interFoam includes this with no enclosing ``if``: the ``correctPhi`` key
         picks which ``rAUf`` form is used, never whether the projection happens.
         """
+        prefix = "models."
+        models = {k.removeprefix(prefix): v for k, v in context.items() if k.startswith(prefix)}
+        fields = {"U": context["fields.U"], "phi": context["fields.phi"]}
         project_flux(
+            Context(fields=fields, models=models, mesh=context["mesh"]),
             context["fields.U"],
             context["fields.phi"],
             context["fields.p_rgh"],
@@ -363,16 +377,25 @@ def build(  # noqa: C901
     # Init step list (dependency-ordered)                                 #
     # ------------------------------------------------------------------ #
 
+    u_steps = boundary_steps(Path("0/U"))
+    p_rgh_steps = boundary_steps(Path("0/p_rgh"))
     return [
         read_vol_field(volVectorField, "U"),
         field("p_rgh", create_p_rgh, depends_on=["mesh"]),
+        *u_steps,
+        *p_rgh_steps,
         field("hRef", create_hRef, depends_on=["mesh"]),
         field("gh", create_gh, depends_on=["mesh", "fields.hRef"]),
         field("ghf", create_ghf, depends_on=["mesh", "fields.hRef"]),
         field(
             "p",
             create_p,
-            depends_on=["fields.p_rgh", "fields.rho", "fields.gh"],
+            depends_on=[
+                "fields.p_rgh",
+                "fields.rho",
+                "fields.gh",
+                *steps_without_dependencies(Path("0/p_rgh")),
+            ],
         ),
         model("pimple_control", lambda _ctx: create_pimple_control(controls), depends_on=["mesh"]),
         model(
@@ -380,7 +403,11 @@ def build(  # noqa: C901
             lambda ctx: create_dynamic_mesh_controls(mesh_controls, ctx["mesh"]),
             depends_on=["mesh"],
         ),
-        model("Uf", create_Uf, depends_on=["mesh", "fields.U"]),
+        model(
+            "Uf",
+            create_Uf,
+            depends_on=["mesh", "fields.U", *steps_without_dependencies(Path("0/U"))],
+        ),
         model("cumulativeContErr", lambda _: [0.0]),
         # interFoam keeps `rAU` alive across time steps when `correctPhi` is set: the
         # post-move projection re-uses the last corrector's `1/UEqn.A()` (pEqn.H:2-9).
@@ -403,6 +430,7 @@ def build(  # noqa: C901
                 "models.pimple_control",
                 "models.cumulativeContErr",
                 "models.pressure_reference",
+                *(step.name for step in [*u_steps, *p_rgh_steps]),
             ],
         ),
     ]
@@ -493,7 +521,7 @@ def mesh_update(
     # as in correctPhi.H: rebuild phi from the mapped Uf, project, make it relative,
     # then re-evaluate the interface properties on the corrected flux.
     phi.assign(mesh.Sf() & Uf)
-    project_flux(U, phi, p_rgh, last_rAU[0], pimple_control, cumulativeContErr)
+    project_flux(ctx, U, phi, p_rgh, last_rAU[0], pimple_control, cumulativeContErr)
     fvc.makeRelative(phi, U)
     mixture.correct()
     return FieldUpdates({"gh": gh, "ghf": ghf, "phi": phi})
@@ -512,6 +540,7 @@ def mesh_update(
 @PimpleFvSolution.add("U")
 @PimpleFvSolution.relax("U", kind="equations")
 def momentum(
+    ctx: Context,
     U: volVectorField,
     rho: volScalarField,
     rhoPhi: surfaceScalarField,
@@ -533,6 +562,7 @@ def momentum(
 
     # as in UEqn.H: correctBoundaryVelocity before assembly — it feeds the
     # boundary coefficients of ``div(rhoPhi,U)``.
+    prepare_boundaries(ctx, "U")
     ext.correct_boundary_velocity(U)
     UEqn = fvVectorMatrix(
         fvm.ddt(rho, U) + fvm.div(rhoPhi, U) + turbulence.divDevRhoReff(rho, U) + ext.terms(rho, U)
@@ -567,6 +597,7 @@ def momentum(
 )
 @PimpleFvSolution.add("p_rgh")
 def continuity(
+    ctx: Context,
     U: volVectorField,
     rho: volScalarField,
     p_rgh: volScalarField,
@@ -605,14 +636,14 @@ def continuity(
         last_rAU[0] = rAU
         rAUf = surfaceScalarField(pyf.Word("rAUf"), fvc.interpolate(rAU))
 
-        HbyA = volVectorField(pyf.constrainHbyA(rAU * UEqn.H(), U, p_rgh))
+        HbyA = constrain_hbya(ctx, rAU * UEqn.H(), U, p_rgh)
 
         # on a moving mesh the correction is built from Uf, not phi — what native's
         # fvc::ddtCorr(U, phi, Uf) dispatches to when mesh.dynamic().
-        ddt_corr = fvc.ddtCorr(U, phi) if Uf is None else fvc.ddtCorr(U, Uf)
+        correction = ddt_corr(ctx, U, phi if Uf is None else Uf)
         # as in pEqn.H: the ddt correction is zeroed inside the MRF cells (it
         # belongs to the absolute frame) before the flux is made relative.
-        corr = ext.filter_ddt_corr(fvc.interpolate(rho * rAU) * ddt_corr)
+        corr = ext.filter_ddt_corr(fvc.interpolate(rho * rAU) * correction)
         phiHbyA = surfaceScalarField(
             pyf.Word("phiHbyA"),
             fvc.flux(HbyA) + corr,
@@ -631,19 +662,20 @@ def continuity(
         # needReference() guard native uses: the pair restores phiHbyA only to round-off.
         if needsRef:
             fvc.makeRelative(phiHbyA, U)
-        pyf.adjustPhi(phiHbyA, U, p_rgh)
-        if needsRef:
+            adjust_phi(ctx, phiHbyA, U, p_rgh)
             fvc.makeAbsolute(phiHbyA, U)
 
         if not ext.constrain_pressure(p_rgh, U, phiHbyA, rAUf):
             pyf.constrainPressure(p_rgh, U, phiHbyA, rAUf)
 
         while pimple_control.correctNonOrthogonal():
+            prepare_boundaries(ctx, "p_rgh")
             pEqn = fvScalarMatrix(fvm.laplacian(rAUf, p_rgh) - fvc.div(phiHbyA))
             # as in pEqn.H: pin the matrix at p_rgh's *current* level. pRefValue is a
             # level for the absolute pressure p and would shift the whole solution.
-            pEqn.setReference(pRefCell, get_ref_cell_value(p_rgh, pRefCell), False)
+            pEqn.setReference(pRefCell, get_ref_cell_value(p_rgh, pRefCell), needsRef)
             pEqn.solve(p_rgh.select(pimple_control.finalInnerIter()))
+            update_boundaries(ctx, "p_rgh")
 
             if pimple_control.finalNonOrthogonalIter():
                 phi.assign(phiHbyA - pEqn.flux())
@@ -653,6 +685,7 @@ def continuity(
         # correctNonOrthogonal() always runs at least once, so pEqn is the
         # final-iteration matrix here (mirrors pEqn.H's scoping).
         U.assign(HbyA + rAU * fvc.reconstruct((phig - pEqn.flux()) / rAUf))
+        update_boundaries(ctx, "U")
         U.correctBoundaryConditions()
         # as in pEqn.H: a second fvOptions.correct(U) closes the corrector,
         # whose reconstruction has just overwritten the predictor's correction.
