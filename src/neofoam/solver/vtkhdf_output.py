@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import threading
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -28,6 +29,9 @@ __all__ = ["VtkHdfConfig", "VtkHdfWriteHook", "add_vtkhdf_output", "warn_unindex
 _FOAM_FIELDS = (pyf.volScalarField, pyf.volVectorField)
 # a step at the start time, as its time directory names it, is the start step
 _SAME_TIME = 1e-12
+# Every HDF5 call of the process: NeoN's writer and h5py may share one libhdf5 (a conda
+# environment's), which is not thread-safe, and multiRun runs its regions on threads.
+_HDF5 = threading.RLock()
 
 
 @IOStrategy(YAML("system/controlDict.yaml", subdict="vtkhdf"))
@@ -251,18 +255,16 @@ class RegionOutput:
             arrays["cell_types"],
             faces=None if faces is None else PolyhedronFaces(**faces),
         )
-        return _Dataset(
-            block,
-            VtkHdfWriter(
+        with _HDF5:
+            writer = VtkHdfWriter(
                 self._directory / block.file,
                 mesh,
                 self._comm,
                 restart_time=restart,
                 compression=self._config.compression,
                 precision=self._config.precision,
-            ),
-            patch,
-        )
+            )
+        return _Dataset(block, writer, patch)
 
     def write_start(self) -> None:
         """Write the start as a step into each file that lacks it (a continued file may have it).
@@ -271,7 +273,9 @@ class RegionOutput:
         new or written in part since (a patch added on a restart) would leave the case
         index, which keeps the steps every file has, without steps.
         """
-        before = [_steps_before(d.writer.times, self._start) for d in self._datasets]
+        with _HDF5:
+            written = [d.writer.times for d in self._datasets]
+        before = [_steps_before(times, self._start) for times in written]
         if not all(_same_steps(times, before[0]) for times in before):
             steps = {str(d.block.file): times for d, times in zip(self._datasets, before)}
             raise ValueError(
@@ -279,7 +283,7 @@ class RegionOutput:
                 f"start {self._start}: {steps}; remove {self._directory} or start from "
                 "time 0 to write them anew"
             )
-        self._write([d for d, times in zip(self._datasets, before) if d.writer.times == times])
+        self._write([d for d, w, b in zip(self._datasets, written, before) if w == b])
 
     def write(self) -> None:
         """Write the current time's fields into every file, then the region's part of the index."""
@@ -294,13 +298,15 @@ class RegionOutput:
         boundary = (
             {name: _boundary_values(f, patches) for name, f in fields.items()} if patches else {}
         )
-        for dataset in datasets:
-            if dataset.patch is None:
-                data = {name: _cell_values(field) for name, field in fields.items()}
-            else:
-                data = {name: values[dataset.patch] for name, values in boundary.items()}
-            dataset.writer.write(time, cell_data=data)
-        self._update_index()
+        cells = {name: _cell_values(field) for name, field in fields.items()}
+        with _HDF5:
+            for dataset in datasets:
+                if dataset.patch is None:
+                    data = cells
+                else:
+                    data = {name: values[dataset.patch] for name, values in boundary.items()}
+                dataset.writer.write(time, cell_data=data)
+            self._update_index()
 
     def _update_index(self) -> None:
         """Record the region's files and rewrite the case index (the region's root)."""

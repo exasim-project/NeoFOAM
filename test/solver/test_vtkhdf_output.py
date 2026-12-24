@@ -9,16 +9,26 @@ both, and a precision the writer has not, refused when the block is read. Also t
 file of a patch, named after the patch with ``.vtkhdf`` appended (a dot in the name is
 kept), and that the module reads the block without importing NeoN's writer (a fresh
 interpreter, since NeoN may be imported in this one already).
+
+Regions on threads (multiRun) never write HDF5 at the same time: NeoN's writer and h5py
+(the case index) may share one libhdf5, as in a conda environment, which is not
+thread-safe, and two regions writing at once there deadlock. Two regions' outputs write
+from two threads into probe writers that sleep in each call and record any call that
+overlaps another; the outputs are bare ``RegionOutput`` objects, without a mesh or
+fields, since only the order of the HDF5 calls is under test.
 """
 
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
-from neofoam.solver.vtkhdf_output import VtkHdfConfig, _block
+from neofoam.solver.vtkhdf_output import RegionOutput, VtkHdfConfig, _block, _Dataset
 from neofoam.tooling.casebuild import CaseDir, empty, write
 
 
@@ -71,3 +81,49 @@ def test_vtkhdf_output_imports_without_neons_writer() -> None:
     )
 
     assert result.stdout.strip() == "[]"
+
+
+class _OverlapProbe:
+    """Records every HDF5 call that starts while another one is running."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._running = 0
+        self.overlaps: list[str] = []
+
+    def call(self, name: str) -> None:
+        with self._lock:
+            if self._running:
+                self.overlaps.append(name)
+            self._running += 1
+        time.sleep(0.01)
+        with self._lock:
+            self._running -= 1
+
+
+def _region_output(region: str, probe: _OverlapProbe) -> RegionOutput:
+    """A region's output whose cells file and case index call ``probe`` instead of HDF5."""
+    output = object.__new__(RegionOutput)
+    output._ctx = SimpleNamespace(time=SimpleNamespace(value=0.001))
+    output._names = []
+    output._extra = {}
+    writer = SimpleNamespace(write=lambda *args, **kwargs: probe.call(f"{region} write"))
+    output._datasets = [_Dataset(_block((region, "internalMesh")), writer, None)]
+    output._update_index = lambda: probe.call(f"{region} index")  # type: ignore[method-assign]
+    return output
+
+
+def test_vtkhdf_output_regions_on_threads_write_one_at_a_time() -> None:
+    probe = _OverlapProbe()
+    outputs = [_region_output(region, probe) for region in ("fluid", "solid")]
+    threads = [
+        threading.Thread(target=lambda o=output: [o.write() for _ in range(10)])
+        for output in outputs
+    ]
+
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert probe.overlaps == []
