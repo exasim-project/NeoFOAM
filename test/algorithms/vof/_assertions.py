@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""The comparisons of the VoF parity tests: per entry within round-off, or in relative L2."""
+"""The VoF parity tests' round-off and their comparison in relative L2."""
 
 from __future__ import annotations
 
@@ -11,12 +11,6 @@ import numpy as np
 #: fused multiply-adds, the order of a sum and the compiler change the last bits (seen: 6.3e-16 on
 #: Serial and CPU, 7e-16 on the GPU, 1 ulp between GCC 15 and the OpenFOAM package).
 ROUND_OFF = 5e-15
-
-
-def assert_close(result: np.ndarray, expected: np.ndarray, tol: float, msg: str) -> None:
-    """Assert every entry within ``tol`` times the peak of *expected*."""
-    atol = tol * np.abs(expected).max()
-    np.testing.assert_allclose(result, expected, rtol=0, atol=atol, err_msg=msg)
 
 
 def assert_relative_l2(

@@ -17,6 +17,7 @@ a PIMPLE dict.
 """
 
 import shutil
+import warnings
 from pathlib import Path
 
 import pytest
@@ -58,3 +59,18 @@ def test_detect_and_create_warns_and_still_returns_pimple_without_a_PIMPLE_dict(
     with pytest.warns(UserWarning, match="No PIMPLE dict found"):
         result = PressureVelocityAlgorithm.detect_and_create()
     assert result.spec is pimple
+
+
+def test_detect_and_create_reads_the_case_dir_not_the_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The case's PIMPLE dict is found (no warning), though the cwd holds no case."""
+    monkeypatch.chdir(tmp_path)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        runtime = PressureVelocityAlgorithm.detect_and_create(
+            _CASES / "interFoam_damBreakPorousBaffle"
+        )
+
+    assert runtime.spec is pimple

@@ -73,6 +73,9 @@ def loop_backend_steps() -> list[InitStep]:
         # MPI_Finalize; without a lasting owner it is collected right after init
         # and every subsequent Pstream exchange aborts (MPI after FINALIZE).
         backend._foam_arglist = ctx.get("_foam_arglist")
+        # Foam::Time resolves startFrom (e.g. latestTime); the controlDict's
+        # startTime is only the start of a fresh run.
+        ctx["models.solution_loop"].start_at(float(ctx["_foam_time"].value()))
         ctx["models.solution_loop"].set_backend(backend)
         return backend
 

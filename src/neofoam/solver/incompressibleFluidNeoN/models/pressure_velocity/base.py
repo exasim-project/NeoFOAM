@@ -52,9 +52,9 @@ class PressureVelocityAlgorithm:
         return [pimple, simple]
 
     @classmethod
-    def detect_and_create(cls) -> ModelRuntime:
+    def detect_and_create(cls, case_dir: Path = Path(".")) -> ModelRuntime:
         """Detect the algorithm from fvSolution: a fresh runtime of its spec."""
-        fv_solution = Path("system/fvSolution")
+        fv_solution = case_dir / "system" / "fvSolution"
         algorithm_type = next(
             (block for block in ("PIMPLE", "SIMPLE", "PISO") if mentions(fv_solution, {(block,)})),
             "PIMPLE",

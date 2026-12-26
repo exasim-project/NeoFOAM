@@ -32,9 +32,9 @@ class PressureVelocityAlgorithm:
         return [pimple]
 
     @classmethod
-    def detect_and_create(cls) -> ModelRuntime:
+    def detect_and_create(cls, case_dir: Path = Path(".")) -> ModelRuntime:
         """Detect the algorithm from fvSolution: a fresh runtime of the PIMPLE spec."""
-        if not mentions(Path("system/fvSolution"), {("PIMPLE",)}):
+        if not mentions(case_dir / "system" / "fvSolution", {("PIMPLE",)}):
             warnings.warn(
                 "No PIMPLE dict found in fvSolution. incompressibleVoF always "
                 "uses PIMPLE. Continuing with default PIMPLE settings.",

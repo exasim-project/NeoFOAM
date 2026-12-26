@@ -47,11 +47,15 @@ def _config(**kw: object) -> ControlDictConfig:
 
 
 class FakeRuntime:
-    """Stands in for pybFoam.Time at the FoamTime backend seam (setDeltaT + increment)."""
+    """Stands in for pybFoam.Time at the FoamTime backend seam (value, setDeltaT, increment)."""
 
-    def __init__(self) -> None:
+    def __init__(self, start: float = 0.0) -> None:
+        self.start = start
         self.delta_t: float = 0.0
         self.steps = 0
+
+    def value(self) -> float:
+        return self.start
 
     def setDeltaT(self, dt: float, adjust: bool = True) -> None:
         self.delta_t = dt
@@ -125,6 +129,16 @@ def test_loop_backend_steps_inject_backend_and_logger() -> None:
 
     logger = by_name["models.loop_logger"].initializer(ctx)
     assert callable(logger)
+
+
+def test_loop_backend_step_starts_the_loop_at_the_clock_s_start_time() -> None:
+    """``startFrom latestTime``: the clock starts at 20 while the controlDict says 0."""
+    loop = make_solution_loop(_config(deltaT=0.1), make_loop_state(_config(deltaT=0.1)))
+    backend_step = {s.name: s for s in loop_backend_steps()}["models.loop_backend"]
+
+    backend_step.initializer({"models.solution_loop": loop, "_foam_time": FakeRuntime(20.0)})
+
+    assert (loop.state.value, loop.state.start_time) == (20.0, 20.0)
 
 
 # --- predicate + operation delegation -------------------------------------

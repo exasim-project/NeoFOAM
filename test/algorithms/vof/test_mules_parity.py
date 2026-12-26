@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from _compare import assert_close
 
-from ._assertions import ROUND_OFF, assert_close, assert_relative_l2
+from ._assertions import ROUND_OFF, assert_relative_l2
 from ._outputs import unpack
 from .conftest import EXECUTORS, Workers
 

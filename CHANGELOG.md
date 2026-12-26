@@ -1,3 +1,9 @@
+# Version 0.4.0 (unreleased)
+- Test incompressibleFluidNeoN on non-orthogonal meshes against OpenFOAM: the sheared lid-driven cavity against pimpleFoam and the sheared laminar hotRoom against buoyantBoussinesqPimpleFoam, both built from existing cases with `casebuild` patches
+- Fix NeoN runs whose Ginkgo `configFile` is a path (`configFile system/amg.json;`): the conversion of the solver blocks failed on the token list NeoN stores for it
+- Fix restarts with `startFrom latestTime` in incompressibleFluid and incompressibleFluidNeoN: the loop started again at the controlDict's `startTime` while OpenFOAM's clock continued, so a restart from 20 to 24 ran to 44
+- Fix the pressure-velocity algorithm detection of incompressibleFluid, incompressibleFluidNeoN and incompressibleVoF reading `system/fvSolution` from the working directory instead of the case directory
+
 # Version 0.3.0 (unreleased)
 - Add two-phase mixture building blocks on NeoN (transport properties, interFoam's mixture density and viscosity) with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU
 - Add device-safe VoF alpha flux operators (interface compression, `nHatf`, in-place `linear_combination`) and Courant numbers with Python bindings, tested for parity with OpenFOAM on Serial, CPU and GPU (`nHatf` within tolerance on CPU and GPU: its gradient is summed atomically, not reproducible run to run); processor patches throw

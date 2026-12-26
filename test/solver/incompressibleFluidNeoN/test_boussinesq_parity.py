@@ -7,16 +7,20 @@ Each case runs three times on identical copies: OpenFOAM's ``buoyantBoussinesqPi
 (the reference, run here rather than checked in, so it always comes from the installed
 OpenFOAM and the case files on disk), ``incompressibleFluidNeoN`` and the pybFoam
 ``incompressibleFluid`` with its Boussinesq model. Every solver runs in its own subprocess
-(one ``Foam::Time``/Kokkos runtime per process); the fields of the last time step are read
-back in the pytest process.
+(one ``Foam::Time``/Kokkos runtime per process); the fields of the case's end time are read
+back in the pytest process, so a run that wrote nothing fails the read instead of comparing
+``0/``.
 
 The cases are OpenFOAM's hotRoom, laminar with the momentum predictor and in these variants:
 k-epsilon with ``alphatJayatillekeWallFunction`` walls and no predictor (also with one
 ``alphat`` entry for the patch group ``wall``, and started at t = 2 without a ``0/``
 directory); laminar with two outer correctors (also with T and p_rgh under-relaxed on the
 first); laminar with residualControl on T alone; laminar with an open ceiling
-(``prghPressure`` p_rgh, zeroGradient U and T). And BenardCells (2-D, ``corrected``
-laplacian/snGrad). The hotRoom inputs are
+(``prghPressure`` p_rgh, zeroGradient U and T); laminar on the room sheared by half its
+height (``hotRoomSkewed``: ``corrected`` laplacian and one non-orthogonal corrector).
+And BenardCells (2-D, ``corrected`` laplacian/snGrad). The sheared room needs the
+non-orthogonal part of ``p_rghEqn.flux()`` in ``phi``: without it the NeoN run diverges (U 300
+times its peak off by the last step). The hotRoom inputs are
 ``tutorials/hotRoom`` with the edits listed in ``hotroom_cases.py``. They use only schemes
 both backends discretise identically: BenardCells' ``limitedLinear`` is not in NeoN, so its
 ``div(phi,U)`` is ``linearUpwind grad(U)`` and ``div(phi,T)`` ``upwind``. All solvers run with
@@ -24,11 +28,12 @@ both backends discretise identically: BenardCells' ``limitedLinear`` is not in N
 round-off growth alone, measured in units of the field's peak (of ``T - TRef`` for T) at the
 last step: hotRoom k-epsilon 2e-11 (U), 3e-11 (T), 6e-12 (p_rgh), 9e-11 (alphat);
 BenardCells 1e-10; the laminar hotRooms, whose 600 K heater face makes the momentum
-predictor amplify round-off, 3e-9 (U, T, one outer corrector) and 5e-9 (two); ``p_rgh`` and
-``p`` stay below 2e-11 throughout. The bound is ``1e-8`` of the peak. The open ceiling lets
-the heated air out, so its flow stays ~1000 times weaker (peak |U| 6e-4 m/s) and the same
-absolute round-off is 5e-8 of its peak (U; T 2e-8): bound ``1e-7``. Serial runs of the same
-binaries are deterministic, so the margins need to cover no run-to-run noise.
+predictor amplify round-off, 3e-9 (U, T, one outer corrector; 7e-9 sheared) and 5e-9 (two);
+``p_rgh`` and ``p`` stay below 2e-11 throughout. The bound is ``1e-8`` of the peak, ``3e-8``
+for the sheared room, whose 7e-9 leaves too little room for another compiler. The open
+ceiling lets the heated air out, so its flow stays ~1000 times weaker (peak |U| 6e-4 m/s) and
+the same absolute round-off is 5e-8 of its peak (U; T 2e-8): bound ``1e-7``. Serial runs of
+the same binaries are deterministic, so the margins need to cover no run-to-run noise.
 
 The pybFoam model matches in ``U``, ``T`` and ``alphat`` with the k-epsilon closure as
 closely, but does not shift ``p`` to ``pRefValue`` in the reference cell as pEqn.H does: its
@@ -45,12 +50,12 @@ from typing import Callable
 
 import numpy as np
 import pytest
-from _helpers import run as run_case
+from _compare import assert_close
+from _helpers import Run, run
 from _helpers import solver as external_solver
-from _helpers import tool
 from _solver_cases import solve_fluid_case, solve_neon_case
 
-from neofoam.tooling.casebuild import CaseDir, Pipeline, block_mesh, empty, from_template
+from neofoam.tooling.casebuild import Pipeline, block_mesh, from_template, set_fields
 
 from .hotroom_cases import VARIANTS, hotroom
 
@@ -58,10 +63,19 @@ _CASES = Path(__file__).parent / "cases"
 T_REF = 300.0
 #: The pRefCell of every case: where the reference value of p is set.
 REF_CELL = 0
-RTOL_OF_PEAK = 1e-8
-#: Cases whose bound differs from RTOL_OF_PEAK (see the module docstring).
-CASE_RTOL_OF_PEAK = {"hotRoomOpenCeiling": 1e-7}
-PYBFOAM_RTOL_OF_PEAK = 1e-7
+#: Fractions of the field's peak (see the module docstring for the measured round-off).
+TOL = 1e-8
+#: Cases whose bound differs from TOL.
+CASE_TOL = {"hotRoomOpenCeiling": 1e-7, "hotRoomSkewed": 3e-8}
+PYBFOAM_TOL = 1e-7
+END_TIME = 6.0
+#: Cases whose end time differs from END_TIME.
+CASE_END_TIME = {"benardCells": 4.0, "hotRoomRestart": 8.0}
+SOLVERS = {
+    "openfoam": external_solver("buoyantBoussinesqPimpleFoam"),
+    "neon": solve_neon_case,
+    "pybfoam": solve_fluid_case,
+}
 
 #: (case, field) pairs compared with buoyantBoussinesqPimpleFoam.
 NATIVE = [
@@ -72,6 +86,7 @@ NATIVE = [
             "hotRoomOuterCorrectors",
             "hotRoomRelaxed",
             "hotRoomResidualControl",
+            "hotRoomSkewed",
             "benardCells",
         )
         for field in ("U", "T", "p_rgh", "p")
@@ -92,88 +107,58 @@ PYBFOAM_FIELDS = [
 
 
 def _case(name: str) -> Pipeline:
-    """The input of case ``name``: a hotRoom variant or a committed case."""
-    return hotroom(name) if name in VARIANTS else from_template(_CASES / name)
-
-
-def _mesh(case: Path) -> None:
-    """Mesh ``case`` and set its fields where it has a setFieldsDict."""
-    block_mesh()(CaseDir(case))
-    if (case / "system" / "setFieldsDict").is_file():
-        run_case(CaseDir(case), tool("setFields"))
-
-
-def _last_time(case: Path) -> Path:
-    """The latest time directory of ``case``."""
-    times = [d for d in case.iterdir() if d.is_dir() and d.name.replace(".", "").isdigit()]
-    return max(times, key=lambda d: float(d.name))
+    """The meshed input of case ``name``: a hotRoom variant or a committed case."""
+    if name in VARIANTS:
+        return hotroom(name) | block_mesh() | set_fields()
+    return from_template(_CASES / name) | block_mesh()
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Path]:
-    """``runs(case, solver)``: the run directory, each run once per module on demand."""
-    actions = {
-        "openfoam": external_solver("buoyantBoussinesqPimpleFoam"),
-        "neon": solve_neon_case,
-        "pybfoam": solve_fluid_case,
-    }
+def runs(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str, str], Run]:
+    """``runs(case, solver)``: the solver's run on a copy of its own, each run once on demand."""
 
     @functools.cache
-    def run(case: str, solver: str) -> Path:
-        meshed = tmp_path_factory.getbasetemp() / case / "meshed"
-        if not meshed.is_dir():
-            _case(case).build_at(meshed)
-            _mesh(meshed)
-        run_dir = meshed.parent / solver
-        fork = (CaseDir(meshed) | empty()).build_at(run_dir)
-        run_case(fork, actions[solver], timeout=1200)
-        return run_dir
+    def solved(case: str, solver: str) -> Run:
+        built = _case(case).build_at(tmp_path_factory.mktemp(case) / solver)
+        return run(built, SOLVERS[solver], timeout=1200)
 
-    return run
+    return solved
 
 
-def _last(run_dir: Path, field: str) -> np.ndarray:
-    """The cell values of ``field`` at the run's latest time."""
-    return CaseDir(run_dir).read_field(field)
-
-
-def _peak(field: str, reference: np.ndarray) -> float:
-    """The scale of ``reference``: its peak, ``T``'s about ``T_REF``."""
-    return float(np.abs(reference - T_REF).max() if field == "T" else np.abs(reference).max())
+def _at_end(runs: Callable[[str, str], Run], case: str, solver: str, field: str) -> np.ndarray:
+    """The cell values of ``field`` at the end time of ``case``, ``T``'s about ``T_REF``."""
+    values = runs(case, solver).at(CASE_END_TIME.get(case, END_TIME))[field]
+    return values - T_REF if field == "T" else values
 
 
 @pytest.mark.parametrize(("case", "field"), NATIVE)
 def test_neon_boussinesq_matches_openfoam(
-    runs: Callable[[str, str], Path], case: str, field: str
+    runs: Callable[[str, str], Run], case: str, field: str
 ) -> None:
-    reference = _last(runs(case, "openfoam"), field)
+    reference = _at_end(runs, case, "openfoam", field)
 
-    result = _last(runs(case, "neon"), field)
+    result = _at_end(runs, case, "neon", field)
 
-    np.testing.assert_allclose(
-        result,
-        reference,
-        rtol=0.0,
-        atol=CASE_RTOL_OF_PEAK.get(case, RTOL_OF_PEAK) * _peak(field, reference),
-        err_msg=f"{case}: {field} after {_last_time(runs(case, 'neon')).name} s",
+    tol = CASE_TOL.get(case, TOL)
+    assert_close(
+        result, reference, tol, f"{case}: {field} at {CASE_END_TIME.get(case, END_TIME)} s"
     )
 
 
 @pytest.mark.parametrize(("case", "field"), PYBFOAM_FIELDS)
 def test_neon_boussinesq_matches_incompressible_fluid(
-    runs: Callable[[str, str], Path], case: str, field: str
+    runs: Callable[[str, str], Run], case: str, field: str
 ) -> None:
-    reference = _last(runs(case, "pybfoam"), field)
+    reference = _at_end(runs, case, "pybfoam", field)
 
-    result = _last(runs(case, "neon"), field)
+    result = _at_end(runs, case, "neon", field)
 
     if field in ("p", "p_rgh"):
         reference = reference - reference[REF_CELL]
         result = result - result[REF_CELL]
-    np.testing.assert_allclose(
+    assert_close(
         result,
         reference,
-        rtol=0.0,
-        atol=PYBFOAM_RTOL_OF_PEAK * _peak(field, reference),
-        err_msg=f"{case}: {field}, incompressibleFluid vs incompressibleFluidNeoN",
+        PYBFOAM_TOL,
+        f"{case}: {field}, incompressibleFluid vs incompressibleFluidNeoN",
     )

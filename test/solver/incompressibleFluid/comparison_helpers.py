@@ -82,8 +82,8 @@ def use_linear_solver(solver: str, case_dir: Path, ginkgo_config: Optional[Path]
     """
     if solver != "incompressibleFluidNeoN" or ginkgo_config is None:
         return
-    # configFile must be one OpenFOAM word, which cannot hold a '/': keep it in the case root.
-    config_file = ginkgo_config.name
+    # configFile is relative to the case: the config goes into the copy's system/.
+    config_file = f"system/{ginkgo_config.name}"
     shutil.copyfile(ginkgo_config, case_dir / config_file)
     path = case_dir / "system" / "fvSolution"
     fv_solution = DictFile(path)

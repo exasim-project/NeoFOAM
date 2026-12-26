@@ -14,11 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _compare import assert_close
 from _parity import Worker
 
 from neofoam.tooling.casebuild import Step, patch
 
-from ._assertions import ROUND_OFF, assert_close
+from ._assertions import ROUND_OFF
 from ._case import meshed_case
 from .conftest import EXECUTORS, Workers
 
