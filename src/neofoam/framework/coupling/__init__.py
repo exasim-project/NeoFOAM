@@ -20,6 +20,7 @@ from .comm.channel import (
     CouplingTimeout,
 )
 from .comm.in_process import InProcessCommChannel
+from .comm.mpi import MpiCommChannel, RegionComm
 from .config import CouplingConfig, comm_channel_timeout
 from .coupled import CoupledPort, coupled
 from .data import Array, CellData, FaceData, ProbeData, Scalar, ValueData
@@ -76,12 +77,14 @@ __all__ = [
     "InProcessCommChannel",
     "IterationState",
     "MeshGeometry",
+    "MpiCommChannel",
     "NearestNeighborMapping",
     "Participant",
     "ParticipantExchanges",
     "Patch",
     "ProbeData",
     "ProbeMapping",
+    "RegionComm",
     "RelativeConvergence",
     "Scalar",
     "StateSnapshot",

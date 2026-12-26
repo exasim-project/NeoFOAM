@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import pytest
 from _compare import assert_close
+from _templates.regions import participants
 from algorithms.vof._assertions import ROUND_OFF
 from pydantic import BaseModel, ValidationError
 
@@ -31,11 +32,13 @@ from neofoam.solver.regions import (
     keep_coupled_entries,
     restore_coupled_entries,
 )
-from neofoam.tooling.casebuild import Dim, Pipeline, empty, field, write
+from neofoam.tooling.casebuild import Dim, Pipeline, empty, field
 
 PATCH_TYPES = {"coupledTemperature": "calculated", "coupledHeatFlux": "calculated"}
 WRITTEN_TYPES = {"coupledTemperature": "fixedValue"}
 ENTRY = b"        coupled         coupledTemperature;\n"
+# a plain name runs on one process, without an executor of its own
+ENTRIES = {"left": "a", "right": {"solver": "b", "processes": 3, "executor": "CPU"}}
 
 
 def _temperature(interface: BaseModel) -> Pipeline:
@@ -99,17 +102,8 @@ def test_coupled_entries_rejects_an_unknown_condition_or_type(
         coupled_entries(path, PATCH_TYPES)
 
 
-def _participants(**participants: Any) -> Pipeline:
-    """A case whose controlDict.yaml runs ``participants``; one step of 1."""
-    control = {"endTime": 1.0, "deltaT": 1.0, "participants": participants}
-    return empty() | write("system/controlDict.yaml", control)
-
-
-ENTRIES = _participants(left="a", right={"solver": "b", "executor": "CPU"})
-
-
-def _load(case: Pipeline, tmp_path: Path) -> ControlDictConfig:
-    return ControlDictConfig.load(case_dir=case.build_at(tmp_path / "case").path)
+def _load(entries: dict[str, Any], tmp_path: Path) -> ControlDictConfig:
+    return ControlDictConfig.load(case_dir=participants(entries).build_at(tmp_path / "case").path)
 
 
 def test_participants_name_each_region_s_solver(tmp_path: Path) -> None:
@@ -127,6 +121,22 @@ def test_participants_take_a_plain_name_without_an_executor_of_its_own(tmp_path:
     }
 
 
+# ENTRIES: a plain name; default_processes: an entry without processes
+@pytest.mark.parametrize(
+    ("entries", "processes"),
+    [
+        pytest.param(ENTRIES, {"left": 1, "right": 3}, id="entries"),
+        pytest.param({"left": {"solver": "a"}}, {"left": 1}, id="default_processes"),
+    ],
+)
+def test_participants_default_a_region_to_one_process(
+    entries: dict[str, Any], processes: dict[str, int], tmp_path: Path
+) -> None:
+    config = _load(entries, tmp_path)
+
+    assert config.processes() == processes
+
+
 @pytest.mark.parametrize(
     ("partner", "own", "fraction"),
     [(3.0, 1.0, 0.75), (1.0, 1.0, 0.5), (1.0, 999.0, 1e-3)],
@@ -141,16 +151,16 @@ def test_near_wall_temperature_weights_by_the_partner_s_share_of_kdelta(
 
 
 @pytest.mark.parametrize(
-    "case",
+    "entry",
     [
-        _participants(left={"solver": "a", "threads": 1}),
-        _participants(left={"executor": "CPU"}),
+        pytest.param({"solver": "a", "processes": 0}, id="zero_processes"),
+        pytest.param({"solver": "a", "processes": 2, "threads": 1}, id="unknown_entry"),
+        pytest.param({"executor": "CPU"}, id="no_solver"),
     ],
-    ids=["unknown_entry", "no_solver"],
 )
-def test_participants_reject_an_invalid_entry(case: Pipeline, tmp_path: Path) -> None:
+def test_participants_reject_an_invalid_entry(entry: dict[str, Any], tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
-        _load(case, tmp_path)
+        _load({"left": entry}, tmp_path)
 
 
 def test_restore_coupled_entries_adds_the_entry_to_that_patch_only(written: Path) -> None:

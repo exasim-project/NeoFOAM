@@ -3,6 +3,8 @@
 
 """The table that ends multiRun's stdout, from board_cooling's summary (air and pcb).
 
+Under MPI a region's ranges are merged from those of its processes (``merged_ranges``).
+
 Its air row has values as wide as their columns' fixed widths once were
 (``319.561`` next to ``2.70492e-05``), which ran together in the log.
 
@@ -16,7 +18,13 @@ from typing import Any
 
 import numpy as np
 
-from neofoam.solver.multiRun._summary import RegionReport, field_ranges, summary, summary_table
+from neofoam.solver.multiRun._summary import (
+    RegionReport,
+    field_ranges,
+    merged_ranges,
+    summary,
+    summary_table,
+)
 
 _COUPLING_ITERATIONS = {"steps": 500, "min": 4, "mean": 6.088, "max": 9}
 #: The ``summary.json`` of a board_cooling run.
@@ -78,3 +86,15 @@ def test_summary_table_shows_a_field_without_array_values_as_missing() -> None:
 
     row = re.split(r" {2,}", table.splitlines()[2].strip())
     assert row == ["solid", "1.00", "0", "0", "-", "-", "-", "5", "5"]
+
+
+def test_merged_ranges_keeps_a_field_that_only_some_processes_have() -> None:
+    parts = [
+        {"T": {"min": 300.0, "max": 310.0}},
+        {"T": {"min": 295.0, "max": 305.0}, "magU": {"min": 0.0, "max": 1.5}},
+    ]
+
+    assert merged_ranges(parts) == {
+        "T": {"min": 295.0, "max": 310.0},
+        "magU": {"min": 0.0, "max": 1.5},
+    }

@@ -18,6 +18,7 @@ from pybFoam.turbulence import incompressibleTurbulenceModel, singlePhaseTranspo
 
 from neofoam.algorithms.pressure_reference import PressureReferenceConfig
 from neofoam.algorithms.solution_loop.config import AdjustTimeStepConfig
+from neofoam.foam.initialization import arg_list
 from neofoam.solver.incompressibleFluid.models.courant import CourantConfig
 
 
@@ -119,7 +120,7 @@ class PimpleFoam:
         U.correctBoundaryConditions()
 
     def run(self) -> None:
-        argList = pyf.argList(self._argv)
+        argList = arg_list(self._argv)
         runTime = pyf.Time(argList)
         mesh = pyf.fvMesh(runTime)
 

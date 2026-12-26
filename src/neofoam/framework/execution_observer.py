@@ -12,6 +12,7 @@ hooks cost one ``None`` check.
 The observer is per thread (a :class:`~contextvars.ContextVar`); threads started
 by an observed run do not inherit it, except the region threads of a coupled
 run: there its hooks are called from several threads at once and must be thread safe.
+Under ``mpirun`` every process has its own observer.
 
 Example::
 
@@ -87,16 +88,22 @@ class ExecutionObserver:
     def coupling_iterated(self, coupling: Leader, iteration: CouplingIteration) -> None:
         """An iteration of a coupling loop ended, as its leader ``coupling`` measured it.
 
-        On the leader's thread.
+        On the leader's thread; under ``mpirun`` on the leader's root process only.
         """
 
     def coupling_finished(self, coupling: Leader, outcome: CouplingOutcome) -> None:
-        """A time step's coupling ended, as the leader's ``coupling`` decided; leader's thread."""
+        """A time step's coupling ended, as the leader's ``coupling`` decided; leader's thread.
+
+        Under ``mpirun`` on the leader's root process only.
+        """
 
     def coupling_exchanged(
         self, coupling: CouplingLoopOp, port: CoupledPort, data: BaseModel
     ) -> None:
-        """The region's ``coupling`` op is about to hand ``port`` its mapped ``data``."""
+        """The region's ``coupling`` op is about to hand ``port`` its mapped ``data``.
+
+        Under ``mpirun`` on the region's root process only, with the whole port's data.
+        """
 
 
 _observer: ContextVar[Optional[ExecutionObserver]] = ContextVar(

@@ -10,12 +10,9 @@ from pathlib import Path
 
 from neofoam.framework.tools import PreprocessConfig
 
+from ._launch import is_foam_case
+
 logger = logging.getLogger(__name__)
-
-
-def _is_foam_case(region: str, case_dir: Path) -> bool:
-    """Whether ``region`` is an OpenFOAM mesh region (``system/<region>/fvSchemes``)."""
-    return (case_dir / "system" / region / "fvSchemes").is_file()
 
 
 def unmeshed(regions: list[str], case_dir: Path = Path(".")) -> list[str]:
@@ -23,7 +20,7 @@ def unmeshed(regions: list[str], case_dir: Path = Path(".")) -> list[str]:
     return [
         region
         for region in regions
-        if _is_foam_case(region, case_dir)
+        if is_foam_case(region, case_dir)
         and not (case_dir / "constant" / region / "polyMesh").is_dir()
     ]
 

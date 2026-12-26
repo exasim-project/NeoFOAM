@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _templates.regions import participants
 
 from neofoam.framework.coupling import (
     AitkenRelaxation,
@@ -21,6 +22,7 @@ from neofoam.framework.coupling import (
 from neofoam.framework.coupling import config as config_module
 from neofoam.framework.coupling import exchanges as exchanges_module
 from neofoam.framework.types import Placement
+from neofoam.solver.multiRun._launch import SIZE_VARIABLES, MpiSetupError
 from neofoam.tooling.casebuild import patch
 from solver.multiRun.cases import CHAIN_LOOPS, PAIR
 
@@ -129,3 +131,40 @@ def test_run_hands_the_comm_channel_timeout_to_the_comm_channel(
         MULTI_RUN.run()
 
     assert timeouts == [timeout]
+
+
+def _launched_on(monkeypatch: pytest.MonkeyPatch, size: str) -> None:
+    """The run's launcher is Open MPI's mpirun on ``size`` processes."""
+    for variable in SIZE_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("OMPI_COMM_WORLD_SIZE", size)
+
+
+@pytest.mark.parametrize(("size", "path"), [("1", "threads"), ("2", "mpi")])
+def test_run_takes_the_mpi_path_under_mpirun(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: str, path: str
+) -> None:
+    taken: list[str] = []
+    # every region on one process: on threads too
+    case = participants({"left": {"solver": "a"}}).build_at(tmp_path / "case")
+    monkeypatch.chdir(case.path)
+    monkeypatch.setattr(MULTI_RUN, "run_mpi", lambda config: taken.append("mpi") or {})
+    monkeypatch.setattr(MULTI_RUN, "run_threads", lambda config: taken.append("threads") or {})
+    _launched_on(monkeypatch, size)
+
+    MULTI_RUN.run()
+
+    assert taken == [path]
+
+
+def test_run_refuses_a_region_on_several_processes_without_a_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # an unknown launcher would start every process as the whole run, on threads
+    case = participants({"left": "a", "right": {"solver": "b", "processes": 3}})
+    monkeypatch.chdir(case.build_at(tmp_path / "case").path)
+    monkeypatch.setattr(MULTI_RUN, "run_threads", lambda config: {})
+    _launched_on(monkeypatch, "1")
+
+    with pytest.raises(MpiSetupError, match=r"the regions \['right'\] run on more than one"):
+        MULTI_RUN.run()

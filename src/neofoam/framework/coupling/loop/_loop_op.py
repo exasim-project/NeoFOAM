@@ -78,7 +78,7 @@ class CouplingLoopOp(IterativeOp):
         self.loop = loop
         self.label = f"{coupling.region}.{loop.name}"
         self._coupling = coupling
-        self._comm_channel = coupling.comm_channel
+        self._comm_channel = coupling.require_comm_channel()
         self._exchanges = coupling.loop_exchanges(loop)
         self._group = coupling.loop_group(loop)
         self._leader = self._group[-1]
@@ -155,6 +155,7 @@ class CouplingLoopOp(IterativeOp):
         go_on, final, decided, self._fresh = self._decide(
             current, time if iteration == 0 else None, loops, iteration
         )
+        self._decided(go_on, go_on and final)
         if not go_on:
             self._fresh = frozenset()
             self._restart.leave()
@@ -164,6 +165,9 @@ class CouplingLoopOp(IterativeOp):
         for port in self._ports:
             self._hand_over(port, decided)
         return True
+
+    def _decided(self, go_on: bool, final: bool) -> None:
+        """Called once the pass is decided, before the state is restored for a repeated pass."""
 
     def _current(self, when: tuple[int, Any]) -> dict[LocalStream, Data]:
         """What every port sends now, by stream; ``ValueError`` for a wrong row count."""

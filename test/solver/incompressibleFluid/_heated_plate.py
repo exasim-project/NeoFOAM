@@ -143,17 +143,19 @@ def read_interface_T() -> np.ndarray:
     return np.asarray(T["interface"]).copy()
 
 
-def written_interface_T(case: CaseDir, path: Path) -> np.ndarray:
+def written_interface_T(case: CaseDir, path: Path, part: str = ".") -> np.ndarray:
     """The interface values of ``T`` the fluid of *case* wrote at 0.03 s, staged at *path*.
 
-    The region's files are staged as a case at time ``0``: pybFoam constructs no
-    ``instant`` to set the time.
+    *part* is where the fluid wrote: the case, or its ``processor<N>`` under MPI. The
+    region's files are staged as a case at time ``0``: pybFoam constructs no ``instant`` to
+    set the time.
     """
+    written = case.path / part
     staged = (
         empty()
         | copy(case.path / "system" / "fluid", "system")
         | copy(case.path / "system" / "controlDict", "system/controlDict")
-        | copy(case.path / "constant" / "fluid", "constant")
-        | copy(case.path / "0.03" / "fluid" / "T", "0/T")
+        | copy(written / "constant" / "fluid", "constant")
+        | copy(written / "0.03" / "fluid" / "T", "0/T")
     ).build_at(path)
     return run(staged, read_interface_T)

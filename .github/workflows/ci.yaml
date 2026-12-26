@@ -661,9 +661,17 @@ jobs:
           # shellcheck disable=SC2086 # several -C arguments
           pip install -v .[all] $args
 
+      # From source, so that it binds to the OpenMPI the bindings were built against.
+      - name: Install mpi4py
+        run: |
+          pip install --no-binary=mpi4py mpi4py
+
       # The checks below run even if an earlier one fails, as long as the install succeeded
       - name: Test with pytest
         if: needs.gate.outputs.docs-only != 'true'
+        env:
+          # Open MPI counts physical cores as slots; the multiRun MPI tests start up to 6 ranks.
+          OMPI_MCA_rmaps_base_oversubscribe: "1"
         run: pytest --cov=neofoam --cov-report=xml --cov-report=term
 
       - name: Check types with mypy

@@ -10,13 +10,14 @@ from typing import Any, Literal, Mapping, Optional
 
 import numpy as np
 import pybFoam as pyf
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator
 
 import neofoam.io.dictread as dictread
 from neofoam.algorithms.field_writer.writer import FieldHook
 from neofoam.algorithms.solution_loop.config import TimeControlConfig
 from neofoam.framework.coupling import Array, FaceData
 from neofoam.io import YAML, IOStrategy, region_path
+from neofoam.mpi import initialize
 
 __all__ = [
     "ControlDictConfig",
@@ -35,22 +36,23 @@ __all__ = [
 
 
 class ParticipantConfig(BaseModel):
-    """The solver of one region and its ``executor``.
+    """The solver of one region, its MPI ``processes`` and its ``executor``.
 
     An entry of :class:`ControlDictConfig`'s ``participants``; a plain solver name
-    there is the entry without an executor of its own. ``executor`` places this
-    region's fields instead of the case's ``executor``.
+    there is the entry on one process. ``processes`` above 1 needs ``mpirun``;
+    ``executor`` places this region's fields instead of the case's ``executor``.
 
     Example::
 
         participants:
-          fluid: myFluidSolver
+          fluid: {solver: myFluidSolver, processes: 2}
           solid: {solver: mySolidSolver, executor: CPU}
     """
 
     model_config = ConfigDict(extra="forbid")
 
     solver: str
+    processes: PositiveInt = 1
     executor: Optional[str] = None
 
 
@@ -62,7 +64,8 @@ class ControlDictConfig(TimeControlConfig):
     is a mesh region of the case, as in OpenFOAM's multi-region cases: its files are
     ``constant/<region>/``, ``system/<region>/`` and ``0/<region>/``, and it writes
     ``<time>/<region>/``. An entry is the solver's name or
-    ``{solver: <name>, executor: <name>}`` (the region's own executor).
+    ``{solver: <name>, processes: <n>, executor: <name>}`` (MPI processes under
+    ``mpirun``, the region's own executor).
     ``executor`` places every region's fields (``Serial``, ``CPU``, ``GPU``) that
     names none of its own; without either they run on the ``executor`` of the case's
     ``system/controlDict``.
@@ -73,7 +76,7 @@ class ControlDictConfig(TimeControlConfig):
         deltaT: 1.0
         executor: GPU
         participants:
-          fluid: myFluidSolver
+          fluid: {solver: myFluidSolver, processes: 2}
           solid: {solver: mySolidSolver, executor: CPU}
     """
 
@@ -97,6 +100,10 @@ class ControlDictConfig(TimeControlConfig):
     def solvers(self) -> dict[str, str]:
         """Every region's solver name, in stepping order."""
         return {region: entry.solver for region, entry in self.participants.items()}
+
+    def processes(self) -> dict[str, int]:
+        """Every region's number of MPI processes, in stepping order."""
+        return {region: entry.processes for region, entry in self.participants.items()}
 
 
 class WallTemperature(FaceData):
@@ -289,8 +296,8 @@ _REGION_COMM: list[Any] = []
 def use_region_comm(comm: Any) -> None:
     """Make ``comm`` (mpi4py) the communicator of this process's region: :func:`region_comm`.
 
-    For a process that runs one region of a case on part of the MPI ranks, for what
-    a region does over its own ranks only (its VTKHDF files). Example::
+    ``multiRun`` calls it under ``mpirun``, where a process runs one region, for
+    what a region does over its own ranks only (its VTKHDF files). Example::
 
         use_region_comm(world.Split(color, key=world.rank))
     """
@@ -309,6 +316,4 @@ def region_comm() -> Any:
         return _REGION_COMM[0]
     if not (pyf.Pstream.parRun() and pyf.Pstream.nProcs() > 1):
         return None
-    from mpi4py import MPI  # noqa: PLC0415 - mpi4py is needed by MPI runs only
-
-    return MPI.COMM_WORLD
+    return initialize().COMM_WORLD

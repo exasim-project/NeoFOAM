@@ -11,7 +11,7 @@ the case's file with casebuild.
 
 import copy
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -393,10 +393,8 @@ def test_the_config_s_coupling_of_regions_the_case_does_not_run_raises(tmp_path:
         config.participant_exchanges(["a", "b"], InProcessCommChannel())
 
 
-def _timeout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seconds: Any, **default: Optional[float]
-) -> Any:
-    """The comm channel timeout, the chain's ``commChannelTimeout`` set to ``seconds``.
+def _case_with_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seconds: Any) -> None:
+    """Work in a copy of the chain, its ``commChannelTimeout`` set to ``seconds``.
 
     ``"none"``: no case file; ``"default"``: the file as it is.
     """
@@ -405,7 +403,6 @@ def _timeout(
         seconds, CHAIN_LOOPS | patch("system/coupling.yaml", commChannelTimeout=seconds)
     )
     monkeypatch.chdir(case.build_at(tmp_path / "case").path)
-    return comm_channel_timeout(**default)
 
 
 @pytest.mark.parametrize(
@@ -416,7 +413,9 @@ def _timeout(
 def test_the_comm_channel_timeout_is_the_file_s(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seconds: Any, timeout: Any
 ) -> None:
-    assert _timeout(tmp_path, monkeypatch, seconds) == timeout
+    _case_with_timeout(tmp_path, monkeypatch, seconds)
+
+    assert comm_channel_timeout() == timeout
 
 
 @pytest.mark.parametrize(
@@ -427,4 +426,6 @@ def test_the_comm_channel_timeout_is_the_file_s(
 def test_the_comm_channel_timeout_is_the_default_without_the_entry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seconds: Any, timeout: Any
 ) -> None:
-    assert _timeout(tmp_path, monkeypatch, seconds, default=None) == timeout
+    _case_with_timeout(tmp_path, monkeypatch, seconds)
+
+    assert comm_channel_timeout(default=None) == timeout
