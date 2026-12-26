@@ -17,7 +17,7 @@ and one file joins all regions for ParaView, so post-processing needs no
      compression: 1         # deflate level after shuffle, 0 to 9; 0: off
      precision: f64         # the fields' type: f64 or f32
 
-``incompressibleFluidNeoN`` and ``incompressibleFluid`` write it
+``incompressibleFluidNeoN``, ``heatConductionNeoN`` and ``incompressibleFluid`` write it
 (``neofoam.solver.vtkhdf_output.add_vtkhdf_output`` in their ``initialize``), alone
 or on a named mesh region of the case. ``incompressibleFluidNeoN`` adds the turbulence model's ``nut``. A moving mesh is
 refused: the files hold one static mesh.

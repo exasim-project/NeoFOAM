@@ -63,6 +63,7 @@ from neofoam.postprocess.sources import (
     IsoSurface,
     LineField,
     NeoNCellGeometry,
+    NeoNPatchGeometry,
     PatchField,
     PatchGeometry,
     PlaneSurface,
@@ -154,6 +155,7 @@ __all__ = [
     # Geometry adapters
     "CellGeometry",
     "NeoNCellGeometry",
+    "NeoNPatchGeometry",
     "SurfaceGeometry",
     "PatchGeometry",
     "PointGeometry",

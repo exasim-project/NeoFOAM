@@ -12,25 +12,46 @@ Nothing runs unless the case declares something: with neither
 ``postProcess`` model is a no-op and no ``postProcessing/`` directory is created.
 
 The ``postProcess`` model is wired into ``incompressibleFluid``,
-``incompressibleVoF`` and ``incompressibleFluidNeoN`` today —
+``incompressibleVoF``, ``incompressibleFluidNeoN`` and ``heatConductionNeoN`` today —
 another solver picks it up by adding the same seam to its ``create_fields.py``
 (instantiate the model) and its execution-graph step (step ``post_process`` after
 ``write_output``); until it does, a declaration in one of its cases is ignored
 silently.
 
-On ``incompressibleFluidNeoN`` only the ``internal`` source works. Its fields
-live on the NeoN executor and stay there: the nodes reduce them with the NeoN
+On the NeoN solvers (``incompressibleFluidNeoN``, ``heatConductionNeoN``) the
+``internal``, ``patch`` and ``line`` sources work. An ``internal`` field lives
+on the NeoN executor and stays there: the nodes reduce it with the NeoN
 kernels, so nothing is copied to the host on the way to a CSV row. The cell
 geometry comes off the run-time adapter's mesh, which *is* an fvMesh, and is
 mirrored onto the field's executor once per run (a static mesh), because a
-kernel call needs every array on one executor. The other sources
-interpolate a *pybFoam* field onto a sampled surface or set, and NeoN never
-writes its values back into the OpenFOAM registry while the run goes on: a
-``patch``, ``line``, ``plane`` or ``isoSurface`` table on a NeoN case raises
+kernel call needs every array on one executor. A ``patch`` reads the field's
+own boundary values off its NeoN mesh (``NeoNPatchGeometry``), on the host — a
+surface field such as ``phi`` included, so ``patch`` | ``sum`` of ``phi`` is a
+patch's volume flux. A ``line`` probe takes the value of the cell each point lies
+in, as OpenFOAM's ``probes`` do, not the ``cellPoint`` interpolation of the
+pybFoam path; it finds those cells anew at every evaluation (about a second for
+a few points on 250 000 cells), so give a probe table on a large mesh a coarser
+``write_control``. ``plane`` and ``isoSurface`` interpolate a *pybFoam* field
+onto a sampled surface, and NeoN never writes its values back into the OpenFOAM
+registry while the run goes on: such a table on a NeoN case raises
 ``postProcess: cannot sample '<field>'; ScalarVolumeField is not one of
 ['volScalarField', 'volVectorField']`` at the table's first evaluation. So does
 ``residuals``, which reads the fvMesh's ``solverPerformanceDict`` — NeoN solves
 through Ginkgo and never fills it.
+
+``incompressibleFluidNeoN`` adds the ``wallHeatFlux`` source (``patch``, ``field``
+defaulting to ``T``): the heat flux into the fluid through each face of a patch,
+``rho cp (nu/Pr + alphat) (T_wall - T_cell) deltaCoeffs`` in W/m², the definition
+the coupled patch ``coupledTemperature`` sends (on a ``coupledMixed`` patch, the
+mixed condition's heat flux). It needs the Boussinesq model with
+``rho`` and ``cp``; ``surfIntegrate`` turns it into the heat flow in W:
+
+.. code-block:: yaml
+
+    tables:
+      - name: heat_heatSink                # -> postProcessing/air/heat_heatSink.csv
+        source: {type: wallHeatFlux, patch: air_to_heatSink}
+        pipeline: [{type: surfIntegrate, name: heat}]
 
 Field names are the solver's registry keys, which are not always the name on
 disk: ``incompressibleVoF`` registers the phase fractions as ``alpha1`` and

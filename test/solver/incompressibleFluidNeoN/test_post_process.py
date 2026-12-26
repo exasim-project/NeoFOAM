@@ -133,7 +133,9 @@ def test_the_time_loop_ends_with_write_output_then_post_process() -> None:
         optional_models=[],
     )
 
-    builder, _ = execution_graph(SimpleNamespace(state=state), Context(fields={}, models={}))
+    builder, _ = execution_graph(
+        SimpleNamespace(state=state, coupling=None), Context(fields={}, models={})
+    )
 
     time_loop = builder.operations["time_loop"]
     assert [op.operation_name for op in time_loop.sub_operations][-2:] == [

@@ -30,6 +30,35 @@ def fields_to_0_orig(case: CaseDir) -> None:
     shutil.move(case.path / "0", case.path / "0.orig")
 
 
+#: Dirichlet-Neumann across the interface patches splitMeshRegions adds, which match:
+#: ``left`` (coupledHeatFlux) sends its wall temperature, ``right`` (coupledTemperature) the
+#: heat flux into it.
+SPLIT_BLOCKS_COUPLING = {
+    "exchanges": [
+        {
+            "name": "interface",
+            "ports": {"left": "left_to_right", "right": "right_to_left"},
+            "mapping": "nearest-neighbor",
+        }
+    ],
+    "couplings": [
+        {
+            "name": "coupling",
+            "scheme": "serial",
+            "maxIterations": 100,
+            "exchanges": [
+                {"name": "interface", "acceleration": {"type": "aitken", "relaxation": 0.5}}
+            ],
+            "convergence": [
+                {"type": "relative", "data": "T", "limit": 1.0e-10},
+                {"type": "relative", "data": "q", "limit": 1.0e-10},
+            ],
+            "wraps": {"left": {"operations": ["solve_T"]}, "right": {"operations": ["solve_T"]}},
+        }
+    ],
+}
+
+
 #: Two blocks of 4 x 3 cells side by side, ``left`` on x in [0, 1] (400 K at ``hot``), ``right``
 #: on [1, 2] (300 K at ``cold``), both at 350 K, their ``T`` on the patches splitMeshRegions
 #: adds marked for a Dirichlet-Neumann coupling; two steps of 1e6 s. Its preprocess.yaml is
@@ -58,6 +87,16 @@ SPLIT_BLOCKS = (
             ]
         },
     )
+    # the times every region steps on; the regions are the mesh regions splitMeshRegions writes
+    | write(
+        "system/controlDict.yaml",
+        {
+            "endTime": 2e6,
+            "deltaT": 1e6,
+            "participants": {"left": "heatConductionNeoN", "right": "heatConductionNeoN"},
+        },
+    )
+    | write("system/coupling.yaml", SPLIT_BLOCKS_COUPLING)
     | write("system/fvSchemes", LAPLACIAN_SCHEMES)
     | write("system/fvSolution", {"solvers": {}})
     | write("system/left/fvSchemes", LAPLACIAN_SCHEMES)

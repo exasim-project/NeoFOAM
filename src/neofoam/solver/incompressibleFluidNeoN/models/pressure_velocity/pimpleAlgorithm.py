@@ -712,6 +712,7 @@ def _alias_operation(
     *,
     operation_name: str,
     depends_on: list[str],
+    first: bool = False,
 ) -> Operation:
     return Operation(
         func=SequentialOp(op_func),
@@ -720,6 +721,7 @@ def _alias_operation(
             depends_on=depends_on,
             shape="box",
             color="lightblue",
+            first=first,
         ),
     )
 
@@ -753,8 +755,11 @@ def collected_operations(self: ModelRuntime) -> Operations:
     wrapped_continuity = pimple.wrap_operation(continuity_op, self)
     wrapped_turbulence = pimple.wrap_operation(turbulence_correct, self)
 
+    # first: a coupling loop around the time step rotates the old times once per step
     model_ops.add(
-        _alias_operation(wrapped_rotate, operation_name="rotate_and_report", depends_on=[])
+        _alias_operation(
+            wrapped_rotate, operation_name="rotate_and_report", depends_on=[], first=True
+        )
     )
     model_ops.add(_alias_operation(wrapped_momentum, operation_name="momentum", depends_on=[]))
     model_ops.add(

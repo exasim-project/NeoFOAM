@@ -49,6 +49,7 @@ from neofoam.framework.model import ModelRuntime, ModelSpec
 from neofoam.linear_solvers.ginkgo.neon import build_neon_solver_settings
 from neofoam.postprocess import postProcess
 from neofoam.solver.neon_runtime import case_executor
+from neofoam.solver.regions import ControlDictConfig as CaseControlDictConfig
 from neofoam.turbulence.config import TurbulencePropertiesConfig
 from neofoam.turbulence.momentumTransport import momentumTransportModel
 from neofoam.turbulence.native import NeoNHandle
@@ -74,6 +75,17 @@ def _optional_models_by_name(optional_models: list[ModelRuntime]) -> dict[str, M
     return {m.name: m for m in optional_models}
 
 
+def _time_models(region: Optional[str], case_dir: Path) -> tuple[ModelRuntime, ModelRuntime]:
+    """The time loop and writer: on the case's ``controlDict.yaml`` for a region."""
+    if region is None:
+        return solutionLoop.instantiate(case_dir, "main"), fieldWriter.instantiate(case_dir, "main")
+    times = CaseControlDictConfig.load(case_dir=Path("."))
+    return (
+        ModelRuntime(spec=solutionLoop, name="solutionLoop_main", config=times),
+        ModelRuntime(spec=fieldWriter, name="fieldWriter_main", config=times),
+    )
+
+
 def create_init(
     case_dir: Optional[Path] = None,
     *,
@@ -85,11 +97,12 @@ def create_init(
 
     The closures over ``runner`` give the resolve/build stages access to
     the live ``argv`` and ``optional_models`` populated by load.
-    The run reads and writes the case's mesh region ``mesh_region``; a ``region``
-    of a multiRun case places its fields on its executor (:func:`case_executor`).
+    A ``region`` of a multiRun case steps on the times of the case's
+    ``system/controlDict.yaml``. The run reads and writes the
+    case's mesh region ``mesh_region``.
     """
     spec_builder = StagedInitSpec.build("incompressibleFluidNeoN")
-    resolved_case_dir = case_dir or Path(".")
+    resolved_case_dir = Path(case_dir) if case_dir is not None else Path(".")
 
     @spec_builder.load
     def load_config() -> LoadResult:
@@ -101,8 +114,7 @@ def create_init(
         # solutionLoop (advances time) and fieldWriter (persists fields) are
         # separate-concern Models, loaded here so their controlDict is validated
         # up front; both are composed by incompressibleFluidNeoN.execution_graph.
-        solution_loop_model = solutionLoop.instantiate(resolved_case_dir, "main")
-        field_writer_model = fieldWriter.instantiate(resolved_case_dir, "main")
+        solution_loop_model, field_writer_model = _time_models(region, resolved_case_dir)
 
         # postProcess is a third such Model: it LOADs the case's tables and is
         # stepped last in the time loop.
@@ -141,7 +153,7 @@ def create_init(
 
         solution_loop_model = _by_spec("solutionLoop")
         field_writer_model = _by_spec("fieldWriter")
-        argv = runner.argv
+        argv = list(runner.argv)
         executor = case_executor(resolved_case_dir, region)
 
         def create_arg_list(_ctx: dict[str, object]) -> pyf.argList:
@@ -236,6 +248,12 @@ def create_init(
         builder.add(lazy("mesh", alias_mesh, depends_on=["_neon_runtime"]))
         # The mapped fvSchemes the explicit operators (nn.exp / nfb.exp) read their schemes from.
         builder.add(init_model("schemes", create_schemes, depends_on=["_neon_runtime"]))
+        builder.add(
+            init_model("foam_time", lambda ctx: ctx["_foam_time"], depends_on=["_foam_time"])
+        )
+        # the region's case directory, for the optional models reading its files
+        builder.add(lazy("_case_dir", lambda _ctx: resolved_case_dir))
+        builder.add(lazy("_mesh_region", lambda _ctx: mesh_region))
 
         # solutionLoop + fieldWriter are the framework *core* Models; the NeoN
         # touch-points (RunTimeSync backend, write hook, logger, reporter) are
@@ -287,5 +305,7 @@ def create_init(
 
         return builder.build()
 
-    runner = StagedInitRunner(spec_builder.finalize(), argv=argv, case_dir=resolved_case_dir)
+    runner = StagedInitRunner(
+        spec_builder.finalize(), argv=argv, region=region, case_dir=resolved_case_dir
+    )
     return runner

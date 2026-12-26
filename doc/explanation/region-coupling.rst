@@ -60,7 +60,7 @@ The coupled instance
 
 
     @coupled
-    class CoupledHeatFlux(NeoNPatch):
+    class CoupledHeatFlux(ConductionPatch):
         @coupled.sends
         def wall_temperature(self) -> WallTemperature: ...
 
@@ -256,6 +256,121 @@ the end, of those the region has.
 Each region builds a ``Foam::argList``, while OpenFOAM keeps one ``JobInfo``
 per process: solvers build theirs with ``neofoam.foam.initialization.arg_list``,
 which keeps the first argList's JobInfo for the process.
+
+A NeoN solver: heatConductionNeoN
+---------------------------------
+
+``heatConductionNeoN`` solves ``dT/dt = laplacian(k/(rho cp), T) + Q/(rho cp)``
+on NeoN (``constant/thermalProperties``). A patch of ``0/T`` is coupled when its
+``coupled`` entry names the condition; its ``type`` is ``calculated``, so NeoN
+leaves its values to the coupling:
+
+.. code-block:: c++
+
+    interface
+    {
+        type        calculated;
+        coupled     coupledTemperature;   // Dirichlet side; or coupledHeatFlux
+        value       uniform 350;
+    }
+
+``coupledTemperature`` takes the wall temperature and sends the heat flux
+``q = k dT/dn`` into its region (``WallHeatFlux``); ``coupledHeatFlux`` takes
+that flux as an explicit source in the cells of its faces and sends its wall
+temperature (``WallTemperature``, both in ``neofoam.solver.regions``). The
+solver binds each to ``Patch(name)``; ``NeoNGeometry``
+(``neofoam.solver.neon_runtime``) gives the face centres, so the faces need not
+match, and ``NeoNFields`` the field ports' access. Each region is a mesh
+region of the case, beside the case's ``system/controlDict.yaml`` and
+``system/coupling.yaml``.
+``tutorials/heatConductionNeoN/coupledBlocks`` couples two blocks through 3
+against 5 faces, serial with Aitken around ``solve_T``.
+
+Robin (mixed) interfaces
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Instead of a Dirichlet-Neumann pair both sides can be ``coupledMixed``, as OpenFOAM's
+``turbulentTemperatureCoupledBaffleMixed``: each side sends the temperature of its
+cells next to the faces and their conductance ``kDelta = kappa * deltaCoeffs``
+(``NearWallTemperature``), and takes the partner's as a mixed condition, reference
+value the partner's ``T`` and ``valueFraction = kDelta_partner / (kDelta_partner +
+kDelta_own)``, implicit in the laplacian (the binding ``set_patch_mixed_values``).
+After a solve the face values are refreshed from the cells, so the written ``T`` and
+the ``wallHeatFlux`` source hold the wall temperature. At convergence wall
+temperature and heat flux agree on both sides; where the faces match one to one the
+heat is conserved face by face. ``incompressibleFluidNeoN`` takes it too (``kDelta =
+rho cp (nu/Pr + alphat) deltaCoeffs``); ``incompressibleFluid`` (OpenFOAM) does not:
+pybFoam binds no ``mixed`` patch.
+
+.. code-block:: c++
+
+    interface { type calculated; coupled coupledMixed; value uniform 350; }  // both sides
+
+Both sides send and receive the same data, so the interface works serial and
+parallel alike, and its direction (which side is the less conductive) does not
+matter. ``kDelta`` is a half cell's conductance: the scheme suits steps whose
+thermal penetration ``sqrt(alpha dt)`` is a few cells or less, the usual transient
+CHT. Then it converges without relaxation, typically in fewer iterations than
+Dirichlet-Neumann with Aitken: board_cooling (nine interfaces, 1 ms steps) needs 4
+iterations per step instead of 6.6, the buoyant CHT test case 5 instead of 7. On a
+long (steady) step it converges slowly unrelaxed (``test_mixed_blocks``: 38
+iterations where Aitken needs 5), and on a one-dimensional interface, where Aitken
+fits the single error mode exactly, it gains nothing; Aitken still applies, to ``T``
+and ``kDelta`` together, but on board_cooling it slows the mixed iteration (6.1
+per step). Converge on ``T``: a mixed side sends no ``q``.
+
+An OpenFOAM solver: incompressibleFluid
+---------------------------------------
+
+``incompressibleFluid`` runs as a region the same way: OpenFOAM reads the mesh
+region (``fvMesh`` of the region), on the times of the case's
+``system/controlDict.yaml``. Its
+``coupledTemperature`` patch is ``fixedValue``, so the energy equation takes
+the received values as the wall temperature:
+
+.. code-block:: c++
+
+    interface
+    {
+        type        fixedValue;
+        coupled     coupledTemperature;
+        value       uniform 310;
+    }
+
+It sends ``q = rho cp (nu/Pr + alphat) dT/dn`` into the fluid; ``rho`` and
+``cp`` are entries of the Boussinesq model in ``constant/transportProperties``.
+There is no Neumann or mixed side on OpenFOAM: pybFoam binds no setter for a
+``fixedGradient`` or ``mixed`` patch. Neither OpenFOAM's ``fixedValue`` nor
+NeoN's ``calculated`` writes the ``coupled`` entry, so both solvers wrap their
+field writer's hook (``keep_coupled_entries`` in ``neofoam.solver.regions``)
+and a written time restarts coupled.
+
+What a fluid's coupling loop wraps decides what each iteration solves again; both
+fluid solvers (``incompressibleFluid``, ``incompressibleFluidNeoN``) take either
+(``system/coupling.yaml``):
+
+.. code-block:: text
+
+    wraps: {fluid: {operations: [inner_loop]}, solid: {operations: [solve_T]}}  # PIMPLE loop
+    wraps: {fluid: {operations: [solve_T]}, solid: {operations: [solve_T]}}     # energy alone
+
+``inner_loop``: every iteration repeats momentum, pressure and the energy equation
+of every outer corrector, so the buoyancy of the step takes the coupled ``T``. With
+``solve_T`` the energy equation leaves the PIMPLE loop: each step solves momentum and
+pressure once, then the loop repeats ``solve_T`` (the energy equation, with the step's
+final flux; ``TFinal`` on NeoN) and ``update_rhok``, so the buoyancy lags one time
+step. Only the Boussinesq model has ``solve_T``; a region without it raises. An
+iteration then costs an energy solve instead of a PIMPLE pass; take it where the
+step is small against the buoyant time scale and check the difference on the case
+(``test_buoyant_cht_energy_coupling`` compares both).
+
+``tutorials/flowOverHeatedPlate`` (after preCICE's flow over a heated plate)
+couples the fluid over a ``heatConductionNeoN`` plate, serial with Aitken. The
+fluid as the Dirichlet side is the less stable direction: without relaxation
+the iterations diverge. At ``t = 1 s`` the fluid's mean wall temperature is
+303.751 K (preCICE's reference 303.774 K). Nearest-neighbor mapping between the
+161 fluid and 100 plate faces does not conserve the heat: the sides differ by
+0.2 %.
 
 Executors
 ---------

@@ -46,6 +46,8 @@ TurbulenceFamily = Literal["laminar", "RAS", "LES"]
 #: Family of each registered model, by spec name. Kept beside the registry rather
 #: than on the generic ``ModelSpec``: the family is turbulence-specific metadata.
 _MODEL_FAMILIES: dict[str, TurbulenceFamily] = {}
+#: The fields each registered model transports (solves a ``ddt`` equation for), by spec name.
+_TRANSPORTED: dict[str, tuple[str, ...]] = {}
 
 
 @PluginSystem.register(discriminator_variable="model", discriminator="model_type")
@@ -83,15 +85,27 @@ class momentumTransportModel(BaseModel):
         """The family *name* was registered as, or ``None`` if it is not registered."""
         return _MODEL_FAMILIES.get(name)
 
+    @classmethod
+    def transported_of(cls, name: str) -> tuple[str, ...]:
+        """The fields model *name* transports; empty for an unregistered or algebraic model."""
+        return _TRANSPORTED.get(name, ())
 
-def register_momentum_transport(spec: ModelSpec, *, family: TurbulenceFamily) -> ModelSpec:
+
+def register_momentum_transport(
+    spec: ModelSpec, *, family: TurbulenceFamily, transported: tuple[str, ...] = ()
+) -> ModelSpec:
     """Register *spec* as a momentum-transport model of *family*.
 
     Use in place of ``spec.register_with(momentumTransportModel)``; the selector
     rejects a spec whose family differs from the case's ``simulationType``.
+    ``transported`` names the fields the model solves a ``ddt`` equation for: the
+    handle rotates their old times once per time step and a coupling restores them
+    before a repeated pass (:meth:`~neofoam.turbulence.native.NeoNHandle.state_fields`).
 
     Example:
-        ``kEpsilon = register_momentum_transport(Model("kEpsilon"), family="RAS")``
+        ``kEpsilon = register_momentum_transport(Model("kEpsilon"), family="RAS",
+        transported=("k", "epsilon"))``
     """
     _MODEL_FAMILIES[spec.name] = family
+    _TRANSPORTED[spec.name] = transported
     return spec.register_with(momentumTransportModel)

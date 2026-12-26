@@ -16,7 +16,7 @@ algorithm.
 """
 
 from pathlib import Path
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Callable, Optional, Protocol
 
 import pybFoam as pyf
 from pybFoam import fvm, surfaceScalarField, volScalarField
@@ -46,9 +46,11 @@ from neofoam.fields import (
 from neofoam.foam import fvSchemes, fvSolution
 from neofoam.framework.context import FieldUpdates
 from neofoam.framework.initialization import ConfigContext, field, lazy
+from neofoam.framework.operations import Operation, Operations, SequentialOp
+from neofoam.framework.types import OperationMetadata
 from neofoam.io import OF, BaseConfig, IOStrategy, mentions, region_path
 
-from .incompressibleFluidModel import Model, incompressibleFluidModel
+from .incompressibleFluidModel import Model, ModelRuntime, incompressibleFluidModel
 
 
 class ThermalTurbulenceModel(Protocol):
@@ -150,11 +152,19 @@ class GravityConfig(BaseConfig):
 
 @IOStrategy(OF("constant/transportProperties"))
 class BoussinesqConfig(BaseConfig):
+    """The Boussinesq entries of ``constant/transportProperties``.
+
+    ``rho`` and ``cp`` (SI) are needed only by a coupled patch of ``T``: the solver
+    is kinematic, the exchanged heat flux is not.
+    """
+
     beta: float
     TRef: float
     Pr: float
     Prt: float
     hRef: float = 0.0
+    rho: Optional[float] = Field(default=None, gt=0)
+    cp: Optional[float] = Field(default=None, gt=0)
 
 
 boussinesq = (
@@ -389,3 +399,59 @@ def update_rhok(cfg: BoussinesqConfig, T: volScalarField, rhok: volScalarField) 
 
     rhok.assign(one - beta * (T - t_ref))
     return FieldUpdates({"rhok": rhok})
+
+
+def solve_T(
+    cfg: BoussinesqConfig,
+    T: volScalarField,
+    phi: surfaceScalarField,
+    turbulence: Annotated[ThermalTurbulenceModel, "models"],
+    alphat: volScalarField,
+) -> FieldUpdates:
+    """TEqn.H once after the PIMPLE loop, on the final iteration: ``TFinal``, as on NeoN."""
+    mesh = T.mesh()
+    final = mesh.isFinalIteration()
+    # fvMatrix::relax and solve select <field>Final from the mesh's flag
+    mesh.setFinalIteration(True)
+    try:
+        updates: FieldUpdates = solve_energy(cfg, T, phi, turbulence, alphat)
+        return updates
+    finally:
+        mesh.setFinalIteration(final)
+
+
+def energy_after_flow(runtime: ModelRuntime) -> Operations:
+    """The model's operations for a run that solves the energy once the flow is solved.
+
+    Use them in place of ``runtime.operations`` when a coupling loop repeats the energy
+    equation alone (``wraps`` names ``solve_T``): ``solve_T`` (the energy equation of
+    ``solve_energy``, on the final iteration) and ``update_rhok`` after the PIMPLE loop,
+    so the loop leaves momentum and pressure out and the buoyancy of a step takes the
+    ``rhok`` of the step before. Without such a loop the energy stays in every outer corrector
+    (``runtime.operations``). The solver steps them after its PIMPLE loop. Example::
+
+        for op in energy_after_flow(boussinesq_runtime):
+            time_builder.step(op)
+    """
+    return after_flow_operations(boussinesq, runtime, solve_T, update_rhok)
+
+
+def after_flow_operations(
+    spec: Any, runtime: Any, solve: Callable[..., Any], update: Callable[..., Any]
+) -> Operations:
+    """``solve`` and ``update`` of the model ``spec`` as ``solve_T`` and then ``update_rhok``.
+
+    The operations of ``energy_after_flow``, for both fluids. Example::
+
+        after_flow_operations(boussinesq, runtime, solve_T, update_rhok)
+    """
+    operations = [("solve_T", solve, []), ("update_rhok", update, ["solve_T"])]
+    return Operations(
+        [
+            Operation(
+                func=SequentialOp(spec.wrap_operation(func, runtime)),
+                metadata=OperationMetadata(op_name=name, depends_on=depends_on),
+            )
+            for name, func, depends_on in operations
+        ]
+    )

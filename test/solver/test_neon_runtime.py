@@ -36,17 +36,29 @@ pinned by ``sys.last_traceback`` must still exit cleanly, no ``host_abort``.
 The abort only fires at interpreter shutdown, so it cannot be observed in-process
 — the test drives a subprocess and asserts on its exit code and stderr.
 
+**A patch a field port writes is ``calculated``.** ``check_written_patches`` reads
+the field files only, so it runs without NeoN: the ports of a ``system/coupling.yaml``
+against region ``plant``'s ``0/T`` (``PLANT``), whose ``inlet`` is ``fixedValue``,
+``outlet`` ``zeroGradient`` and ``interface`` ``calculated``.
+
 **A multiRun case names its executor once.** ``case_executor`` reads the case's
 ``system/controlDict.yaml`` and ``system/controlDict`` only, so it runs in-process on
 ``setup_pimple`` with a ``controlDict.yaml`` written over it: region ``solid`` under a
 case naming its executor in either file or not, a case run as no region, so the yaml's
 executor does not apply, and a case whose ``solid`` entry names its own executor over the
 case's and ``fluid`` does not.
+
+**A NeoN field restores its cells and patch values.** The iteration state handlers
+copy a field on its executor; ``T`` on a four-cell line is doubled, cells and patches,
+after the snapshot and must come back exactly. Every NeoN field kind the fluid declares
+has a handler. Kokkos must be up before a NeoN mesh is built, a serial one too
+(``conftest.py``).
 """
 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -56,17 +68,34 @@ from types import SimpleNamespace
 from typing import Any, Optional
 
 import neon._neon as nn
+import numpy as np
 import pytest
 from _cases.cpp import CASES
 
+from neofoam import neofoam_bindings as nfb
+from neofoam.fields.bc import CalculatedBC, FixedValueBC, ZeroGradientBC
+from neofoam.framework.coupling import CouplingConfig, FieldPort, IterationState
 from neofoam.solver import neon_runtime
 from neofoam.solver.neon_runtime import (
     _gpu_init_report,
     case_executor,
+    check_written_patches,
     ensure_neon_initialized,
     requested_executor,
 )
-from neofoam.tooling.casebuild import Pipeline, patch, write
+from neofoam.tooling.casebuild import Dim, Pipeline, empty, field, patch, write
+
+# region plant's T: inlet fixedValue, outlet zeroGradient, interface calculated
+PLANT = empty() | field(
+    "T",
+    dimensions=Dim.TEMPERATURE,
+    internal=300.0,
+    bc={
+        "inlet": FixedValueBC(value=400.0),
+        "outlet": ZeroGradientBC(),
+        "interface": CalculatedBC(value=300.0),
+    },
+)
 
 # An ordinal no machine exposes: Kokkos selects it, the CUDA runtime rejects it,
 # and the healthy device is never touched.
@@ -295,3 +324,115 @@ def test_finalize_does_not_abort_with_neon_object_pinned_by_traceback() -> None:
     )
     assert "deallocated after Kokkos::finalize" not in result.stderr
     assert "solve failed and recorded" in result.stdout
+
+
+def _plant_ports(port: str, patch_name: str, direction: str, tmp_path: Path) -> list[FieldPort]:
+    """Region ``plant``'s field ports: ``port`` writes ``patch_name`` of ``T``, in ``direction``,
+    set by ``controller``'s ``T_set``."""
+    controller = "inout" if direction == "inout" else "out"
+    coupling = {
+        "ports": {
+            "plant": [{"name": port, "field": "T", "patch": patch_name, "direction": direction}],
+            "controller": [{"name": "T_set", "field": "T", "direction": controller}],
+        },
+        "exchanges": [
+            {
+                "name": "actuator",
+                "ports": {"controller": "T_set", "plant": port},
+                "mapping": "identity",
+            }
+        ],
+        "couplings": [
+            {
+                "name": "control",
+                "exchanges": ["actuator"],
+                "convergence": [{"type": "relative", "data": "T", "limit": 1.0e-5}],
+            }
+        ],
+    }
+    case = (empty() | write("system/coupling.yaml", coupling)).build_at(tmp_path / "coupling")
+    return CouplingConfig.load(case_dir=case.path).field_ports()["plant"]
+
+
+def _plant_fields(tmp_path: Path) -> Path:
+    """Region ``plant``'s ``0``: ``T`` with each patch type a port may write."""
+    return PLANT.build_at(tmp_path / "plant").path / "0"
+
+
+@pytest.mark.parametrize(
+    ("port", "patch_name", "direction", "message"),
+    [
+        pytest.param(
+            "T_in",
+            "inlet",
+            "in",
+            "field port 'T_in' writes patch 'inlet' of the NeoN field T, whose type is "
+            "fixedValue; NeoN reapplies a patch's own condition, so a written patch must be "
+            "calculated",
+            id="inOnFixedValue",
+        ),
+        pytest.param(
+            "T_wall",
+            "outlet",
+            "inout",
+            "field port 'T_wall' writes patch 'outlet' of the NeoN field T, whose type is "
+            "zeroGradient;",
+            id="inoutOnZeroGradient",
+        ),
+    ],
+)
+def test_check_written_patches_rejects_a_written_patch_that_is_not_calculated(
+    port: str, patch_name: str, direction: str, message: str, tmp_path: Path
+) -> None:
+    ports = _plant_ports(port, patch_name, direction, tmp_path)
+
+    with pytest.raises(ValueError, match=re.escape(message)):
+        check_written_patches(ports, _plant_fields(tmp_path))
+
+
+def test_check_written_patches_accepts_a_calculated_patch(tmp_path: Path) -> None:
+    ports = _plant_ports("T_in", "interface", "in", tmp_path)
+
+    check_written_patches(ports, _plant_fields(tmp_path))
+
+
+def _line_temperature() -> tuple[Any, Any]:
+    """The mesh and ``T`` of a four-cell line: cells 1 to 4, patches 300 and 310."""
+    executor = nn.SerialExecutor()
+    mesh = nn.create_1d_uniform_mesh(executor, 4)
+    T = nn.ScalarVolumeField(executor, "T", mesh)
+    nfb.copy_from_host(T, np.array([1.0, 2.0, 3.0, 4.0]))
+    T.set_patch_fixed_values(0, np.array([300.0]))
+    T.set_patch_fixed_values(1, np.array([310.0]))
+    return mesh, T
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        pytest.param("internal_vector", [1.0, 2.0, 3.0, 4.0], id="cells"),
+        pytest.param("boundary_data_value", [300.0, 310.0], id="patches"),
+    ],
+)
+def test_iteration_state_restores_a_neon_field(values: str, expected: list[float]) -> None:
+    _mesh, T = _line_temperature()
+    state = IterationState()
+    state.declare(T=T)
+    snapshot = state.snapshot({})
+    T.assign(T * 2.0)
+
+    snapshot.restore({})
+
+    np.testing.assert_array_equal(np.asarray(getattr(T, values)().copy_to_host()), expected)
+
+
+@pytest.mark.parametrize(
+    "kind", [nn.ScalarVolumeField, nn.VectorVolumeField, nn.ScalarSurfaceField]
+)
+def test_iteration_state_takes_the_neon_field_kinds_of_the_fluid(kind: Any) -> None:
+    executor = nn.SerialExecutor()
+    mesh = nn.create_1d_uniform_mesh(executor, 4)
+    field = kind(executor, "field", mesh)
+
+    # raises TypeError for a kind without a handler
+    IterationState().declare(field=field)

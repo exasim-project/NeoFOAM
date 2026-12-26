@@ -3,7 +3,7 @@
 
 """The pybFoam ``incompressibleFluid`` as a multiRun region, beside a region without VTKHDF.
 
-The case is ``MESH_REGIONS`` (``test/_templates/neon_fluid.py``: two closed boxes at rest;
+The case is ``BUOYANT_REGION`` (``test/_templates/neon_fluid.py``: two closed boxes at rest;
 see ``incompressibleFluidNeoN/test_mesh_region.py``) with ``FOAM_FLUID`` written over it:
 ``fluid`` runs ``incompressibleFluid`` on its mesh region, ``meter`` the test-only
 ``probe``, one step of 1 s, and a ``vtkhdf`` block. ``region0`` has 4 cells and no ``T``;
@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 from _compare import assert_close
 from _helpers import run, tool
-from _templates.neon_fluid import MESH_REGIONS
+from _templates.neon_fluid import BUOYANT_REGION
 from vtkmodules.vtkIOHDF import vtkHDFReader
 
 from neofoam.tooling.casebuild import CaseDir, write
@@ -36,7 +36,7 @@ MULTI_RUN = importlib.import_module("neofoam.solver.multiRun.multiRun")
 #: ``fluid`` runs ``incompressibleFluid``, ``meter`` an uncoupled probe (x = 1) without
 #: VTKHDF output; one step of 1 s.
 FOAM_FLUID = (
-    MESH_REGIONS
+    BUOYANT_REGION
     | write(
         "system/controlDict.yaml",
         {

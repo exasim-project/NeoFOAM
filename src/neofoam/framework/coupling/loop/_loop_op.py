@@ -15,6 +15,7 @@ from neofoam.framework.operations import IterativeOp
 from ..comm.channel import Data, Tag
 from ..coupled import CoupledPort
 from ..data import Stream, check_received, check_rows, sent
+from ..iteration_state import IterationState, StateSnapshot
 from ..location import Geometry
 from ..strategies.mapping import BoundMapping
 from ._leader import Decision, GroupStream, Leader, LocalStream, Loops
@@ -30,6 +31,29 @@ def _path(names: Sequence[Optional[str]]) -> str:
     return " > ".join(str(name) for name in names) or "top"
 
 
+class PassRestart:
+    """A coupling op's snapshot of the region's state: taken at the first pass, restored after."""
+
+    def __init__(self, loop: CouplingLoop, state: IterationState) -> None:
+        # an explicit loop never repeats a pass
+        self._state = state if loop.max_iterations > 1 else None
+        self._snapshot: Optional[StateSnapshot] = None
+
+    def enter(self, ctx: Context) -> None:
+        """Snapshot the state at the loop's first test of a time step."""
+        if self._state and ctx.loops[-1].iteration == 0:
+            self._snapshot = self._state.snapshot(ctx.fields)
+
+    def repeat(self, ctx: Context) -> None:
+        """Restore the snapshot before every pass after the first."""
+        if self._snapshot is not None and ctx.loops[-1].iteration > 0:
+            self._snapshot.restore(ctx.fields)
+
+    def leave(self) -> None:
+        """Drop the snapshot when the loop ends."""
+        self._snapshot = None
+
+
 class CouplingLoopOp(IterativeOp):
     """A region's op of a coupling loop: a loop whose test exchanges the loop's ports' data.
 
@@ -37,7 +61,8 @@ class CouplingLoopOp(IterativeOp):
     port sends and its geometry and checks the pairing; every test sends the
     leader what the ports send, one stream per data model, and hands each port
     its mapped data as the leader decides. ``geometries``: each port's, by name.
-    Not thread safe.
+    In an implicit loop it snapshots the region's ``state`` at the first test of
+    a time step and restores it before every repeated pass. Not thread safe.
     """
 
     def __init__(
@@ -46,6 +71,7 @@ class CouplingLoopOp(IterativeOp):
         loop: CouplingLoop,
         ports: Sequence[CoupledPort],
         geometries: Mapping[str, Geometry],
+        state: IterationState,
     ) -> None:
         super().__init__(self._test)
         self.region = coupling.region
@@ -63,6 +89,7 @@ class CouplingLoopOp(IterativeOp):
         }
         self._ports = tuple(ports)
         self._geometries = dict(geometries)
+        self._restart = PassRestart(loop, state)
         self._check()
         # set at the first test
         self._connected = False
@@ -116,6 +143,7 @@ class CouplingLoopOp(IterativeOp):
         iteration = ctx.loops[-1].iteration
         if not self._connected:
             self._connect(loops)
+        self._restart.enter(ctx)
         time = getattr(ctx.time, "value", None)
         current = self._current((iteration, time))
         for port in self._ports:
@@ -129,8 +157,10 @@ class CouplingLoopOp(IterativeOp):
         )
         if not go_on:
             self._fresh = frozenset()
+            self._restart.leave()
             return False
         ctx.mark_final(final)
+        self._restart.repeat(ctx)
         for port in self._ports:
             self._hand_over(port, decided)
         return True

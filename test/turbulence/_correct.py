@@ -164,7 +164,8 @@ def correct_neon() -> Closure:
     """Take one ``correct`` step with the NeoN closure."""
     neon = build_neon()
     phi = nfb.create_phi(neon.runtime, "U")
-
+    # the start of the step: old := initial, as OpenFOAM's oldTime
+    neon.closure.rotate_old_times()
     neon.closure.correct(neon.U, phi, neon.runtime)
 
     def solved(name: str) -> Optional[np.ndarray]:

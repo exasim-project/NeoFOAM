@@ -115,6 +115,12 @@ class ParticipantExchanges:
             if self.region in dict(exchange.ends)
         )
 
+    def wraps(self, operation: str) -> bool:
+        """Whether a loop of this region names ``operation`` in its placement here."""
+        return any(
+            operation in (loop.placement_of(self.region).operations or ()) for loop in self.loops
+        )
+
     def loop_exchanges(self, loop: CouplingLoop) -> tuple[Exchange, ...]:
         """The exchanges of ``loop`` in this region's group."""
         return tuple(exchange for exchange in self.exchanges if exchange.name in loop.exchanges)
