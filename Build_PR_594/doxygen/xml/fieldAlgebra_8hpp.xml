@@ -1,0 +1,64 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.9.8" xml:lang="en-US">
+  <compounddef id="fieldAlgebra_8hpp" kind="file" language="C++">
+    <compoundname>fieldAlgebra.hpp</compoundname>
+    <includes local="yes">NeoN/core/primitives/scalar.hpp</includes>
+    <includes local="yes">NeoN/core/vector/vector.hpp</includes>
+    <incdepgraph>
+      <node id="1">
+        <label>/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/fieldAlgebra.hpp</label>
+        <link refid="fieldAlgebra_8hpp"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+        <childnode refid="3" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>NeoN/core/primitives/scalar.hpp</label>
+      </node>
+      <node id="3">
+        <label>NeoN/core/vector/vector.hpp</label>
+      </node>
+    </incdepgraph>
+    <innernamespace refid="namespaceNeoFOAM">NeoFOAM</innernamespace>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <programlisting>
+<codeline lineno="1"><highlight class="comment">//<sp/>SPDX-FileCopyrightText:<sp/>2026<sp/>NeoFOAM<sp/>authors</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="2"><highlight class="normal"></highlight><highlight class="comment">//<sp/>SPDX-License-Identifier:<sp/>GPL-3.0-or-later</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="3"><highlight class="normal"></highlight></codeline>
+<codeline lineno="4"><highlight class="normal"></highlight><highlight class="preprocessor">#pragma<sp/>once</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="5"><highlight class="normal"></highlight></codeline>
+<codeline lineno="6"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;NeoN/core/primitives/scalar.hpp&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="7"><highlight class="normal"></highlight><highlight class="preprocessor">#include<sp/>&quot;NeoN/core/vector/vector.hpp&quot;</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="8"><highlight class="normal"></highlight></codeline>
+<codeline lineno="9"><highlight class="normal"></highlight><highlight class="keyword">namespace<sp/></highlight><highlight class="normal"><ref refid="namespaceNeoFOAM" kindref="compound">NeoFOAM</ref></highlight></codeline>
+<codeline lineno="10"><highlight class="normal">{</highlight></codeline>
+<codeline lineno="11"><highlight class="normal"></highlight></codeline>
+<codeline lineno="12"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>out<sp/>=<sp/>a*x<sp/>+<sp/>b*y<sp/>on<sp/>internal<sp/>and<sp/>boundary<sp/>values,<sp/>without<sp/>a<sp/>temporary<sp/>field.</highlight></codeline>
+<codeline lineno="13"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="14"><highlight class="comment"><sp/>*<sp/>@detail<sp/>Field<sp/>is<sp/>a<sp/>scalar<sp/>NeoN<sp/>VolumeField<sp/>or<sp/>SurfaceField;<sp/>out<sp/>may<sp/>be<sp/>x<sp/>or<sp/>y.</highlight></codeline>
+<codeline lineno="15"><highlight class="comment"><sp/>*</highlight></codeline>
+<codeline lineno="16"><highlight class="comment"><sp/>*<sp/>@code</highlight></codeline>
+<codeline lineno="17"><highlight class="comment"><sp/>*<sp/>NeoFOAM::linearCombination(1.0,<sp/>alphaPhi,<sp/>1.0,<sp/>alphaPhiCorr,<sp/>alphaPhi);<sp/>//<sp/>alphaPhi<sp/>+=<sp/>corr</highlight></codeline>
+<codeline lineno="18"><highlight class="comment"><sp/>*<sp/>@endcode</highlight></codeline>
+<codeline lineno="19"><highlight class="comment"><sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="20"><highlight class="normal"></highlight><highlight class="keyword">template</highlight><highlight class="normal">&lt;</highlight><highlight class="keyword">typename</highlight><highlight class="normal"><sp/>Field&gt;</highlight></codeline>
+<codeline lineno="21" refid="namespaceNeoFOAM_1aa8152865caf94896403415ae6e354348" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1aa8152865caf94896403415ae6e354348" kindref="member">linearCombination</ref>(NeoN::scalar<sp/>a,<sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>Field&amp;<sp/>x,<sp/>NeoN::scalar<sp/>b,<sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>Field&amp;<sp/>y,<sp/>Field&amp;<sp/>out);</highlight></codeline>
+<codeline lineno="22"><highlight class="normal"></highlight></codeline>
+<codeline lineno="23"><highlight class="normal"></highlight><highlight class="comment">/*<sp/>@brief<sp/>linearCombination<sp/>of<sp/>plain<sp/>vectors.<sp/>*/</highlight><highlight class="normal"></highlight></codeline>
+<codeline lineno="24" refid="namespaceNeoFOAM_1a8f8d852c3040c9a193f47504afe34fb4" refkind="member"><highlight class="normal"></highlight><highlight class="keywordtype">void</highlight><highlight class="normal"><sp/><ref refid="namespaceNeoFOAM_1aa8152865caf94896403415ae6e354348" kindref="member">linearCombination</ref>(</highlight></codeline>
+<codeline lineno="25"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>a,</highlight></codeline>
+<codeline lineno="26"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::Vector&lt;NeoN::scalar&gt;&amp;<sp/>x,</highlight></codeline>
+<codeline lineno="27"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::scalar<sp/>b,</highlight></codeline>
+<codeline lineno="28"><highlight class="normal"><sp/><sp/><sp/><sp/></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>NeoN::Vector&lt;NeoN::scalar&gt;&amp;<sp/>y,</highlight></codeline>
+<codeline lineno="29"><highlight class="normal"><sp/><sp/><sp/><sp/>NeoN::Vector&lt;NeoN::scalar&gt;&amp;<sp/>out</highlight></codeline>
+<codeline lineno="30"><highlight class="normal">);</highlight></codeline>
+<codeline lineno="31"><highlight class="normal"></highlight></codeline>
+<codeline lineno="32"><highlight class="normal">}<sp/></highlight><highlight class="comment">//<sp/>namespace<sp/>NeoFOAM</highlight><highlight class="normal"></highlight></codeline>
+    </programlisting>
+    <location file="/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/auxiliary/fieldAlgebra.hpp"/>
+  </compounddef>
+</doxygen>

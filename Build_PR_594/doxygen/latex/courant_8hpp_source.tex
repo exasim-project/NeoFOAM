@@ -1,0 +1,39 @@
+\doxysection{courant.\+hpp}
+\hypertarget{courant_8hpp_source}{}\label{courant_8hpp_source}\index{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/courant.hpp@{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/courant.hpp}}
+\mbox{\hyperlink{courant_8hpp}{Go to the documentation of this file.}}
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00001}00001\ \textcolor{comment}{//\ SPDX-\/FileCopyrightText:\ 2026\ NeoFOAM\ authors}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00002}00002\ \textcolor{comment}{//\ SPDX-\/License-\/Identifier:\ GPL-\/3.0-\/or-\/later}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00004}00004\ \textcolor{preprocessor}{\#pragma\ once}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00005}00005\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00006}00006\ \textcolor{preprocessor}{\#include\ <utility>}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00008}00008\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00009}00009\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00011}00011\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoFOAM}{NeoFOAM}}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00012}00012\ \{}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00014}00014\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{nnfvcc}}\ =\ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{NeoN::finiteVolume::cellCentred}};}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00016}00016\ \textcolor{comment}{/*\ @brief\ \{CoNum,\ alphaCoNum\}\ of\ advectorVoF's\ setDeltaT.H,\ for\ a\ VoF\ solver's\ adaptive\ time\ step.}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00017}00017\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00018}00018\ \textcolor{comment}{\ *\ @detail\ CoNum\ =\ 0.5*gMax(surfaceSum(mag(phi))/V)*deltaT\ (CourantNo.H);\ alphaCoNum\ takes\ the}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00019}00019\ \textcolor{comment}{\ *\ maximum\ over\ the\ cells\ with\ 0.01\ <\ alpha\ <\ 0.99\ only.\ interFoam's\ nearInterface()\ includes\ the}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00020}00020\ \textcolor{comment}{\ *\ two\ bounds.\ Every\ cell\ sums\ its\ faces\ in\ OpenFOAM's\ order,\ so\ the\ result\ is\ OpenFOAM's\ double\ on}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00021}00021\ \textcolor{comment}{\ *\ every\ executor.}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00022}00022\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00023}00023\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00024}00024\ \textcolor{comment}{\ *\ const\ auto\ [coNum,\ alphaCoNum]\ =\ NeoFOAM::courantNumbers(alpha1,\ phi,\ deltaT);}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00025}00025\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00026}00026\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00027}\mbox{\hyperlink{namespaceNeoFOAM_a220b0aed6d36feacc454e55a17abb177}{00027}}\ std::pair<NeoN::scalar,\ NeoN::scalar>\ \mbox{\hyperlink{namespaceNeoFOAM_a220b0aed6d36feacc454e55a17abb177}{courantNumbers}}(}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00028}00028\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha,}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00029}00029\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi,}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00030}00030\ \ \ \ \ NeoN::scalar\ deltaT}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00031}00031\ );}
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{courant_8hpp_source_l00033}00033\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+
+\end{DoxyCode}
