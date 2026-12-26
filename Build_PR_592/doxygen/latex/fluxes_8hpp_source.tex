@@ -1,0 +1,74 @@
+\doxysection{fluxes.\+hpp}
+\hypertarget{fluxes_8hpp_source}{}\label{fluxes_8hpp_source}\index{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/fluxes.hpp@{/home/runner/work/NeoFOAM/NeoFOAM/include/NeoFOAM/algorithms/vof/fluxes.hpp}}
+\mbox{\hyperlink{fluxes_8hpp}{Go to the documentation of this file.}}
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00001}00001\ \textcolor{comment}{//\ SPDX-\/FileCopyrightText:\ 2026\ NeoFOAM\ authors}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00002}00002\ \textcolor{comment}{//\ SPDX-\/License-\/Identifier:\ GPL-\/3.0-\/or-\/later}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00004}00004\ \textcolor{preprocessor}{\#pragma\ once}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00005}00005\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00006}00006\ \textcolor{preprocessor}{\#include\ <string>}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00008}00008\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00009}00009\ \textcolor{preprocessor}{\#include\ "{}NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"{}}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00011}00011\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoFOAM}{NeoFOAM}}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00012}00012\ \{}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00014}00014\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{nnfvcc}}\ =\ \mbox{\hyperlink{namespaceNeoN_1_1finiteVolume_1_1cellCentred}{NeoN::finiteVolume::cellCentred}};}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00016}00016\ \textcolor{comment}{//\ The\ interface\ compression\ flux\ of\ interFoam's\ alphaEqn.H.\ The\ functions\ overwrite\ an\ existing}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00017}00017\ \textcolor{comment}{//\ field\ (internal\ and\ boundary\ values),\ so\ a\ time\ loop\ reuses\ its\ buffers.\ All\ of\ them\ throw\ on\ a}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00018}00018\ \textcolor{comment}{//\ mesh\ with\ processor\ patches\ (requireNoProcessorFaces).}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00020}00020\ \textcolor{comment}{/*\ @brief\ Throw\ std::runtime\_error,\ naming\ @p\ what,\ if\ @p\ mesh\ has\ processor\ faces.}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00021}00021\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00022}00022\ \textcolor{comment}{\ *\ @detail\ Call\ it\ first\ in\ a\ kernel\ whose\ boundary\ values\ are\ those\ of\ non-\/coupled\ patches.}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00023}00023\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00024}00024\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00025}00025\ \textcolor{comment}{\ *\ NeoFOAM::requireNoProcessorFaces(alpha.mesh(),\ "{}computeNHatf"{});}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00026}00026\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00027}00027\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00028}\mbox{\hyperlink{namespaceNeoFOAM_a09ba60dadcd4b8e885731832bb254712}{00028}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a09ba60dadcd4b8e885731832bb254712}{requireNoProcessorFaces}}(\textcolor{keyword}{const}\ NeoN::UnstructuredMesh\&\ mesh,\ \textcolor{keyword}{const}\ std::string\&\ what);}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00030}00030\ \textcolor{comment}{/*\ @brief\ Interface\ unit-\/normal\ flux\ of\ interfaceProperties::calculateK,\ without\ contact\ angle.}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00031}00031\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00032}00032\ \textcolor{comment}{\ *\ @detail\ nHatf\ =\ gradAlphaf/(|gradAlphaf|\ +\ deltaN)\ \&\ Sf\ with\ the\ linearly\ interpolated\ Gauss}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00033}00033\ \textcolor{comment}{\ *\ gradient\ of\ @p\ alpha1\ and\ deltaN\ =\ 1e-\/8/cbrt(average(V)).\ Dividing\ by\ deltaN\ amplifies\ the}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00034}00034\ \textcolor{comment}{\ *\ round-\/off\ of\ a\ vanishing\ gradient\ to\ \string~1e-\/8,\ so\ nHatf,\ and\ every\ flux\ built\ on\ it,\ agrees\ with}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00035}00035\ \textcolor{comment}{\ *\ OpenFOAM\ and\ between\ executors\ only\ to\ that.}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00036}00036\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00037}\mbox{\hyperlink{namespaceNeoFOAM_a19983e1cfa29d12a2b110cc9409947ab}{00037}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a19983e1cfa29d12a2b110cc9409947ab}{computeNHatf}}(}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00038}00038\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha1,}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00039}00039\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ nHatf}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00040}00040\ );}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00042}00042\ \textcolor{comment}{/*\ @brief\ alphaEqn.H's\ compression\ velocity\ phic\ =\ cAlpha*|phi/magSf|,\ zero\ on\ boundary\ faces.\ */}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00043}\mbox{\hyperlink{namespaceNeoFOAM_a1f3180f341ece363e1c4b62d93273929}{00043}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a1f3180f341ece363e1c4b62d93273929}{interfaceCompressionVelocity}}(}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00044}00044\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phi,}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00045}00045\ \ \ \ \ NeoN::scalar\ cAlpha,}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00046}00046\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ phic}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00047}00047\ );}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00049}00049\ \textcolor{comment}{/*\ @brief\ alphaPhi\ +=\ fvc::flux(-\/fvc::flux(-\/phir,\ 1\ -\/\ alpha1,\ linear),\ alpha1,\ linear)\ with}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00050}00050\ \textcolor{comment}{\ *\ phir\ =\ phic*nHatf.}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00051}00051\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00052}00052\ \textcolor{comment}{\ *\ @detail\ Added\ to\ fvc::flux(phi,\ alpha1,\ "{}Gauss\ vanLeer"{})\ it\ gives\ interFoam's\ alphaPhiUn\ (linear}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00053}00053\ \textcolor{comment}{\ *\ alpharScheme,\ icAlpha\ ==\ scAlpha\ ==\ 0).}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00054}00054\ \textcolor{comment}{\ *}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00055}00055\ \textcolor{comment}{\ *\ @code}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00056}00056\ \textcolor{comment}{\ *\ NeoFOAM::interfaceCompressionVelocity(phi,\ cAlpha,\ phic);}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00057}00057\ \textcolor{comment}{\ *\ NeoFOAM::computeNHatf(alpha1,\ nHatf);}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00058}00058\ \textcolor{comment}{\ *\ NeoFOAM::addInterfaceCompressionFlux(alpha1,\ phic,\ nHatf,\ alphaPhiUn);}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00059}00059\ \textcolor{comment}{\ *\ @endcode}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00060}00060\ \textcolor{comment}{\ */}}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00061}\mbox{\hyperlink{namespaceNeoFOAM_a7988fe29fab0b69b9d456bbfec764e89}{00061}}\ \textcolor{keywordtype}{void}\ \mbox{\hyperlink{namespaceNeoFOAM_a7988fe29fab0b69b9d456bbfec764e89}{addInterfaceCompressionFlux}}(}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00062}00062\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::VolumeField<NeoN::scalar>\&\ alpha1,}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00063}00063\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ phic,}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00064}00064\ \ \ \ \ \textcolor{keyword}{const}\ nnfvcc::SurfaceField<NeoN::scalar>\&\ nHatf,}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00065}00065\ \ \ \ \ nnfvcc::SurfaceField<NeoN::scalar>\&\ alphaPhi}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00066}00066\ );}
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{fluxes_8hpp_source_l00068}00068\ \}\ \textcolor{comment}{//\ namespace\ NeoFOAM}}
+
+\end{DoxyCode}
