@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- coupledBlocks through preCICE: left (participant Left, coupledHeatFlux) writes its wall
+     temperature T, right (Right, coupledTemperature) the heat flux q; each reads the other's,
+     mapped nearest-neighbor onto its interface faces (3 against 5) in x-y; no geometric
+     filter: a rank's part of the interface, a face, has a bounding box of zero size. Sockets on the
+     loopback, the address files in the directory above the participants' cases. -->
+<precice-configuration>
+  <data:scalar name="T" />
+  <data:scalar name="q" />
+  <mesh name="Left-Mesh" dimensions="2">
+    <use-data name="T" />
+    <use-data name="q" />
+  </mesh>
+  <mesh name="Right-Mesh" dimensions="2">
+    <use-data name="T" />
+    <use-data name="q" />
+  </mesh>
+  <participant name="Left">
+    <provide-mesh name="Left-Mesh" />
+    <receive-mesh name="Right-Mesh" from="Right" geometric-filter="no-filter" />
+    <write-data name="T" mesh="Left-Mesh" />
+    <read-data name="q" mesh="Left-Mesh" />
+    <mapping:nearest-neighbor direction="read" from="Right-Mesh" to="Left-Mesh" constraint="consistent" />
+  </participant>
+  <participant name="Right">
+    <provide-mesh name="Right-Mesh" />
+    <receive-mesh name="Left-Mesh" from="Left" geometric-filter="no-filter" />
+    <write-data name="q" mesh="Right-Mesh" />
+    <read-data name="T" mesh="Right-Mesh" />
+    <mapping:nearest-neighbor direction="read" from="Left-Mesh" to="Right-Mesh" constraint="consistent" />
+  </participant>
+  <m2n:sockets acceptor="Left" connector="Right" exchange-directory=".." network="lo" />
+  <coupling-scheme:serial-implicit>
+    <participants first="Left" second="Right" />
+    <max-time value="2.0e6" />
+    <time-window-size value="1.0e6" />
+    <max-iterations value="100" />
+    <exchange data="T" mesh="Left-Mesh" from="Left" to="Right" />
+    <exchange data="q" mesh="Right-Mesh" from="Right" to="Left" />
+    <relative-convergence-measure data="T" mesh="Left-Mesh" limit="1e-10" />
+    <relative-convergence-measure data="q" mesh="Right-Mesh" limit="1e-10" />
+    <acceleration:aitken>
+      <initial-relaxation value="0.5" />
+      <data name="q" mesh="Right-Mesh" />
+    </acceleration:aitken>
+  </coupling-scheme:serial-implicit>
+</precice-configuration>

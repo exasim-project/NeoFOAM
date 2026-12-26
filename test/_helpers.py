@@ -22,11 +22,13 @@ import math
 import os
 import pickle
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar, overload
@@ -211,13 +213,7 @@ def run(
 
     name = function.__name__
     with tempfile.TemporaryDirectory() as tmp:
-        call, result = Path(tmp) / "call", Path(tmp) / "result"
-        call.write_bytes(pickle.dumps((function, kwargs)))
-        argv = [sys.executable, str(_TEST_DIR / "_call.py"), str(call), str(result)]
-        paths = [result]
-        if np is not None:
-            argv = ["mpirun", "-np", str(np), *argv, "--mpi"]
-            paths = [result.with_suffix(f".{rank}") for rank in range(np)]
+        argv, paths = _call_argv(function, kwargs, np, Path(tmp))
         completed = _run(argv, case.path, name, FPE_TRAP_ON, timeout)
         (case.path / f"log.{name}").write_text(completed.stdout + completed.stderr)
         _check(completed, name, case.path)
@@ -229,6 +225,89 @@ def run(
             )
         returned: list[T] = [pickle.loads(path.read_bytes()) for path in paths]
     return returned[0] if np is None else returned
+
+
+def _call_argv(
+    function: Callable[..., Any], kwargs: Mapping[str, Any], np: int | None, folder: Path
+) -> tuple[list[str], list[Path]]:
+    """The command that calls ``function(**kwargs)`` (under MPI with *np*), and its result files."""
+    call, result = folder / "call", folder / "result"
+    call.write_bytes(pickle.dumps((function, dict(kwargs))))
+    argv = [sys.executable, str(_TEST_DIR / "_call.py"), str(call), str(result)]
+    if np is None:
+        return argv, [result]
+    mpi = ["mpirun", "-np", str(np), *argv, "--mpi"]
+    return mpi, [result.with_suffix(f".{rank}") for rank in range(np)]
+
+
+@dataclass(frozen=True)
+class Call:
+    """One process of :func:`run_together`: ``function(**kwargs)`` in *case*, on *np* ranks."""
+
+    case: CaseDir
+    function: Callable[..., Any]
+    kwargs: Mapping[str, Any] = field(default_factory=dict)
+    np: int | None = None
+
+
+def _wait(processes: Mapping[str, subprocess.Popen[bytes]], timeout: float) -> None:
+    """Wait for every process; on a timeout, or a failed wait, kill each one left with its ranks."""
+    deadline = time.monotonic() + timeout
+    try:
+        for name, process in processes.items():
+            try:
+                process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                pytest.fail(f"{name} timed out after {timeout} s", pytrace=False)
+    finally:
+        for process in processes.values():
+            if process.poll() is None:
+                # its own session: mpirun and the ranks it started go together
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+
+
+def run_together(calls: Mapping[str, Call], *, timeout: float = 600) -> dict[str, Any]:
+    """Start every call at once, each in a process of its own; their results by name.
+
+    For partners that wait for each other, such as preCICE participants, which
+    :func:`run` would block on one by one. Each result is :func:`run`'s for the call.
+    The output goes to ``log.<function>`` in the call's case while it runs: a file, not
+    a pipe, which a process could block on and stall its partner. The test fails with
+    each failed call's exit code and log tail; on a timeout every process left is
+    killed with its ranks::
+
+        results = run_together({"a": Call(case_a, region), "b": Call(case_b, region)})
+    """
+    logs = {name: c.case.path / f"log.{c.function.__name__}" for name, c in calls.items()}
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as files:
+        processes, paths = {}, {}
+        for name, c in calls.items():
+            (folder := Path(tmp) / name).mkdir()
+            argv, paths[name] = _call_argv(c.function, c.kwargs, c.np, folder)
+            processes[name] = subprocess.Popen(
+                argv,
+                cwd=c.case.path,
+                env=_environment(FPE_TRAP_ON),
+                stdout=files.enter_context(logs[name].open("w")),
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        _wait(processes, timeout)
+        failed = [
+            f"{name} failed in {calls[name].case.path} (exit {process.returncode}):\n"
+            f"{_tail(logs[name].read_text(errors='replace'), 3000)}"
+            for name, process in processes.items()
+            if process.returncode != 0 or not all(path.is_file() for path in paths[name])
+        ]
+        if failed:
+            pytest.fail("\n".join(failed), pytrace=False)
+        returned = {
+            name: [pickle.loads(path.read_bytes()) for path in paths[name]] for name in calls
+        }
+    return {
+        name: values[0] if calls[name].np is None else values for name, values in returned.items()
+    }
 
 
 def call(step: Callable[..., T], ctx: Any, **given: Any) -> T:

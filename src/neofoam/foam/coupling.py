@@ -6,7 +6,10 @@
 from typing import Any, Mapping
 
 import numpy as np
+import pybFoam as pyf
 
+# registers the iteration state handlers of the fields and the mesh
+import neofoam.foam.iteration_state  # noqa: F401
 from neofoam.framework.coupling import Patch
 
 
@@ -29,6 +32,14 @@ class FoamGeometry:
 
     def face_areas(self, patch: str) -> Any:
         return np.array(np.asarray(self.mesh.magSf()[patch]))
+
+    def patch_points(self, patch: str) -> Any:
+        """The current points of ``patch`` in ``pointDisplacement``'s order (``localPoints``)."""
+        boundary = self.mesh.boundaryMesh()
+        index = boundary.findPatchID(pyf.Word(patch))
+        if index < 0:
+            raise KeyError(f"the mesh has no patch {patch!r}")
+        return np.array(boundary[index].localPoints())
 
     def cell_centres(self) -> Any:
         return np.array(np.asarray(self.mesh.C().internalField()))

@@ -23,6 +23,7 @@ from .strategies.convergence import CouplingConvergence
 from .strategies.mapping import CouplingMapping, default_mapping
 
 if TYPE_CHECKING:
+    from .backend import CouplingBackend
     from .comm.mpi import RegionComm
 
 
@@ -56,7 +57,10 @@ class CouplingLoop:
     Once every measure of ``convergence`` holds (none: the data is unchanged) one
     more iteration runs, the final one; the last of ``max_iterations`` is final
     regardless. ``acceleration`` relaxes the carried data, by exchange name, and
-    keeps state across iterations: give each loop its own. ``placement`` places the op
+    keeps state across iterations: give each loop its own. ``joint_acceleration``
+    instead relaxes the carried data of all the loop's exchanges as one, so it sees
+    how the exchanges act on each other (IQN-ILS on several interfaces); a loop has
+    one or the other. ``placement`` places the op
     per region (default: around the whole top scope). ``serial``: a port receives
     what an earlier-stepping partner sent in the same iteration; ``parallel``: what it
     sent in the iteration before.
@@ -71,6 +75,7 @@ class CouplingLoop:
     max_iterations: int = 100
     convergence: tuple[CouplingConvergence, ...] = ()
     acceleration: Mapping[str, CouplingAcceleration] = field(default_factory=dict)
+    joint_acceleration: Optional[CouplingAcceleration] = None
     placement: Mapping[str, Placement] = field(default_factory=dict)
     scheme: Literal["serial", "parallel"] = "serial"
 
@@ -92,7 +97,8 @@ class ParticipantExchanges:
     group's exchanges; ``loops``: those with an exchange of this region, outer to inner;
     ``field_ports``: the region's ports on its fields. Under MPI ``comm_channel`` is
     ``None`` on a process that is not its region's root and ``comm`` holds the
-    processes of a region on several.
+    processes of a region on several. A region with a ``backend`` couples through
+    it (its group: the region alone), not the comm channel.
     """
 
     region: str
@@ -102,6 +108,7 @@ class ParticipantExchanges:
     loops: tuple[CouplingLoop, ...] = ()
     field_ports: tuple[FieldPort, ...] = ()
     comm: Optional[RegionComm] = None
+    backend: Optional[CouplingBackend] = None
 
     def require_comm_channel(self) -> CommChannel:
         """The comm channel; ``ValueError`` on an MPI process that is not its region's root."""
@@ -307,6 +314,11 @@ def _check_loop(loop: CouplingLoop, exchanges: Sequence[Exchange]) -> None:
         raise ValueError(
             f"coupling loop '{loop.name}' accelerates the exchanges {foreign}, which are "
             f"not its own; its exchanges are {list(loop.exchanges)}"
+        )
+    if loop.acceleration and loop.joint_acceleration is not None:
+        raise ValueError(
+            f"coupling loop '{loop.name}' accelerates its exchanges {sorted(loop.acceleration)} "
+            "and all of them jointly; give it one or the other"
         )
 
 

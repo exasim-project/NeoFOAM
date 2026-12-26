@@ -5,15 +5,17 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, ClassVar, Literal
+from functools import partial
+from typing import Any, Callable, ClassVar, Literal, Optional
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from neofoam.core.plugin_system import PluginSystem
 
 from ..comm.channel import Data
 from ..location import Geometry
+from .precice_algorithms import precice_algorithms, xml
 
 # elements of the target-by-source distance block computed at once
 _BLOCK_ELEMENTS = 1 << 20
@@ -46,6 +48,8 @@ BoundMapping = Callable[[Data], Data]
 
 # what a transfer mapping maps: faces onto faces, cells onto cells
 _TRANSFER = (("face", "face"), ("cell", "cell"))
+# a point cloud's mappings also map between a patch's faces and points
+_POINT_CLOUD = (*_TRANSFER, ("point", "point"), ("face", "point"), ("point", "face"))
 
 
 @PluginSystem.register(discriminator_variable="mapping", discriminator="type")
@@ -54,7 +58,7 @@ class CouplingMapping(BaseModel):
 
     Bound once, when the receiving op connects, to the sender's geometry
     (``source``) and its own (``target``). ``kinds`` lists the ``(sent, received)``
-    entity kinds it maps (``face``, ``cell``, ``value``, ``probe``). A mapping of
+    entity kinds it maps (``face``, ``point``, ``cell``, ``value``, ``probe``). A mapping of
     one's own subclasses it with a ``type: Literal[...]``, overrides :meth:`bind`
     and registers (``@CouplingMapping.register``); so do accelerations and convergences.
 
@@ -92,6 +96,7 @@ class IdentityMapping(CouplingMapping):
     type: Literal["identity"] = "identity"
     kinds: ClassVar[tuple[tuple[str, str], ...]] = (
         *_TRANSFER,
+        ("point", "point"),
         ("value", "value"),
         ("probe", "probe"),
     )
@@ -138,6 +143,7 @@ class NearestNeighborMapping(CouplingMapping):
     """Maps every receiving entity to the nearest sending one, found once: points must not move."""
 
     type: Literal["nearest-neighbor"] = "nearest-neighbor"
+    kinds: ClassVar[tuple[tuple[str, str], ...]] = _POINT_CLOUD
 
     def bind(self, source: Geometry, target: Geometry) -> BoundMapping:
         return _taken(nearest_neighbor(*_points(self.type, source, target)))
@@ -260,6 +266,191 @@ class ProbeMapping(CouplingMapping):
     def bind(self, source: Geometry, target: Geometry) -> BoundMapping:
         points = np.asarray(self.points, dtype=float)
         return _taken(nearest_neighbor(*_points(self.type, source, Geometry.of(points, None))))
+
+
+# preCICE's basis functions by the parameters they take, exactly one of them
+_COMPACT = (
+    "compact-polynomial-c0",
+    "compact-polynomial-c2",
+    "compact-polynomial-c4",
+    "compact-polynomial-c6",
+    "compact-polynomial-c8",
+    "compact-tps-c2",
+)
+_PARAMETERS = {
+    **{name: ("support-radius",) for name in _COMPACT},
+    "multiquadrics": ("shape-parameter",),
+    "inverse-multiquadrics": ("shape-parameter",),
+    "gaussian": ("support-radius", "shape-parameter"),
+}
+
+
+class RBFBasisFunction(BaseModel):
+    """An RBF mapping's basis function, preCICE's ``<basis-function:TYPE ...>``.
+
+    The compact ones take ``support-radius``, (inverse) multiquadrics
+    ``shape-parameter``, ``gaussian`` either.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal[
+        "compact-polynomial-c0",
+        "compact-polynomial-c2",
+        "compact-polynomial-c4",
+        "compact-polynomial-c6",
+        "compact-polynomial-c8",
+        "compact-tps-c2",
+        "thin-plate-splines",
+        "volume-splines",
+        "multiquadrics",
+        "inverse-multiquadrics",
+        "gaussian",
+    ] = "thin-plate-splines"
+    support_radius: Optional[float] = Field(
+        default=None, gt=0, validation_alias=xml("support-radius")
+    )
+    shape_parameter: Optional[float] = Field(
+        default=None, gt=0, validation_alias=xml("shape-parameter")
+    )
+
+    @model_validator(mode="after")
+    def _parameters(self) -> "RBFBasisFunction":
+        """Raise ``ValueError`` unless the basis function has exactly its parameter."""
+        given = [
+            name
+            for name, value in (
+                ("support-radius", self.support_radius),
+                ("shape-parameter", self.shape_parameter),
+            )
+            if value is not None
+        ]
+        takes = _PARAMETERS.get(self.type, ())
+        if takes and sum(name in takes for name in given) != 1:
+            raise ValueError(f"basis function '{self.type}' takes exactly one {' or '.join(takes)}")
+        for name in given:
+            if name not in takes:
+                raise ValueError(f"basis function '{self.type}' takes no {name}")
+        return self
+
+
+def _active_axes(points: Any) -> Any:
+    """The axes along which ``points`` spread: preCICE's RBFs need no dead axis."""
+    return np.ptp(points, axis=0) > 1e-12 * max(1.0, float(np.abs(points).max(initial=0.0)))
+
+
+@CouplingMapping.register
+class RBFMapping(CouplingMapping):
+    """Radial-basis-function interpolation, preCICE's ``<mapping:rbf>``.
+
+    preCICE's Eigen partition-of-unity solver (``rbf-pum-direct``) with the alias's
+    defaults, as preCICE picks it. Needs ``neofoam.precice_algorithms``.
+    ``constraint`` ``consistent`` interpolates values (temperatures, displacements),
+    ``conservative`` keeps their sum (forces).
+    ``polynomial`` ``separate`` maps linear fields exactly. Axes along which the RBF
+    system's points (consistent: the sent ones, conservative: the received ones) do
+    not spread drop out (a 2-D case's empty direction, also when the other port's
+    points sit at another depth, as a 2-D OpenFOAM patch's points do). A scalar field is
+    a 1-d array, a vector field one row per point. Points must not move.
+
+    Example::
+
+        mapping: {type: rbf, basis-function: {type: compact-polynomial-c6, support-radius: 0.1}}
+    """
+
+    type: Literal["rbf"] = "rbf"
+    kinds: ClassVar[tuple[tuple[str, str], ...]] = _POINT_CLOUD
+    solver: ClassVar[str] = "pum-direct"
+    constraint: Literal["consistent", "conservative"] = "consistent"
+    polynomial: Literal["separate", "on", "off"] = "separate"
+    basis_function: RBFBasisFunction = Field(
+        default_factory=RBFBasisFunction, validation_alias=xml("basis-function")
+    )
+    # the alias's defaults; rbf-pum-direct's are 50 and 0.15
+    vertices_per_cluster: int = Field(
+        default=100, gt=0, validation_alias=xml("vertices-per-cluster")
+    )
+    relative_overlap: float = Field(
+        default=0.3, gt=0, lt=1, validation_alias=xml("relative-overlap")
+    )
+    project_to_input: bool = Field(default=True, validation_alias=xml("project-to-input"))
+
+    def model_post_init(self, context: Any) -> None:
+        """Fail at load without preCICE's algorithms or for a polynomial the solver lacks."""
+        precice_algorithms(self.type)
+        if self.solver == "pum-direct" and self.polynomial == "on":
+            raise ValueError(f"mapping '{self.type}' takes polynomial separate or off, not on")
+
+    def bind(self, source: Geometry, target: Geometry) -> BoundMapping:
+        sent, received = (
+            np.asarray(points, dtype=float) for points in _points(self.type, source, target)
+        )
+        # the axes the RBF system's points (consistent: the sent ones, conservative: the
+        # received ones) spread along; the other port's offset along a dead axis drops out
+        axes = _active_axes(sent if self.constraint == "consistent" else received)
+        if axes.sum() < 2:
+            raise ValueError(
+                f"mapping '{self.type}' maps between points spread in 2 or 3 directions; "
+                f"these spread in {int(axes.sum())}"
+            )
+        basis = self.basis_function
+        rbf = precice_algorithms(self.type).RBFMapping(
+            solver=self.solver,
+            basis_function=basis.type,
+            support_radius=basis.support_radius or 0.0,
+            shape_parameter=basis.shape_parameter or 0.0,
+            constraint=self.constraint,
+            polynomial=self.polynomial,
+            vertices_per_cluster=self.vertices_per_cluster,
+            relative_overlap=self.relative_overlap,
+            project_to_input=self.project_to_input,
+            source=np.ascontiguousarray(sent[:, axes]),
+            target=np.ascontiguousarray(received[:, axes]),
+        )
+        return partial(_rbf_mapped, rbf, self.type)
+
+
+def _rbf_mapped(rbf: Any, mapping: str, data: Data) -> Data:
+    """``data`` mapped by the bound preCICE RBF mapping ``rbf``, field by field."""
+    mapped: Data = {}
+    for name, values in data.items():
+        array = np.asarray(values, dtype=float)
+        if array.ndim not in (1, 2):
+            raise ValueError(
+                f"mapping '{mapping}' maps a value or a row per point; {name} has the "
+                f"shape {array.shape}"
+            )
+        columns = np.ascontiguousarray(array.reshape(len(array), -1))
+        mapped[name] = rbf.map(columns).reshape((-1, *array.shape[1:]))
+    return mapped
+
+
+@CouplingMapping.register
+class RBFPumDirectMapping(RBFMapping):
+    """:class:`RBFMapping` by name, preCICE's ``<mapping:rbf-pum-direct>``, with its defaults."""
+
+    type: Literal["rbf-pum-direct"] = "rbf-pum-direct"  # type: ignore[assignment]
+    vertices_per_cluster: int = Field(
+        default=50, gt=0, validation_alias=xml("vertices-per-cluster")
+    )
+    relative_overlap: float = Field(
+        default=0.15, gt=0, lt=1, validation_alias=xml("relative-overlap")
+    )
+
+
+@CouplingMapping.register
+class RBFGlobalDirectMapping(RBFMapping):
+    """:class:`RBFMapping` with one global system, preCICE's ``<mapping:rbf-global-direct>``.
+
+    Eigen, gathered; ``vertices-per-cluster``, ``relative-overlap`` and
+    ``project-to-input`` do not apply. For small interfaces: its cost grows with the cube
+    of the points. Example::
+
+        mapping: {type: rbf-global-direct, basis-function: {type: thin-plate-splines}}
+    """
+
+    type: Literal["rbf-global-direct"] = "rbf-global-direct"  # type: ignore[assignment]
+    solver: ClassVar[str] = "global-direct"
 
 
 def default_mapping() -> CouplingMapping:

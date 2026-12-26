@@ -24,6 +24,11 @@ option(NEOFOAM_USE_INSTALLED_NEON
 option(NEOFOAM_ENABLE_KOKKOS_TOOLS "Enable Kokkos Tools" OFF)
 
 option(NEOFOAM_BUILD_PYTHON_BINDINGS "Build Python bindings" OFF)
+# neofoam.precice_algorithms: preCICE's IQN-ILS, convergence measures and RBF mappings for the
+# native couplings, compiled from preCICE's sources (PRECICE_SOURCE_DIR, else downloaded; src/
+# bindings/precice_algorithms; it also builds on its own)
+option(NEOFOAM_WITH_PRECICE_ALGORITHMS "Build neofoam.precice_algorithms from preCICE's sources"
+       OFF)
 
 # Detect if building with scikit-build-core
 if(DEFINED SKBUILD)
@@ -208,6 +213,10 @@ endif()
 
 if(NEOFOAM_BUILD_PYTHON_BINDINGS)
   add_subdirectory(src/bindings)
+endif()
+
+if(NEOFOAM_WITH_PRECICE_ALGORITHMS)
+  add_subdirectory(src/bindings/precice_algorithms)
 endif()
 
 # TODO(install-layout workaround): drop this consolidation step once bundled deps honour

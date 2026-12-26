@@ -176,7 +176,7 @@ def select_turbulence_model(
                 "running it on the pybFoam OpenFOAM fallback"
             )
         of = OpenFOAMTurbulenceModel(U, phi, transport, factory=of_factory)
-        return FallbackHandle(of, of.operations)
+        return FallbackHandle(of, of.operations, name)
 
     registered_family = momentumTransportModel.family_of(name)
     case_family = _config_family(config)
@@ -196,7 +196,7 @@ def select_turbulence_model(
                 "fallback backend; run it on incompressibleFluidNeoN (native NeoN)"
             )
         of = OpenFOAMTurbulenceModel(U, phi, transport, factory=of_factory)
-        return FallbackHandle(of, model_runtime.fallback_operations())
+        return FallbackHandle(of, model_runtime.fallback_operations(), name)
 
     native_capable = spec._build_func is not None or bool(model_runtime.native_operations())
     if not native_capable:

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- heatedPlate through preCICE: the fluid (participant Fluid, coupledTemperature) writes the
+     heat flux q at its interface, the plate (Solid, coupledHeatFlux) its wall temperature T,
+     initialized with the plate's; each reads the other's, mapped nearest-neighbor onto its
+     faces in x-y. The loop of native/system/coupling.yaml: serial, the fluid first, T relaxed
+     by Aitken, both data converged to 1e-8. -->
+<precice-configuration>
+  <data:scalar name="T" />
+  <data:scalar name="q" />
+  <mesh name="Fluid-Mesh" dimensions="2">
+    <use-data name="T" />
+    <use-data name="q" />
+  </mesh>
+  <mesh name="Solid-Mesh" dimensions="2">
+    <use-data name="T" />
+    <use-data name="q" />
+  </mesh>
+  <participant name="Fluid">
+    <provide-mesh name="Fluid-Mesh" />
+    <receive-mesh name="Solid-Mesh" from="Solid" />
+    <write-data name="q" mesh="Fluid-Mesh" />
+    <read-data name="T" mesh="Fluid-Mesh" />
+    <mapping:nearest-neighbor direction="read" from="Solid-Mesh" to="Fluid-Mesh" constraint="consistent" />
+  </participant>
+  <participant name="Solid">
+    <provide-mesh name="Solid-Mesh" />
+    <receive-mesh name="Fluid-Mesh" from="Fluid" />
+    <write-data name="T" mesh="Solid-Mesh" />
+    <read-data name="q" mesh="Solid-Mesh" />
+    <mapping:nearest-neighbor direction="read" from="Fluid-Mesh" to="Solid-Mesh" constraint="consistent" />
+  </participant>
+  <m2n:sockets acceptor="Fluid" connector="Solid" exchange-directory=".." network="lo" />
+  <coupling-scheme:serial-implicit>
+    <participants first="Fluid" second="Solid" />
+    <max-time value="0.03" />
+    <time-window-size value="0.01" />
+    <max-iterations value="100" />
+    <exchange data="q" mesh="Fluid-Mesh" from="Fluid" to="Solid" />
+    <exchange data="T" mesh="Solid-Mesh" from="Solid" to="Fluid" initialize="true" />
+    <relative-convergence-measure data="T" mesh="Solid-Mesh" limit="1e-8" />
+    <relative-convergence-measure data="q" mesh="Fluid-Mesh" limit="1e-8" />
+    <acceleration:aitken>
+      <initial-relaxation value="0.1" />
+      <data name="T" mesh="Solid-Mesh" />
+    </acceleration:aitken>
+  </coupling-scheme:serial-implicit>
+</precice-configuration>

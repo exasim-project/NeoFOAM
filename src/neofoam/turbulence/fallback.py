@@ -24,6 +24,7 @@ from neofoam.framework.dependency_resolver import (
 from neofoam.framework.operations import Operation, SequentialOp
 from neofoam.framework.types import OperationMetadata
 
+from .momentumTransport import momentumTransportModel
 from .stress import OpenFOAMStress
 
 __all__ = ["OpenFOAMTurbulenceModel", "FallbackHandle", "TurbulenceFactory"]
@@ -162,9 +163,12 @@ class FallbackHandle:
     #: Descriptive tag for the stress family this handle uses.
     stress_kind = "openfoam"
 
-    def __init__(self, of_model: OpenFOAMTurbulenceModel, operations: list[Operation]) -> None:
+    def __init__(
+        self, of_model: OpenFOAMTurbulenceModel, operations: list[Operation], name: str
+    ) -> None:
         self._of = of_model
         self._operations = list(operations)
+        self.name = name
 
     def build(self) -> "FallbackHandle":
         """Instantiate the underlying pybFoam turbulence model (delegates)."""
@@ -189,6 +193,22 @@ class FallbackHandle:
     def correct(self) -> None:
         """Advance the wrapped pybFoam model one step (no-arg, OpenFOAM lifecycle)."""
         self._of.correct()
+
+    def state_fields(self) -> tuple[str, ...]:
+        """The registry names a repeated coupling pass restores: transported and ``nut``.
+
+        Empty for a model without transported fields (``laminar``). ``ValueError`` for a
+        model NeoFOAM has no registration of: the fields it transports are unknown.
+        """
+        if momentumTransportModel.find_spec(self.name) is None:
+            raise ValueError(
+                f"turbulence model {self.name!r} runs on OpenFOAM without a NeoFOAM "
+                "registration, so the fields it transports are unknown; repeated coupling "
+                "passes restore them: register it with register_momentum_transport(..., "
+                "transported=...)"
+            )
+        transported = momentumTransportModel.transported_of(self.name)
+        return (*transported, "nut") if transported else ()
 
     @property
     def operations(self) -> list[Operation]:

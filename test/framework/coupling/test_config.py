@@ -25,6 +25,7 @@ from solver.multiRun.cases import (
 )
 
 from neofoam.framework.coupling import (
+    AitkenRelaxation,
     CouplingConfig,
     FieldPort,
     InProcessCommChannel,
@@ -118,6 +119,7 @@ def test_coupling_config_reads_every_entry(tmp_path: Path) -> None:
                         },
                     }
                 ],
+                "acceleration": None,
                 "convergence": [
                     {"data": "T_sink", "type": "relative", "limit": 1e-12},
                     {"data": "h", "type": "relative", "limit": 1e-12},
@@ -147,6 +149,7 @@ def test_coupling_config_defaults_the_optional_entries(tmp_path: Path) -> None:
                 "scheme": "serial",
                 "maxIterations": 100,
                 "exchanges": [{"name": "solid-fluid", "acceleration": None}],
+                "acceleration": None,
                 "convergence": [{"data": "T", "type": "relative", "limit": 1e-5}],
                 "wraps": {},
             }
@@ -182,9 +185,9 @@ def _exchange(acceleration: dict[str, Any]) -> dict[str, Any]:
             r"couplings.0.scheme\n.*Input should be 'serial' or 'parallel'",
         ),
         (
-            _minimal("exchanges.0.mapping", "rbf"),
-            r"exchanges.0.mapping.mapping\n.*Input tag 'rbf' .* expected tags: 'identity', "
-            r"'nearest-neighbor'",
+            _minimal("exchanges.0.mapping", "nearest-projection"),
+            r"exchanges.0.mapping.mapping\n.*Input tag 'nearest-projection' .* expected tags: "
+            r"'identity', 'nearest-neighbor'",
         ),
         (
             _minimal("couplings.0.exchanges.0", _exchange({"type": "anderson"})),
@@ -201,8 +204,10 @@ def _exchange(acceleration: dict[str, Any]) -> dict[str, Any]:
             r"acceleration.constant.relaxation\n.*less than or equal to 1",
         ),
         (
-            _minimal("couplings.0.convergence.0", {"type": "absolute", "data": "T", "limit": 1.0}),
-            r"convergence.0.convergence\n.*Input tag 'absolute' .* 'relative'",
+            _minimal(
+                "couplings.0.convergence.0", {"type": "relative-change", "data": "T", "limit": 1.0}
+            ),
+            r"convergence.0.convergence\n.*Input tag 'relative-change' .* 'relative'",
         ),
         (
             _minimal("couplings.0.convergence.0", {"type": "relative", "data": "T", "lmit": 1e-5}),
@@ -248,6 +253,17 @@ def test_coupling_config_gives_every_loop_an_acceleration_of_its_own(tmp_path: P
     first, second = config.loops()[0], config.loops()[0]
 
     assert first.acceleration["b-c"] is not second.acceleration["b-c"]
+
+
+def test_coupling_config_gives_a_loop_one_acceleration_of_all_its_exchanges() -> None:
+    data = _chain()
+    data["couplings"][1]["acceleration"] = {"type": "aitken", "relaxation": 0.5}
+    config = CouplingConfig.model_validate(data)
+
+    first, second = config.loops()[1], config.loops()[1]
+
+    assert isinstance(first.joint_acceleration, AitkenRelaxation) and first.acceleration == {}
+    assert first.joint_acceleration is not second.joint_acceleration
 
 
 def test_a_loop_without_a_scheme_is_serial() -> None:
@@ -311,9 +327,15 @@ def _broken(path: str, value: Any) -> dict[str, Any]:
         ),
         (_broken("couplings.0.maxIteration", 5), r"couplings.0.maxIteration\n.*Extra inputs"),
         (
-            _broken("couplings.0.exchanges.0.acceleration", {"type": "iqn-ils", "relaxation": 0.5}),
-            r"couplings.0.exchanges.0.acceleration.acceleration\n.*Input tag 'iqn-ils' .* "
+            _broken(
+                "couplings.0.exchanges.0.acceleration", {"type": "iqn-imvj", "relaxation": 0.5}
+            ),
+            r"couplings.0.exchanges.0.acceleration.acceleration\n.*Input tag 'iqn-imvj' .* "
             r"expected tags: 'constant', 'aitken'",
+        ),
+        (
+            _broken("couplings.0.acceleration", {"type": "aitken", "relaxation": 0.5}),
+            r"loop 'outer' accelerates its exchanges \['b-c'\] and all of them jointly",
         ),
         (
             _broken("couplings.1.wraps.b.operation", ["solve_x"]),
@@ -339,6 +361,7 @@ def _broken(path: str, value: Any) -> dict[str, Any]:
         "patch-in-two-exchanges",
         "typo-in-a-loop",
         "unknown-acceleration",
+        "joint-and-per-exchange-acceleration",
         "typo-in-wraps",
         "downstream-in-wraps",
         "wraps-a-region-of-another-loop",

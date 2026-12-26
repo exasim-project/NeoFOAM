@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any, Optional, Union
 
+import pybFoam as pyf
 from pybFoam import Info
 
 from neofoam import telemetry
@@ -132,7 +133,12 @@ def initialize(self: Any) -> Context:
     """The context on the region's case, then the coupling model, then the coupled patches.
 
     As a region of a multiRun case it couples through the coupled patches of
-    ``coupled_patches``: of ``T`` (heat).
+    ``coupled_patches``: of ``T`` (heat), and of ``pointDisplacement`` on a moving mesh
+    (fluid-structure interaction: it receives the solid's displacement at the patch
+    points and sends the traction at the faces). A coupling loop then wraps
+    ``inner_loop``, whose head moves the mesh. A coupled patch of ``pointDisplacement``
+    makes the region declare its iteration state: the flow fields and the mesh points,
+    which every repeated coupling pass of a time step starts from again.
     """
     init = create_init(region=self.region, argv=list(self.argv), mesh_region=self.mesh_region)
     ctx = init.run()
@@ -146,6 +152,8 @@ def initialize(self: Any) -> Context:
     ctx.models["coupling"] = Participant(
         self.coupling, FoamGeometry(ctx.fields["p"].mesh()), FoamFields(ctx.fields)
     )
+    if entries["pointDisplacement"]:
+        _check_moving(ctx, case_dir, entries["pointDisplacement"])
     patches: list[Any] = []
     for field, field_entries in entries.items():
         patches_of_field = coupled_patches(field, ctx, field_entries, case_dir, self.mesh_region)
@@ -153,11 +161,42 @@ def initialize(self: Any) -> Context:
             coupling(ctx).add(Patch(patch), bc)
             patches.append(bc)
     ctx.models["coupled_patches"] = patches
+    if entries["pointDisplacement"]:
+        _declare_moving_state(ctx)
     if any(entries.values()):
         time = ctx.fields["p"].mesh().time()
         keep_coupled_entries(ctx.models["writer"], time, case_dir, entries, self.mesh_region)
     add_vtkhdf_output(ctx, self.mesh_region, case_dir=init.case_dir)
     return ctx
+
+
+def _check_moving(ctx: Context, case_dir: Path, entries: dict[str, str]) -> None:
+    """Raise ``ValueError`` unless the region's mesh moves: a coupled displacement needs it."""
+    if not ctx.mesh.dynamic():
+        raise ValueError(
+            f"{case_dir}: the patches {sorted(entries)} of pointDisplacement are coupled, but "
+            "the mesh does not move: constant/dynamicMeshDict needs a displacement motion solver"
+        )
+
+
+def _declare_moving_state(ctx: Context) -> None:
+    """Declare U, p, phi, Uf, the mesh points, the motion solver's and the turbulence model's
+    fields as iteration state."""
+    # old times need no restore: OpenFOAM keeps them within the time step
+    mesh = ctx.mesh
+    objects: dict[str, Any] = {"mesh": mesh}
+    if ctx.models.get("Uf") is not None:
+        objects["Uf"] = ctx.models["Uf"]
+    for kind, name in (
+        (pyf.volVectorField, "cellDisplacement"),
+        (pyf.pointVectorField, "pointDisplacement"),
+    ):
+        if name in {str(present) for present in kind.list_objects(mesh)}:
+            objects[name] = kind.from_registry(mesh, name)
+    # a pass's turbulence correct solves on from the last pass, as U and p would
+    for name in ctx.models["turbulence"].state_fields():
+        objects[name] = pyf.volScalarField.from_registry(mesh, name)
+    coupling(ctx).iteration_state.declare("U", "p", "phi", **objects)
 
 
 @incompressibleFluid.execution_graph_step
