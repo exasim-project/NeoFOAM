@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 NeoFOAM authors
 
-"""CLI surface: ``--no-preprocess`` gating, ``preprocess``, ``study setup`` and plugin loading.
+"""CLI surface: ``--no-preprocess`` gating, ``preprocess``, ``study setup``, plugin loading
+and ``multiRun``.
 
 Plugin entry points are replaced by an on-disk test solver that records its argv, so
 no case runs; a fresh Typer group keeps the real ``solver`` group untouched.
+``multiRun`` hands over to ``neofoam.solver.multiRun.run``, which reads the case from
+the working directory; that run is replaced by a recorder of its calls, so no case
+solves either.
 """
 
 import os
@@ -20,6 +24,7 @@ import typer
 from _templates import LAMINAR_BOX
 from typer.testing import CliRunner
 
+import neofoam.cli.app as app_module
 import neofoam.tools.run as run_mod
 from neofoam.cli.app import _add_plugin_commands, _add_plugin_solvers, app
 from neofoam.core.entry_points import CLI_GROUP, PLUGIN_GROUP, SOLVER_GROUP
@@ -134,6 +139,16 @@ def test_solver_command_rejects_postprocess_with_a_clear_error() -> None:
 
     assert result.exit_code == 1
     assert "solver -postProcess mode not implemented" in result.output
+
+
+def test_solver_multirun_starts_the_multirun_solver(monkeypatch: pytest.MonkeyPatch) -> None:
+    runs: list[None] = []
+    monkeypatch.setattr(app_module, "run_multi_run", lambda: runs.append(None))
+
+    result = CliRunner().invoke(app, ["solver", "multiRun"])
+
+    assert result.exit_code == 0, result.output
+    assert len(runs) == 1
 
 
 def test_preprocess_command_runs_pipeline_only(tmp_path: Path) -> None:

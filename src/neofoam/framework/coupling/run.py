@@ -21,7 +21,10 @@ def run_participants(
 
     The threads report to the calling thread's execution observer. A failing
     region aborts the comm channel for all, so none waits forever; then the first
-    error that is not a :class:`CommChannelClosed` (a consequence) is raised.
+    error that is not a :class:`CommChannelClosed` (a consequence) is raised. Each
+    error keeps the frames of its region's run, and each result its context, until
+    every region has left: an OpenFOAM argList among them must not be destroyed
+    (which ends process-wide OpenFOAM state) while other regions run.
     Ctrl-C aborts the comm channel too and raises ``KeyboardInterrupt`` once the
     regions have left.
     Each task runs its region's solver, typically ``SolverRuntime.run``.
@@ -43,7 +46,7 @@ def run_participants(
     def run(region: str, task: Callable[[], T]) -> None:
         try:
             results[region] = task()
-        except BaseException as error:  # re-raised in the calling thread
+        except BaseException as error:  # re-raised in the calling thread; holds its frames
             with lock:
                 errors.append(error)
             comm_channel.abort(tasks)

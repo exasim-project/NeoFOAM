@@ -3,6 +3,7 @@
 
 """The potential-flow solve of the potentialFoam tool on NeoN, on the case's executor."""
 
+from pathlib import Path
 from typing import Any, Optional
 
 import neon._neon as nn  # NeoN Python bindings
@@ -10,7 +11,7 @@ import numpy as np
 import pybFoam as pyf
 
 from neofoam import neofoam_bindings as nfb
-from neofoam.solver.neon_runtime import ensure_neon_initialized, requested_executor
+from neofoam.solver.neon_runtime import case_executor, ensure_neon_initialized
 
 # The NeoN condition (type, value key) of each OpenFOAM patch type Phi can have
 _CONDITIONS = {
@@ -23,7 +24,9 @@ _CONDITIONS = {
 def _neon_runtime(time: Any, region: Optional[str]) -> Any:
     """The NeoN runtime of ``region``'s mesh, or of the case's mesh, on the case's executor."""
     ensure_neon_initialized(["potentialFoam"])
-    runtime = nfb.create_adapter_run_time(time, requested_executor(), region=region or "region0")
+    runtime = nfb.create_adapter_run_time(
+        time, case_executor(Path("."), region), region=region or "region0"
+    )
     runtime.fv_schemes_dict = nfb.map_fv_schemes(runtime.fv_schemes_dict)
     nfb.map_solver_settings(runtime.fv_solution_dict.subDict("solvers"), "Phi")
     return runtime

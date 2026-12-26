@@ -5,23 +5,25 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Optional, Union
 
 import numpy as np
 import pybFoam as pyf
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, ValidationError
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.algorithms.field_writer.writer import FieldHook
 from neofoam.io import YAML, BaseConfig, IOStrategy
+from neofoam.solver.regions import ControlDictConfig, region_comm
 
 if TYPE_CHECKING:
     from neon.vtkhdf import VtkHdfWriter
     from neon.vtkhdf.case import Block
 
-__all__ = ["VtkHdfConfig", "VtkHdfWriteHook", "add_vtkhdf_output"]
+__all__ = ["VtkHdfConfig", "VtkHdfWriteHook", "add_vtkhdf_output", "warn_unindexed_regions"]
 
 _FOAM_FIELDS = (pyf.volScalarField, pyf.volVectorField)
 # a step at the start time, as its time directory names it, is the start step
@@ -32,14 +34,15 @@ _SAME_TIME = 1e-12
 class VtkHdfConfig(BaseConfig):
     """The ``vtkhdf`` block of ``system/controlDict.yaml``: VTKHDF beside the time directories.
 
-    The solver writes, at the start and on every write time, its cells to
-    ``<directory>/internalMesh.vtkhdf`` and each patch to
-    ``<directory>/patches/<patch>.vtkhdf``, and ``<directory>/case.vtkhdf`` is one file
-    over all of them for ParaView (6.2 for polyhedra). ``fields`` are the fields the
-    time directories get unless listed; ``patches`` is all patches but the processor and
-    empty ones, a list of names, or ``false``. ``compression`` is the deflate level
-    (after shuffle; 0: off), ``precision`` the fields' type (``f64``, ``f32``);
-    the mesh stays float64. A run started after time 0 continues the files: their steps
+    Every region writes, at the start and on every write time, its cells to
+    ``<directory>/<region>/internalMesh.vtkhdf`` and each patch to
+    ``<directory>/<region>/patches/<patch>.vtkhdf`` (a single-region case without the
+    ``<region>/``), and ``<directory>/case.vtkhdf`` is one file over all of them for
+    ParaView (6.2 for polyhedra). ``fields`` are the fields the time directories
+    get unless listed; ``patches`` is all patches but the processor and empty ones,
+    a list of names, or ``false``. ``compression`` is the deflate level (after
+    shuffle; 0: off), ``precision`` the fields' type (``f64``, ``f32``); the
+    mesh stays float64. A run started after time 0 continues the files: their steps
     after its start time are dropped, so the fields must stay the same, and keep the
     type and compression they have. Writing needs ``h5py``. Example::
 
@@ -69,13 +72,40 @@ def _config(case_dir: Path) -> Optional[VtkHdfConfig]:
     return config if config.enabled else None
 
 
-def _comm() -> Any:
-    """The mpi4py communicator of a parallel run (its ranks write one file); ``None`` serial."""
-    if not (pyf.Pstream.parRun() and pyf.Pstream.nProcs() > 1):
-        return None
-    from mpi4py import MPI  # noqa: PLC0415 - mpi4py is needed by MPI runs only
+def _case_regions(mesh_region: str, case_dir: Path) -> list[str]:
+    """The regions whose files the case index joins: the multiRun's, else this one."""
+    try:
+        participants = list(ControlDictConfig.load(case_dir=case_dir).participants)
+    except (FileNotFoundError, ValidationError):
+        return [mesh_region]
+    return participants if mesh_region in participants else [mesh_region]
 
-    return MPI.COMM_WORLD
+
+def _recorded(directory: Path, regions: list[str]) -> list[str]:
+    """The ``regions`` that recorded their files for the case index: those that write VTKHDF."""
+    from neon.vtkhdf.case import RECORDS  # noqa: PLC0415 - NeoN's writer only with a vtkhdf block
+
+    return [region for region in regions if (directory / RECORDS / f"{region}.json").exists()]
+
+
+def warn_unindexed_regions(regions: list[str], case_dir: Path) -> None:
+    """Warn once about the ``regions`` the case index leaves out, as they wrote no VTKHDF.
+
+    Use it once every region has run (multiRun does): before, a region may just not have
+    written yet. Nothing happens without a ``vtkhdf`` block. Example::
+
+        warn_unindexed_regions(["fluid", "controller"], Path("."))
+    """
+    config = _config(case_dir)
+    if config is None:
+        return
+    unindexed = sorted(set(regions) - set(_recorded(case_dir / config.directory, regions)))
+    if unindexed:
+        warnings.warn(
+            f"vtkhdf: the regions {unindexed} wrote no VTKHDF files; "
+            f"{config.directory / 'case.vtkhdf'} leaves them out",
+            stacklevel=2,
+        )
 
 
 def _cell_values(field: Any) -> np.ndarray:
@@ -156,9 +186,10 @@ class RegionOutput:
         self._directory = case_dir / config.directory
         self._config = config
         self._region = mesh_region
+        self._regions = _case_regions(mesh_region, case_dir)
         self._extra = dict(extra_fields)
         self._names = self._field_names(config.fields)
-        self._comm = _comm()
+        self._comm = region_comm()
         # a run from time 0 starts the files anew; a later one continues them
         self._start = _step_time(ctx.time.value)
         restart = self._start if self._start > 0 else None
@@ -278,7 +309,9 @@ class RegionOutput:
         if self._comm is not None and self._comm.rank != 0:
             return
         record_region(self._directory, self._region, [d.block for d in self._datasets])
-        write_case_index(self._directory, [self._region])
+        # a region without VTKHDF output (a Python solver) never records: the index leaves
+        # it out rather than wait for it
+        write_case_index(self._directory, _recorded(self._directory, self._regions))
 
 
 @FieldHook.register

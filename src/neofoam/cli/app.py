@@ -13,6 +13,7 @@ from neofoam.solver.icofoam import IcoFoam
 from neofoam.solver.incompressibleFluid import run as run_incompressible_fluid
 from neofoam.solver.incompressibleFluidNeoN import run as run_neon
 from neofoam.solver.incompressibleVoF import run as run_incompressible_vof
+from neofoam.solver.multiRun import run as run_multi_run
 from neofoam.solver.neoIcoFoam import NeoIcoFoam
 from neofoam.solver.neoPimpleFoam import NeoPimpleFoam
 from neofoam.solver.pimplefoam import PimpleFoam
@@ -202,6 +203,12 @@ def incompressiblefluidneon(ctx: typer.Context) -> None:
     _reject_postprocess(ctx.args)
     argv = [sys.argv[0]] + [str(arg) for arg in ctx.args]
     run_neon(argv)
+
+
+@solver_app.command(name="multiRun")
+def multirun() -> None:
+    """Coupled multi-region solver: the case in the working directory, one solver per region."""
+    run_multi_run()
 
 
 def _plugin_solver_command(entry_point: metadata.EntryPoint) -> Callable[[typer.Context], None]:

@@ -19,7 +19,8 @@ from typing import Optional
 from pydantic import Field
 
 from neofoam.algorithms.field_writer.write_control import WriteControlConfig
-from neofoam.io import OF, BaseConfig, IOStrategy, Switch
+from neofoam.io import OF, BaseConfig, IOStrategy
+from neofoam.io.switch import Switch
 
 SMALL = 1e-15
 LABEL_MAX = 2**31 - 1

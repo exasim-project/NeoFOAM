@@ -40,6 +40,7 @@ from neofoam.framework.coupling import (
     coupling,
 )
 from neofoam.framework.coupling.loop._leader import (
+    CouplingIteration,
     CouplingOutcome,
     Leader,
 )
@@ -259,11 +260,18 @@ def test_the_leader_warns_when_max_iterations_ends_the_loop() -> None:
 
 
 class _Observer(ExecutionObserver):
-    """Records each finished coupling and each exchange: ``(label, partner, x[0])``."""
+    """Records each coupling iteration, each finished coupling and each exchange.
+
+    An exchange as ``(label, partner, x[0])``.
+    """
 
     def __init__(self) -> None:
+        self.iterated: list[tuple[str, CouplingIteration]] = []
         self.finished: list[tuple[str, CouplingOutcome]] = []
         self.exchanged: list[tuple[str, str, float]] = []
+
+    def coupling_iterated(self, coupling: Leader, iteration: CouplingIteration) -> None:
+        self.iterated.append((coupling.label, iteration))
 
     def coupling_finished(self, coupling: Leader, outcome: CouplingOutcome) -> None:
         self.finished.append((coupling.label, outcome))
@@ -290,6 +298,17 @@ def test_coupling_op_reports_its_outcome_to_the_execution_observer() -> None:
     observer, ops = _observed_couple()
 
     assert observer.finished == [("b.coupling", _leader(ops).outcome)]
+
+
+def test_coupling_op_reports_each_iteration_to_the_execution_observer() -> None:
+    observer, _ops = _observed_couple()
+
+    # both start at 0 and solve to 1 and 2: changed by all of it, then unchanged; no time
+    assert observer.iterated == [
+        ("b.coupling", CouplingIteration(None, 1, False, {"x": 1.0})),
+        ("b.coupling", CouplingIteration(None, 2, True, {"x": 0.0})),
+        ("b.coupling", CouplingIteration(None, 3, True, {"x": 0.0})),
+    ]
 
 
 def test_coupling_op_reports_each_exchange_to_the_execution_observer() -> None:

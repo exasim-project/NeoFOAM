@@ -91,7 +91,7 @@ def initialize(self: SolverRuntime) -> Context:
 
     The run reads and writes the case's mesh region ``self.mesh_region``.
     """
-    init = create_init(argv=list(self.argv), mesh_region=self.mesh_region)
+    init = create_init(region=self.region, argv=list(self.argv), mesh_region=self.mesh_region)
     ctx = init.run()
     self.core_models = init.core_models
     self.optional_models = init.optional_models

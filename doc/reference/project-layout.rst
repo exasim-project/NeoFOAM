@@ -30,11 +30,13 @@ the linked reference pages for the full API.
     - ``initialization/`` — staged init (load → resolve → build) via ``InitStep``
       and ``InitializerBuilder``. See :mod:`neofoam.framework.initialization`.
     - ``graph/`` — operation-graph sort, resolution, validation, and
-      visualization. See :mod:`neofoam.framework.graph`.
+      visualization, and the loops that wrap fields (``wrapping``). See
+      :mod:`neofoam.framework.graph`.
     - ``coupling/`` — ``@coupled`` instances on their locations (``coupled``,
-      ``data``, ``location``), the ``Exchange`` of two ports and the
-      ``CouplingLoop``\ s (``exchanges``), a region's ``Participant`` (``model``),
-      the loop op and its leader (``loop/``), the ``CommChannel`` between regions
+      ``data``, ``location``), field ports, the case's ``system/coupling.yaml``
+      (``config``), the ``Exchange`` of two ports and the ``CouplingLoop``\ s
+      (``exchanges``), a region's ``Participant`` (``model``), the loop op and
+      its leader (``loop/``), the ``CommChannel`` between regions
       (``comm/``) and the mapping, acceleration and convergence families
       (``strategies/``). See :mod:`neofoam.framework.coupling`.
     - ``validation/`` — case-correctness checks: a registry of isolated checks
@@ -48,8 +50,20 @@ the linked reference pages for the full API.
     The reference solver: its ``SolverSpec``, field wiring, and the
     PIMPLE/viscosity/turbulence/boussinesq/adaptiveTimeStep models.
 
+``solver/multiRun/``
+    Several solvers, one per region, in one case: ``system/controlDict.yaml``
+    lists ``participants``, each region is a mesh region of the case
+    (``constant/<region>``, ``system/<region>``, ``0/<region>``), and every region
+    runs on its own thread; ``system/coupling.yaml`` lists the
+    ``exchanges`` and ``couplings`` (its schema: ``framework/coupling/config.py``).
+
+``solver/regions.py``
+    What the solvers share to run as the regions of a ``multiRun`` case, such as
+    the case's ``system/controlDict.yaml`` (``ControlDictConfig``), so a
+    single-region solver does not import ``multiRun``.
+
 ``solver/vtkhdf_output.py``
-    The solver's VTKHDF output beside its time directories, the ``vtkhdf`` block of
+    A region's VTKHDF output beside its time directories, the ``vtkhdf`` block of
     ``system/controlDict.yaml``, written by NeoN's ``neon.vtkhdf``: see :doc:`vtkhdf-output`.
 
 ``turbulence/``
@@ -65,7 +79,7 @@ the linked reference pages for the full API.
     Solver-agnostic preprocessing tools (``blockMesh``, ``snappyHexMesh``,
     ``checkMesh``, ``setFields``, ``surfaceTransformPoints``, ``splitMeshRegions``,
     ``restore0Dir``, ``potentialFoam``), their registry, and the ``system/preprocess.yaml`` runner behind
-    ``neofoam preprocess``.
+    ``neofoam preprocess`` and ``multiRun``.
 
 ``telemetry/``
     Opt-in OpenTelemetry performance tracing (``telemetry`` extra) and the trace

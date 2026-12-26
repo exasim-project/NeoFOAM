@@ -1,0 +1,309 @@
+Region coupling
+===============
+
+A multi-region case (``multiRun``) runs one solver per region, each with its own
+graph and time loop on its own thread. Regions share nothing but a
+**comm channel**, point to point; coupled ports exchange data over it.
+
+.. list-table::
+   :header-rows: 1
+
+   * - part
+     - owns
+   * - coupled instance (``@coupled``: a boundary condition, a source)
+     - what it sends and receives, a data model each, in the mesh order of its
+       location; no patch, geometry or context.
+   * - location (``Patch(name)``, ``Cells()``, ``Global(name)``)
+     - the part of the mesh, and so the geometry: face centres and areas, cell
+       centres and volumes, from the region's ``MeshGeometry``.
+   * - solver
+     - its coupling model, ``ctx.models["coupling"] = Participant(self.coupling,
+       geometry, fields)``, and the binding of its instances,
+       ``coupling(ctx).add(Patch("top"), bc)``: a **port**.
+   * - case (``system/coupling.yaml``)
+     - the **field ports** (``ports``), the **exchanges** (pairs of ports and
+       their mapping) and the **coupling loops** (``couplings``).
+   * - framework
+     - one coupling op ``<region>.<loop>`` per loop of a region, placed in the
+       region's graph; the loop's last region (its **leader**) decides
+       convergence.
+   * - ``multiRun``
+     - reads ``participants`` and the case file, creates the comm channel, runs
+       every region on its own thread.
+
+Regions that exchanges connect form a **group**; its last region in
+``participants`` order agrees the time step. Each region is a mesh region of
+the case, in OpenFOAM's multi-region layout (as ``chtMultiRegionFoam`` and
+``foamMultiRun`` read it): its files are ``constant/<region>/`` (with
+``polyMesh``), ``0/<region>/`` and ``system/<region>/`` (``fvSchemes``,
+``fvSolution``); the case has one ``system/controlDict``, and a region writes
+``<time>/<region>/`` and ``postProcessing/<region>/``. A case with a region's
+files in ``<region>/`` is refused, naming this layout.
+
+While a region has no ``constant/<region>/polyMesh`` yet, ``multiRun`` first runs
+the case's ``system/preprocess.yaml`` once on the case root, e.g. blockMesh,
+snappyHexMesh and ``splitMeshRegions``, which writes one mesh region per cellZone
+(see :doc:`../reference/preprocessing`). A rerun keeps the mesh; removing it
+meshes the case again; without the file nothing changes.
+
+The coupled instance
+--------------------
+
+.. code-block:: python
+
+    class WallTemperature(FaceData):     # one row per face of a Patch
+        T: Array
+
+
+    class WallHeatFlux(FaceData):
+        q: Array
+
+
+    @coupled
+    class CoupledHeatFlux(NeoNPatch):
+        @coupled.sends
+        def wall_temperature(self) -> WallTemperature: ...
+
+        @coupled.receives
+        def heat_in(self, data: WallHeatFlux) -> None: ...   # already mapped
+
+
+    # solver init
+    coupling(ctx).add(Patch("top"), CoupledHeatFlux(...))
+
+The annotations are the declaration (string annotations resolve, so
+``from __future__ import annotations`` is fine). A class sends, receives or
+both, each data field once; ``@coupled`` checks this as the class is defined.
+The base class names the entity of a row: ``FaceData`` lives on a ``Patch``,
+``CellData`` on ``Cells``, ``ValueData`` (``Scalar`` fields) and ``ProbeData``
+(a row per probe point) on a ``Global``. Instances bound to one location merge
+into its port. ``add`` raises ``ValueError`` when no exchange connects the port;
+at start-up an array with another row count than its location raises.
+``test/solver/multiRun/test_dirichlet_neumann_slabs.py`` couples two slabs this
+way (``test/solver/multiRun/slab_solver.py``).
+
+**Field ports.** A region's field on a location needs no Python: the case
+names it, and the solver's ``FieldAccess`` reads or writes it. ``direction``
+is ``out`` (read, the default), ``in`` (write) or ``inout``; an exchange of two
+field ports connects ``out`` to ``in`` or ``inout`` to ``inout``, and a field
+on a location is written by one port (checked as the file loads).
+
+.. code-block:: yaml
+
+    ports:
+      fluid:
+        - {name: T_out, field: T, patch: outlet}             # Patch("outlet"), out
+        - {name: T_cells, field: T}                          # the cells
+        - {name: U_in, field: U, patch: inlet, direction: in}
+
+The case file
+-------------
+
+.. code-block:: yaml
+
+    exchanges:
+      - {name: wall-T, ports: {fluid: wall, solid: right}}   # mapping: nearest-neighbor
+      - {ports: {fluid: inlet, pipe: outlet}, mapping: identity}   # name: fluid-pipe
+      - {name: mean, ports: {fluid: T_out, controller: T}, mapping: area-mean}
+    couplings:                       # outer to inner; each exchange in exactly one
+      - name: wall                   # the ops <region>.wall
+        scheme: serial               # serial (default) | parallel
+        maxIterations: 50            # default 100
+        exchanges:
+          - {name: wall-T, acceleration: {type: aitken, relaxation: 0.5}}
+          - fluid-pipe               # a plain name: no acceleration
+        convergence:                 # every measure must hold; data: a data field
+          - {type: relative, data: T, limit: 1.0e-6}
+          - {type: relative, data: q, limit: 1.0e-6}
+        wraps:                       # per region; default: the whole time step
+          fluid: {operations: [solve_T]}
+          pipe: {operations: [inner_loop]}   # a loop, held whole
+    commChannelTimeout: 600          # seconds; 0 or null: no timeout (default on threads)
+
+``wraps`` places the loop's op around the named operations and everything
+downstream of them; without it the op wraps the body of the loop before it, or
+the whole time step. ``mapping``, ``acceleration`` and ``convergence`` name a
+strategy of the families ``CouplingMapping``, ``CouplingAcceleration`` and
+``CouplingConvergence`` by ``type``, with its options.
+
+An exchange pairs what one port sends with what the other receives by the data
+models' field names, one message per model; each direction needs a pair. The
+mapping moves a model between the locations' entities:
+
+.. list-table::
+   :header-rows: 1
+
+   * - mapping
+     - maps
+   * - ``nearest-neighbor`` (default), ``identity``
+     - faces to faces, cells to cells (``identity``: also values)
+   * - ``area-mean``, ``area-integral``
+     - a patch's faces to one value, weighted by the face areas
+   * - ``volume-mean``, ``volume-integral``
+     - the cells to one value, weighted by the cell volumes
+   * - ``uniform``
+     - one value to every face or cell
+   * - ``probe`` (``{type: probe, points: [[x, y, z], ...]}``)
+     - the cells nearest each point to a row each (``ProbeData``)
+
+The value mappings take scalar fields only. A region's data field (``T``,
+``q``) is in at most one coupling loop.
+
+**Serial or parallel.** Parallel: a port receives what its partner sent in the
+iteration before. Serial: from a region that steps before its own, what it sent in
+the same iteration, so a serial iteration waits for the partner's whole iteration. Hence a
+serial coupling loop may neither enclose a loop coupling two of its regions
+nor hold their time step: place it around named operations or make it
+parallel. A steady region has no time step, so a serial loop may wrap it whole.
+
+The file is checked as it loads, by the same ``check_exchanges`` as
+``participant_exchanges``: unknown keys, types or options, an exchange in no loop
+or in two, two exchanges or loops of one name, a port in two exchanges, a
+``wraps`` region the loop does not couple, and a serial loop enclosing a loop
+of two of its regions. A serial loop holding the time step is found as the
+region's graph is resolved.
+
+How it runs
+-----------
+
+.. code-block:: text
+
+    multiRun.run()                          main thread
+      CouplingConfig.participant_exchanges(...) -> ParticipantExchanges per region
+      run_participants: one thread per region; the first error is raised
+        |
+        +-- thread "a":  instantiate(region="a", coupling=...).run()
+        |     the coupling model adds a.coupling (placed by its wraps) and,
+        |     transient, a.time_step between set_time_step and increment_time
+        +-- thread "b" (leader): the same; its op holds the leader
+                     ^
+                     |   CommChannel: send / receive (source, target, tag)
+                     v
+
+**The time step.** Every region of a group sends the time step it asks for to
+the leader, which sends back the smallest. Ops marked ``first`` (the time-step
+ops, a solver's old-time storage) run in the first iteration of a coupling loop
+only.
+
+**An iteration.** An iteration of a coupling loop is a pass of its loop op, the
+entry of ``ctx.loops`` it counts. The first loop test tells each partner what a
+port sends and its geometry, checks the pairs, binds the mappings once and builds the leader. Each test then sends the ports' data, a stream per data model
+(serial: to later partners at once), and the leader's decision, convergence
+and acceleration included, comes back; on
+another iteration each port receives its partner's data, mapped and validated. All
+regions leave the loop on the same iteration.
+
+**The final iteration.** Once every measure holds, the leader runs one more iteration,
+the final one; the last iteration ``maxIterations`` allows is final regardless (it
+warns, ``CouplingNotConvergedWarning``). ``maxIterations: 1`` is explicit
+coupling: one iteration, no warning. Ops marked ``final`` (such as
+``write_output``) run in the final iteration only.
+
+**Failures.** A region that fails closes the comm channel, so none waits for it
+forever. A deadlock raises ``CouplingDeadlock`` at once; if the case sets
+``commChannelTimeout``, a receive also raises ``CouplingTimeout`` after that many seconds.
+
+**Observers.** Every region reports to the execution observer from its own
+thread (``coupling_exchanged``, ``coupling_iterated``, ``coupling_finished``, its
+graph), so hooks must be thread safe; a hook that blocks pauses its region and
+those coupled with it.
+
+Logs
+----
+
+Each region writes its output into ``log.<region>`` in the case: OpenFOAM's and
+NeoN's (``std::cout`` and ``std::cerr``: ``Info``, the banner, the linear
+solves) and Python's (``print``, warnings). The regions run on threads of one
+process, so ``multiRun`` installs a stream buffer in ``std::cout`` and
+``std::cerr`` that hands a region thread's output to its log (the bindings'
+``RegionLog``) and the other threads' to the stream it had; ``sys.stdout`` and
+``sys.stderr`` do the same by a context variable. A region's ``std::cerr`` also
+goes to the process's stderr: OpenFOAM's ``FatalError`` ends the process from the
+region's thread, and its message must not be in the region log alone. The
+process's stdout keeps ``multiRun``'s own lines: the regions it starts, a line
+per coupling iteration, and the summary at the end; besides them only what the
+process writes outside the regions' threads (the meshing of
+``system/preprocess.yaml``, NeoN's ``Initializing NeoN`` and ``Finalizing
+NeoN``)::
+
+    multiRun: 2 regions on threads: left (heatConductionNeoN), right (heatConductionNeoN); each logs to log.<region>
+    coupling right.coupling: time 1000000, iteration 1, relative change T 1.249999e-01, q 1.000000e+00, converged no
+    ...
+    coupling right.coupling: time 2000000, iteration 5, relative change T 7.103869e-15, q 1.616984e-13, converged yes
+    multiRun summary: 2 regions in 0.38 s (coupling its/step: min / mean / max)
+    region          wall [s]   solves  lin. its     coupling its/step        T min        T max    |U| min    |U| max
+    left                0.02       10        43           5 / 5.0 / 5      334.375      390.625          -          -
+    right               0.02       10        63           5 / 5.0 / 5      302.083      322.917          -          -
+
+A coupling line holds the iteration's relative change of each data field
+(``|current - previous| / |current|``, the largest over its streams, as the
+leader measures it; ``inf`` before one is measured) and whether the loop's
+convergence held. ``postProcessing/multiRun/coupling.csv`` has the same rows
+(columns ``coupling, time, iteration``, a column per data field, ``converged``)
+and ``postProcessing/multiRun/summary.json`` the summary::
+
+    {"wall_time_s": 0.38,
+     "regions": {"left": {"solver": "heatConductionNeoN", "wall_time_s": 0.02,
+                          "solves": 11, "linear_iterations": 43,
+                          "coupling_iterations": {"steps": 2, "min": 5, "mean": 5.5, "max": 6},
+                          "fields": {"T": {"min": 334.375, "max": 390.625}}}}}
+
+``solves`` and ``linear_iterations`` count the region log's ``Solving for``
+lines; ``coupling_iterations`` is ``null`` for an uncoupled region; ``fields``
+has the range of ``T`` and of the magnitude of ``U`` (``magU``) in the cells at
+the end, of those the region has.
+
+Each region builds a ``Foam::argList``, while OpenFOAM keeps one ``JobInfo``
+per process: solvers build theirs with ``neofoam.foam.initialization.arg_list``,
+which keeps the first argList's JobInfo for the process.
+
+Executors
+---------
+
+An entry of ``participants`` may name the region's ``executor``, which places its
+fields instead of the case's ``executor``, e.g. the fluid on the GPU and a solid on
+the CPU::
+
+    executor: GPU
+    participants:
+      fluid: myFluidSolver
+      solid: {solver: mySolidSolver, executor: CPU}
+
+A NeoN solver reads it through ``case_executor`` (``neofoam.solver.neon_runtime``);
+without either entry a region runs on the ``executor`` of the case's
+``system/controlDict``.
+
+Extension points
+----------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - to change
+     - extend
+   * - mapping
+     - a ``CouplingMapping``: ``kinds`` (the entities it maps) and
+       ``bind(source, target)`` once on both ports' ``Geometry``, returning the
+       ``data -> data`` map of every iteration.
+   * - backend
+     - a ``MeshGeometry`` (face centres and areas, cell centres and volumes)
+       and a ``FieldAccess`` (read and write a field on a location).
+   * - acceleration
+     - a ``CouplingAcceleration``: ``__call__(carried data, iteration) -> data``.
+   * - convergence
+     - a ``CouplingConvergence``: ``__call__(list of StreamChange) -> bool``.
+   * - comm channel
+     - a ``CommChannel`` (a Protocol): ``send`` (never blocks), ``receive``
+       (blocks; in order per tag), ``close``, ``start``, ``abort``.
+
+A strategy is a pydantic model with a ``type: Literal[...]`` that registers
+with its family as its module is imported; the case file then names it:
+
+.. code-block:: python
+
+    @CouplingMapping.register
+    class RadialBasisMapping(CouplingMapping):
+        type: Literal["rbf"] = "rbf"
+        support_radius: float = Field(gt=0)
+
+        def bind(self, source, target): ...

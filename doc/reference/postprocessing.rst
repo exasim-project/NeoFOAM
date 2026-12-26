@@ -606,7 +606,8 @@ state.
 
 Output is flat: one ``postProcessing/<table name>`` per table, suffixed by the
 writer's format (``.csv`` by default), created on the first write, ``time`` first
-column. A named mesh region (its tables in ``system/<region>/``) writes to ``postProcessing/<region>/<table name>``, as
+column. A named mesh region (a region of a ``multiRun`` case, its tables in
+``system/<region>/``) writes to ``postProcessing/<region>/<table name>``, as
 OpenFOAM's function objects of a region do. A vector-valued aggregation becomes one column
 per component (``<name>_0``, ``<name>_1``, ``<name>_2``); a binned table gains a
 leading ``bin`` column and one row per bin; ``rows`` puts ``x``, ``y``, ``z`` (after

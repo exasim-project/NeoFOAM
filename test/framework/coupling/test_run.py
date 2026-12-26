@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import gc
 import signal
 import threading
 import time
+import weakref
 
 import pytest
 from framework.coupling.regions import TIMEOUT
@@ -69,3 +71,30 @@ def test_run_participants_stops_every_region_on_ctrl_c() -> None:
         signal.signal(signal.SIGINT, handler)
 
     assert not {"a", "b"} & {thread.name for thread in threading.enumerate()}
+
+
+class _Resource:
+    """Stands for a region's argList, whose destructor ends process-wide OpenFOAM state."""
+
+
+def test_run_participants_keeps_a_failed_region_s_frames_until_every_region_has_left() -> None:
+    comm_channel = InProcessCommChannel(timeout=TIMEOUT)
+    held: list[weakref.ref[_Resource]] = []
+    alive_while_b_runs: list[bool] = []
+
+    def a() -> None:
+        resource = _Resource()
+        held.append(weakref.ref(resource))
+        raise RuntimeError("a failed")
+
+    def b() -> None:
+        # returns only once a failed and aborted the comm channel
+        with pytest.raises(CommChannelClosed):
+            comm_channel.receive("a", "b", "x")
+        gc.collect()
+        alive_while_b_runs.append(held[0]() is not None)
+
+    with pytest.raises(RuntimeError, match="a failed"):
+        run_participants({"a": a, "b": b}, comm_channel)
+
+    assert alive_while_b_runs == [True]

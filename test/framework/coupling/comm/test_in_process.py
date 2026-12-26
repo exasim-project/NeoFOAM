@@ -179,7 +179,9 @@ def test_a_receive_waiting_longer_than_the_timeout_raises_with_a_report() -> Non
         run_participants({"a": a, "b": released.wait}, comm_channel)
 
     report = str(raised.value)
-    assert report.startswith("a coupling timeout: region a waited 0.05 s for 'x' from region b:\n")
+    assert report.startswith(
+        "a coupling timeout: region a waited 0.05 s for 'x' from region b (commChannelTimeout):\n"
+    )
     assert _waits(report) == ["a waits for 'x' from b", "b is busy (in no receive)"]
     assert report.endswith("undelivered messages: none")
 

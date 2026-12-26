@@ -24,8 +24,8 @@ multi-region tools ``surfaceTransformPoints``, ``splitMeshRegions``,
 Multi-region cases
 ------------------
 
-A case of several mesh regions is meshed by a case-level ``system/preprocess.yaml``
-as well, the shape of an OpenFOAM ``Allmesh``:
+A ``multiRun`` case is meshed by a case-level ``system/preprocess.yaml`` as well,
+the shape of an OpenFOAM ``Allmesh``:
 
 .. code-block:: yaml
 
@@ -90,8 +90,13 @@ A pipeline that ends in split mesh regions leaves no single mesh for a solver:
 a solver started on it refuses to run; run ``neofoam preprocess`` first and then
 a solver on each mesh region.
 
-``neofoam preprocess <case>`` runs the file on the case root; for a run under
-``mpirun`` it is the step before ``decomposePar``.
+``multiRun`` runs the file once on the case root, before the regions start, while
+an OpenFOAM region of ``participants`` (one with ``system/<region>/fvSchemes``) has
+no ``constant/<region>/polyMesh`` yet; a rerun keeps the mesh and removing it
+(``Allclean``) meshes the case again. ``neofoam preprocess <case>`` runs the same
+file; for a run under ``mpirun`` it is the step before ``decomposePar``. The regions'
+own solvers never run it: a solver on a named mesh region skips
+``system/preprocess.yaml``.
 
 Over MCP, the pipeline is authored with
 ``save_preprocess(case_dir, preprocess, set_fields=None)``: it validates every

@@ -45,6 +45,22 @@ class CouplingOutcome:
     residuals: dict[str, float] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class CouplingIteration:
+    """An iteration of a coupling loop, as its leader measured it at the end of it.
+
+    ``time`` is the time step's (``None`` where the regions sent none), ``iteration``
+    counts from 1, ``residuals`` is each data field's relative change against the
+    iteration before (``inf`` where none measured it), ``converged`` whether the
+    loop's convergence held.
+    """
+
+    time: Any
+    iteration: int
+    converged: bool
+    residuals: dict[str, float] = field(default_factory=dict)
+
+
 class CouplingNotConvergedWarning(RuntimeWarning):
     """A coupling loop reached ``max_iterations`` before it converged."""
 
@@ -145,6 +161,7 @@ class Leader:
         self._final = False
         self._converged_before_final = False
         self._carried: dict[StreamId, Data] = {}
+        self._time: Any = None
 
     def _check_convergence(self) -> None:
         """Raise ``ValueError`` when a measure names a field no port of the loop sends."""
@@ -156,6 +173,11 @@ class Leader:
                     f"coupling {self.label}: convergence {type(measure).__name__} on {data}, "
                     f"which no port of the loop sends (they send {sorted(names)})"
                 )
+
+    @property
+    def group(self) -> tuple[str, ...]:
+        """The regions of the loop, in stepping order."""
+        return self._group
 
     @property
     def streams(self) -> dict[StreamId, GroupStream]:
@@ -187,6 +209,9 @@ class Leader:
     def decisions(self, sent_by: dict[str, Any], iteration: int) -> dict[str, Decision]:
         """Each region's decision on the iteration sent: what it receives, sends fresh."""
         self._check_iteration(sent_by, iteration)
+        if iteration == 0:
+            # the regions send the time with the first iteration of a time step only
+            self._time = next(iter(sent_by.values()))[0]
         current: dict[StreamId, Data] = {
             (region, port, key): data
             for region, (_when, _loops, streams) in sent_by.items()
@@ -242,10 +267,13 @@ class Leader:
         self._residuals = {**self._unmeasured, **self._relative_changes(changes, iteration)}
         if self._final:
             converged = self._converged_before_final or self._converged(changes)
+            self._iterated(iteration, converged)
             self._finish(iteration, converged)
             return None
         self._carried = current
-        if self._converged(changes):
+        converged = self._converged(changes)
+        self._iterated(iteration, converged)
+        if converged:
             self._converged_before_final = True
             return self._start_iteration(iteration + 1, final=True)
         return self._start_iteration(iteration + 1, final=iteration + 1 >= self._max_iterations)
@@ -272,6 +300,14 @@ class Leader:
         if not self._convergence:
             return bool(unchanged(listed))
         return all(bool(measure(listed)) for measure in self._convergence)
+
+    def _iterated(self, iteration: int, converged: bool) -> None:
+        """Report the iteration that ended to the execution observer."""
+        observer = execution_observer.current()
+        if observer is not None:
+            observer.coupling_iterated(
+                self, CouplingIteration(self._time, iteration, converged, dict(self._residuals))
+            )
 
     def _finish(self, iterations: int, converged: bool) -> None:
         """End the time step's coupling: keep and report its outcome, warn if unconverged."""

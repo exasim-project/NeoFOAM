@@ -35,6 +35,13 @@ pinned by ``sys.last_traceback`` must still exit cleanly, no ``host_abort``.
 
 The abort only fires at interpreter shutdown, so it cannot be observed in-process
 — the test drives a subprocess and asserts on its exit code and stderr.
+
+**A multiRun case names its executor once.** ``case_executor`` reads the case's
+``system/controlDict.yaml`` and ``system/controlDict`` only, so it runs in-process on
+``setup_pimple`` with a ``controlDict.yaml`` written over it: region ``solid`` under a
+case naming its executor in either file or not, a case run as no region, so the yaml's
+executor does not apply, and a case whose ``solid`` entry names its own executor over the
+case's and ``fluid`` does not.
 """
 
 from __future__ import annotations
@@ -42,7 +49,11 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Optional
 
 import neon._neon as nn
 import pytest
@@ -51,10 +62,11 @@ from _cases.cpp import CASES
 from neofoam.solver import neon_runtime
 from neofoam.solver.neon_runtime import (
     _gpu_init_report,
+    case_executor,
     ensure_neon_initialized,
     requested_executor,
 )
-from neofoam.tooling.casebuild import patch
+from neofoam.tooling.casebuild import Pipeline, patch, write
 
 # An ordinal no machine exposes: Kokkos selects it, the CUDA runtime rejects it,
 # and the healthy device is never touched.
@@ -130,6 +142,61 @@ def test_requested_executor_without_the_entry_defaults_to_serial(
     assert requested_executor() == "Serial"
 
 
+def _shared(
+    yaml_executor: Optional[str], foam_executor: Optional[str], **participants: Any
+) -> Pipeline:
+    """``setup_pimple`` running ``participants``, each file naming its executor or not."""
+    control: dict[str, Any] = {"endTime": 1.0, "deltaT": 1.0, "participants": participants}
+    if yaml_executor is not None:
+        control["executor"] = yaml_executor
+    foam = (
+        patch("system/controlDict", remove=["executor"])
+        if foam_executor is None
+        else patch("system/controlDict", executor=foam_executor)
+    )
+    return CASES["setup_pimple"] | foam | write("system/controlDict.yaml", control)
+
+
+_REGION_NAMING_ITS_OWN = _shared(
+    "GPU",
+    None,
+    fluid="incompressibleFluidNeoN",
+    solid={"solver": "heatConductionNeoN", "executor": "CPU"},
+)
+
+
+@pytest.mark.parametrize(
+    ("case", "region", "expected"),
+    [
+        (_shared("GPU", None, solid="heatConductionNeoN"), "solid", "GPU"),
+        (_shared("GPU", "GPU", solid="heatConductionNeoN"), "solid", "GPU"),
+        (_shared(None, "CPU", solid="heatConductionNeoN"), "solid", "CPU"),
+        (_shared("GPU", "CPU", solid="heatConductionNeoN"), None, "CPU"),
+        (_REGION_NAMING_ITS_OWN, "solid", "CPU"),
+        (_REGION_NAMING_ITS_OWN, "fluid", "GPU"),
+    ],
+    ids=[
+        "regionWithoutEntry",
+        "regionNamingTheSame",
+        "caseWithoutEntry",
+        "workingDirectoryCase",
+        "regionNamingItsOwn-solid",
+        "regionNamingItsOwn-fluid",
+    ],
+)
+def test_case_executor_prefers_the_multirun_entry_for_a_region(
+    case: Pipeline,
+    region: Optional[str],
+    expected: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A region's own ``executor``, else the case's, holds for it; otherwise a case's own entry."""
+    monkeypatch.chdir(case.build_at(tmp_path / "case").path)
+
+    assert case_executor(Path("."), region) == expected
+
+
 def test_gpu_init_report_names_the_error_the_executor_and_the_visibility(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -163,6 +230,26 @@ def test_non_cuda_init_failure_is_reraised_unwrapped(monkeypatch: pytest.MonkeyP
         ensure_neon_initialized(["unit-test"])
 
     assert raised.value is original
+
+
+def test_neon_is_initialized_once_by_concurrent_callers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two threads asking at once: Kokkos comes up once (it may not twice)."""
+    monkeypatch.setattr(neon_runtime, "_neon_initialized", False)
+    monkeypatch.setattr(neon_runtime, "atexit", SimpleNamespace(register=lambda _f: None))
+    calls: list[list[str]] = []
+
+    def slow_initialize(argv: list[str]) -> None:
+        time.sleep(0.05)  # the window between check and set
+        calls.append(argv)
+
+    monkeypatch.setattr(nn, "initialize", slow_initialize)
+    threads = [threading.Thread(target=ensure_neon_initialized, args=([n],)) for n in "ab"]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(calls) == 1
 
 
 def test_failed_gpu_init_reports_the_executor_and_the_ways_out(tmp_path: Path) -> None:
