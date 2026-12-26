@@ -124,5 +124,15 @@ def unit_cube(cells: tuple[int, int, int], walls: tuple[Side, ...]) -> BoxMesh:
     )
 
 
+def closed_box(cells: tuple[int, int, int]) -> BoxMesh:
+    """*cells* unit cells, every side in the wall patch ``walls``."""
+    sides = ("xMin", "xMax", "yMin", "yMax", "zMin", "zMax")
+    return box(
+        n=cells,
+        dims=(float(cells[0]), float(cells[1]), float(cells[2])),
+        patches={"walls": Patch(*sides, type="wall")},
+    )
+
+
 #: The turbulence base: unit cube of 8 x 8 x 8 cells, only zMin a wall (for wallDist).
 TURBULENCE_CUBE = unit_cube((8, 8, 8), ("zMin",))

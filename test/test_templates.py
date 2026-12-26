@@ -35,6 +35,8 @@ TEMPLATES = sorted(
         "solver/incompressibleFluidNeoN/cases/mrf_rotor_box",
         "solver/incompressibleVoF/cases/alphaCourant/common",
         "solver/incompressibleVoF/cases/vof_four_cell_channel/common",
+        "tools/cases/potential_channel",
+        "tools/cases/potential_regions",
         "turbulence/turbulence_box",
     )
 ]

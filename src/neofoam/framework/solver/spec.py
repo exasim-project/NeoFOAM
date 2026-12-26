@@ -26,6 +26,7 @@ from neofoam.framework.dependency_resolver import (
 )
 from neofoam.framework.operations import Operation, OperationCollection, SequentialOp
 from neofoam.framework.types import OperationMetadata, OperationNumber, Schedule
+from neofoam.io import mesh_region_kwargs
 
 from .runtime import SolverRuntime
 
@@ -158,11 +159,16 @@ class SolverSpec:
         """Select the single active member of each bound required family."""
         return [family.detect_and_create() for family in self.required_model_specs]
 
-    def detect_optional_models(self, case_dir: Optional[Any] = None) -> list[Any]:
-        """Collect the active members of each bound optional family."""
+    def detect_optional_models(
+        self, case_dir: Optional[Any] = None, mesh_region: str = "region0"
+    ) -> list[Any]:
+        """Collect the active members of each bound optional family on ``mesh_region``.
+
+        A family's ``detect_models`` gets ``mesh_region`` by keyword for a named region only.
+        """
         active: list[Any] = []
         for family in self.optional_model_specs:
-            active.extend(family.detect_models(case_dir))
+            active.extend(family.detect_models(case_dir, **mesh_region_kwargs(mesh_region)))
         return active
 
     def _aggregate_configs(self, instances: list[Any]) -> Any:
@@ -239,8 +245,14 @@ class SolverSpec:
         self,
         argv: Optional[list[Any]] = None,
         region: Optional[str] = None,
+        mesh_region: str = "region0",
     ) -> SolverRuntime:
         """Create a fresh SolverRuntime for one run of this solver, of ``region`` if given.
+
+        ``mesh_region`` names the OpenFOAM mesh region the run reads and writes
+        (``constant/<mesh_region>/polyMesh``, ``0/<mesh_region>``, ...); the default
+        region, ``region0``, keeps its files directly under ``constant``, ``0`` and
+        ``system``.
 
         An empty ``argv`` gets a program name: OpenFOAM's ``argList`` reads
         ``argv[0]`` unconditionally and segfaults on an empty list (e.g.
@@ -251,6 +263,7 @@ class SolverSpec:
             name=self.name,
             argv=argv or ["neofoam"],
             region=region,
+            mesh_region=mesh_region,
         )
 
     # ------------------------------------------------------------------

@@ -248,7 +248,7 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
         # in-process; the terminal alias carries ``replaces=["mesh"]`` so
         # ``builder.build()`` drops the default disk-read ``mesh`` step above.
         # An empty pipeline adds nothing, so the disk-read default survives.
-        builder.extend(tool_graph_steps(runner.preprocess_tools))
+        builder.extend(tool_graph_steps(runner.preprocess_tools, mesh_source=create_mesh))
 
         # solutionLoop + fieldWriter are the framework *core* Models, instantiated
         # as real ModelRuntimes: add_core_models registers them and runs each

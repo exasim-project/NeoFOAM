@@ -5,7 +5,8 @@ A case declares a **pipeline of tools** in ``system/preprocess.yaml``;
 ``neofoam preprocess <case>`` resolves it against the registered tools and runs
 it in-process — no solver, no fields, no time loop. Order comes from
 ``depends_on``, not list position, and a tool that declares one dependency
-receives that dependency's mesh:
+receives that dependency's mesh (through a tool that works on files only, the
+mesh that tool was given):
 
 .. code-block:: yaml
 
@@ -16,7 +17,81 @@ receives that dependency's mesh:
 
 The tools shipped with NeoFOAM are ``blockMesh`` and ``snappyHexMesh`` (build the
 mesh from ``system/blockMeshDict`` / ``system/snappyHexMeshDict``), ``checkMesh``
-(validate it, optionally failing the run) and ``setFields`` below.
+(validate it, optionally failing the run), ``setFields`` below, and the
+multi-region tools ``surfaceTransformPoints``, ``splitMeshRegions``,
+``restore0Dir`` and ``potentialFoam`` (next section).
+
+Multi-region cases
+------------------
+
+A case of several mesh regions is meshed by a case-level ``system/preprocess.yaml``
+as well, the shape of an OpenFOAM ``Allmesh``:
+
+.. code-block:: yaml
+
+    tools:
+      - tool: blockMesh
+      - tool: surfaceTransformPoints
+        scale: 0.001                     # or [sx, sy, sz]
+        surfaces: {from: geometry, to: constant/triSurface}
+      - tool: snappyHexMesh
+        depends_on: [blockMesh, surfaceTransformPoints]
+      - tool: splitMeshRegions
+        interfaces: wall                 # mappedWall (default) or wall
+        depends_on: [snappyHexMesh]
+      - tool: checkMesh
+        depends_on: [splitMeshRegions]
+      - tool: restore0Dir
+        depends_on: [splitMeshRegions]
+
+* ``surfaceTransformPoints`` scales every ``*.stl`` in ``from`` into ``to`` under
+  the same name, as ``surfaceTransformPoints -scale``. It works on files and hands
+  no mesh on, so ``snappyHexMesh`` may list it beside ``blockMesh``: it only
+  orders snappy, whose mesh still comes from ``blockMesh``.
+* ``splitMeshRegions`` splits the mesh it is given, in memory, into one mesh
+  region per cellZone, as ``splitMeshRegions -cellZonesOnly -overwrite``:
+  ``constant/<zone>/polyMesh``, the fields in ``0/<zone>/``, and the patches
+  ``<a>_to_<b>`` between two regions, of type ``interfaces``. Every cell must be in
+  exactly one cellZone.
+* After it, ``checkMesh`` checks every region and ``restore0Dir`` copies
+  ``0.orig/<region>`` to ``0/<region>`` for every region; ``regions: [solid]``
+  narrows either to those listed. Without a split before it, ``checkMesh`` checks
+  the single mesh and ``restore0Dir`` copies ``0.orig`` to ``0``. As OpenFOAM's
+  ``restore0Dir``, a ``0/<region>`` already there is removed first, also the fields
+  ``splitMeshRegions`` wrote to it; a missing ``0.orig/<region>`` is an error.
+
+* ``potentialFoam`` initialises ``U`` with the potential flow, as OpenFOAM's
+  ``potentialFoam -region <region> -pName <pName> [-writephi]``:
+
+  .. code-block:: yaml
+
+      - tool: potentialFoam
+        regions: [air]                   # default: every region split, else the mesh
+        pName: p_rgh                     # default p
+        writephi: true                   # default false
+        depends_on: [restore0Dir]
+
+  It reads ``U`` from ``0/<region>/``, solves ``laplacian(1, Phi) == div(phi)``
+  with the ``Phi`` solver and the ``nNonOrthogonalCorrectors`` of the
+  ``potentialFlow`` block of ``system/<region>/fvSolution``, and writes ``U`` back
+  there, and ``phi`` with ``writephi``. ``Phi`` is fixed where the pressure
+  ``pName`` is (read from its file, else fixed where ``U`` is not), as the
+  utility; ``Phi`` and the pressure are not written. ``backend: pybFoam`` (the
+  default) runs OpenFOAM's own operators and matches the binary to the digits it
+  writes; ``backend: NeoN`` solves with NeoN on the case's executor
+  (``controlDict.yaml``, else ``controlDict``), for a ``pName`` with a fixed-value
+  patch and ``Phi`` patches that are ``fixedValue``, ``zeroGradient`` or
+  ``empty``. It works on files and hands no mesh on; after ``restore0Dir`` it
+  still runs on every region split, as ``restore0Dir`` hands the split on.
+* After a split, ``setFields`` sets every region (or the ``regions`` listed) from
+  the region's own ``system/<region>/setFields.yaml`` / ``setFields.py``.
+
+A pipeline that ends in split mesh regions leaves no single mesh for a solver:
+a solver started on it refuses to run; run ``neofoam preprocess`` first and then
+a solver on each mesh region.
+
+``neofoam preprocess <case>`` runs the file on the case root; for a run under
+``mpirun`` it is the step before ``decomposePar``.
 
 Over MCP, the pipeline is authored with
 ``save_preprocess(case_dir, preprocess, set_fields=None)``: it validates every
@@ -126,14 +201,13 @@ and passes the mesh on untouched, so a restart never re-initialises the fields i
 is restarting from. (OpenFOAM's ``Time::timeIndex()`` and ``startTimeIndex()``
 cannot be used for this — both read 0 at a restart as well.)
 
-Because the ``incompressibleFluid`` solver re-resolves the pipeline, a
-``setFields``-only pipeline has to say where its mesh comes from. ``neofoam
-preprocess`` hands the tool the mesh it reads off disk, but the solver builds the
-pipeline itself and refuses a mesh-consuming tool that heads the graph, with
-*"consume a mesh but declare no depends_on and no mesh source is available"*.
-Either give the entry a ``depends_on`` on a mesh-creating tool
-(``depends_on: [blockMesh]``), or start the solver with ``--no-preprocess`` once
-``neofoam preprocess`` has already run.
+The ``incompressibleFluid`` solver re-resolves the pipeline and hands a
+mesh-consuming tool that heads the graph (a ``setFields``-only pipeline) the mesh
+it reads off disk; a pipeline of files-only tools (``restore0Dir`` alone) runs
+before the solver reads that mesh. A runner without a disk mesh refuses a
+mesh-consuming tool that heads the graph, with *"consume a mesh but declare no
+depends_on and no mesh source is available"*: give the entry a ``depends_on`` on
+a mesh-creating tool (``depends_on: [blockMesh]``).
 
 It is also **pybFoam-only**. A pybFoam volume field hands its cell values over as
 a writable, zero-copy numpy view of the OpenFOAM memory, which is what makes the

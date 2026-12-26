@@ -86,6 +86,7 @@ def select_turbulence_model(
     phi: Any = ...,
     transport: Any = ...,
     of_factory: Optional[TurbulenceFactory] = ...,
+    mesh_region: str = ...,
 ) -> NeoNHandle: ...
 
 
@@ -101,6 +102,7 @@ def select_turbulence_model(
     phi: Any = ...,
     transport: Any = ...,
     of_factory: Optional[TurbulenceFactory] = ...,
+    mesh_region: str = ...,
 ) -> FallbackHandle: ...
 
 
@@ -116,6 +118,7 @@ def select_turbulence_model(
     phi: Any = ...,
     transport: Any = ...,
     of_factory: Optional[TurbulenceFactory] = ...,
+    mesh_region: str = ...,
 ) -> SelectedModel: ...
 
 
@@ -130,6 +133,7 @@ def select_turbulence_model(
     phi: Any = None,
     transport: Any = None,
     of_factory: Optional[TurbulenceFactory] = None,
+    mesh_region: str = "region0",
 ) -> SelectedModel:
     """Select and build the momentum-transport handle for the configured model.
 
@@ -143,6 +147,7 @@ def select_turbulence_model(
         nu: The Context molecular viscosity (native path only).
         U, phi, transport: pybFoam fields/transport (fallback path only).
         of_factory: Override for the pybFoam turbulence factory (tests).
+        mesh_region: The OpenFOAM mesh region whose files the spec loads.
 
     Raises:
         ValueError: if the config names no model, if the registered model's
@@ -182,7 +187,7 @@ def select_turbulence_model(
             f"selection table per family, so this is not the same model"
         )
 
-    model_runtime = spec.instantiate(Path(case_dir))
+    model_runtime = spec.instantiate(Path(case_dir), mesh_region=mesh_region)
 
     if fallback:
         if not model_runtime.fallback_operations():

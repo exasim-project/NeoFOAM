@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from neofoam.algorithms.field_writer.write_control import IntervalWriteControl, WriteControl
+from neofoam.io import region_file
 from neofoam.postprocess.actions import ActionEntry
 from neofoam.postprocess.node import Pipeline
 from neofoam.postprocess.writers import CsvWriter, TableWriter
@@ -55,8 +56,8 @@ class TableSet:
 
     ``write_control`` sets the cadence every table without its own inherits
     (default: every step) and ``writer`` the output format (default: CSV);
-    ``case_dir`` is filled by :func:`tables_for_case` so the model knows where to
-    write. ``actions`` holds the case's actions
+    ``case_dir`` and ``mesh_region`` are filled by :func:`tables_for_case` so the
+    model knows where to write. ``actions`` holds the case's actions
     (:mod:`~neofoam.postprocess.actions`), stepped after the tables.
     """
 
@@ -70,6 +71,7 @@ class TableSet:
         self._default_write_control = write_control or IntervalWriteControl()
         self._default_writer = writer or CsvWriter()
         self.case_dir = case_dir
+        self.mesh_region = "region0"
         self.tables: list[Table] = []
         self.actions: list[ActionEntry] = []
 
@@ -100,13 +102,14 @@ class TableSet:
         self.tables.append(table)
 
 
-def tables_for_case(case_dir: Path) -> TableSet:
+def tables_for_case(case_dir: Path, mesh_region: str = "region0") -> TableSet:
     """Every table a case declares: the script's first, then the spec file's.
 
     The script runs first so the nodes (and action types) it registers are
     selectable by ``type`` from the spec file. A name declared by both front
     doors raises, naming both origins. Neither file present ⇒ an empty set (the
-    ``postProcess`` model then does nothing)::
+    ``postProcess`` model then does nothing). The files are ``mesh_region``'s
+    (``system/<mesh_region>/postProcess.yaml``)::
 
         tables_for_case(Path("cases/cavity")).tables
     """
@@ -123,15 +126,17 @@ def tables_for_case(case_dir: Path) -> TableSet:
 
     case_dir = Path(case_dir)
     tables = TableSet(case_dir=case_dir)
+    tables.mesh_region = mesh_region
     origins: dict[str, str] = {}
 
-    script = load_script(case_dir)
+    script_file = str(region_file(SCRIPT_FILE, mesh_region))
+    script = load_script(case_dir, script_file)
     if script is not None:
-        _extend(tables, origins, script.tables, SCRIPT_FILE)
+        _extend(tables, origins, script.tables, script_file)
 
-    spec_path = spec_file(case_dir)
+    spec_path = spec_file(case_dir, mesh_region)
     if spec_path is not None:
-        config = load_config(case_dir)
+        config = load_config(case_dir, mesh_region)
         declared = [resolve_table(spec) for spec in config.tables]
         _extend(tables, origins, declared, str(spec_path.relative_to(case_dir)))
         tables.actions = _resolve_actions(config.actions)

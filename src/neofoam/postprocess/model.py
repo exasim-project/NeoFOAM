@@ -13,7 +13,8 @@ per table, both opened at the first write), and the model steps
 ``post_process`` last in the time loop — after the fields have been written, so
 a CSV row and a time directory describe the same state. A case that declares no
 table gets an empty set and the operation does nothing (not even a
-``postProcessing/`` directory).
+``postProcessing/`` directory). A named mesh region writes to
+``postProcessing/<mesh_region>/``, as OpenFOAM's function objects do.
 """
 
 from pathlib import Path
@@ -25,6 +26,7 @@ from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import Model
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata
+from neofoam.io import region_path
 from neofoam.postprocess.actions import ActionRunner
 from neofoam.postprocess.node import AggregatedDataSet, Pipeline
 from neofoam.postprocess.table import TableSet, tables_for_case
@@ -116,15 +118,15 @@ def _continues_earlier_run(step: Any) -> bool:
 
 # -- load: the case's two front doors, merged --------------------------------
 @postProcess.load
-def load(case_dir: Path, instance_id: str) -> TableSet:
-    return tables_for_case(Path(case_dir))
+def load(case_dir: Path, instance_id: str, mesh_region: str = "region0") -> TableSet:
+    return tables_for_case(Path(case_dir), mesh_region)
 
 
 # -- build: the PostProcessor is this model's runtime state ------------------
 @postProcess.build
 def build(tables: TableSet) -> list[InitStep]:
     # The case directory is only available from LOAD, so the TableSet carries it.
-    base_path = Path(tables.case_dir or ".") / OUTPUT_DIR
+    base_path = region_path(Path(tables.case_dir or ".") / OUTPUT_DIR, tables.mesh_region)
 
     def create_processor(ctx: dict[str, Any]) -> PostProcessor:
         return PostProcessor(tables, base_path)

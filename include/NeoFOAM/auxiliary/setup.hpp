@@ -39,9 +39,13 @@ NeoN::Executor createExecutor(const Foam::word& execName, const Foam::dictionary
  */
 NeoN::Executor createExecutor(const Foam::argList& args, const Foam::dictionary& dict);
 
-/* @brief create the commonly required objects for a simulation
+/* @brief create the commonly required objects for a simulation on the mesh of a region
  * @return a tuple of the executor, the controlDict, the schemesDict, the  solutionDict*/
-RunTime createAdapterRunTime(const Foam::Time& runTime, const NeoN::Executor exec);
+RunTime createAdapterRunTime(
+    const Foam::Time& runTime,
+    const NeoN::Executor exec,
+    const Foam::word& regionName = Foam::polyMesh::defaultRegion
+);
 
 /* @brief create a struct holding the commonly required objects for a simulation
  * @return the RunTime instance*/

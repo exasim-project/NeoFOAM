@@ -32,6 +32,7 @@ branch of ``pEqn.H``. Such a case normally omits
 relaxation a no-op (factor 1), as ``p.relax()`` is in OpenFOAM.
 """
 
+from pathlib import Path
 from typing import Annotated, Callable, cast
 
 import neon._neon as nn  # NeoN Python bindings
@@ -168,6 +169,14 @@ def _build_simple_state(controls: SimpleAlgorithmConfig) -> SimpleState:
     return SimpleState(piso, controls.consistent)
 
 
+def _fv_solution_of(owner: ModelRuntime | ModelSpec) -> tuple[Path, str]:
+    """The case and mesh region whose ``fvSolution`` the run of ``owner`` reads."""
+    # owner is the run's runtime, or the spec itself (build_steps): the cwd's case then
+    if isinstance(owner, ModelRuntime):
+        return owner.config.case_dir, owner.config.mesh_region
+    return Path("."), "region0"
+
+
 @simple.build
 def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     """Lazy initializers for the NeoN SIMPLE state (see pimpleAlgorithm)."""
@@ -185,11 +194,14 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
         return cast(nn.ScalarSurfaceField, nfb.create_phi(context["_neon_runtime"], "U"))
 
+    case_dir, mesh_region = _fv_solution_of(self)
+
     def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
-        return SimpleFvSolution.load_relaxation_factors()
+        return SimpleFvSolution.load_relaxation_factors(case_dir, mesh_region)
 
     def create_simple_state(context: dict[str, object]) -> SimpleState:
-        return _build_simple_state(SimpleAlgorithmConfig.load())
+        config = SimpleAlgorithmConfig.load(case_dir=case_dir, mesh_region=mesh_region)
+        return _build_simple_state(config)
 
     def create_pressure_reference(context: dict[str, object]) -> PressureReference:
         rt = context["_neon_runtime"]

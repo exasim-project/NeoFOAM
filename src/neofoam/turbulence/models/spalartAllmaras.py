@@ -108,9 +108,11 @@ spalartAllmaras.config(SpalartAllmaras_wallDist)
 
 
 @spalartAllmaras.load
-def load(case_dir: Path, _instance_id: Optional[str]) -> SimpleNamespace:
+def load(
+    case_dir: Path, _instance_id: Optional[str], mesh_region: str = "region0"
+) -> SimpleNamespace:
     """The dictionary + the resolved :class:`SpalartAllmarasCoeffs` the operations inject."""
-    return load_with_coefficients(case_dir, "SpalartAllmaras", SpalartAllmarasCoeffs)
+    return load_with_coefficients(case_dir, "SpalartAllmaras", SpalartAllmarasCoeffs, mesh_region)
 
 
 @spalartAllmaras.build

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 from neofoam.core.case_module import CaseModuleLoader, single_instance
+from neofoam.io import region_file
 from neofoam.postprocess.nodes.selectors import Selector
 from neofoam.preprocess.config import (
     SPEC_FILES,
@@ -83,27 +84,29 @@ def load_script(case_dir: Path, rel_path: str = SCRIPT_FILE) -> Optional[SetFiel
     return single_instance(module, SetFields, "setFields")
 
 
-def set_fields_for_case(case_dir: Path) -> SetFields:
+def set_fields_for_case(case_dir: Path, mesh_region: str = "region0") -> SetFields:
     """Everything a case declares: the script's regions first, then the spec file's.
 
     The script runs first so the selectors it registers with ``@Node.register`` are
     selectable by ``type`` from the spec file, and a default declared by both is
     the spec file's. A case that declares neither front door raises — the tool was
-    listed in ``system/preprocess.yaml`` with nothing to do.
+    listed in ``system/preprocess.yaml`` with nothing to do. The files are
+    ``mesh_region``'s (``system/<mesh_region>/setFields.yaml``).
     """
     case_dir = Path(case_dir)
-    script = load_script(case_dir)
-    path = spec_file(case_dir)
+    script_file = str(region_file(SCRIPT_FILE, mesh_region))
+    script = load_script(case_dir, script_file)
+    path = spec_file(case_dir, mesh_region)
     if script is None and path is None:
         raise ValueError(
-            f"setFields: {case_dir} declares neither {SCRIPT_FILE} nor one of "
-            f"{list(SPEC_FILES)} — remove the tool from system/preprocess.yaml "
-            f"or declare what to set"
+            f"setFields: {case_dir} declares neither {script_file} nor one of "
+            f"{[str(region_file(name, mesh_region)) for name in SPEC_FILES]} — remove the "
+            f"tool from system/preprocess.yaml or declare what to set"
         )
 
     setup = script if script is not None else SetFields()
     if path is not None:
-        config = load_config(case_dir)
+        config = load_config(case_dir, mesh_region)
         setup.defaults.update(config.defaults)
         setup.regions.extend(resolve_regions(config))
     return setup

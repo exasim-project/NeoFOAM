@@ -30,11 +30,17 @@ class ToolSpec:
     (snappyHexMesh, checkMesh). When such a tool starts a pipeline (no
     ``depends_on``), the graph seeds ``_prev_mesh`` from a caller-provided
     mesh source (see :func:`~neofoam.framework.tools.graph.tool_graph_steps`).
+    ``produces_mesh=False`` marks tools that work on files only (surfaceTransformPoints,
+    restore0Dir): no tool after them reads their output as its mesh, and they are never
+    the sink that publishes the pipeline's mesh.
     """
 
-    def __init__(self, name: str, *, consumes_mesh: bool = False) -> None:
+    def __init__(
+        self, name: str, *, consumes_mesh: bool = False, produces_mesh: bool = True
+    ) -> None:
         self.name = name
         self.consumes_mesh = consumes_mesh
+        self.produces_mesh = produces_mesh
         self._build_func: Optional[Callable[[Any], list[InitStep]]] = None
 
     def build(self, func: Callable[[Any], list[InitStep]]) -> Callable[[Any], list[InitStep]]:
@@ -82,9 +88,25 @@ class ToolSpec:
         )
 
 
-def Tool(name: str, *, consumes_mesh: bool = False) -> ToolSpec:
+def Tool(name: str, *, consumes_mesh: bool = False, produces_mesh: bool = True) -> ToolSpec:
     """Factory: create a named :class:`ToolSpec`."""
-    return ToolSpec(name, consumes_mesh=consumes_mesh)
+    return ToolSpec(name, consumes_mesh=consumes_mesh, produces_mesh=produces_mesh)
+
+
+@dataclass(frozen=True)
+class MeshRegions:
+    """The mesh regions a tool wrote (splitMeshRegions), handed on instead of a mesh.
+
+    Use it as a tool's step result when it leaves the case split into
+    ``constant/<region>/polyMesh``: the tools after it run on each region, and the
+    pipeline refuses to publish it as a solver's mesh.
+
+    Example::
+
+        MeshRegions(names=("fluid", "solid"))
+    """
+
+    names: tuple[str, ...]
 
 
 @dataclass

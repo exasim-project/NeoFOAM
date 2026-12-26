@@ -64,7 +64,7 @@ from neofoam.framework.operations import (
     SequentialOp,
 )
 from neofoam.framework.types import OperationMetadata
-from neofoam.io import Label, mentions
+from neofoam.io import Label, mentions, region_file
 from neofoam.io.strategies.openfoam_strategy import DeclaredEntries
 from neofoam.solver.pisoControl import PisoControl
 from neofoam.turbulence.native import NeoNHandle
@@ -219,6 +219,14 @@ def _pressure_reference(
     return PressureReference(cell=cell, value=value, needs_ref=needs_ref)
 
 
+def _fv_solution_of(owner: ModelRuntime | ModelSpec) -> tuple[Path, str]:
+    """The case and mesh region whose ``fvSolution`` the run of ``owner`` reads."""
+    # owner is the run's runtime, or the spec itself (build_steps): the cwd's case then
+    if isinstance(owner, ModelRuntime):
+        return owner.config.case_dir, owner.config.mesh_region
+    return Path("."), "region0"
+
+
 @pimple.build
 def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     """Lazy initializers for the NeoN PIMPLE state.
@@ -242,14 +250,19 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
     def create_phi(context: dict[str, object]) -> nn.ScalarSurfaceField:
         return cast(nn.ScalarSurfaceField, nfb.create_phi(context["_neon_runtime"], "U"))
 
+    case_dir, mesh_region = _fv_solution_of(self)
+    fv_solution = case_dir / region_file("system/fvSolution", mesh_region)
+
     def create_field_relaxation(context: dict[str, object]) -> RelaxationFactors:
-        return PimpleFvSolution.load_relaxation_factors()
+        return PimpleFvSolution.load_relaxation_factors(case_dir, mesh_region)
 
     def create_pimple_state(context: dict[str, object]) -> PimpleState:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
         # The outer loop count comes from nfb.PimpleControl, 1 without a PIMPLE block.
-        block = _control_block_name(Path("system/fvSolution"))
-        controls = PimpleAlgorithmConfig.load(subdict=(block,))
+        block = _control_block_name(fv_solution)
+        controls = PimpleAlgorithmConfig.load(
+            case_dir=case_dir, subdict=(block,), mesh_region=mesh_region
+        )
         piso = PisoControl(
             n_correctors=controls.nCorrectors,
             n_non_orthogonal_correctors=controls.nNonOrthogonalCorrectors,
@@ -265,7 +278,7 @@ def build(self: ModelRuntime | ModelSpec) -> list[InitStep]:
         rt = cast(nfb.RunTime, context["_neon_runtime"])
         # Same block as the corrector counts: a pisoFoam case would otherwise
         # abort with *Entry 'PIMPLE' not found in fvSolution*.
-        algorithm = _control_block_name(Path("system/fvSolution"))
+        algorithm = _control_block_name(fv_solution)
         return _pressure_reference(rt, algorithm, _uses_boussinesq(self))
 
     return [

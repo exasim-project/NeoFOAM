@@ -88,10 +88,36 @@ def test_spec_detect_decorator_registers_predicate() -> None:
     spec = ModelSpec("M")
 
     @spec.detect
-    def detect() -> bool:
+    def detect(case_dir: Path) -> bool:
         return False
 
     assert spec.run_detect() is False
+
+
+def test_spec_run_detect_hands_the_case_dir_to_the_predicate(tmp_path: Path) -> None:
+    spec = ModelSpec("M")
+    seen: list[Path] = []
+
+    @spec.detect
+    def detect(case_dir: Path) -> bool:
+        seen.append(case_dir)
+        return True
+
+    spec.run_detect(tmp_path)
+    spec.run_detect()
+
+    assert seen == [tmp_path, Path(".")]
+
+
+def test_spec_run_detect_accepts_a_zero_argument_predicate(tmp_path: Path) -> None:
+    # plugins written before detection took the case dir keep working
+    spec = ModelSpec("M")
+
+    @spec.detect
+    def detect() -> bool:
+        return False
+
+    assert spec.run_detect(tmp_path) is False
 
 
 def test_instantiate_without_load_raises() -> None:
@@ -329,3 +355,35 @@ def test_wrap_operation_injects_a_config_by_type() -> None:
     spec.wrap_operation(_scale, runtime)(ctx)
 
     assert ctx.fields["x"] == pytest.approx(6.0)  # 2 * 3
+
+
+def test_spec_instantiate_passes_a_named_mesh_region_to_load() -> None:
+    spec = ModelSpec("M")
+
+    @spec.load
+    def load(case_dir: Any, instance_id: Any, mesh_region: str = "region0") -> Any:
+        return {"mesh_region": mesh_region}
+
+    rt = spec.instantiate(Path("."), "id", mesh_region="solid")
+    assert rt.config == {"mesh_region": "solid"}
+
+
+def test_spec_instantiate_on_region0_calls_a_load_without_mesh_region() -> None:
+    spec = ModelSpec("M")
+
+    @spec.load
+    def load(case_dir: Any, instance_id: Any) -> Any:
+        return {"v": 1}
+
+    rt = spec.instantiate(Path("."), "id", mesh_region="region0")
+    assert rt.config == {"v": 1}
+
+
+def test_spec_run_detect_passes_a_named_mesh_region() -> None:
+    spec = ModelSpec("M")
+
+    @spec.detect
+    def detect(case_dir: Path, mesh_region: str = "region0") -> bool:
+        return mesh_region == "solid"
+
+    assert spec.run_detect(Path("."), mesh_region="solid") is True

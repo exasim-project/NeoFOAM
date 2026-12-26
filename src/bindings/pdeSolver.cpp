@@ -83,6 +83,14 @@ void registerPDESolver(nb::module_& m)
             "Set pressure reference cell and value"
         )
         .def(
+            "keep_face_flux_correction",
+            [](nf::PDE<NeoN::scalar>& self, bool keep)
+            { self.linearSystem().keepFaceFluxCorrection(keep); },
+            "keep"_a,
+            "Store the non-orthogonal correction flux at assembly, which update_face_velocity "
+            "adds back (OpenFOAM's fluxRequired); off by default"
+        )
+        .def(
             "set_final_iter",
             &nf::PDE<NeoN::scalar>::setFinalIter,
             "final_iter"_a,

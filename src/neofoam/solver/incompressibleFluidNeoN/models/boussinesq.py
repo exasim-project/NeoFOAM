@@ -71,7 +71,7 @@ class _HostCopyable(Protocol):
 
 
 @boussinesq.load
-def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
+def load(case_dir: Path, _instance_id: str, mesh_region: str = "region0") -> BoussinesqConfig:
     """``beta``, ``TRef``, ``Pr``, ``Prt`` of ``constant/transportProperties``.
 
     Use the model for a natural-convection case: it is *detected* from ``beta`` and
@@ -83,7 +83,7 @@ def load(case_dir: Path, _instance_id: str) -> BoussinesqConfig:
 
         nu 1e-05; beta 3e-03; TRef 300; Pr 0.7; Prt 0.85;
     """
-    return BoussinesqConfig.load(case_dir=case_dir)
+    return BoussinesqConfig.load(case_dir=case_dir, mesh_region=mesh_region)
 
 
 @boussinesq.resolve
@@ -232,7 +232,7 @@ def build(config: BoussinesqConfig) -> list[InitStep]:
     the geopotential ``gh``/``ghf``, then ``p = p_rgh + rhok gh``, shifted to ``pRefValue``
     in the reference cell when ``p_rgh`` needs a reference (``p_rgh`` itself is not
     shifted at start, as in the native solver). The patch types come from the field
-    files of the start time of the run's case directory (``<region>/`` for a region).
+    files of the start time of the run's mesh region (``<time>/<region>/`` for a named one).
     """
 
     def read(name: str) -> Callable[[dict[str, object]], nn.ScalarVolumeField]:

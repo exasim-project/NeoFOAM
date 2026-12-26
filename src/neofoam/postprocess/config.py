@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from neofoam.algorithms.field_writer.write_control import WriteControl
 from neofoam.core.plugin_system import PluginSystem
-from neofoam.io import YAML, BaseConfig, IOStrategy
+from neofoam.io import YAML, BaseConfig, IOStrategy, region_file
 from neofoam.postprocess.actions import Action, ActionEntry
 from neofoam.postprocess.node import Node, Pipeline, Source
 from neofoam.postprocess.table import Table
@@ -114,18 +114,18 @@ class PostProcessConfig(BaseConfig):
     actions: list[ActionSpec] = []
 
 
-def spec_file(case_dir: Path) -> Optional[Path]:
-    """The case's spec file — the first of the YAML/YML/JSON names that exists."""
+def spec_file(case_dir: Path, mesh_region: str = "region0") -> Optional[Path]:
+    """The region's spec file — the first of the YAML/YML/JSON names that exists."""
     for name in SPEC_FILES:
-        path = Path(case_dir) / name
+        path = Path(case_dir) / region_file(name, mesh_region)
         if path.is_file():
             return path
     return None
 
 
-def load_config(case_dir: Path) -> PostProcessConfig:
+def load_config(case_dir: Path, mesh_region: str = "region0") -> PostProcessConfig:
     """The case's declared tables, or an empty config when it declares no file."""
-    path = spec_file(case_dir)
+    path = spec_file(case_dir, mesh_region)
     if path is None:
         return PostProcessConfig()
     return PostProcessConfig.load(case_dir=path)

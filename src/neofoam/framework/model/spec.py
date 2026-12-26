@@ -27,6 +27,7 @@ from neofoam.framework.config_injection import (
 from neofoam.framework.dependency_resolver import wrap_with_dependency_resolution
 from neofoam.framework.operations import Operation, Operations, SequentialOp
 from neofoam.framework.types import OperationMetadata, OperationNumber, Schedule
+from neofoam.io import mesh_region_kwargs
 
 from .extension import Extension, Hook
 from .runtime import ModelRuntime
@@ -62,7 +63,7 @@ class ModelSpec:
         self._load_func: Optional[Callable[..., Any]] = None
         self._resolve_func: Optional[Callable[..., Any]] = None
         self._build_func: Optional[Callable[..., Any]] = None
-        self._detect_func: Optional[Callable[..., Any]] = None
+        self._detect_func: Optional[Callable[..., bool]] = None
 
         self._operations: list[tuple[Any, dict[str, Any]]] = []
         self._operation_collection_func: Optional[Callable[..., Any]] = None
@@ -200,7 +201,9 @@ class ModelSpec:
         """
         Register the LOAD function.
 
-        Signature: ``def load(case_dir: Path, instance_id: str) -> SomeConfig``
+        Signature: ``def load(case_dir: Path, instance_id: str) -> SomeConfig``; a
+        model that reads its files on a named mesh region also takes
+        ``mesh_region: str = "region0"``, passed by keyword for a named region only.
         """
         self._load_func = func
         return func
@@ -223,14 +226,26 @@ class ModelSpec:
         self._build_func = func
         return func
 
-    def detect(self, func: Callable[[], bool]) -> Callable[[], bool]:
-        """Register the DETECT predicate."""
-        self._detect_func = func
+    def detect(self, func: Callable[..., bool]) -> Callable[..., bool]:
+        """Register the DETECT predicate ``(case_dir: Path) -> bool``.
+
+        A model detected on a named mesh region also takes ``mesh_region: str =
+        "region0"``, passed by keyword for a named region only (as for ``@load``).
+        A zero-argument predicate, as plugins wrote them before detection took the
+        case directory, is still accepted; it reads the working directory.
+        """
+        if inspect.signature(func).parameters:
+            self._detect_func = func
+        else:
+            self._detect_func = lambda _case_dir: func()
         return func
 
-    def run_detect(self) -> bool:
-        """Return True if the detect predicate passes (default: True)."""
-        return self._detect_func() if self._detect_func is not None else True
+    def run_detect(self, case_dir: Optional[Path] = None, mesh_region: str = "region0") -> bool:
+        """True if the detect predicate passes on ``case_dir`` (default ``.``), or there is none."""
+        if self._detect_func is None:
+            return True
+        case = Path(case_dir) if case_dir is not None else Path(".")
+        return bool(self._detect_func(case, **mesh_region_kwargs(mesh_region)))
 
     # ------------------------------------------------------------------
     # Operation decorators
@@ -333,13 +348,15 @@ class ModelSpec:
         self,
         case_dir: Path,
         instance_id: Optional[str] = None,
+        mesh_region: str = "region0",
     ) -> ModelRuntime:
         """
-        Create a fresh ModelRuntime for one instance of this spec.
+        Create a fresh ModelRuntime for one instance of this spec, on ``mesh_region``'s files.
 
         Loading priority:
 
-        1. If ``@load`` registered → call it (with ``case_dir`` + ``instance_id``).
+        1. If ``@load`` registered → call it (with ``case_dir`` + ``instance_id``,
+           and ``mesh_region`` for a named region).
         2. Else if one or more ``@config(Cls)`` registered → auto-load every
            class via its ``@IOStrategy`` binding. Aggregates to a
            ``SimpleNamespace`` when ≥ 2 are registered. A class whose file or
@@ -348,12 +365,12 @@ class ModelSpec:
         3. Else → error.
         """
         if self._load_func is not None:
-            config = self._load_func(case_dir, instance_id)
+            config = self._load_func(case_dir, instance_id, **mesh_region_kwargs(mesh_region))
             rt_name = f"{self.name}_{instance_id}" if instance_id else self.name
             return ModelRuntime(spec=self, name=rt_name, config=config)
 
         if self._config_classes:
-            loaded = [_load_or_defaults(cls, case_dir) for cls in self._config_classes]
+            loaded = [_load_or_defaults(cls, case_dir, mesh_region) for cls in self._config_classes]
             config = self._aggregate_configs(loaded)
             if config is None:
                 config = loaded[0] if loaded else None
@@ -497,10 +514,12 @@ def Model(name: str) -> ModelSpec:
     return ModelSpec(name)
 
 
-def _load_or_defaults(cls: type, case_dir: Path) -> Any:
+def _load_or_defaults(cls: type, case_dir: Path, mesh_region: str = "region0") -> Any:
     """A declared config read from the case; its schema defaults without its file or block."""
     try:
-        return cls.load(case_dir=case_dir, validate=False)  # type: ignore[attr-defined]
+        return cls.load(  # type: ignore[attr-defined]
+            case_dir=case_dir, validate=False, mesh_region=mesh_region
+        )
     except FileNotFoundError:
         return cls.model_construct()  # type: ignore[attr-defined]
     except KeyError as exc:

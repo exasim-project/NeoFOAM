@@ -20,6 +20,7 @@ from neofoam.framework.initialization.execution import (
     execute_initialization,
 )
 from neofoam.framework.tools import (
+    MeshRegions,
     PreprocessConfig,
     Tool,
     resolve_tools,
@@ -27,6 +28,7 @@ from neofoam.framework.tools import (
 )
 
 CASE = Path(__file__).parents[2] / "solver" / "incompressibleFluid" / "preprocess_case"
+SPLIT = MeshRegions(names=("left", "right"))
 
 
 def _stub_tool(
@@ -35,13 +37,14 @@ def _stub_tool(
     produced: dict[str, Any],
     *,
     category: str = "resource",
+    produces_mesh: bool = True,
 ) -> Any:
     """A pybFoam-free tool whose build emits one recording step.
 
     The step records the ``_prev_mesh`` it saw and returns a unique sentinel,
     so threading and ordering are observable.
     """
-    t = Tool(name)
+    t = Tool(name, produces_mesh=produces_mesh)
     # Every step advances the mesh; it returns an opaque sentinel so threading
     # and ordering are observable.
     out: Any = object()
@@ -58,9 +61,9 @@ def _stub_tool(
     return t
 
 
-def _recording_tool(name: str, order: list[str]) -> Any:
+def _recording_tool(name: str, order: list[str], *, produces_mesh: bool = True) -> Any:
     """A tool whose build step appends its name to ``order`` when executed."""
-    t = Tool(name)
+    t = Tool(name, produces_mesh=produces_mesh)
     out: Any = object()
 
     @t.build
@@ -185,6 +188,154 @@ def test_prev_mesh_sourced_from_declared_dependency() -> None:
     assert seen["b"] is produced["a"]  # b reads its declared dep a's output
     assert seen["c"] is produced["b"]  # c reads its declared dep b's output
     assert ctx.mesh is produced["c"]  # sink (c) published as the mesh
+
+
+def test_prev_mesh_skips_a_dependency_that_produces_no_mesh() -> None:
+    # c runs after a (its mesh) and s (files only, e.g. scaled surfaces): it reads a's mesh
+    seen: dict[str, Any] = {}
+    produced: dict[str, Any] = {}
+    a = _stub_tool("a", seen, produced)
+    s = _stub_tool("s", seen, produced, produces_mesh=False)
+    c = _stub_tool("c", seen, produced)
+    rts = resolve_tools(
+        [a, s, c],
+        PreprocessConfig(
+            tools=[{"tool": "a"}, {"tool": "s"}, {"tool": "c", "depends_on": ["a", "s"]}]
+        ),
+    )
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(tool_graph_steps(rts))
+
+    ctx = execute_initialization(steps)
+
+    assert seen["c"] is produced["a"]
+    assert ctx.mesh is produced["c"]
+
+
+def test_a_tool_that_produces_no_mesh_is_no_sink() -> None:
+    # c and s both run after a, but only c hands a mesh on: c's is the published mesh
+    seen: dict[str, Any] = {}
+    produced: dict[str, Any] = {}
+    a = _stub_tool("a", seen, produced)
+    s = _stub_tool("s", seen, produced, produces_mesh=False)
+    c = _stub_tool("c", seen, produced)
+    rts = resolve_tools(
+        [a, s, c],
+        PreprocessConfig(
+            tools=[
+                {"tool": "a"},
+                {"tool": "s", "depends_on": ["a"]},
+                {"tool": "c", "depends_on": ["a"]},
+            ]
+        ),
+    )
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(tool_graph_steps(rts))
+
+    ctx = execute_initialization(steps)
+
+    assert seen["s"] is produced["a"]
+    assert ctx.mesh is produced["c"]
+
+
+def test_a_mesh_consumed_only_by_a_files_only_tool_is_published_after_it() -> None:
+    # blockMesh -> potentialFoam: blockMesh's mesh is the case's, ready once potentialFoam ran
+    order: list[str] = []
+    a = _recording_tool("a", order)
+    s = _recording_tool("s", order, produces_mesh=False)
+    rts = resolve_tools(
+        [a, s], PreprocessConfig(tools=[{"tool": "s", "depends_on": ["a"]}, {"tool": "a"}])
+    )
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(tool_graph_steps(rts))
+    published = next(step for step in steps if step.name == "mesh")
+
+    execute_initialization(steps)
+
+    assert order == ["a", "s"]
+    assert sorted(published.depends_on) == ["preprocess.a", "preprocess.s"]
+
+
+def test_prev_mesh_is_threaded_through_files_only_tools() -> None:
+    # splitMeshRegions -> restore0Dir -> potentialFoam: potentialFoam sees the split's regions
+    seen: dict[str, Any] = {}
+    produced: dict[str, Any] = {}
+    a = _stub_tool("a", seen, produced)
+    s = _stub_tool("s", seen, produced, produces_mesh=False)
+    t = _stub_tool("t", seen, produced, produces_mesh=False)
+    rts = resolve_tools(
+        [a, s, t],
+        PreprocessConfig(
+            tools=[
+                {"tool": "a"},
+                {"tool": "s", "depends_on": ["a"]},
+                {"tool": "t", "depends_on": ["s"]},
+            ]
+        ),
+    )
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(tool_graph_steps(rts))
+
+    ctx = execute_initialization(steps)
+
+    assert seen["t"] is produced["a"]
+    assert ctx.mesh is produced["a"]
+
+
+def test_files_only_pipeline_publishes_the_mesh_source_after_its_tools() -> None:
+    # restore0Dir alone: the caller's disk-read mesh is read once 0/ is restored
+    order: list[str] = []
+    s = _recording_tool("s", order, produces_mesh=False)
+    disk_mesh = object()
+
+    def read_mesh(_ctx: dict[str, Any]) -> Any:
+        order.append("mesh")
+        return disk_mesh
+
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(
+        tool_graph_steps(
+            resolve_tools([s], PreprocessConfig(tools=[{"tool": "s"}])), mesh_source=read_mesh
+        )
+    )
+
+    ctx = execute_initialization(steps)
+
+    assert order == ["s", "mesh"]
+    assert ctx.mesh is disk_mesh
+
+
+def _split_tool() -> Any:
+    """A tool that hands on mesh regions, as splitMeshRegions does."""
+    t = Tool("split")
+
+    @t.build
+    def _b(cfg: Any) -> list[InitStep]:
+        return [InitStep(name="preprocess.split", initializer=lambda _ctx: SPLIT)]
+
+    return t
+
+
+def test_mesh_regions_are_refused_as_the_solver_s_mesh() -> None:
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(
+        tool_graph_steps(
+            resolve_tools([_split_tool()], PreprocessConfig(tools=[{"tool": "split"}]))
+        )
+    )
+
+    with pytest.raises(Exception, match=r"ends in the mesh regions \['left', 'right'\]"):
+        execute_initialization(steps)
+
+
+def test_mesh_regions_are_published_for_preprocessing_alone() -> None:
+    rts = resolve_tools([_split_tool()], PreprocessConfig(tools=[{"tool": "split"}]))
+    steps = [lazy("_foam_time", lambda _ctx: "T0")]
+    steps.extend(tool_graph_steps(rts, publish_mesh_regions=True))
+
+    ctx = execute_initialization(steps)
+
+    assert ctx.mesh is SPLIT
 
 
 def test_absent_dependency_raises_graph_error() -> None:

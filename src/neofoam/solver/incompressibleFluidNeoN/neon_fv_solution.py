@@ -10,7 +10,7 @@ from typing import Any, Collection, Iterable
 
 from neofoam import neofoam_bindings as nfb
 from neofoam.foam import fvSolution
-from neofoam.io import collect_config_classes, section_keys, to_neon
+from neofoam.io import collect_config_classes, region_file, section_keys, to_neon
 
 __all__ = ["declared_solvers", "fv_solution_entries", "fv_solution_slices", "fill_fv_solution"]
 
@@ -43,30 +43,35 @@ def declared_solvers(slices: Iterable[type[fvSolution]]) -> list[str]:
 
 
 def _require_solvers(
-    cls: type[fvSolution], solvers: dict[str, Any], case_dir: Path, unsolved: Collection[str]
+    cls: type[fvSolution],
+    solvers: dict[str, Any],
+    case_dir: Path,
+    fv_solution: Path,
+    unsolved: Collection[str],
 ) -> None:
-    """Raise for the first required entry of ``cls`` no key of the file covers."""
+    """Raise for the first required entry of ``cls`` no key of ``fv_solution`` covers."""
     for name in cls.required_solvers():
         if name not in solvers and name not in unsolved:
-            path = case_dir / "system" / "fvSolution"
+            path = case_dir / fv_solution
             raise nfb.FvSolutionKeyNotFound(
-                f"No entry for field '{name}' in system/fvSolution/solvers; "
+                f"No entry for field '{name}' in {fv_solution}/solvers; "
                 f"available keys: {', '.join(section_keys(path, 'solvers'))}"
             )
 
 
 def _slice_entries(
-    cls: type[fvSolution], case_dir: Path, unsolved: Collection[str]
+    cls: type[fvSolution], case_dir: Path, unsolved: Collection[str], mesh_region: str
 ) -> dict[str, Any]:
     """The entries one slice resolves: its ``solvers``, ``relaxationFactors`` and residuals."""
     # Unvalidated: the backend judges a block, and a missing one raises below naming its keys.
-    loaded = cls.load(case_dir=case_dir, validate=False)
+    loaded = cls.load(case_dir=case_dir, validate=False, mesh_region=mesh_region)
     solvers = loaded.solvers or {}
     for block in solvers.values():
         # A path splits into tokens ("system / x.json"); NeoN reads configFile as one path.
         if isinstance(block, dict) and isinstance(block.get("configFile"), str):
             block["configFile"] = "".join(block["configFile"].split())
-    _require_solvers(cls, solvers, case_dir, unsolved)
+    fv_solution = region_file("system/fvSolution", mesh_region)
+    _require_solvers(cls, solvers, case_dir, fv_solution, unsolved)
     entries: dict[str, Any] = {"solvers": solvers}
     if loaded.relaxationFactors:
         entries["relaxationFactors"] = loaded.relaxationFactors
@@ -87,7 +92,10 @@ def _merged(into: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
 
 
 def fv_solution_entries(
-    slices: Iterable[type[fvSolution]], case_dir: Path, unsolved: Collection[str] = ()
+    slices: Iterable[type[fvSolution]],
+    case_dir: Path,
+    unsolved: Collection[str] = (),
+    mesh_region: str = "region0",
 ) -> dict[str, Any]:
     """The ``fvSolution`` entries the slices resolve, every key literal, as plain values.
 
@@ -96,7 +104,8 @@ def fv_solution_entries(
     ``relaxationFactors`` and ``PIMPLE.residualControl``. A required ``solvers`` entry
     no key covers raises ``FvSolutionKeyNotFound`` naming the keys the file holds,
     unless it is in ``unsolved``: the entries of a field this run does not solve.
-    Reads the case on each call.
+    Reads the case's ``system/fvSolution``, or ``system/<mesh_region>/fvSolution`` for a
+    named mesh region, on each call.
 
     Example::
 
@@ -105,7 +114,7 @@ def fv_solution_entries(
     """
     entries: dict[str, Any] = {}
     for cls in slices:
-        _merged(entries, _slice_entries(cls, case_dir, unsolved))
+        _merged(entries, _slice_entries(cls, case_dir, unsolved, mesh_region))
     return entries
 
 
@@ -142,6 +151,7 @@ def fill_fv_solution(
     slices: Iterable[type[fvSolution]],
     case_dir: Path,
     unsolved: Collection[str] = (),
+    mesh_region: str = "region0",
 ) -> None:
     """Write the entries of :func:`fv_solution_entries` into a NeoN ``fvSolution``, in place.
 
@@ -153,7 +163,7 @@ def fill_fv_solution(
 
         fill_fv_solution(rt.fv_solution_dict, slices, Path("."))
     """
-    entries = fv_solution_entries(slices, case_dir, unsolved)
+    entries = fv_solution_entries(slices, case_dir, unsolved, mesh_region)
     for path in _SECTIONS:
         fields = _at(entries, path)
         if fields:

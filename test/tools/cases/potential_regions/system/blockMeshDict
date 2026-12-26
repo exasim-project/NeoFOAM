@@ -1,0 +1,62 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2406                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      blockMeshDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// The cellZones solid, [0, 2] x [-0.3, 0], and above it air, a channel whose top
+// falls from 1 to 0.6 (non-orthogonal cells). splitMeshRegions makes each a region.
+scale   1;
+
+vertices
+(
+    (0 -0.3 0) (2 -0.3 0) (0 0 0) (2 0 0) (0 1 0) (2 0.6 0)
+    (0 -0.3 0.1) (2 -0.3 0.1) (0 0 0.1) (2 0 0.1) (0 1 0.1) (2 0.6 0.1)
+);
+
+blocks
+(
+    hex (0 1 3 2 6 7 9 8) solid (10 2 1) simpleGrading (1 1 1)
+    hex (2 3 5 4 8 9 11 10) air (10 6 1) simpleGrading (1 1 1)
+);
+
+boundary
+(
+    inlet
+    {
+        type patch;
+        faces ((2 8 10 4));
+    }
+    outlet
+    {
+        type patch;
+        faces ((3 5 11 9));
+    }
+    walls
+    {
+        type wall;
+        faces ((4 10 11 5));
+    }
+    solidWalls
+    {
+        type wall;
+        faces ((0 6 8 2) (1 3 9 7) (0 1 7 6));
+    }
+    frontAndBack
+    {
+        type empty;
+        faces ((0 2 3 1) (6 7 9 8) (2 4 5 3) (8 9 11 10));
+    }
+);
+
+// ************************************************************************* //

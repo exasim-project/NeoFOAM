@@ -11,7 +11,7 @@ without OpenFOAM.
 
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 import pybFoam as pyf
 
@@ -71,11 +71,14 @@ def run_preprocess(argv: Optional[list[str]] = None) -> Context:
     case_dir = Path(_case_dir_from_argv(resolved_argv)).resolve()
     foam_argv = _with_absolute_case(resolved_argv, case_dir)
 
-    def create_foam_time(_ctx: dict[str, Any]) -> Any:
-        return pyf.Time(pyf.argList(foam_argv))
-
-    steps = [lazy("_foam_time", create_foam_time)]
-    steps.extend(tool_graph_steps(detect_tools(case_dir)))
+    steps = [
+        lazy("_arg_list", lambda _ctx: pyf.argList(foam_argv)),
+        # Foam::Time keeps a raw reference to the argList: both live for the run (a
+        # dangling one breaks the dictionary reads of a NeoN runtime made from the Time)
+        lazy("_foam_time", lambda ctx: pyf.Time(ctx["_arg_list"]), depends_on=["_arg_list"]),
+    ]
+    # no solver runs here: a pipeline may end in split mesh regions
+    steps.extend(tool_graph_steps(detect_tools(case_dir), publish_mesh_regions=True))
     prev_cwd = Path.cwd()
     os.chdir(case_dir)
     try:

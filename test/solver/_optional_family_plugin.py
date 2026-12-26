@@ -31,10 +31,11 @@ class radiationModel(BaseModel):
 
     @classmethod
     def detect_models(cls, case_dir: Optional[Path] = None) -> list[ModelRuntime]:
+        effective_dir = case_dir or Path(".")
         return [
-            spec.instantiate(case_dir=case_dir or Path("."), instance_id=spec.name)
+            spec.instantiate(case_dir=effective_dir, instance_id=spec.name)
             for spec in cls.all_specs()
-            if spec.run_detect()
+            if spec.run_detect(effective_dir)
         ]
 
 
@@ -50,8 +51,8 @@ radiationP1.config(RadiationConfig)
 
 
 @radiationP1.detect
-def radiation_is_enabled() -> bool:
-    return Path("constant/radiationProperties").is_file()
+def radiation_is_enabled(case_dir: Path) -> bool:
+    return (case_dir / "constant/radiationProperties").is_file()
 
 
 @radiationP1.operation(depends_on=["momentum"])

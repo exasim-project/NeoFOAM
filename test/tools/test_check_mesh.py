@@ -7,7 +7,7 @@ The unit checks monkeypatch ``checkMesh`` so no mesh is built; the OF case drive
 real binding against the ``preprocess_case`` fixture.
 """
 
-import os
+import types
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from neofoam.framework.tools import ToolRuntime
 from neofoam.tooling.casebuild import copy
 from neofoam.tools import check_mesh
 from neofoam.tools.check_mesh import CheckMeshStep, checkMeshTool
+from neofoam.tools.split_mesh_regions import MeshRegions
 
 #: The preprocess_case files the template lacks: snappyHexMeshDict and preprocess.yaml.
 PREPROCESS_INPUTS = Path(__file__).parents[1] / "solver" / "incompressibleFluid" / "preprocess_case"
@@ -112,15 +113,62 @@ def test_checkmesh_propagates_check_flags(monkeypatch: pytest.MonkeyPatch) -> No
     }
 
 
-def test_checkmesh_passes_on_valid_mesh(tmp_path: Path) -> None:
+def test_checkmesh_passes_on_valid_mesh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not (PREPROCESS_INPUTS / "constant" / "polyMesh").exists()
     case_dir = CASE.build_at(tmp_path / "case")
-    cwd = Path.cwd()
-    os.chdir(case_dir.path)
-    try:
-        time = pyf.Time(pyf.argList(["preprocess"]))
-        m = generate_blockmesh(time, pyf.dictionary.read("system/blockMeshDict"))
-        stats = real_check(m)
-        assert stats["passed"] is True
-    finally:
-        os.chdir(cwd)
+    monkeypatch.chdir(case_dir.path)
+    arguments = pyf.argList(["preprocess"])
+    time = pyf.Time(arguments)  # the Time refers to the arguments: keep both alive
+    m = generate_blockmesh(time, pyf.dictionary.read("system/blockMeshDict"))
+    stats = real_check(m)
+    assert stats["passed"] is True
+
+
+@pytest.fixture
+def checked(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """The meshes the faked ``checkMesh`` checks; ``createMesh`` gives a region's name."""
+    meshes: list[Any] = []
+
+    def fake_check(mesh: Any, **kwargs: Any) -> dict[str, Any]:
+        meshes.append(mesh)
+        return {"passed": True, "total_errors": 0}
+
+    monkeypatch.setattr(check_mesh, "checkMesh", fake_check)
+    monkeypatch.setattr(
+        check_mesh,
+        "pyf",
+        types.SimpleNamespace(createMesh=lambda time, region: f"{time}:{region}"),
+    )
+    return meshes
+
+
+def test_checkmesh_checks_every_split_region(checked: list[Any]) -> None:
+    split = MeshRegions(names=("left", "right"))
+
+    passed = _check_step().initializer({"_prev_mesh": split, "_foam_time": "TIME"})
+
+    assert checked == ["TIME:left", "TIME:right"]
+    assert passed is split
+
+
+def test_checkmesh_checks_only_the_listed_regions(checked: list[Any]) -> None:
+    split = MeshRegions(names=("left", "right"))
+
+    _check_step(regions=["right"]).initializer({"_prev_mesh": split, "_foam_time": "TIME"})
+
+    assert checked == ["TIME:right"]
+
+
+def test_checkmesh_failure_names_the_region(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        check_mesh, "checkMesh", lambda *a, **k: {"passed": False, "total_errors": 2}
+    )
+    monkeypatch.setattr(
+        check_mesh, "pyf", types.SimpleNamespace(createMesh=lambda time, region: object())
+    )
+    step = _check_step()
+
+    with pytest.raises(InitStepExecutionError) as excinfo:
+        step.initializer({"_prev_mesh": MeshRegions(names=("left",)), "_foam_time": "TIME"})
+
+    assert "region left" in str(excinfo.value)

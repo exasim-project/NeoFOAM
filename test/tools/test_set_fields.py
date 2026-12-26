@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Optional
 
 import numpy as np
@@ -51,6 +52,7 @@ from neofoam.tooling.casebuild import ALL_PATCHES, CaseDir, Dim, empty, field, p
 from neofoam.tools import available_tools, set_fields
 from neofoam.tools.run import run_preprocess
 from neofoam.tools.set_fields import SetFieldsStep, setFieldsTool
+from neofoam.tools.split_mesh_regions import MeshRegions
 
 SCRIPT_OVERLAY = Path(__file__).parent / "cases" / "set_fields_script"
 
@@ -119,9 +121,11 @@ class _FakeMesh:
         return self._time
 
 
-def _step() -> Any:
+def _step(**entry: Any) -> Any:
     runtime = ToolRuntime(
-        spec=setFieldsTool, name="preprocess.setFields", config=SetFieldsStep(tool="setFields")
+        spec=setFieldsTool,
+        name="preprocess.setFields",
+        config=SetFieldsStep(tool="setFields", **entry),
     )
     return runtime.run_build()[0]
 
@@ -152,8 +156,8 @@ def test_the_step_schema_reaches_the_tool_catalog() -> None:
     assert by_name["setFields"].step_schema["properties"]["tool"]["const"] == "setFields"
 
 
-def test_the_step_takes_no_option_but_the_tool_name() -> None:
-    assert set(SetFieldsStep.model_fields) == {"tool"}
+def test_the_step_takes_no_option_but_the_tool_name_and_the_regions() -> None:
+    assert set(SetFieldsStep.model_fields) == {"tool", "regions"}
 
 
 def test_setfields_passes_the_prior_mesh_through(
@@ -231,6 +235,35 @@ def test_setfields_ignores_a_directory_that_is_not_a_time(
     _step().initializer({"_prev_mesh": prior})
 
     assert calls == [(prior, {"alpha.water": 0.0}, [])]
+
+
+@pytest.mark.parametrize(
+    ("listed", "expected"),
+    [(None, ["left", "right"]), (["right"], ["right"])],
+    ids=["split", "listed"],
+)
+def test_setfields_sets_each_region_from_its_own_declaration(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, listed: Any, expected: list[str]
+) -> None:
+    declared: list[str] = []
+    applied: list[Any] = []
+
+    def declaration(case_dir: Path, mesh_region: str = "region0") -> _Declaration:
+        declared.append(mesh_region)
+        return _Declaration()
+
+    monkeypatch.setattr(set_fields, "set_fields_for_case", declaration)
+    monkeypatch.setattr(set_fields, "apply_set_fields", lambda mesh, *_: applied.append(mesh))
+    monkeypatch.setattr(
+        set_fields, "pyf", SimpleNamespace(createMesh=lambda time, region: f"mesh of {region}")
+    )
+    monkeypatch.chdir(_time_dirs(tmp_path, "0"))
+    split = MeshRegions(names=("left", "right"))
+    step = _step(regions=listed)
+
+    assert step.initializer({"_prev_mesh": split, "_foam_time": _FakeTime(0.0)}) is split
+    assert declared == expected
+    assert applied == [f"mesh of {region}" for region in expected]
 
 
 def test_setfields_wraps_binding_failure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

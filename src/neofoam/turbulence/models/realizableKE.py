@@ -36,9 +36,13 @@ RealizableKEFvSolution = realizableKE.config(transportFvSolution)
 
 
 @realizableKE.load
-def load(case_dir: Path, _instance_id: Optional[str]) -> TurbulencePropertiesConfig:
+def load(
+    case_dir: Path, _instance_id: Optional[str], mesh_region: str = "region0"
+) -> TurbulencePropertiesConfig:
     """The dictionary alone: the numerics slices above only declare the case's entries."""
-    return TurbulencePropertiesConfig.load(case_dir=case_dir, validate=False)
+    return TurbulencePropertiesConfig.load(
+        case_dir=case_dir, validate=False, mesh_region=mesh_region
+    )
 
 
 @realizableKE.operation(name="realizableKECorrect", fallback=True)

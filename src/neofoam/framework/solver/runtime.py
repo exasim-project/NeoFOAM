@@ -60,13 +60,15 @@ class SolverRuntime:
     Owns per-instance state (models, configs, argv). All decorator-
     registered callables live on the spec; this object provides the
     public execution API (initialize, execution_graph, operations).
-    ``region`` is ``None`` for a single-region case.
+    ``region`` is ``None`` for a single-region case; ``mesh_region`` is the OpenFOAM
+    mesh region the run reads and writes.
     """
 
     spec: "SolverSpec"
     name: str
     argv: list[Any] = field(default_factory=list)
     region: Optional[str] = None
+    mesh_region: str = "region0"
     state: SolverState = field(default_factory=SolverState)
     config: Any = None
     _config_instance: Any = field(default=None, repr=False)

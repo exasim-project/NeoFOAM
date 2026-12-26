@@ -27,6 +27,7 @@ from neofoam.io.dictread import (
 from neofoam.io.foam_dict import to_foam
 from neofoam.io.input_validation import validate_models
 from neofoam.io.label import Label
+from neofoam.io.mesh_region import mesh_region_kwargs, region_file, region_path
 from neofoam.io.neon_dict import to_neon
 from neofoam.io.pydantic_schema import default_values, rjsf_uischema, slice_schema
 from neofoam.io.scaffold import collect_config_classes, save_configs
@@ -70,6 +71,10 @@ __all__ = [
     # Validation
     "ValidationErrors",
     "validate_models",
+    # Mesh-region file layout
+    "mesh_region_kwargs",
+    "region_file",
+    "region_path",
     # Scaffolding
     "save_configs",
     "collect_config_classes",

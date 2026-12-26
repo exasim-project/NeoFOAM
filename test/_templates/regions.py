@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 NeoFOAM authors
+
+"""The multi-region cases the region tests share.
+
+:data:`SPLIT_BLOCKS` is not meshed: its ``system/preprocess.yaml`` blockMeshes two blocks,
+cellZones ``left`` and ``right``, and splitMeshRegions makes each a mesh region. Its
+two-block ``blockMeshDict`` (no box: two zones) stays committed in ``regions_split_blocks``;
+its dictionaries, its ``preprocess.yaml`` and its ``0.orig`` fields are written here.
+"""
+
+import shutil
+from pathlib import Path
+
+from _templates.control import CONTROL
+from _templates.fluid import LAPLACIAN_SCHEMES
+from neofoam.fields.bc import EmptyBC, FixedValueBC, GenericBC, ZeroGradientBC
+from neofoam.tooling.casebuild import CaseDir, Dim, field, from_template, write
+
+_HERE = Path(__file__).parent
+
+#: The solver of a heat conduction region's ``T``: PCG to 1e-12.
+CONDUCTION_SOLUTION = {
+    "solvers": {"T": {"solver": "PCG", "preconditioner": "DIC", "tolerance": 1e-12, "relTol": 0}}
+}
+
+
+def fields_to_0_orig(case: CaseDir) -> None:
+    """Move the fields ``field`` wrote to ``0`` to ``0.orig``, which restore0Dir restores."""
+    shutil.move(case.path / "0", case.path / "0.orig")
+
+
+#: Two blocks of 4 x 3 cells side by side, ``left`` on x in [0, 1] (400 K at ``hot``), ``right``
+#: on [1, 2] (300 K at ``cold``), both at 350 K, their ``T`` on the patches splitMeshRegions
+#: adds marked for a Dirichlet-Neumann coupling; two steps of 1e6 s. Its preprocess.yaml is
+#: the board_cooling chain without snappyHexMesh.
+SPLIT_BLOCKS = (
+    from_template(_HERE / "regions_split_blocks")
+    | write(
+        "system/controlDict",
+        CONTROL
+        | {
+            "application": "multiRun",
+            "endTime": 2e6,
+            "deltaT": 1e6,
+            "writeInterval": 1,
+            "writePrecision": 12,
+        },
+    )
+    | write(
+        "system/preprocess.yaml",
+        {
+            "tools": [
+                {"tool": "blockMesh"},
+                {"tool": "splitMeshRegions", "interfaces": "wall", "depends_on": ["blockMesh"]},
+                {"tool": "checkMesh", "depends_on": ["splitMeshRegions"]},
+                {"tool": "restore0Dir", "depends_on": ["splitMeshRegions"]},
+            ]
+        },
+    )
+    | write("system/fvSchemes", LAPLACIAN_SCHEMES)
+    | write("system/fvSolution", {"solvers": {}})
+    | write("system/left/fvSchemes", LAPLACIAN_SCHEMES)
+    | write("system/left/fvSolution", CONDUCTION_SOLUTION)
+    | write("system/right/fvSchemes", LAPLACIAN_SCHEMES)
+    | write("system/right/fvSolution", CONDUCTION_SOLUTION)
+    | write("constant/left/thermalProperties", {"rho": 2, "cp": 1, "k": 1, "heatSource": 0})
+    | write("constant/right/thermalProperties", {"rho": 0.5, "cp": 1, "k": 3, "heatSource": 0})
+    | field(
+        "left/T",
+        dimensions=Dim.TEMPERATURE,
+        internal=350.0,
+        bc={
+            "hot": FixedValueBC(value=400.0),
+            "left_to_right": GenericBC(type="calculated", coupled="coupledHeatFlux", value=350.0),
+            "walls": ZeroGradientBC(),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | field(
+        "right/T",
+        dimensions=Dim.TEMPERATURE,
+        internal=350.0,
+        bc={
+            "cold": FixedValueBC(value=300.0),
+            "right_to_left": GenericBC(
+                type="calculated", coupled="coupledTemperature", value=350.0
+            ),
+            "walls": ZeroGradientBC(),
+            "frontAndBack": EmptyBC(),
+        },
+    )
+    | fields_to_0_orig
+)

@@ -18,7 +18,7 @@ from typing import Any, Callable, Dict, List, Optional
 from neofoam.framework.initialization import InitStep, lazy
 from neofoam.io import YAML, BaseConfig, IOStrategy
 
-from .spec import ToolRuntime, ToolSpec
+from .spec import MeshRegions, ToolRuntime, ToolSpec
 
 
 @IOStrategy(YAML("system/preprocess.yaml"))
@@ -59,34 +59,55 @@ DISK_MESH_STEP = "_disk_mesh"
 def tool_graph_steps(
     runtimes: List[ToolRuntime],
     mesh_source: Optional[Callable[[dict[str, Any]], Any]] = None,
+    *,
+    publish_mesh_regions: bool = False,
 ) -> List[InitStep]:
     """Wire each tool's build step into the init DAG from its ``depends_on``.
 
     Each runtime becomes an ``InitStep`` whose ``depends_on`` is ``_foam_time`` plus
     ``preprocess.<dep>`` for every declared dependency — the EXISTING topological sort
-    orders them (file position is irrelevant). A tool with exactly one declared
-    dependency receives ``ctx["_prev_mesh"]`` = that dependency's output mesh. The
-    terminal ``lazy("mesh", …, replaces=["mesh"])`` alias publishes the pipeline SINK
-    (the tool no other tool depends on) and supersedes the default disk-read step.
+    orders them (file position is irrelevant). A tool with exactly one mesh
+    dependency receives ``ctx["_prev_mesh"]`` = that dependency's output mesh; a
+    dependency with ``produces_mesh=False`` hands on the mesh of its own mesh
+    dependency. The terminal ``lazy("mesh", …, replaces=["mesh"])`` alias publishes
+    the pipeline SINK (the mesh-producing tool no other mesh-producing tool depends
+    on), runs after every tool, and supersedes the default disk-read step. A sink
+    that hands on :class:`MeshRegions` (splitMeshRegions) is no mesh a solver can
+    run on: publishing it raises, unless ``publish_mesh_regions`` (``neofoam
+    preprocess``, which runs no solver).
     A declared dependency naming a tool not in the file (or a cycle) is left for the
     existing DAG validation to reject with ``InitializationGraphError``. Returns ``[]``
     for an empty pipeline.
 
-    ``mesh_source`` (standalone runners only): a mesh-consuming tool with NO
+    ``mesh_source`` (the caller's disk-read mesh): a mesh-consuming tool with NO
     declared dependency — e.g. a single-tool snappyHexMesh pipeline resuming
     from a mesh already on disk — gets ``_prev_mesh`` from this initializer
     (emitted once as the ``_disk_mesh`` step). Without a ``mesh_source`` such a
-    pipeline is rejected with a clear error. The solver path passes nothing:
-    a full pipeline starts at a mesh-creating tool.
+    pipeline is rejected with a clear error. A pipeline of files-only tools
+    publishes ``mesh_source`` itself as ``mesh``, read after every tool. The
+    solver passes its own mesh step's initializer.
     """
     if not runtimes:
         return []
 
-    depended: set[str] = set()
-    for rt in runtimes:
-        depended.update(rt.depends_on)
+    # a dependency not in the file counts as a mesh: the DAG validation rejects it
+    no_mesh = {rt.spec.name: rt for rt in runtimes if not rt.spec.produces_mesh}
 
-    needs_disk_mesh = [rt for rt in runtimes if not rt.depends_on and rt.spec.consumes_mesh]
+    def mesh_deps(rt: ToolRuntime, seen: frozenset[str] = frozenset()) -> list[str]:
+        # a files-only dependency hands on its own mesh dependency's mesh; ``seen``
+        # stops at a cycle, which the DAG validation rejects
+        deps: list[str] = []
+        for d in rt.depends_on:
+            if d not in no_mesh:
+                deps.append(d)
+            elif d not in seen:
+                deps.extend(mesh_deps(no_mesh[d], seen | {d}))
+        return list(dict.fromkeys(deps))
+
+    depended = {d for rt in runtimes if rt.spec.produces_mesh for d in mesh_deps(rt)}
+
+    needs_disk_mesh = [rt for rt in runtimes if not mesh_deps(rt) and rt.spec.consumes_mesh]
+
     if needs_disk_mesh and mesh_source is None:
         names = ", ".join(rt.spec.name for rt in needs_disk_mesh)
         raise ValueError(
@@ -107,20 +128,22 @@ def tool_graph_steps(
         base = built[0]
         deps = ["_foam_time", *(f"preprocess.{d}" for d in rt.depends_on)]
         orig = base.initializer
+        rt_mesh_deps = mesh_deps(rt)
         # Mesh threading is single-predecessor by design: a tool with >1 declared
-        # dependency has no unambiguous _prev_mesh to thread, so reject it here with
-        # a clear message rather than letting its @build hit a bare KeyError later.
-        if len(rt.depends_on) > 1:
-            dep_names = ", ".join(rt.depends_on)
+        # mesh dependency has no unambiguous _prev_mesh to thread, so reject it here
+        # with a clear message rather than letting its @build hit a bare KeyError later.
+        if len(rt_mesh_deps) > 1:
+            dep_names = ", ".join(rt_mesh_deps)
             raise ValueError(
                 f"preprocess tool '{rt.spec.name}' declares "
-                f"{len(rt.depends_on)} dependencies [{dep_names}]; mesh threading "
-                f"is single-predecessor by design — declare at most one depends_on"
+                f"{len(rt_mesh_deps)} mesh dependencies [{dep_names}]; mesh threading "
+                f"is single-predecessor by design — declare at most one depends_on "
+                f"on a tool that produces a mesh"
             )
-        # Exactly one declared dependency → thread its output mesh as _prev_mesh;
-        # a dependency-less mesh consumer threads the injected disk-read mesh.
-        if len(rt.depends_on) == 1:
-            mk: Optional[str] = f"preprocess.{rt.depends_on[0]}"
+        # Exactly one declared mesh dependency → thread its output mesh as _prev_mesh;
+        # a mesh consumer without one threads the injected disk-read mesh.
+        if len(rt_mesh_deps) == 1:
+            mk: Optional[str] = f"preprocess.{rt_mesh_deps[0]}"
         elif rt.spec.consumes_mesh:
             mk = DISK_MESH_STEP
             deps = [*deps, DISK_MESH_STEP]
@@ -145,20 +168,34 @@ def tool_graph_steps(
             )
         )
 
-    # The sink is the tool no other entry depends on; it owns the published mesh.
-    sinks = [rt for rt in runtimes if rt.spec.name not in depended]
+    # The sink is the mesh-producing tool no other entry depends on; it owns the
+    # published mesh.
+    sinks = [rt for rt in runtimes if rt.spec.produces_mesh and rt.spec.name not in depended]
+    # the published mesh comes after every tool: the solver reads the files they write
+    everything = [rt.name for rt in runtimes]
     if len(sinks) == 1:
         published = sinks[0].name
 
         def publish_mesh(ctx: dict[str, Any], _k: str = published) -> Any:
-            return ctx[_k]
+            mesh = ctx[_k]
+            if isinstance(mesh, MeshRegions) and not publish_mesh_regions:
+                raise ValueError(
+                    f"preprocess pipeline ends in the mesh regions {list(mesh.names)}, "
+                    f"not in one mesh, so the solver has no mesh to run on: run "
+                    f"'neofoam preprocess' first, then a solver on each mesh region"
+                )
+            return mesh
 
-        steps.append(lazy("mesh", publish_mesh, depends_on=[published], replaces=["mesh"]))
+        steps.append(lazy("mesh", publish_mesh, depends_on=everything, replaces=["mesh"]))
     elif len(sinks) > 1:
         names = ", ".join(rt.spec.name for rt in sinks)
         raise ValueError(
             f"preprocess pipeline must have exactly one sink tool; found {len(sinks)}: [{names}]"
         )
-    # len(sinks) == 0 → every tool is depended on → a cycle. Emit no alias and let the
-    # existing DAG validation raise InitializationGraphError when the graph is sorted.
+    elif mesh_source is not None:
+        # files-only tools alone (or a cycle, which the DAG validation rejects)
+        steps.append(
+            lazy("mesh", mesh_source, depends_on=["_foam_time", *everything], replaces=["mesh"])
+        )
+    # else: no alias; the caller's disk-read mesh step stays, unordered after the tools
     return steps
