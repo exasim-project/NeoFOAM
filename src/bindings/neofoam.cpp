@@ -30,4 +30,5 @@ NB_MODULE(neofoam_bindings, m)
     NeoFOAM::bindings::registerVofOperators(m);
     // after the modules whose functions it re-exports (flux, sn_grad, update_velocity)
     NeoFOAM::bindings::registerExplicitNamespace(m);
+    NeoFOAM::bindings::registerVtkMesh(m);
 }

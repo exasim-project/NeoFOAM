@@ -28,6 +28,7 @@ TEMPLATES = sorted(
     TEST / path
     for path in (
         "_cases/setup_operator",
+        # not bindings/cases/polyhedralCells: its polyMesh files are lists, not dictionaries
         "solver/incompressibleFluid/cases/four_cell_channel/common",
         "solver/incompressibleFluid/cases/moving_four_cell_channel",
         "solver/incompressibleFluid/preprocess_case",

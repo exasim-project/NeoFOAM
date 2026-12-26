@@ -266,5 +266,5 @@ def create_init(case_dir: Optional[Path] = None) -> StagedInitRunner:
 
         return builder.build()
 
-    runner = StagedInitRunner(spec_builder.finalize())
+    runner = StagedInitRunner(spec_builder.finalize(), case_dir=resolved_case_dir)
     return runner

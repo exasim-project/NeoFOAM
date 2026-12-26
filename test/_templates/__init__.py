@@ -49,6 +49,20 @@ A test starts from a template and patches what it needs, dotted keys in the mapp
 
 Every entry is written out: no regex keys and no ``$``/``#`` macros
 (``test/test_templates.py`` checks this), so ``patch`` can edit any file.
+
+The templates of one test area live in a module of their own, the files they commit in folders
+named ``<module>_*``. Some names are not cases but steps or dictionaries a test builds its case
+from:
+
+=================  =============  ======================================  ========================
+template           module         case                                    used by
+=================  =============  ======================================  ========================
+static_case()      fluid.py       a step: the controlDict                 bindings
+                                  (STATIC_CONTROL), fvSchemes
+                                  (LAPLACIAN_SCHEMES) and fvSolution
+                                  (T_SOLUTION) of a case no solver runs,
+                                  per region
+=================  =============  ======================================  ========================
 """
 
 from pathlib import Path

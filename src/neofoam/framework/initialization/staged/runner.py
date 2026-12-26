@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Optional
 
 from ...context import Context
@@ -20,6 +21,7 @@ class StagedInitRunner:
 
     Mutable state (``argv``, ``core_models``, ``optional_models``, ``state``)
     lives here, not on the spec — keeping the spec hashable and reusable.
+    ``case_dir`` is the case the spec's stages read, for what runs after them.
     """
 
     def __init__(
@@ -28,8 +30,10 @@ class StagedInitRunner:
         *,
         argv: Optional[list[str]] = None,
         region: Optional[str] = None,
+        case_dir: Path = Path("."),
     ) -> None:
         self._spec = spec
+        self.case_dir = case_dir
         self.argv: list[str] = argv or []
         self.region = region
         self.core_models: list[Any] = []

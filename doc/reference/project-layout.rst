@@ -41,6 +41,10 @@ the linked reference pages for the full API.
     The reference solver: its ``SolverSpec``, field wiring, and the
     PIMPLE/viscosity/turbulence/boussinesq/adaptiveTimeStep models.
 
+``solver/vtkhdf_output.py``
+    The solver's VTKHDF output beside its time directories, the ``vtkhdf`` block of
+    ``system/controlDict.yaml``, written by NeoN's ``neon.vtkhdf``: see :doc:`vtkhdf-output`.
+
 ``turbulence/``
     The momentum-transport plugin family: the bundled models (``models/``) and
     ``select_turbulence_model``, which builds the native-NeoN or the pybFoam
