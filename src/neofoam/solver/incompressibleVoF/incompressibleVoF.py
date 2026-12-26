@@ -36,6 +36,7 @@ from neofoam.framework.operations import (
     Operations,
     StepBuilder,
 )
+from neofoam.framework.solver import core_model
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
@@ -160,7 +161,7 @@ def execution_graph(
     )
     alpha_ops = Operations(alpha_model.operations)
     pimple_ops = Operations(pimple_model.operations)
-    post_ops = Operations(_core_model(self.state, "postProcess").operations)
+    post_ops = Operations(core_model(self.state, "postProcess").operations)
 
     # Solver-owned time-loop operations.
     ops = self.operations

@@ -28,6 +28,7 @@ from neofoam.framework.operations import (
     Operations,
     StepBuilder,
 )
+from neofoam.framework.solver import core_model
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.io import mentions
@@ -82,13 +83,6 @@ def maybe_configure_telemetry(
         case_dir=case_dir,
     )
     return True
-
-
-# model lookup helper: find an instantiated core model by its spec name
-def _core_model(state: Any, spec_name: str) -> Any:
-    return next(
-        m for m in state.core_models if getattr(getattr(m, "spec", None), "name", None) == spec_name
-    )
 
 
 def _turb_corr_open(ctx: Context) -> bool:
@@ -154,9 +148,9 @@ def execution_graph(
     # The main iteration loop is the solutionLoop model: its operations
     # (set_time_step / increment_time) and predicate own advancement and deltaT
     # adjustment. Persisting fields is the separate fieldWriter model.
-    loop_ops = Operations(_core_model(self.state, "solutionLoop").operations)
-    writer_ops = Operations(_core_model(self.state, "fieldWriter").operations)
-    post_ops = Operations(_core_model(self.state, "postProcess").operations)
+    loop_ops = Operations(core_model(self.state, "solutionLoop").operations)
+    writer_ops = Operations(core_model(self.state, "fieldWriter").operations)
+    post_ops = Operations(core_model(self.state, "postProcess").operations)
 
     time_loop_op = Operation(
         func=IterativeOp(SolutionLoopPredicate()),

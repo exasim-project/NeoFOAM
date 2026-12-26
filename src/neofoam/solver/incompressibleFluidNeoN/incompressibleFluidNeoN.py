@@ -21,14 +21,13 @@ from pybFoam import Pstream
 
 from neofoam import telemetry
 from neofoam.framework.context import Context
-from neofoam.framework.model import ModelRuntime
 from neofoam.framework.operations import (
     IterativeOp,
     Operation,
     Operations,
     StepBuilder,
 )
-from neofoam.framework.solver import SolverRuntime, SolverState
+from neofoam.framework.solver import SolverRuntime, core_model
 from neofoam.framework.tools import PreprocessConfig
 from neofoam.framework.types import OperationMetadata
 from neofoam.postprocess import PostProcessConfig
@@ -49,14 +48,6 @@ from .models.incompressibleFluidNeoNModel import incompressibleFluidNeoNModel
 from .models.pressure_velocity.base import PressureVelocityAlgorithm
 from .models.solution_loop import SolutionLoopPredicate
 from .solver_spec import incompressibleFluidNeoN as incompressibleFluidNeoN
-
-
-def _core_model(state: SolverState, spec_name: str) -> ModelRuntime:
-    """Find an instantiated core model by its spec name."""
-    return next(
-        m for m in state.core_models if isinstance(m, ModelRuntime) and m.spec.name == spec_name
-    )
-
 
 # Declare the full config schema on the spec, case-free: the solver's own
 # configs plus the model families it owns. Viscosity carries no Python config
@@ -136,9 +127,9 @@ def execution_graph(
     # The pressure-velocity algorithm (pimple) is the first core model.
     algo_ops = Operations(self.state.core_models[0].operations)
 
-    loop_ops = Operations(_core_model(self.state, "solutionLoop").operations)
-    writer_ops = Operations(_core_model(self.state, "fieldWriter").operations)
-    post_ops = Operations(_core_model(self.state, "postProcess").operations)
+    loop_ops = Operations(core_model(self.state, "solutionLoop").operations)
+    writer_ops = Operations(core_model(self.state, "fieldWriter").operations)
+    post_ops = Operations(core_model(self.state, "postProcess").operations)
 
     time_loop_op = Operation(
         func=IterativeOp(SolutionLoopPredicate()),
