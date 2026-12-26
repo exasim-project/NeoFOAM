@@ -71,6 +71,10 @@ class _ByLookup:
 
 def _plugin_union(registry: PluginRegistry) -> Any:
     """The discriminated union of the family's plugins; entered through its lookup unless exact."""
+    # A family whose last plugin was removed cannot build ``Union[()]``; like a new
+    # family, it takes any value until a plugin is registered again.
+    if not registry.plugin_registry:
+        return object
     union: Any = Annotated[
         Union[tuple(registry.plugin_registry)],
         Field(discriminator=registry.discriminator),

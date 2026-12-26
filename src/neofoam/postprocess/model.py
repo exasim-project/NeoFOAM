@@ -23,6 +23,9 @@ from neofoam.algorithms.field_writer.write_control import WriteControl
 from neofoam.framework.context import Context
 from neofoam.framework.initialization import InitStep, model
 from neofoam.framework.model import Model
+from neofoam.framework.operations import Operation, Operations, SequentialOp
+from neofoam.framework.types import OperationMetadata
+from neofoam.postprocess.actions import ActionRunner
 from neofoam.postprocess.node import AggregatedDataSet, Pipeline
 from neofoam.postprocess.table import TableSet, tables_for_case
 from neofoam.postprocess.writers.writer import TableWriter
@@ -126,14 +129,47 @@ def build(tables: TableSet) -> list[InitStep]:
     def create_processor(ctx: dict[str, Any]) -> PostProcessor:
         return PostProcessor(tables, base_path)
 
-    return [model("post_processor", create_processor)]
+    steps = [model("post_processor", create_processor)]
+    if tables.actions:
+        steps.append(model("actions", lambda ctx: ActionRunner(tables.actions)))
+    return steps
 
 
-# -- operation: append a row per due table -----------------------------------
-# Stepped last in the solver's time loop; builder-insertion order already puts it
-# after every field-mutating op and after the writer, so no ``depends_on``.
-@postProcess.operation()
+# -- operations: append a row per due table, then the actions ----------------
+# Stepped last in the solver's time loop; builder-insertion order already puts
+# them after every field-mutating op and after the writer, so no ``depends_on``.
 def post_process(self: Any, ctx: Context) -> None:
     """Evaluate the due tables against the live Context and append their rows."""
     processor: PostProcessor = ctx.models["post_processor"]
     processor.write(ctx)
+
+
+def actions(self: Any, ctx: Context) -> None:
+    """Hand the live Context to the due actions (on every rank)."""
+    runner: ActionRunner = ctx.models["actions"]
+    runner.execute(ctx)
+
+
+@postProcess.operation_collection
+def operations(self: Any) -> Operations:
+    """``post_process``, and ``actions`` when the case declares actions.
+
+    The ``actions`` operation (and the :class:`~neofoam.postprocess.actions.ActionRunner`
+    that :func:`build` adds) exists only for a case that declares actions. A solver
+    steps every operation of the model, in order, last in its time loop::
+
+        for op in post_ops:
+            time_builder.step(op)
+    """
+    functions = [post_process]
+    if self.config.actions:
+        functions.append(actions)
+    return Operations(
+        [
+            Operation(
+                func=SequentialOp(postProcess.wrap_operation(func, self)),
+                metadata=OperationMetadata(op_name=func.__name__),
+            )
+            for func in functions
+        ]
+    )

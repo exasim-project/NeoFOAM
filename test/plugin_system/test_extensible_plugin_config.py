@@ -202,3 +202,24 @@ def test_registering_the_same_class_again_is_tolerated() -> None:
     registry = PluginSystem.get_registered("WidgetInterface")
     assert registry is not None
     assert registry.base_cls is WidgetInterface
+
+
+@PluginSystem.register(discriminator_variable="gadget", discriminator="gadget_type")
+class GadgetInterface(BaseModel):
+    color: str
+
+
+class LampConfig(BaseModel):
+    gadget_type: Literal["lamp"]
+
+
+def test_removing_the_last_plugin_keeps_the_family_registrable() -> None:
+    """A reloaded case script unregisters its only plugin of a family, then registers it anew."""
+    GadgetInterface.register(LampConfig)
+    assert PluginSystem.remove_plugin_model("GadgetInterface", LampConfig) is True
+
+    GadgetInterface.register(LampConfig)
+    gadget: Any = GadgetInterface.create(gadget={"gadget_type": "lamp"}, color="red")  # type: ignore[attr-defined]
+
+    assert isinstance(gadget.gadget, LampConfig)
+    assert PluginSystem.remove_plugin_model("GadgetInterface", LampConfig) is True

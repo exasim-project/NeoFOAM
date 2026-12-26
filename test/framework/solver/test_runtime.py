@@ -10,6 +10,8 @@
 one after the other, each on its own thread, so a cache on the spec would hand
 the second region the first one's value. ``cases/regions`` holds a different
 increment per region and at the single-region path, so a wrong file shows.
+``finalizing`` holds a :class:`Finalizer`, a model without ``finalize()`` and one
+with a ``finalize`` that is no :class:`Finalizer` (as NeoN's ``Kokkos::finalize``).
 """
 
 import threading
@@ -22,6 +24,7 @@ from neofoam.framework.context import Context
 from neofoam.framework.initialization.depends import Depends
 from neofoam.framework.operations import Operations, StepBuilder
 from neofoam.framework.solver import Solver
+from neofoam.framework.solver.runtime import Finalizer
 
 
 def region_of(ctx: Context) -> Any:
@@ -79,3 +82,43 @@ def test_runtime_initialize_hands_its_region_to_the_context() -> None:
     ctx = counter.instantiate(region="left").initialize()
 
     assert ctx.region == "left"
+
+
+class Releasing(Finalizer):
+    """A model that logs its finalize."""
+
+    def __init__(self, log: list[str]) -> None:
+        self.log = log
+
+    def finalize(self) -> None:
+        self.log.append("finalize")
+
+
+class Unrelated:
+    """A model with a ``finalize`` it never opted in to the runtime's call."""
+
+    def __init__(self, log: list[str]) -> None:
+        self.log = log
+
+    def finalize(self) -> None:
+        self.log.append("unrelated finalize")
+
+
+finalizing = Solver("finalizing")
+
+
+@finalizing.initializer
+def _initialize_finalizing(self: Any) -> Context:
+    log: list[str] = []
+    return Context(
+        fields={}, models={"log": log, "releasing": Releasing(log), "unrelated": Unrelated(log)}
+    )
+
+
+def test_runtime_finalize_calls_only_the_finalizers() -> None:
+    runtime = finalizing.instantiate()
+    ctx = runtime.initialize()
+
+    runtime.finalize(ctx)
+
+    assert ctx.models["log"] == ["finalize"]

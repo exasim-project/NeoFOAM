@@ -15,14 +15,16 @@ are the same tree; :class:`~neofoam.io.dictfile.DictFile` picks the backend by s
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import Any, Optional, Union, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from neofoam.algorithms.field_writer.write_control import WriteControl
 from neofoam.core.plugin_system import PluginSystem
 from neofoam.io import YAML, BaseConfig, IOStrategy
+from neofoam.postprocess.actions import Action, ActionEntry
 from neofoam.postprocess.node import Node, Pipeline, Source
 from neofoam.postprocess.table import Table
 from neofoam.postprocess.writers.writer import TableWriter
@@ -82,17 +84,34 @@ class TableSpec(BaseModel):
         return name
 
 
+class ActionSpec(BaseModel):
+    """One declared action: its ``type``, its cadence and the type's own keys.
+
+    Read from the ``actions:`` list of ``system/postProcess.yaml``; a case script
+    has no action front door. Everything but ``write_control`` is the plugin's and
+    validated against the ``Action`` family at resolve time::
+
+        ActionSpec(name="view", type="catalyst", field="U")
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str
+    type: str
+    write_control: dict[str, Any] = DEFAULT_WRITE_CONTROL
+
+
 @IOStrategy(YAML("system/postProcess.yaml"))
 class PostProcessConfig(BaseConfig):
-    """The case's declared post-processing tables; no file ⇒ no tables.
+    """The case's declared tables and actions; no file ⇒ neither.
 
-    ``tables`` is the file's only key, so an unknown one is refused rather than
-    read as an empty declaration.
+    An unknown top-level key is refused rather than read as an empty declaration.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     tables: list[TableSpec] = []
+    actions: list[ActionSpec] = []
 
 
 def spec_file(case_dir: Path) -> Optional[Path]:
@@ -123,9 +142,37 @@ def resolve_table(spec: TableSpec) -> Table:
     return Table(
         name=spec.name,
         pipeline=Pipeline(source=_resolve_source(spec), steps=steps),
-        write_control=_resolve_write_control(spec),
+        write_control=_resolve_write_control("table", spec),
         writer=_resolve_writer(spec),
     )
+
+
+def _resolve_actions(specs: list[ActionSpec]) -> list[ActionEntry]:
+    """The declared actions as plugins with their cadence; a repeated name raises."""
+    names = [spec.name for spec in specs]
+    duplicates = sorted(name for name, count in Counter(names).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"postProcess: duplicate action entries {duplicates}")
+    return [
+        ActionEntry(_resolve_action(spec), _resolve_write_control("action", spec)) for spec in specs
+    ]
+
+
+def _resolve_action(spec: ActionSpec) -> Action:
+    """The action's plugin, selected from the ``Action`` family by its ``type``."""
+    entry = spec.model_dump(exclude={"write_control"})
+    message = (
+        f"postProcess action {spec.name!r}: cannot resolve {entry!r}; "
+        f"registered action types: {_registered_types('Action')}"
+    )
+    try:
+        action = cast(Any, Action).create(action=entry).action
+    except ValidationError as exc:
+        raise ValueError(message) from exc
+    # A family without plugins validates any entry (see ``_plugin_union``).
+    if not isinstance(action, Action):
+        raise ValueError(message)
+    return action
 
 
 def _resolve_source(spec: TableSpec) -> Source:
@@ -150,13 +197,13 @@ def _resolve_node(spec: TableSpec, index: int, entry: dict[str, Any]) -> Node:
         ) from exc
 
 
-def _resolve_write_control(spec: TableSpec) -> WriteControl:
-    """The table's cadence, selected from the ``WriteControl`` family."""
+def _resolve_write_control(owner: str, spec: Union[TableSpec, ActionSpec]) -> WriteControl:
+    """The table's or action's cadence, selected from the ``WriteControl`` family."""
     try:
         return cast(WriteControl, cast(Any, WriteControl).create(policy=spec.write_control).policy)
     except ValidationError as exc:
         raise ValueError(
-            f"postProcess table {spec.name!r}: cannot resolve write_control "
+            f"postProcess {owner} {spec.name!r}: cannot resolve write_control "
             f"{spec.write_control!r}; registered write control types: "
             f"{_registered_types('WriteControl')}"
         ) from exc
